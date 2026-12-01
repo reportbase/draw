@@ -2380,8 +2380,10 @@
                          on the drawing rather than as the scene's index. A light, transparent plate with
                          a blur behind it gives them a surface to stand on and still shows the artwork
                          running underneath. */
-                      background: var(--bar-bg);
-                      border-top: 1px solid var(--bar-line);
+                      /* NO PLATE (1 Dec 2026, Tom: "Remove the background from the footer."): the tiles are chips with
+                         their own fill and stand on the drawing, as the top bar's do. */
+                      background: transparent;
+                      border-top: 0;
                       /* THE STRIP TAKES THE POINTER, all 104px of it. It was pointer-events:none with the
                          tiles opting back in, so a press that landed between two thumbnails fell THROUGH to
                          the canvas: you would go to nudge the browser and pan the drawing instead, and a
@@ -2799,7 +2801,7 @@
                        nothing on it yet still has the way in. */
                     .add-strip {
                       position: fixed; left: 0; right: 0; bottom: 0; z-index: 26; height: 104px;
-                      background: var(--bar-bg); border-top: 1px solid var(--bar-line);
+                      background: transparent; border-top: 0;   /* no plate: "Remove the background from the footer" */
                       display: none;
                     }
                     body.adding .add-strip { display: block; }
@@ -2937,7 +2939,11 @@
                        name above icon, not belo": the word was under the picture, where a finger pressing the tile covers it) */
                     .add-strip > .controls > .anim-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--fg); }
                     .add-strip > .controls > .anim-tile svg { width: 36px; height: 36px; }
-                    .add-strip > .controls > .anim-tile .cap { order: -1; font: 10px system-ui, sans-serif; color: var(--fg-muted); line-height: 1; }
+                    /* NO WORD ON A TILE (1 Dec 2026, Tom: "Text is still being shown on the icons in two different ways. Only show
+                       text on the icons tooltip popup."): a tile said its name twice, in a word on its face and in the
+                       name that pops up over it (THE BUTTONS SAY THEIR NAMES). The popup is the one way now; the word is
+                       kept in the tile for a reader of the page and for the tiles whose word is their value. */
+                    .add-strip > .controls > .anim-tile .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
                     .add-strip > .controls > .anim-tile.on .cap { color: var(--gold); }
                     /* The edit footer, hidden by the canvas long-press. Edit mode is where the drawing wants
                        the whole window — you are inside one shape, working close — and the footer is the
@@ -30831,8 +30837,15 @@
                 if (currentAngle < 0)
                     currentAngle += n;
                 const w = itemExtent - 16;
-                const half = Math.max(itemExtent, halfWidth - w / 2);
-                const H = Math.max(1, half / itemExtent - 1); // the focus's neighbours a pitch apart
+                let half = Math.max(itemExtent, halfWidth - w / 2);
+                let H = Math.max(1, half / itemExtent - 1); // the focus's neighbours a pitch apart
+                // the whole strip, as the button rings (THE RING USES THE WHOLE STRIP at makeRing): the horizon moved
+                // out until the tile farthest round stands at the strip's end
+                const mFar = n / 2, E = halfWidth - 6 - 0.2 * w;
+                if (E > itemExtent * 1.05 && itemExtent * mFar > E * 1.02) {
+                    H = Math.max(0.25, mFar * (E - itemExtent) / (itemExtent * mFar - E));
+                    half = E * (H + mFar) / mFar;
+                }
                 _browseGeo = { left: strip.getBoundingClientRect().left, mid: halfWidth, half, H, n };
                 const X = d => BROWSE_LINE.x(d / H) * half;
                 const f0 = Math.round(currentAngle), seen = new Set();
@@ -30845,7 +30858,7 @@
                         d -= Math.round(d / n) * n; // the nearer way round
                         const itemX = X(d), room = Math.min(X(d + 1) - itemX, itemX - X(d - 1));
                         const sc = Math.min(1, room / (w + 4));
-                        if (sc < 0.15)
+                        if (sc < 0.06) // the button rings' RING_GONE
                             break; // and every one past it has less
                         seen.add(e);
                         show.push({ entIdx: e, itemX, x: itemX + halfWidth, sc });
@@ -57032,6 +57045,9 @@
         //
         // Every chip keeps its own element for its whole life (they are buttons, not the browser's pool of tiles); the
         // layout decides only where each goes, how large, and whether it shows.
+        // a chip is drawn down to this share of its size and not below (it was 0.15: the chips stopped a third of the
+        // strip short of each end; at 0.06 the last ones are specks, and the ring goes on to the strip's ends)
+        const RING_GONE = 0.06;
         function makeRing(strip) {
             if (!strip)
                 return null;
@@ -57107,8 +57123,23 @@
                     return;
                 }
                 wrapF(n);
-                const mid = W / 2, half = Math.max(ITEM, W / 2 - chipW / 2);
-                const H = Math.max(1, half / ITEM - 1); // the focus's neighbours a pitch apart: half/(H + 1) = ITEM
+                const mid = W / 2;
+                let half = Math.max(ITEM, W / 2 - chipW / 2);
+                let H = Math.max(1, half / ITEM - 1); // the focus's neighbours a pitch apart: half/(H + 1) = ITEM
+                // THE RING USES THE WHOLE STRIP (1 Dec 2026, Tom: "The footer should use the full width, it is being
+                // clipped"). With the horizon at the strip's ends a ring of n chips never got there: the chip farthest
+                // round (n/2 from the focus) stood at (n/2)/(H + n/2) of the way, and the chips went out at 0.15 of
+                // their size well before that, so the strip's outer third stood empty at each end and the ring read as
+                // cut off. It is the same line read from the same vantage, with the horizon moved out past the ends
+                // until the far side of the ring lands on them: E is where the farthest chip is to stand (the strip's
+                // end, less any pinned button's room and a small chip's half), and H is solved so that it does while
+                // the focus's neighbours stay a pitch apart (E(H + m)/(m(H + 1)) = ITEM, m = n/2). `half` is then the
+                // horizon's distance, past the end. A strip too narrow for that keeps the old reading.
+                const m = n / 2, E = W / 2 - (+strip.dataset.inset || 0) - 6 - 0.2 * chipW;
+                if (E > ITEM * 1.05 && ITEM * m > E * 1.02) {
+                    H = Math.max(0.25, m * (E - ITEM) / (ITEM * m - E));
+                    half = E * (H + m) / m;
+                }
                 geo = { mid, half, H, n };
                 const X = d => LINE.x(d / H) * half;
                 btns.forEach((b, k) => {
@@ -57116,8 +57147,8 @@
                     let d = k - f;
                     d -= Math.round(d / n) * n; // the nearer way round
                     const x = X(d), room = Math.min(X(d + 1) - x, x - X(d - 1)), sc = Math.min(1, room / (chipW + 4));
-                    if (sc < 0.15) {
-                        b.style.setProperty('--ring-s', '0.15'); // so it comes back small
+                    if (sc < RING_GONE) {
+                        b.style.setProperty('--ring-s', String(RING_GONE)); // so it comes back small
                         b.style.display = 'none';
                         return;
                     }
