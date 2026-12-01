@@ -261,7 +261,7 @@ compatibly.
   should be used by default. draw repos uses the old ring. update it to the new ring."; THE RING READ FROM ONE VANTAGE at
   `makeRing`): every bar made by `makeRing` (the top bar, the edit view's footer, each strip mode, the animation's chips)
   lays chip k at d = k − f from the focus f, on the line chart x = s/(1 + |s|) with s = d/H (no square root, no trig, the
-  strip's ends the horizon), each chip drawn smaller as its room shrinks (`--ring-s`, gone below 0.15), and is a plain
+  strip's ends the horizon until 1 Dec 2026, see the foot's item below), each chip drawn smaller as its room shrinks (`--ring-s`, gone below `RING_GONE`), and is a plain
   centred row, nothing turning, whenever the chips' own widths fit side by side. `focus(i)` and `__ring.focus` are in chips;
   `__ring.angle` is kept as a name for the same number. The shape browser follows the same law since the same day (Tom:
   "update the shape browser to the new ring to."; THE SHAPE BROWSER IS THE RING READ FROM ONE VANTAGE TOO at `currentAngle`):
@@ -491,7 +491,13 @@ compatibly.
   animation's bar and the AI's; gold while the foot is away, remembered (`tangent.footOffV1`), and a press on one of the
   ring's buttons brings the foot back. The strip's mode is not touched. `window.__foot` (`set`, `off`) for the checks.
   The top ring counts the room under the two pinned buttons as taken (`data-inset`), so its row stands between them. A
-  strip tile's name is over its picture (`.anim-tile .cap`, `order: -1`).
+  strip tile's name was put over its picture, and then taken off its face (the same day: "Text is still being shown on the
+  icons in two different ways. Only show text on the icons tooltip popup."): `.anim-tile .cap` stays in the tile, not
+  shown, and the name is the popup's alone. The foot has no plate ("Remove the background from the footer":
+  `.shape-scroller` and `.add-strip` are transparent). A ring uses the whole strip ("The footer should use the full
+  width, it is being clipped"; THE RING USES THE WHOLE STRIP at `makeRing`, and the shape browser's `layoutCarousel`):
+  the horizon is moved out past the strip's ends until the chip farthest round stands on them, the focus's neighbours
+  still a pitch apart, and a chip is drawn down to 0.06 of its size (`RING_GONE`; it was 0.15).
 - Comments explain *why*, at length. Keep the voice.
 
 ## Testing

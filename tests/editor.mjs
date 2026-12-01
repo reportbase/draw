@@ -46,12 +46,29 @@ try {
      from the grid still adds its shape. */
   /* The foot is shown and hidden by a button in the upper left, and a strip tile's name is over its picture (1 Dec 2026,
      Tom: "On the bottom toolbar, show name above icon, not belo. Show button in upper left to show hide"). */
-  await step('the foot: a button in the upper left puts it away and brings it back, and a tile\'s name is over its picture', async () => {
+  await step('the foot: a button in the upper left puts it away and brings it back, and a tile says its name only in the popup', async () => {
     await page.evaluate(() => window.__strip.open('grid'));
     await page.waitForFunction(() => document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile .cap'));
     const at = await page.evaluate(() => { const t = document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile'), c = t.querySelector('.cap').getBoundingClientRect(), g = t.querySelector('svg').getBoundingClientRect(),
       b = document.getElementById('bFoot').getBoundingClientRect(); return { cap: c.bottom, glyph: g.top, bx: b.left, by: b.top, w: innerWidth }; });
-    if (!(at.cap <= at.glyph + 0.5)) throw new Error('the tile\'s name is not over its picture: ' + JSON.stringify(at));
+    // (the same day, later: "Only show text on the icons tooltip popup": the word is not on the tile at all; its name
+    // comes in the popup over it)
+    const face = await page.evaluate(() => { const t = document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile'), c = t.querySelector('.cap').getBoundingClientRect(); return { w: c.width, h: c.height, text: t.querySelector('.cap').textContent }; });
+    if (face.w > 1.5 || face.h > 1.5 || !face.text) throw new Error('a tile still shows its word on its face: ' + JSON.stringify(face));
+    await page.hover('.add-strip .controls[data-mode="grid"] .anim-tile');
+    const tip = await page.evaluate(() => window.__buttonName());
+    if (!tip || !tip.name) throw new Error('a tile pointed at says no name: ' + JSON.stringify(tip));
+    await page.mouse.move(640, 300);
+    // no plate behind the foot, and a ring of more tiles than fit goes out to both ends of the strip ("Remove the
+    // background from the footer. The footer should use the full width, it is being clipped.")
+    await page.evaluate(() => window.__strip.open('fill'));
+    await page.waitForFunction(() => document.querySelectorAll('.add-strip .controls.on > .icon-btn').length > 20);
+    const span = await page.evaluate(() => { const xs = [...document.querySelectorAll('.add-strip .controls.on > .icon-btn')].filter(b => b.style.display !== 'none').map(b => b.getBoundingClientRect()).filter(r => r.width > 0);
+      return { left: Math.min(...xs.map(r => r.left)) / innerWidth, right: Math.max(...xs.map(r => r.right)) / innerWidth,
+        bg: getComputedStyle(document.getElementById('addStrip')).backgroundColor, bg2: getComputedStyle(document.getElementById('shapeScroller')).backgroundColor }; });
+    if (!(span.left < 0.06 && span.right > 0.94)) throw new Error('the ring stops short of the strip\'s ends: ' + JSON.stringify(span));
+    if (!/rgba\(0, 0, 0, 0\)|transparent/.test(span.bg) || !/rgba\(0, 0, 0, 0\)|transparent/.test(span.bg2)) throw new Error('the foot has a plate: ' + JSON.stringify(span));
+    await page.evaluate(() => window.__strip.open('grid'));
     if (!(at.bx < 20 && at.by < 40)) throw new Error('the foot\'s button is not in the upper left: ' + JSON.stringify(at));
     const shown = () => page.evaluate(() => ({ off: window.__foot.off, strip: getComputedStyle(document.getElementById('addStrip')).display, pressed: document.getElementById('bFoot').getAttribute('aria-expanded') }));
     await page.click('#bFoot');
