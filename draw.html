@@ -2943,6 +2943,14 @@
                     #animBar .ab-chip svg { width: 20px; height: 20px; flex: 0 0 auto; pointer-events: none; }
                     #animBar .ab-chip .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
                     #animBar .ab-chip.on { background: var(--gold); color: #14141a; border-color: var(--gold); }
+                    /* A PRESS BESIDE THE BUTTONS IS THE DRAWING'S (1 Dec 2026, Tom: "the mouse events are not being passed to
+                       the main canvas if not interacting with the buttons"). The bars have no plates and the drawing runs
+                       under them, but each bar was still a box as wide as the window that took every press, wheel and
+                       hover landing between its buttons: the drawing could be seen there and not touched. A bar takes
+                       nothing itself now; its buttons, tiles and fields do, and anything else goes to the canvas under
+                       it. A ring is turned by a drag that starts on one of its chips. */
+                    .topbar, .topbar .controls, .shape-scroller, .add-strip, .add-strip .controls { pointer-events: none; }
+                    .topbar > button, .topbar .controls > :not(.spacer), .shape-scroller > *, .add-strip .controls > * { pointer-events: auto; }
                     /* THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE TOO (1 Dec 2026, Tom: "to footer is still not
                        transparent. i've asked numerous times for this. what is wrong/"). What was wrong: the strip, the
                        tool strips and the animation's bar had all lost their plates, but while a morph is live the canvas
