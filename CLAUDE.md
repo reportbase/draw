@@ -484,6 +484,14 @@ compatibly.
 - A pinch selects nothing (the same day, A PINCH SELECTS NOTHING; "pinching should not select objects"): when the second
   finger lands the first finger's press is spent and the selection put back as it stood before it (`_pressSelBefore`).
 - A tile with no name, count or note has no tip ("Remove tool tip long press to change name").
+- The foot is shown and hidden by a button (1 Dec 2026, THE FOOT IS SHOWN AND HIDDEN in `draw.html`; Tom: "On the bottom
+  toolbar, show name above icon, not belo. Show button in upper left to show hide. Bottom toolbar, the same as games
+  header"): `#bFoot`, pinned in the top bar's upper left as the menu's button is in its upper right (a direct child of
+  `.topbar`, not one of the ring's), toggles `body.foot-off`, which hides the drawing's strip, a tool's strip, the
+  animation's bar and the AI's; gold while the foot is away, remembered (`tangent.footOffV1`), and a press on one of the
+  ring's buttons brings the foot back. The strip's mode is not touched. `window.__foot` (`set`, `off`) for the checks.
+  The top ring counts the room under the two pinned buttons as taken (`data-inset`), so its row stands between them. A
+  strip tile's name is over its picture (`.anim-tile .cap`, `order: -1`).
 - Comments explain *why*, at length. Keep the voice.
 
 ## Testing

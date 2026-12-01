@@ -1918,6 +1918,18 @@
                 button#gearBtn.icon-btn { position: absolute; right: 8px; top: calc(50% + 1px); transform: translateY(-50%); z-index: 300; }
                 /* (its chip is the bar's own: "The menu button itself should have the same style as the buttons on the toolbar") */
                 button#gearBtn.icon-btn:hover { transform: translateY(-50%); }
+                /* THE FOOT'S BUTTON, the menu's twin at the other end: pinned over the ring in the upper left, the bar's own
+                   chip, gold while the foot is put away (so a page with no foot says where it went). */
+                button#bFoot.icon-btn { position: absolute; left: 8px; top: calc(50% + 1px); transform: translateY(-50%); z-index: 300; }
+                button#bFoot.icon-btn:hover { transform: translateY(-50%); }
+                /* THE FOOT PUT AWAY: everything that stands at the foot of the scene view goes, and the canvas has the
+                   room (the shape bar's margin is what kept it; resizeCanvas is run after). !important as chrome-off's
+                   rule is, for the modes' more specific ones. */
+                body.foot-off .shape-bar,
+                body.foot-off .shape-scroller,
+                body.foot-off .add-strip,
+                body.foot-off #animBar,
+                body.foot-off #aiBar { display: none !important; }
                 /* The settings panel is the topmost layer in the app, above the edit bar, the
                    shape bar and every popover. It was already above them by declaration order,
                    but on nothing more than "no one else set a z-index" — one stacking context
@@ -2921,10 +2933,11 @@
                        ANIMATION'S CONTROLS ARE A TABLE, NOT A BAR). */
                     body.morphing #shapeBar { display: flex; height: 0; min-height: 0; padding: 0; overflow: hidden; margin-bottom: 104px; }
                     body.morphing.anim-bar #shapeBar { margin-bottom: calc(104px + var(--anim-h, 52px)); }
-                    /* a tile of the animation's strips is a picture with its word under it */
+                    /* a tile of the strips is a picture with its word over it (1 Dec 2026, Tom: "On the bottom toolbar, show
+                       name above icon, not belo": the word was under the picture, where a finger pressing the tile covers it) */
                     .add-strip > .controls > .anim-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--fg); }
                     .add-strip > .controls > .anim-tile svg { width: 36px; height: 36px; }
-                    .add-strip > .controls > .anim-tile .cap { font: 10px system-ui, sans-serif; color: var(--fg-muted); line-height: 1; }
+                    .add-strip > .controls > .anim-tile .cap { order: -1; font: 10px system-ui, sans-serif; color: var(--fg-muted); line-height: 1; }
                     .add-strip > .controls > .anim-tile.on .cap { color: var(--gold); }
                     /* The edit footer, hidden by the canvas long-press. Edit mode is where the drawing wants
                        the whole window — you are inside one shape, working close — and the footer is the
@@ -3160,6 +3173,7 @@
                       /* Pinned to the RIGHT so it never spins out of reach: settings is the way out of
                          any mess, and a ring has no fixed slots to keep it in. */
                       button#gearBtn.icon-btn { top: calc(50% + 4px); }
+                      button#bFoot.icon-btn { top: calc(50% + 4px); }
                       /* The lock gets the mirror treatment on the left, and for the same reason: the ring
                          has no fixed slots, and "spin the bar to find the lock" is not a thing anyone
                          would guess either. */
@@ -3841,6 +3855,14 @@
         <button id="gearBtn" class="icon-btn" title="settings" aria-label="Settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                 <path d="M4 6.5h16M4 12h16M4 17.5h16"/>
+            </svg>
+        </button>
+        <!-- THE FOOT'S BUTTON (1 Dec 2026, Tom: "Show button in upper left to show hide", of the bottom toolbar, "the same
+             as games header"): pinned in the bar's upper left as the menu's is in its upper right, where the games
+             page keeps the button that brings its bottom row. See THE FOOT IS SHOWN AND HIDDEN in the script. -->
+        <button id="bFoot" class="icon-btn" title="hide the bottom toolbar" aria-label="Bottom toolbar" aria-controls="addStrip" aria-expanded="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 14.5h17"/><path d="M7.5 17h.01M12 17h.01M16.5 17h.01"/>
             </svg>
         </button>
     </div>
@@ -57065,9 +57087,13 @@
                 // offsetWidth); a hidden one is taken at the widest chip's width; and a chip's size is written before it is shown.
                 const ws = btns.map(b => (b.style.display === 'none' ? 0 : b.offsetWidth) || chipW);
                 const sum = ws.reduce((a, w) => a + w, 0);
-                if (sum + (n - 1) * GAP_MIN <= W - 2 * GAP_MIN) { // they fit: one even row, centred
+                // a strip with a button pinned over each end (the top bar: the foot's and the menu's) counts that room as
+                // taken, so a row that would only just fit does not stand its first and last chips under them; it is
+                // a ring then, and a ring runs under them as it turns (`data-inset`, the room at each end)
+                const inset = +strip.dataset.inset || 0;
+                if (sum + (n - 1) * GAP_MIN <= W - 2 * GAP_MIN - 2 * inset) { // they fit: one even row, centred
                     f = 0;
-                    const g = Math.max(GAP_MIN, Math.min(GAP, (W - sum) / (n + 1)));
+                    const g = Math.max(GAP_MIN, Math.min(GAP, (W - 2 * inset - sum) / (n + 1)));
                     let x = (W - sum - (n - 1) * g) / 2;
                     btns.forEach((b, i) => {
                         b.style.setProperty('--ring-s', '1');
@@ -57393,6 +57419,7 @@
             // lock, Shapes, Draw and Fill whole.
             // (the lock led the ring from 15 Nov 2026; it is the menu's since the 16th, THE LOCK IS THE MENU'S, and is held off the bar above)
         }
+        document.querySelector('.topbar .controls').dataset.inset = '44';
         const _topRing = makeRing(document.querySelector('.topbar .controls'));
         if (_topRing)
             _topRing.focus(1); // (the second chip at the focus, so Shapes, Draw and Fill are the three drawn largest; 27 Nov 2026, the new ring: a half-way focus left none at full size)
@@ -59030,6 +59057,50 @@
             };
         })();
 
+        // THE FOOT IS SHOWN AND HIDDEN (1 Dec 2026, Tom: "Show button in upper left to show hide", with "On the bottom
+        // toolbar, show name above icon" and "Bottom toolbar, the same as games header"). The foot of the scene view
+        // (the drawing's strip, a tool's strip, the animation's bar, the AI's) takes a sixth of a phone's screen and
+        // could only be turned to something else, never put away: the hold that hid the bars went on 13 Nov, and the
+        // tour is the one thing left that hides them. So a button, pinned in the upper left as the menu's is in the
+        // upper right, where the games page keeps the button for its bottom row. A press puts the foot away and the
+        // drawing has the room; a press brings it back as it was (the strip's mode is not touched, only not shown).
+        // A press on one of the top bar's own buttons brings it back too, since what such a button does is said at
+        // the foot and a press that showed nothing would look like a button that does nothing. It is remembered,
+        // as the lock is. window.__foot is for the checks.
+        (function() {
+            const b = $('bFoot'), KEY = 'tangent.footOffV1';
+            if (!b)
+                return;
+            function set(off, quiet) {
+                off = !!off;
+                if (document.body.classList.contains('foot-off') === off)
+                    return;
+                document.body.classList.toggle('foot-off', off);
+                b.classList.toggle('active', off);
+                b.setAttribute('aria-expanded', String(!off)); // not aria-pressed: that is how a top-bar button says its strip is up
+                b.title = off ? 'show the bottom toolbar' : 'hide the bottom toolbar';
+                try {
+                    localStorage.setItem(KEY, off ? '1' : '0');
+                } catch (_) {}
+                if (typeof resizeCanvas === 'function')
+                    resizeCanvas();
+                if (!quiet)
+                    drawAll();
+            }
+            b.addEventListener('click', () => set(!document.body.classList.contains('foot-off')));
+            document.addEventListener('click', e => {
+                if (document.body.classList.contains('foot-off') && e.target && e.target.closest && e.target.closest('.topbar .controls .icon-btn'))
+                    set(false);
+            }, true);
+            window.__foot = { set, get off() { return document.body.classList.contains('foot-off'); } };
+            let was = '';
+            try {
+                was = localStorage.getItem(KEY) || '';
+            } catch (_) {}
+            if (was === '1')
+                setTimeout(() => set(true), 0);
+        })();
+
         // THE BUTTONS SAY THEIR NAMES (13 Nov 2026, Tom: "The header buttons should show button title", and "what do
         // you think?" to a label under every icon, a name that pops up, or both). The top bar is thirty icons with no
         // words, and what each one is was told only by its title: a sentence, which a mouse sees after a second's
@@ -59056,7 +59127,7 @@
                 bDrawLine: 'Straight lines', bDrawShape: 'Drag out a shape', bPlot: 'Plot a formula', bText: 'Text',
                 bAi: 'AI', bArrows: 'Line', bDrawMenu: 'Draw', bAlign: 'Align', bGroup: 'Group', bMergeTop: 'Merge', bOrder: 'Order', bSelStrip: 'Selection', bArrangeOpen: 'Arrange',
                 bMorphOpen: 'Morph', bTools: 'Mirror', bRead: 'Reading', bGrid: 'Grid', bTourStrip: 'Tour',
-                bStyle: 'Fill', bLine: 'Outline', bDesc: 'Name and note', bFit: 'Fit to view', gearBtn: 'Settings',
+                bStyle: 'Fill', bLine: 'Outline', bDesc: 'Name and note', bFit: 'Fit to view', gearBtn: 'Settings', bFoot: 'Footer',
                 // the edit view's bar
                 bLockEdit: 'Lock', bCancelEdit: 'Close', bUndoEdit: 'Undo', bRedoEdit: 'Redo',
                 bLeafVH: 'Tangent construction', bAutoEdit: 'Walk the contour', bCascadeEdit: 'Cascade dial',
