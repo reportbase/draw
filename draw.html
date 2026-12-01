@@ -2888,7 +2888,9 @@
                     #animBar {
                       display: none; position: fixed; left: 0; right: 0; bottom: 104px; z-index: 27;
                       align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 6px 12px;
-                      background: var(--bar-bg); border-top: 1px solid var(--bar-line);
+                      /* No plate behind it either (1 Dec 2026, Tom: "Remove the background from the footer", then, after 3d's,
+                         the games page's and wander's, "do thesae for draw"): the animation's bar is part of the foot. */
+                      background: transparent;
                     }
                     /* …while the strip shows one of its chips' values (body.anim-bar, set with the strip's mode). The strip
                        closed, or turned to something else (Fill, the selection), takes the bar with it (15 Nov 2026, Tom:
