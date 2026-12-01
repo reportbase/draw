@@ -374,3 +374,13 @@ ring; one that starts between chips does not, since it is no longer the bar's.
 
 Checked: the morph part's "the animation's bar and strip" step. Not checked on a phone in the hand.
 
+
+## 1 Dec 2026: the drawing runs under the foot while a morph is live
+
+Tom: "to footer is still not transparent. i've asked numerous times for this. what is wrong/". Every plate had gone
+(the strip's, the tool strips', the animation bar's) and outside a morph the drawing showed through the foot. In a morph
+it did not, and not for a plate: `#shapeBar`, empty since the morph bar went, was kept for its margin, 104px and the
+animation bar's height, which ended the canvas above the bar and the strip. On a phone that was the canvas stopping at
+580 of 780 pixels, with the page's dark ground under the buttons. The margin is gone (`body.morphing #shapeBar` is not
+shown); the canvas is the window's height in a morph, and the bar and strip stand over the drawing. Measured on a 390 by
+780 window with a drawing zoomed past the edges: the canvas's foot at 780, the drawing behind every button.
