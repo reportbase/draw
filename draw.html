@@ -2943,12 +2943,15 @@
                     #animBar .ab-chip svg { width: 20px; height: 20px; flex: 0 0 auto; pointer-events: none; }
                     #animBar .ab-chip .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
                     #animBar .ab-chip.on { background: var(--gold); color: #14141a; border-color: var(--gold); }
-                    /* The shape bar keeps its place in the page's column while a morph is live: it is what makes the canvas
-                       end above the animation's bar and the strip (its margin is their height), so the drawing is never
-                       under them. It is that margin and nothing else; the morph bar it held is gone (14 Nov 2026, THE
-                       ANIMATION'S CONTROLS ARE A TABLE, NOT A BAR). */
-                    body.morphing #shapeBar { display: flex; height: 0; min-height: 0; padding: 0; overflow: hidden; margin-bottom: 104px; }
-                    body.morphing.anim-bar #shapeBar { margin-bottom: calc(104px + var(--anim-h, 52px)); }
+                    /* THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE TOO (1 Dec 2026, Tom: "to footer is still not
+                       transparent. i've asked numerous times for this. what is wrong/"). What was wrong: the strip, the
+                       tool strips and the animation's bar had all lost their plates, but while a morph is live the canvas
+                       itself stopped short of them. The shape bar, empty since 14 Nov, was kept in the page's column for
+                       its margin alone, the height of the bar and the strip, "so the drawing is never under them": so
+                       behind a transparent foot there was the page's own dark ground and no drawing, which looks exactly
+                       like a plate. The margin is gone; the canvas has the whole window in a morph as it has out of
+                       one, and the bar and the strip stand over the drawing. */
+                    body.morphing #shapeBar { display: none; }
                     /* a tile of the strips is a picture with its word over it (1 Dec 2026, Tom: "On the bottom toolbar, show
                        name above icon, not belo": the word was under the picture, where a finger pressing the tile covers it) */
                     .add-strip > .controls > .anim-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--fg); }
