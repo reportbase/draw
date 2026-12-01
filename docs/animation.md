@@ -358,3 +358,19 @@ centre it there, and a chip just pressed is in view anyway.
 Play and the time's reading had been put on the chips' row to leave the slider alone; they are the slider's, so `#abT`
 is play, the slider (up to 640px) and the reading, centred together, and `#abRow` is the chips' ring and nothing else.
 
+## 1 Dec 2026: the chips are glyphs, and the bar is nothing to press
+
+Tom, after the foot lost its plate and its words that day: "draw glyphs for chips and the background should be
+transparent, pass events to the footer if not interatcting with the buttons". The animation's chips were the one row of
+the foot still written out (Keys, Motion, Path, Physics, Ease, Timing, Effect, Export, Shape, Advanced, Exit), words in
+pills. Each is a picture now, 40 by 36 like a button of the top bar: two diamonds for the keys, a ball and its bounces,
+a line with a dot and an arrow, a ball falling to a floor, an ease curve on its axes, a stopwatch, a spark, an arrow out
+of a tray, a pentagon, three sliders, a cross. The word is still in the chip (`.cap`, not shown, and the `aria-label`),
+so the checks that read a chip's text read what they did, and the name comes in the popup the top bar's buttons use
+(`BUTTONS` in THE BUTTONS SAY THEIR NAMES takes `#animBar .ab-chip`). The bar has no plate (it went earlier the same
+day) and takes no press: `#animBar` is `pointer-events: none` and its buttons, the slider, the reading and the dials
+are `auto`, so a press beside the chips lands on what is under the bar. A drag that starts on a chip still turns the
+ring; one that starts between chips does not, since it is no longer the bar's.
+
+Checked: the morph part's "the animation's bar and strip" step. Not checked on a phone in the hand.
+

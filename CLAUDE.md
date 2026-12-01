@@ -494,7 +494,7 @@ compatibly.
   strip tile's name was put over its picture, and then taken off its face (the same day: "Text is still being shown on the
   icons in two different ways. Only show text on the icons tooltip popup."): `.anim-tile .cap` stays in the tile, not
   shown, and the name is the popup's alone. The foot has no plate ("Remove the background from the footer":
-  `.shape-scroller` and `.add-strip` are transparent, and `#animBar` since "do thesae for draw"). A ring uses the whole strip ("The footer should use the full
+  `.shape-scroller` and `.add-strip` are transparent, and `#animBar` since "do thesae for draw"). The animation's chips are glyphs (the same day: "draw glyphs for chips and the background should be transparent, pass events to the footer if not interatcting with the buttons"; THE CHIPS ARE GLYPHS in the styles): each `.ab-chip` is an svg with its word kept in a hidden `.cap` and as its `aria-label`, the name the popup says; a new chip needs a glyph. `#animBar` takes no press itself (`pointer-events: none`; its buttons, slider and dials do). A ring uses the whole strip ("The footer should use the full
   width, it is being clipped"; THE RING USES THE WHOLE STRIP at `makeRing`, and the shape browser's `layoutCarousel`):
   the horizon is moved out past the strip's ends until the chip farthest round stands on them, the focus's neighbours
   still a pitch apart, and a chip is drawn down to 0.06 of its size (`RING_GONE`; it was 0.15).

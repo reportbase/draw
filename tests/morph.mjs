@@ -1037,10 +1037,15 @@ T.current = 'the animation\'s bar and strip';
     const lay = pg => pg.evaluate(() => { const s = document.getElementById('morphT').getBoundingClientRect(), row = document.getElementById('abT').getBoundingClientRect();
       const chips = [...document.querySelectorAll('#abChips .ab-chip')], seen = chips.filter(b => b.style.display !== 'none');
       return { w: Math.round(s.width), mid: Math.round(s.left + s.width / 2), alone: [...document.getElementById('abT').children].map(e => e.id).join() === 'abPlay,morphT,morphTVal,morphTickList' && document.getElementById('abRow').children.length === 1 && row.bottom <= document.getElementById('abRow').getBoundingClientRect().top + 1,
-        widths: [...new Set(chips.map(b => b.offsetWidth).filter(Boolean))].length, widest: Math.max(...chips.map(b => b.scrollWidth)) <= chips[0].offsetWidth, seen: seen.map(b => b.textContent).join() }; });
+        widths: [...new Set(chips.map(b => b.offsetWidth).filter(Boolean))].length, widest: Math.max(...chips.map(b => b.scrollWidth)) <= chips[0].offsetWidth, seen: seen.map(b => b.textContent).join(),
+        // THE CHIPS ARE GLYPHS (1 Dec 2026): each a picture with its word kept unseen, the chip in the middle of the ring,
+        // and a press on the bar beside its buttons landing on something that is not the bar's
+        glyphs: chips.every(b => b.querySelector('svg') && b.getAttribute('aria-label') === b.textContent && b.querySelector('.cap').offsetWidth <= 1),
+        centre: seen.map(b => [Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - innerWidth / 2), b.textContent]).sort((p, q) => p[0] - q[0])[0][1],
+        through: (e => !!e && !e.closest('#animBar'))(document.elementFromPoint(3, row.top + row.height / 2)) }; });
     const wide = await (async () => { await ap.evaluate(() => { window.__box.select([0, 1]); document.getElementById('bMorphLive').click(); }); await ap.waitForTimeout(700);
       const r = await lay(ap); await ap.click('#abExit'); await ap.waitForTimeout(400); return r; })();
-    if (wide.w !== 640 || Math.abs(wide.mid - 640) > 6 || !wide.alone || wide.widths !== 1 || !wide.widest || wide.seen !== 'Keys,Motion,Path,Physics,Ease,Timing,Effect,Export,Shape,Advanced,Exit')
+    if (wide.w !== 640 || Math.abs(wide.mid - 640) > 6 || !wide.alone || wide.widths !== 1 || !wide.widest || !wide.glyphs || !wide.through || wide.seen !== 'Keys,Motion,Path,Physics,Ease,Timing,Effect,Export,Shape,Advanced,Exit')
       throw new Error('the bar on a wide screen: ' + JSON.stringify(wide));
     const pc = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true });
     const pp = await pc.newPage();
@@ -1054,12 +1059,13 @@ T.current = 'the animation\'s bar and strip';
     await pp.waitForTimeout(700);
     const ph0 = await lay(pp);
     const rb = await pp.locator('#abChips').boundingBox();
-    await pp.mouse.move(rb.x + rb.width - 20, rb.y + rb.height / 2); await pp.mouse.down();
+    // (the drag starts on the chip in the middle: the bar between its chips is no longer the bar's to take)
+    await pp.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2); await pp.mouse.down();
     await pp.mouse.move(rb.x + 20, rb.y + rb.height / 2, { steps: 8 }); await pp.mouse.up();
     await pp.waitForTimeout(900);
     const ph1 = await lay(pp);
     await pc.close();
-    if (!(ph0.w >= 240 && ph0.w <= 390) || Math.abs(ph0.mid - 195) > 8 || !ph0.alone || ph0.widths !== 1 || ph0.seen.split(',').length >= 11 || !/^Keys/.test(ph0.seen) || ph1.seen === ph0.seen)
+    if (!(ph0.w >= 240 && ph0.w <= 390) || Math.abs(ph0.mid - 195) > 8 || !ph0.alone || ph0.widths !== 1 || !/^Keys/.test(ph0.seen) || ph1.centre === ph0.centre || !ph0.glyphs || !ph0.through)
       throw new Error("the bar on a phone: " + JSON.stringify({ ph0, ph1 }));
   } catch (e) {
     failures.push(`[animation bar] ${e.message.split('\n')[0]}`);
