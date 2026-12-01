@@ -2915,7 +2915,7 @@
                     #animBar #abT .val { color: var(--gold); font: 12px 'DM Mono', monospace; min-width: 42px; flex: 0 0 auto; }
                     #animBar #abRow { display: flex; align-items: center; min-width: 0; }
                     #animBar .ab-chips { flex: 1 1 auto; min-width: 0; height: 40px; }
-                    #animBar .ab-chips > .ab-chip { width: var(--ab-w, auto); height: 32px; margin: -16px 0 0 calc(var(--ab-w, 64px) / -2); white-space: nowrap; text-align: center; }
+                    #animBar .ab-chips > .ab-chip { width: var(--ab-w, auto); height: 36px; margin: -18px 0 0 calc(var(--ab-w, 40px) / -2); white-space: nowrap; text-align: center; }
                     /* the lit chip's dials (an effect's strength, a trail's length, gravity and wind, the lag): a small
                        panel standing on the bar, over the foot of the drawing, as the shape tool's stands on the strip */
                     #animBar #abDials {
@@ -2926,10 +2926,22 @@
                     #animBar #abDials.on { display: flex; }
                     #animBar #abDials label { display: flex; align-items: center; gap: 6px; }
                     #animBar #abDials input[type=range] { width: 120px; accent-color: var(--gold); }
+                    /* THE CHIPS ARE GLYPHS (1 Dec 2026, Tom: "draw glyphs for chips and the background should be transparent,
+                       pass events to the footer if not interatcting with the buttons"). A chip was a word in a pill, the
+                       one row of the foot still written out; it is a picture now, as the top bar's buttons are, and says
+                       its name in the popup over it (THE BUTTONS SAY THEIR NAMES). The word stays in the chip, not
+                       shown, for a reader of the page and for the checks. The bar itself is nothing to press: it has no
+                       plate, and a press that lands on it and not on a button, the slider or a dial goes through to
+                       what is under it. */
+                    #animBar { pointer-events: none; }
+                    #animBar button, #animBar input, #animBar select, #animBar label, #animBar #abDials, #animBar #morphTVal { pointer-events: auto; }
                     #animBar .ab-chip {
-                      font: 12px system-ui, sans-serif; padding: 0 11px; border-radius: 16px; cursor: pointer;
+                      font: 12px system-ui, sans-serif; padding: 0; border-radius: 12px; cursor: pointer;
+                      display: inline-flex; align-items: center; justify-content: center; min-width: 40px;
                       color: var(--fg); background: var(--chip-bg); border: 1px solid var(--chip-line);
                     }
+                    #animBar .ab-chip svg { width: 20px; height: 20px; flex: 0 0 auto; pointer-events: none; }
+                    #animBar .ab-chip .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
                     #animBar .ab-chip.on { background: var(--gold); color: #14141a; border-color: var(--gold); }
                     /* The shape bar keeps its place in the page's column while a morph is live: it is what makes the canvas
                        end above the animation's bar and the strip (its margin is their height), so the drawing is never
@@ -7033,17 +7045,17 @@
         <!-- the chips, on a ring of their own -->
         <div id="abRow">
             <div class="controls ab-chips" id="abChips">
-                <button type="button" class="icon-btn ab-chip" data-anim="keys" title="the poses the animation passes through: tap one to stand on it, add the pose you are looking at, take one away; the dial moves the key you stand on to another time">Keys</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="motion" title="a physical motion for the animated shape: bounce, fall, swing, spring, roll, throw, sway, pop, drift">Motion</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="path" title="a path for the animated shape to ride: draw one, or ride a line of the drawing; along or there and back; the trail it leaves">Path</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="physics" title="gravity and wind, for every physical motion in the scene">Physics</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="ease" title="how it moves from one key to the next">Ease</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="timing" title="how long a loop takes, and how long it rests on each key">Timing</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="fx" title="an effect on the outline's detail">Effect</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="export" title="save or share the animation: video, GIF, animated SVG, scene file, link, embed code">Export</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="shape" title="the selected animated shape's own settings: its speed, its spin, a trail and an effect of its own, copies, its place on the clock">Shape</button>
-                <button type="button" class="icon-btn ab-chip" data-anim="adv" title="the timeline, onion skin, keep this pose, frames a second, detail lag">Advanced</button>
-                <button type="button" class="icon-btn ab-chip" id="abExit" title="end the animation and put its keys back where they were">Exit</button>
+                <button type="button" class="icon-btn ab-chip" data-anim="keys" title="the poses the animation passes through: tap one to stand on it, add the pose you are looking at, take one away; the dial moves the key you stand on to another time" aria-label="Keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l4 5-4 5-4-5z"/><path d="M17 7l4 5-4 5-4-5z" fill="currentColor"/></svg><span class="cap">Keys</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="motion" title="a physical motion for the animated shape: bounce, fall, swing, spring, roll, throw, sway, pop, drift" aria-label="Motion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19c2-12 6-12 8 0 1.5-7 4-7 5 0 .8-4 2.5-4 3 0" /><circle cx="7" cy="6" r="2" fill="currentColor"/></svg><span class="cap">Motion</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="path" title="a path for the animated shape to ride: draw one, or ride a line of the drawing; along or there and back; the trail it leaves" aria-label="Path"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18c0-8 6-2 8-8s6-4 8-4"/><circle cx="4" cy="18" r="1.8" fill="currentColor"/><path d="M17 3.5l3.2 2.5-3.2 2.5"/></svg><span class="cap">Path</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="physics" title="gravity and wind, for every physical motion in the scene" aria-label="Physics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5.5" r="2.5"/><path d="M12 10v9M8 15.5l4 4 4-4"/><path d="M3 21h18"/></svg><span class="cap">Physics</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="ease" title="how it moves from one key to the next" aria-label="Ease"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M4 20c8 0 8-14 16-14"/></svg><span class="cap">Ease</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="timing" title="how long a loop takes, and how long it rests on each key" aria-label="Timing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l3 2M9.5 3h5"/></svg><span class="cap">Timing</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="fx" title="an effect on the outline's detail" aria-label="Effect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z"/><path d="M18.5 15v5M16 17.5h5"/></svg><span class="cap">Effect</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="export" title="save or share the animation: video, GIF, animated SVG, scene file, link, embed code" aria-label="Export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg><span class="cap">Export</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="shape" title="the selected animated shape's own settings: its speed, its spin, a trail and an effect of its own, copies, its place on the clock" aria-label="Shape"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 6-3 10H7L4 9z"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg><span class="cap">Shape</span></button>
+                <button type="button" class="icon-btn ab-chip" data-anim="adv" title="the timeline, onion skin, keep this pose, frames a second, detail lag" aria-label="Advanced"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="17" r="2" fill="currentColor"/></svg><span class="cap">Advanced</span></button>
+                <button type="button" class="icon-btn ab-chip" id="abExit" title="end the animation and put its keys back where they were" aria-label="Exit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="cap">Exit</span></button>
             </div>
         </div>
         <span id="abDials"></span>
@@ -59170,7 +59182,7 @@
             };
             // the strip's + and the library's tiles too (THE STRIP ADDS SHAPES TOO): a tile says its aria-label,
             // the shape's name, and the + says what it will do
-            const BUTTONS = '.topbar .icon-btn, .edit-bar .icon-btn, .add-strip .icon-btn', TILES = '.shape-tile';
+            const BUTTONS = '.topbar .icon-btn, .edit-bar .icon-btn, .add-strip .icon-btn, #animBar .ab-chip', TILES = '.shape-tile';
             const tip = document.createElement('div');
             tip.className = 'btn-name';
             tip.setAttribute('aria-hidden', 'true');
