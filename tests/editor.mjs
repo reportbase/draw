@@ -46,11 +46,10 @@ try {
      from the grid still adds its shape. */
   /* The foot is shown and hidden by a button in the upper left, and a strip tile's name is over its picture (1 Dec 2026,
      Tom: "On the bottom toolbar, show name above icon, not belo. Show button in upper left to show hide"). */
-  await step('the foot: a button in the upper left puts it away and brings it back, and a tile says its name only in the popup', async () => {
+  await step('the foot: a click on the empty drawing puts it away and brings it back, and a tile says its name only in the popup', async () => {
     await page.evaluate(() => window.__strip.open('grid'));
     await page.waitForFunction(() => document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile .cap'));
-    const at = await page.evaluate(() => { const t = document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile'), c = t.querySelector('.cap').getBoundingClientRect(), g = t.querySelector('svg').getBoundingClientRect(),
-      b = document.getElementById('bFoot').getBoundingClientRect(); return { cap: c.bottom, glyph: g.top, bx: b.left, by: b.top, w: innerWidth }; });
+    const at = await page.evaluate(() => { const t = document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile'), c = t.querySelector('.cap').getBoundingClientRect(), g = t.querySelector('svg').getBoundingClientRect(); return { cap: c.bottom, glyph: g.top, w: innerWidth }; });
     // (the same day, later: "Only show text on the icons tooltip popup": the word is not on the tile at all; its name
     // comes in the popup over it)
     const face = await page.evaluate(() => { const t = document.querySelector('.add-strip .controls[data-mode="grid"] .anim-tile'), c = t.querySelector('.cap').getBoundingClientRect(); return { w: c.width, h: c.height, text: t.querySelector('.cap').textContent }; });
@@ -69,14 +68,17 @@ try {
     if (!(span.left < 0.06 && span.right > 0.94)) throw new Error('the ring stops short of the strip\'s ends: ' + JSON.stringify(span));
     if (!/rgba\(0, 0, 0, 0\)|transparent/.test(span.bg) || !/rgba\(0, 0, 0, 0\)|transparent/.test(span.bg2)) throw new Error('the foot has a plate: ' + JSON.stringify(span));
     await page.evaluate(() => window.__strip.open('grid'));
-    if (!(at.bx < 20 && at.by < 40)) throw new Error('the foot\'s button is not in the upper left: ' + JSON.stringify(at));
-    const shown = () => page.evaluate(() => ({ off: window.__foot.off, strip: getComputedStyle(document.getElementById('addStrip')).display, pressed: document.getElementById('bFoot').getAttribute('aria-expanded') }));
-    await page.click('#bFoot');
-    let st = await shown(); if (!st.off || st.strip !== 'none' || st.pressed !== 'false') throw new Error('a press did not put the foot away: ' + JSON.stringify(st));
+    // (6 Dec 2026: the button in the upper left is gone; a click on the empty drawing puts the foot away and the next brings it back)
+    if (await page.evaluate(() => !!document.getElementById('bFoot'))) throw new Error("the foot's button is back");
+    const shown = () => page.evaluate(() => ({ off: window.__foot.off, strip: getComputedStyle(document.getElementById('addStrip')).display }));
+    const empty = await page.evaluate(() => { const cv = document.querySelector('canvas'), r = cv.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height * 0.4 }; });
+    await page.mouse.click(empty.x, empty.y);
+    let st = await shown(); if (!st.off || st.strip !== 'none') throw new Error('a click on the empty drawing did not put the foot away: ' + JSON.stringify(st));
     await page.click('#bStyle');                                 // a top-bar button's values are said at the foot: its press brings the foot back
     st = await shown(); if (st.off || st.strip === 'none') throw new Error('a top-bar button did not bring the foot back: ' + JSON.stringify(st));
-    await page.click('#bFoot'); await page.click('#bFoot');
-    st = await shown(); if (st.off || st.strip === 'none' || st.pressed !== 'true') throw new Error('a second press did not bring the foot back: ' + JSON.stringify(st));
+    await page.evaluate(() => window.__strip.open('grid'));
+    await page.mouse.click(empty.x, empty.y); await page.mouse.click(empty.x, empty.y);
+    st = await shown(); if (st.off || st.strip === 'none') throw new Error('a second click did not bring the foot back: ' + JSON.stringify(st));
     await page.evaluate(() => { window.__strip.open(null); try { localStorage.removeItem('tangent.footOffV1'); } catch (_) {} });
   });
   /* The top bar's buttons say their names (13 Nov 2026, Tom: "The header buttons should show button title"): under

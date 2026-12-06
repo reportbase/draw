@@ -484,6 +484,7 @@ compatibly.
 - A pinch selects nothing (the same day, A PINCH SELECTS NOTHING; "pinching should not select objects"): when the second
   finger lands the first finger's press is spent and the selection put back as it stood before it (`_pressSelBefore`).
 - A tile with no name, count or note has no tip ("Remove tool tip long press to change name").
+- The foot is put away by a click on the empty drawing (6 Dec 2026, Tom: "remove the upper left button to toggle the footer.", "clicking the main view off any object, should toggle the shapes footer bar", "doe the same for draw."; A CLICK ON THE EMPTY DRAWING DOES IT in `draw.html`): `#bFoot` is gone; a press on the canvas that meets no shape or handle and never travels toggles `body.foot-off`, and a press on a top-bar button brings the foot back; not while a drawing tool or a picking strip (`align`, `order`, `animPick`) is up, nor in the edit view or a live morph; not remembered. What the next item says of `#bFoot` describes 1 to 6 Dec.
 - The foot is shown and hidden by a button (1 Dec 2026, THE FOOT IS SHOWN AND HIDDEN in `draw.html`; Tom: "On the bottom
   toolbar, show name above icon, not belo. Show button in upper left to show hide. Bottom toolbar, the same as games
   header"): `#bFoot`, pinned in the top bar's upper left as the menu's button is in its upper right (a direct child of
