@@ -59241,8 +59241,14 @@
                 shown = b;
                 tip.textContent = name;
                 const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+                // THE NAME STANDS AT ONE HEIGHT (6 Dec 2026, Tom: "the tool tip for the header and footer buttons should have a
+                // consistent y position. currently, it is moving up and down."): a ring draws its chips smaller the farther
+                // round they stand, and the name stood off the chip's drawn edge, so it rose and fell with the chip's size. It
+                // stands off the chip's full-size box now (the drawn middle, a chip shrinking about it, and its laid-out
+                // height), the same for every chip of a bar.
+                const cy = r.top + r.height / 2, hh = (b.offsetHeight || r.height) / 2, top = cy - hh, bot = cy + hh;
                 tip.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + 'px';
-                tip.style.top = (r.bottom + 6 + h <= innerHeight - 4 ? r.bottom + 6 : Math.max(4, r.top - h - 6)) + 'px';
+                tip.style.top = (bot + 6 + h <= innerHeight - 4 ? bot + 6 : Math.max(4, top - h - 6)) + 'px';
                 tip.classList.add('on');
             }
             function hide(after) {
