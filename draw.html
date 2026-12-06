@@ -2951,6 +2951,13 @@
                        it. A ring is turned by a drag that starts on one of its chips. */
                     .topbar, .topbar .controls, .shape-scroller, .add-strip, .add-strip .controls { pointer-events: none; }
                     .topbar > button, .topbar .controls > :not(.spacer), .shape-scroller > *, .add-strip .controls > * { pointer-events: auto; }
+                    /* A DRAG BESIDE THE BUTTONS TURNS THE BAR (6 Dec 2026, Tom: "paning the header and footer should work when a
+                       button is not hit. currently, the pan event is going to main view."): a bar that turns (`.turns`, set by
+                       makeRing and the shape browser while their chips do not fit side by side) takes the press again, so a drag
+                       begun between its buttons turns it; a press there that never travels is handed to what lies beneath
+                       (passTapBelow), so a tap beside the buttons is still the drawing's. A bar lying as a row has nothing to
+                       turn and still takes nothing. */
+                    .topbar .controls.turns, .add-strip .controls.turns, .shape-scroller.turns, #animBar #abChips.turns { pointer-events: auto; }
                     /* THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE TOO (1 Dec 2026, Tom: "to footer is still not
                        transparent. i've asked numerous times for this. what is wrong/"). What was wrong: the strip, the
                        tool strips and the animation's bar had all lost their plates, but while a morph is live the canvas
@@ -3893,7 +3900,7 @@
              page keeps the button that brings its bottom row. See THE FOOT IS SHOWN AND HIDDEN in the script. -->
         <button id="bFoot" class="icon-btn" title="hide the bottom toolbar" aria-label="Bottom toolbar" aria-controls="addStrip" aria-expanded="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 14.5h17"/><path d="M7.5 17h.01M12 17h.01M16.5 17h.01"/>
+                <circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>
             </svg>
         </button>
     </div>
@@ -30815,6 +30822,21 @@
             return g ? g.H * (browseSAt(x0) - browseSAt(x)) : -(x - x0) / ITEM_W();
         }
 
+        // A press on a turning bar's own ground that never travelled is no turn: it is handed to what lies beneath the bar
+        // (the drawing), as a mouse's press, release and click there. See A DRAG BESIDE THE BUTTONS TURNS THE BAR.
+        function passTapBelow(strip, x, y) {
+            const was = strip.style.pointerEvents;
+            strip.style.pointerEvents = 'none';
+            const el = document.elementFromPoint(x, y);
+            strip.style.pointerEvents = was;
+            if (!el || strip.contains(el))
+                return;
+            const o = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: 0 };
+            el.dispatchEvent(new MouseEvent('mousedown', Object.assign({ buttons: 1 }, o)));
+            el.dispatchEvent(new MouseEvent('mouseup', o));
+            el.dispatchEvent(new MouseEvent('click', o));
+        }
+
         // every tile of the drawing's strip fits across it, so it lies as a centred row and does not turn
         function stripFits(n, W) {
             if (n == null)
@@ -30835,6 +30857,7 @@
             // entry (ent.lead) only where a tile is stamped.
             const ents = browseEntries();
             const n = ents.length;
+            strip.classList.toggle('turns', n > 1 && !stripFits(n));
             if (n < 1)
                 return;
             const W = strip.clientWidth || 600;
@@ -31246,6 +31269,7 @@
                 stopMomentum();
                 spin = {
                     x: e.clientX,
+                    y: e.clientY,
                     startAngle: currentAngle,
                     id: e.pointerId,
                     moved: 0
@@ -31289,9 +31313,11 @@
             const endSpin = stale => {
                 if (!spin)
                     return;
-                const moved = spin.moved;
+                const moved = spin.moved, at = spin;
                 spin = null;
                 strip.classList.remove('spinning');
+                if (!moved && stale === false)
+                    passTapBelow(strip, at.x, at.y); // it never travelled: a tap beside the tiles is the drawing's
                 // Same age test the ring uses: only a genuinely OLD velocity is thrown away.
                 if (stale === true && !(moved && performance.now() - moved < RING_THROW_MS)) {
                     stopMomentum();
@@ -57116,6 +57142,7 @@
                 const btns = items();
                 const n = btns.length;
                 geo = null;
+                strip.classList.remove('turns');
                 if (!n)
                     return;
                 const W = strip.clientWidth || 600;
@@ -57166,6 +57193,7 @@
                     half = E * (H + m) / m;
                 }
                 geo = { mid, half, H, n };
+                strip.classList.add('turns');
                 const X = d => LINE.x(d / H) * half;
                 btns.forEach((b, k) => {
                     b.style.marginLeft = '';
@@ -57252,6 +57280,8 @@
                     return;
                 spin = {
                     x: e.clientX,
+                    y: e.clientY,
+                    bare: e.target === strip, // on the bar's own ground, between its chips
                     i0: f + (geo ? geo.H * sAt(e.clientX) : 0), // the chip under the finger, which the drag keeps there
                     id: e.pointerId,
                     active: false,
@@ -57309,7 +57339,7 @@
             const endSpin = (e, stale) => {
                 if (!spin || (e && e.pointerId !== spin.id))
                     return;
-                const was = spin.active;
+                const was = spin.active, at = spin;
                 const fresh = spin.moved && (performance.now() - spin.moved) < THROW_MS; // fresh enough to be a throw
                 const v = (stale === true && !fresh) ? 0 : spin.v;
                 _lastEnd = { was, stale: stale === true, fresh: !!fresh, v: spin.v, used: v };
@@ -57325,8 +57355,11 @@
                         rest();
                 }
                 strip.classList.remove('grabbing');
-                if (!was)
-                    return; // never travelled: it was a click
+                if (!was) { // never travelled: it was a click, and beside the chips it is the drawing's
+                    if (at.bare && e && stale !== true)
+                        passTapBelow(strip, at.x, at.y);
+                    return;
+                }
                 // the click about to fire is the tail of a spin and not a decision
                 const kill = ev => {
                     ev.stopPropagation();
