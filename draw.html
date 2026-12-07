@@ -55722,7 +55722,15 @@
             if (linePath && window.__strip && window.__strip.mode === 'arrows')
                 setDrawMode(true, true); // the path pen stays armed for the next one, as the drag does
         }
-        $('bDraw').addEventListener('click', () => setDrawMode(!(drawMode && !lineMode), false));
+        $('bDraw').addEventListener('click', () => {
+            const on = !(drawMode && !lineMode);
+            // and the pencil, armed, gives the foot back to the drawing's shapes: it has no values to show there, and
+            // another button's strip left standing said that button still had the foot (ONE TOOL HAS THE FOOT). The
+            // phone's Draw strip, whose tile the pencil is, stays.
+            if (on && window.__strip && window.__strip.mode && window.__strip.mode !== 'draw')
+                window.__strip.open(null);
+            setDrawMode(on, false);
+        });
         $('bDrawLine').addEventListener('click', () => setDrawMode(!(drawMode && lineMode), true));
         // Double-click closes a line-pen polygon.
         cv.addEventListener('dblclick', e => {
@@ -58649,6 +58657,12 @@
                     if (b.disabled)
                         return;
                     closeAllPops();
+                    // ONE TOOL HAS THE FOOT (6 Dec 2026, Tom: "The buttons in the toolbar are not consistent about how the
+                    // toggle the footer bar."): the pencil has no strip of its own, so it stayed armed, and lit, under
+                    // whatever strip was opened after it, two buttons lit and the foot showing only one of them. A
+                    // strip opened puts the pencil away, as one drawing tool puts another away.
+                    if (mode !== k && k !== 'draw' && k !== 'arrows' && drawMode && !lineMode)
+                        setDrawMode(false);
                     setMode(mode === k ? null : k);
                     selSync(); // let go, the strip goes back to the selection's options if there is a selection
                 }, true);
@@ -59174,6 +59188,9 @@
             window.__selStripWant = () => !!window.__selAuto && selWant(); // (the drawing's strip steps aside only when the selection's comes by itself)
             window.__strip = {
                 open: setMode,
+                get btn() { // the top-bar button whose values the strip is showing
+                    return mode ? MODES[mode].btn : null;
+                },
                 mirror: () => mode && mirror(mode),
                 get mode() {
                     return mode;
@@ -59219,8 +59236,17 @@
                     drawAll();
             }
             document.addEventListener('click', e => {
-                if (document.body.classList.contains('foot-off') && e.target && e.target.closest && e.target.closest('.topbar .controls .icon-btn'))
-                    set(false);
+                const b = document.body.classList.contains('foot-off') && e.target && e.target.closest && e.target.closest('.topbar .controls .icon-btn');
+                if (!b)
+                    return;
+                set(false);
+                // the button whose strip is already the foot's: its press brings the foot back as it was, and is
+                // spent there; passed on, it would close that strip and show the shapes instead (6 Dec 2026, "not
+                // consistent about how the toggle the footer bar")
+                if (window.__strip && window.__strip.btn === b.id) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                }
             }, true);
             window.__foot = { set, get off() { return document.body.classList.contains('foot-off'); } };
             try {
