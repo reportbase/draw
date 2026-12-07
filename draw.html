@@ -57139,6 +57139,10 @@
 
         // --- the button rings ---
         //
+        // (7 Dec 2026: what follows of the line chart x = s/(1 + |s|) and the chips drawn smaller is superseded where the
+        // ring turns: THE CAUCHY'S TURN, below, lays each chip by the slope of its share of one turn, at its full size.
+        // The row when the chips fit, the drag, the wheel and the throw stand as told.)
+        //
         // THE RING READ FROM ONE VANTAGE (27 Nov 2026, Tom: "the two ring works very well, ithe should be used by default.
         // draw repos uses the old ring. update it to the new ring."): the games page's toolbar ring, carried here. The
         // old ring was the shape browser's machinery as it then stood (boma.realDimension, boma.fisheye.project, an angle on a turn,
@@ -57160,15 +57164,56 @@
         // a chip is drawn down to this share of its size and not below (it was 0.15: the chips stopped a third of the
         // strip short of each end; at 0.06 the last ones are specks, and the ring goes on to the strip's ends)
         const RING_GONE = 0.06;
+        // THE CAUCHY'S TURN (7 Dec 2026, Tom: "Switch to use cauchy in the toolbars in all applications, create an array of
+        // buttons.      The array of buttons is the physics."): the ring goes back to the Cauchy, which it should never
+        // have left (R1266 put the line chart in its place; that was wrong). n chips share one turn, chip k at the turn
+        // (k − f)·π/n from the focus, and each is laid by its slope s, x = P·s: the even turn read on a line is the Cauchy,
+        // 1/(1 + s²). The slopes are not one tangent a chip: one tangent a layout, t = tan(π/n), and the focus's own
+        // u = tan((k₀ − f)·π/n), then out from the focus by tangent addition, s' = (s + t)/(1 − s·t) going up and
+        // (s − t)/(1 + s·t) going down, stopping at the horizon (the denominator at or below 0). A chip the steps do not
+        // reach is round the back of the turn and has no slope (null). chips(s, n) reads a slope back to chips from the
+        // focus, one arctangent, for the drag. The stage is the Cauchy; the array of buttons (makeRing's `buttons`) is
+        // the play, what stands on it.
+        const RING_CAUCHY = {
+            slopes(n, f) {
+                const S = new Array(n).fill(null);
+                if (!n)
+                    return S;
+                const t = Math.tan(Math.PI / n), k0 = Math.round(f), u = Math.tan((k0 - f) * Math.PI / n);
+                const at = k => ((k % n) + n) % n;
+                S[at(k0)] = u;
+                let s = u;
+                for (let j = 1; j <= n / 2; j++) {
+                    const den = 1 - s * t;
+                    if (den <= 0)
+                        break;
+                    s = (s + t) / den;
+                    if (S[at(k0 + j)] === null)
+                        S[at(k0 + j)] = s;
+                }
+                s = u;
+                for (let j = 1; j <= n / 2; j++) {
+                    const den = 1 + s * t;
+                    if (den <= 0)
+                        break;
+                    s = (s - t) / den;
+                    if (S[at(k0 - j)] === null)
+                        S[at(k0 - j)] = s;
+                }
+                return S;
+            },
+            chips(s, n) { return Math.atan(s) * n / Math.PI; }
+        };
         function makeRing(strip) {
             if (!strip)
                 return null;
             const GAP = 16, GAP_MIN = 4; // the pitch's air at the focus, and the least a row may have
-            const LINE = { x: s => s / (1 + (s < 0 ? -s : s)), s: x => x / (1 - (x < 0 ? -x : x)) };
             const THROW_MS = 140, FRICTION = 0.88, V_MAX = 1.2, V_MIN = 0.004; // velocities in chips a frame
             let f = 0; // the ring's focus, in chips: the whole state
             let raf = 0, vel = 0, geo = null;
             const items = () => Array.prototype.slice.call(strip.querySelectorAll('.icon-btn'));
+            // the array of buttons, as the last layout found them: the play laid on the Cauchy's stage (RING_CAUCHY)
+            let chips = [];
             // the widest chip, measured over every item and cached (a culled chip reports 0); a resize forgets it
             let _item = 0;
             const itemExtent = () => {
@@ -57191,16 +57236,11 @@
                         f += n;
                 }
             };
-            const sAt = px => {
-                if (!geo)
-                    return 0;
-                let x = (px - geo.mid) / geo.half;
-                x = x > 0.995 ? 0.995 : x < -0.995 ? -0.995 : x;
-                return LINE.s(x);
-            };
+            // the chips from the focus at a pixel: the turn of its slope, read back (one arctangent)
+            const dAt = px => geo ? RING_CAUCHY.chips((px - geo.mid) / geo.P, geo.n) : 0;
 
             function layout() {
-                const btns = items();
+                const btns = chips = items();
                 const n = btns.length;
                 geo = null;
                 strip.classList.remove('turns');
@@ -57239,40 +57279,27 @@
                 }
                 wrapF(n);
                 const mid = (W - inset) / 2; // the room is the strip less the pinned button's end
-                let half = Math.max(ITEM, mid - chipW / 2);
-                let H = Math.max(1, half / ITEM - 1); // the focus's neighbours a pitch apart: half/(H + 1) = ITEM
-                // THE RING USES THE WHOLE STRIP (1 Dec 2026, Tom: "The footer should use the full width, it is being
-                // clipped"). With the horizon at the strip's ends a ring of n chips never got there: the chip farthest
-                // round (n/2 from the focus) stood at (n/2)/(H + n/2) of the way, and the chips went out at 0.15 of
-                // their size well before that, so the strip's outer third stood empty at each end and the ring read as
-                // cut off. It is the same line read from the same vantage, with the horizon moved out past the ends
-                // until the far side of the ring lands on them: E is where the farthest chip is to stand (the strip's
-                // end, less any pinned button's room and a small chip's half), and H is solved so that it does while
-                // the focus's neighbours stay a pitch apart (E(H + m)/(m(H + 1)) = ITEM, m = n/2). `half` is then the
-                // horizon's distance, past the end. A strip too narrow for that keeps the old reading.
-                const m = n / 2, E = mid - 6 - 0.2 * chipW;
-                if (E > ITEM * 1.05 && ITEM * m > E * 1.02) {
-                    H = Math.max(0.25, m * (E - ITEM) / (ITEM * m - E));
-                    half = E * (H + m) / m;
-                }
-                geo = { mid, half, H, n };
+                // THE CAUCHY IS THE STAGE (7 Dec 2026, Tom: "Switch to use cauchy in the toolbars in all applications, create an
+                // array of buttons.      The array of buttons is the physics."): chip k stands at the turn (k − f)·π/n from the
+                // focus, the n chips sharing a half turn, and is laid on the strip by its slope s, x = P·s, so the chips spread by
+                // 1/(1 + s²), the Cauchy (RING_CAUCHY). P puts the focus's neighbours a pitch apart; past the strip's ends a chip
+                // is off, reached by turning (the window, K chips whatever n). Nothing is shrunk: the lens spaces.
+                const P = ITEM / Math.tan(Math.PI / n), edge = mid - chipW / 2 - 2;
+                geo = { mid, P, n };
                 strip.classList.add('turns');
-                const X = d => LINE.x(d / H) * half;
+                const S = RING_CAUCHY.slopes(n, f);
                 btns.forEach((b, k) => {
                     b.style.marginLeft = '';
-                    let d = k - f;
-                    d -= Math.round(d / n) * n; // the nearer way round
-                    const x = X(d), room = Math.min(X(d + 1) - x, x - X(d - 1)), sc = Math.min(1, room / (chipW + 4));
-                    if (sc < RING_GONE) {
-                        b.style.setProperty('--ring-s', String(RING_GONE)); // so it comes back small
+                    const s = S[k], x = s === null ? Infinity : P * s;
+                    b.style.setProperty('--ring-s', '1');
+                    if (!(x >= -edge && x <= edge)) {
                         b.style.display = 'none';
                         return;
                     }
                     b.style.left = (mid + x) + 'px';
-                    b.style.setProperty('--ring-s', sc < 0.999 ? String(sc) : '1');
                     b.style.display = '';
                     b.style.opacity = '';
-                    b.style.zIndex = String(40 + Math.round(sc * 60));
+                    b.style.zIndex = '100';
                 });
             }
 
@@ -57345,7 +57372,7 @@
                     x: e.clientX,
                     y: e.clientY,
                     bare: e.target === strip, // on the bar's own ground, between its chips
-                    i0: f + (geo ? geo.H * sAt(e.clientX) : 0), // the chip under the finger, which the drag keeps there
+                    i0: f + (geo ? dAt(e.clientX) : 0), // the chip under the finger, which the drag keeps there
                     id: e.pointerId,
                     active: false,
                     t: performance.now(),
@@ -57385,7 +57412,7 @@
                     strip.classList.add('grabbing');
                 }
                 if (geo) {
-                    f = spin.i0 - geo.H * sAt(e.clientX);
+                    f = spin.i0 - dAt(e.clientX);
                     let dv = f - spin.a;
                     dv -= Math.round(dv / geo.n) * geo.n;
                     const now = performance.now(), dtv = Math.max(1, now - spin.t), inst = (dv / dtv) * 16;
@@ -57500,6 +57527,8 @@
                     layout();
                 },
                 get angle() { return f; },
+                // the array of buttons the ring lays out, in order: the physics; the Cauchy is the stage it stands on
+                get buttons() { return chips.slice(); },
                 get centered() {
                     const n = items().length;
                     return n ? ((Math.round(f) % n) + n) % n : 0;
