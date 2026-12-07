@@ -18803,15 +18803,14 @@
         // the draw pass, the hit test and the cursor map all ask this function — as
         // propsButtonPos did for the properties switch. The body is kept below the return,
         // unreached, so putting it back beside the grip is one line.
+        // BACK ON THE BOX, LEFT OF THE GRIP (7 Dec 2026, Tom: "when multiple shapes are selected show a group button to the
+        // left of the rotate circle"). The strip's Group tile stays; this is the same press (BOX_BUTTONS 'bt-group')
+        // where the shapes are, so several held are grouped without the selection's strip being asked for. It
+        // stands whenever the frame does and there is something for it to do: two units or more to gather, or one
+        // group to break (gold then). Left of the grip's place, the exact / leaves pill being on its right; several
+        // held have no grip drawn (SEVERAL HELD HAVE NO RESIZE GRIPS), and H.rot is still where it would be.
         function groupButtonPos() {
-            return null;
-            // No mode test. The switch appears when it can DO something and not otherwise, and
-            // that condition — two or more units, or a group to break — already answers the edit
-            // view honestly: the mode isolates one shape, so the count is one and the button is
-            // absent for the reason every other absence here has, rather than because a second
-            // rule took it away. One test for both views is the point; a mode flag on the box's
-            // furniture was the drift.
-            if (!handlesVisible())
+            if (state.editMode || !selectionFrameVisible())
                 return null;
             const H = handlePoints();
             if (!H)
@@ -18822,7 +18821,7 @@
             const r = HANDLE_PX() + 2;
             const rot = H.rot;
             return {
-                cx: rot[0] + ROTATE_GRIP_PX() * 0.85,
+                cx: rot[0] - (HANDLE_PX() + 8 + r),
                 cy: rot[1],
                 r
             };
