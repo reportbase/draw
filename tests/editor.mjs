@@ -124,7 +124,7 @@ try {
       // READ FROM ONE VANTAGE): chips shrink with their distance from the focus, so the three drawn largest are Shapes, Draw, Fill
       const inView = await mp.evaluate(() => [...document.querySelectorAll('.topbar .controls > .icon-btn')].filter(b => b.style.display !== 'none')
         .map(b => [b.id, b.getBoundingClientRect()]).sort((a, b) => b[1].width - a[1].width).slice(0, 3).sort((a, b) => a[1].left - b[1].left).map(a => a[0]));
-      if (inView.join() !== 'bAddStrip,bDrawMenu,bStyle') throw new Error('a phone opens with ' + inView.join(' ') + ' largest');
+      if (inView.join() !== 'bAddStrip,bDraw,bArrows') throw new Error('a phone opens with ' + inView.join(' ') + ' largest');
       const at = await mp.evaluate(() => { const r = document.getElementById('bAddStrip').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at[0], y: at[1] }] });
       await mp.waitForTimeout(150);
@@ -132,20 +132,15 @@ try {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       if (!held || held.name !== 'Shapes') throw new Error('a finger held on the shapes button was shown ' + JSON.stringify(held));
       await mp.evaluate(() => window.__strip.open(null)); // the lift was a tap, which opened the library
-      // DRAW, ON A PHONE (14 Nov 2026, Tom: "2 3 5 1", the first "one Draw button on phones"): the four drawing tools are
-      // off the bar and under Draw, whose strip lists them; Line taken up, Draw is lit, and pressed again shows the list
-      const dm = await mp.evaluate(() => ({ off: ['bDraw', 'bDrawShape', 'bArrows', 'bText'].filter(id => document.querySelector('.topbar #' + id)).join(),
-        on: !!document.querySelector('.topbar #bDrawMenu') }));
-      if (dm.off || !dm.on) throw new Error('the phone\'s bar: ' + JSON.stringify(dm));
-      await mp.evaluate(() => document.getElementById('bDrawMenu').click());
-      const d0 = await mp.evaluate(() => ({ mode: window.__strip.mode, tiles: [...document.querySelectorAll('.add-strip [data-mode="draw"] .strip-tile')].map(t => t.getAttribute('aria-label')).join() }));
-      await mp.evaluate(() => document.querySelector('.add-strip [data-mode="draw"] [aria-label="Line"]').click());
-      const d1 = await mp.evaluate(() => ({ mode: window.__strip.mode, lit: document.getElementById('bDrawMenu').classList.contains('active') }));
-      await mp.evaluate(() => document.getElementById('bDrawMenu').click());
-      const d2 = await mp.evaluate(() => window.__strip.mode);
+      // THE FOUR DRAWING TOOLS ARE ON THE BAR EVERYWHERE (6 Dec 2026, Tom: "move the four buttons into the main toolbar"): a
+      // phone no longer holds them off for one Draw button whose strip listed them; each turns the strip to its own
+      const dm = await mp.evaluate(() => ({ on: ['bDraw', 'bDrawShape', 'bArrows', 'bText'].filter(id => document.querySelector('.topbar .controls #' + id)).join(),
+        menu: !!document.querySelector('.topbar .controls #bDrawMenu') }));
+      if (dm.on !== 'bDraw,bDrawShape,bArrows,bText' || dm.menu) throw new Error('the phone\'s bar: ' + JSON.stringify(dm));
+      await mp.evaluate(() => document.getElementById('bArrows').click());
+      const d1 = await mp.evaluate(() => window.__strip.mode);
       await mp.evaluate(() => window.__strip.open(null));
-      if (d0.mode !== 'draw' || d0.tiles !== 'Pencil,Line,Shape,Text' || d1.mode !== 'arrows' || !d1.lit || d2 !== 'draw')
-        throw new Error('Draw on a phone: ' + JSON.stringify({ d0, d1, d2 }));
+      if (d1 !== 'arrows') throw new Error('Line on a phone turned the strip to ' + d1);
       // and a tile, pressed, says its title: what it is, or how to give it a name (a circle put in from the strip)
       await mp.evaluate(() => { document.getElementById('bAddStrip').click(); document.querySelector('#addRing .add-pick[data-shape="circle"]').click(); document.getElementById('bAddStrip').click(); });
       await mp.waitForFunction(() => document.querySelector('#shapeScroller .shape-tile[data-tip]'), null, { timeout: 10000 });

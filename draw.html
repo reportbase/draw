@@ -57532,7 +57532,13 @@
             // reading to the menu."). Their buttons are held here too and the menu's two entries press them
             // (#bMenuAi, #bMenuRead), so each panel is opened by the code that always opened it; a panel whose
             // button is not on the screen stands under the menu's button instead (placePop).
-            for (const id of ['bGroup', 'bDrawLine', 'bPlot', 'bRead', 'bFit', 'bLock'].concat(PHONE_BAR ? ['bDraw', 'bDrawShape', 'bArrows', 'bText'] : ['bDrawMenu'])) {
+            for (const id of ['bGroup', 'bDrawLine', 'bPlot', 'bRead', 'bFit', 'bLock', 'bDrawMenu']) {
+                // THE FOUR DRAWING TOOLS ARE ON THE BAR EVERYWHERE (6 Dec 2026, Tom: "the draw button has four buttons that
+                // are associated with it, and each button has another footer bar. don't do that. move the four buttons
+                // into the main toolbar"). A phone held the pencil, line, shape and text off the bar for one Draw
+                // button, whose strip listed the four, each of which then turned the strip to its own: a footer that
+                // led to a footer. The four stand on the bar on a phone as on a wide screen, after Shapes, and Draw is
+                // held off everywhere (its button and MODES.draw are kept, pressed by nothing).
                 const b = $(id);
                 if (b)
                     hold.appendChild(b);
@@ -57548,7 +57554,7 @@
             b.classList.toggle('active', on);
             b.setAttribute('aria-pressed', String(on));
         }
-        const STRIP_FIRST = ['bAddStrip', 'bDrawMenu', 'bStyle', 'bLine', 'bAlign', 'bOrder', 'bBuild'];
+        const STRIP_FIRST = ['bAddStrip', 'bDraw', 'bArrows', 'bDrawShape', 'bText', 'bStyle', 'bLine', 'bAlign', 'bOrder', 'bBuild'];
         {
             const bar = document.querySelector('.topbar .controls');
             const lead = STRIP_FIRST.map(id => $(id)).filter(b => b && b.parentNode === bar);
