@@ -18807,8 +18807,7 @@
         // left of the rotate circle"). The strip's Group tile stays; this is the same press (BOX_BUTTONS 'bt-group')
         // where the shapes are, so several held are grouped without the selection's strip being asked for. It
         // stands whenever the frame does and there is something for it to do: two units or more to gather, or one
-        // group to break (gold then). Left of the grip's place, the exact / leaves pill being on its right; several
-        // held have no grip drawn (SEVERAL HELD HAVE NO RESIZE GRIPS), and H.rot is still where it would be.
+        // group to break (gold then). Left of the grip, the exact / leaves pill being on its right.
         function groupButtonPos() {
             if (state.editMode || !selectionFrameVisible())
                 return null;
@@ -19062,8 +19061,12 @@
             // an imported drawing, and with no grips neither could be sized or turned by hand at all. H.rot keeps the
             // grip's place, since the group's switch and the leaves/exact pill stand beside it.
             H.rot = H.pts.rot;
+            // THE ROTATE GRIP IS BACK FOR SEVERAL (7 Dec 2026, Tom: "the rotate button is hidden when the group button is
+            // shown."). The group button stands left of the grip's place (BACK ON THE BOX, LEFT OF THE GRIP), and with
+            // several held that place was empty: a button beside nothing. Several held are moved and turned again;
+            // the eight resize grips stay off.
             if (!state.editMode && selectionUnitCount() > 1)
-                H.pts = {};
+                H.pts = { rot: H.pts.rot };
             return H;
         }
 
