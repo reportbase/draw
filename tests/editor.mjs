@@ -148,10 +148,10 @@ try {
         throw new Error('Draw on a phone: ' + JSON.stringify({ d0, d1, d2 }));
       // and a tile, pressed, says its title: what it is, or how to give it a name (a circle put in from the strip)
       await mp.evaluate(() => { document.getElementById('bAddStrip').click(); document.querySelector('#addRing .add-pick[data-shape="circle"]').click(); document.getElementById('bAddStrip').click(); });
-      await mp.waitForFunction(() => document.querySelector('#shapeScroller .shape-tile[title]'), null, { timeout: 10000 });
+      await mp.waitForFunction(() => document.querySelector('#shapeScroller .shape-tile[data-tip]'), null, { timeout: 10000 });
       await mp.evaluate(() => window.__box.select([])); // the new circle is selected, and its options would have the strip
       await mp.waitForFunction(() => window.__strip.mode !== 'select', null, { timeout: 10000 });
-      const tile = await mp.evaluate(() => { const t = document.querySelector('#shapeScroller .shape-tile[title]'); const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, t.title]; });
+      const tile = await mp.evaluate(() => { const t = document.querySelector('#shapeScroller .shape-tile[data-tip]'); const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, t.dataset.tip]; });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tile[0], y: tile[1] }] });
       await mp.waitForTimeout(150);
       const said = await mp.evaluate(() => window.__buttonName());

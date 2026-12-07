@@ -3119,6 +3119,8 @@
                       color: #9aa0b4; pointer-events: none;
                     }
                     .shape-tile.active .tname { color: #d4a052; }
+                    /* (6 Dec 2026: the name is not shown under the tile; the popup says it. See THE NAME IS THE POPUP'S.) */
+                    .shape-tile .tname { display: none !important; }
                     .shape-tile .tcount {
                       position: absolute; right: -3px; top: -3px;
                       min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box;
@@ -30593,8 +30595,19 @@
             // below took the gesture over, and the tip still told of the old one)
             // (16 Nov 2026, Tom: "Remove tool tip long press to change name": a tile with nothing to say says nothing)
             const tip = parts.join(' — ');
-            if (tile.title !== tip)
-                tile.title = tip;
+            // THE NAME IS THE POPUP'S (6 Dec 2026, Tom: "the shapes footer bar should use the standard tool tips for shape
+            // name, don't put the name on the bottom of the toolbar."): the word under a tile is kept in it, not shown
+            // (.tname, in the styles), and what the tile says is said in the buttons' own popup, on a pointer over it
+            // as on a press (THE BUTTONS SAY THEIR NAMES reads data-tip). No title attribute: the browser's own tip
+            // would come a second later and say it twice.
+            if ((tile.dataset.tip || '') !== tip) {
+                if (tip)
+                    tile.dataset.tip = tip;
+                else
+                    delete tile.dataset.tip;
+            }
+            if (tile.title)
+                tile.removeAttribute('title');
             tile.dataset.thumb = '1';
         }
 
@@ -57150,11 +57163,13 @@
                 // a strip with a button pinned over each end (the top bar: the foot's and the menu's) counts that room as
                 // taken, so a row that would only just fit does not stand its first and last chips under them; it is
                 // a ring then, and a ring runs under them as it turns (`data-inset`, the room at each end)
+                // (6 Dec 2026, Tom: "The tool bar should recover the space from the upper left button": the foot's button is
+                // gone, so the room is taken at the right end alone, the menu's, and the row or the ring is centred in the rest)
                 const inset = +strip.dataset.inset || 0;
-                if (sum + (n - 1) * GAP_MIN <= W - 2 * GAP_MIN - 2 * inset) { // they fit: one even row, centred
+                if (sum + (n - 1) * GAP_MIN <= W - 2 * GAP_MIN - inset) { // they fit: one even row, centred
                     f = 0;
-                    const g = Math.max(GAP_MIN, Math.min(GAP, (W - 2 * inset - sum) / (n + 1)));
-                    let x = (W - sum - (n - 1) * g) / 2;
+                    const g = Math.max(GAP_MIN, Math.min(GAP, (W - inset - sum) / (n + 1)));
+                    let x = (W - inset - sum - (n - 1) * g) / 2;
                     btns.forEach((b, i) => {
                         b.style.setProperty('--ring-s', '1');
                         b.style.display = '';
@@ -57167,8 +57182,8 @@
                     return;
                 }
                 wrapF(n);
-                const mid = W / 2;
-                let half = Math.max(ITEM, W / 2 - chipW / 2);
+                const mid = (W - inset) / 2; // the room is the strip less the pinned button's end
+                let half = Math.max(ITEM, mid - chipW / 2);
                 let H = Math.max(1, half / ITEM - 1); // the focus's neighbours a pitch apart: half/(H + 1) = ITEM
                 // THE RING USES THE WHOLE STRIP (1 Dec 2026, Tom: "The footer should use the full width, it is being
                 // clipped"). With the horizon at the strip's ends a ring of n chips never got there: the chip farthest
@@ -57179,7 +57194,7 @@
                 // end, less any pinned button's room and a small chip's half), and H is solved so that it does while
                 // the focus's neighbours stay a pitch apart (E(H + m)/(m(H + 1)) = ITEM, m = n/2). `half` is then the
                 // horizon's distance, past the end. A strip too narrow for that keeps the old reading.
-                const m = n / 2, E = W / 2 - (+strip.dataset.inset || 0) - 6 - 0.2 * chipW;
+                const m = n / 2, E = mid - 6 - 0.2 * chipW;
                 if (E > ITEM * 1.05 && ITEM * m > E * 1.02) {
                     H = Math.max(0.25, m * (E - ITEM) / (ITEM * m - E));
                     half = E * (H + m) / m;
@@ -59239,7 +59254,7 @@
             tip.setAttribute('aria-hidden', 'true');
             document.body.appendChild(tip);
             let shown = null, hideT = null, press = null;
-            const nameOf = b => b.matches(TILES) ? (b.title || '') : (NAMES[b.id] || b.getAttribute('aria-label') || b.title || '');
+            const nameOf = b => b.matches(TILES) ? (b.dataset.tip || '') : (NAMES[b.id] || b.getAttribute('aria-label') || b.title || '');
             function show(b) {
                 const name = nameOf(b);
                 clearTimeout(hideT);
@@ -59271,12 +59286,12 @@
             }
             const at = (e, sel) => e.target && e.target.closest && e.target.closest(sel);
             document.addEventListener('pointerover', e => {
-                const b = e.pointerType === 'mouse' && at(e, BUTTONS);
+                const b = e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
                 if (b)
                     show(b);
             });
             document.addEventListener('pointerout', e => {
-                const b = e.pointerType === 'mouse' && at(e, BUTTONS);
+                const b = e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
                 if (b && !(e.relatedTarget && b.contains(e.relatedTarget)))
                     hide();
             });
