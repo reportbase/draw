@@ -31067,7 +31067,41 @@
         // strip away from the hand panning it after its first tile. So a pan, a wheel and a glide only turn the ring; a
         // tap on a tile is what selects. The follow below is kept, not called, so the rule can come back with the strip.
         const STRIP_PAN_SELECTS = false;
+        // THE SHAPE BROWSER SAYS WHAT IS AT ITS FOCUS TOO (6 Dec 2026, Tom: "The shapes bar's tool tips does not work. See the
+        // other footer bar"). A tool's strip, turned, says the name of the tile at its focus and follows it (THE RING SAYS
+        // WHAT IS AT ITS FOCUS, in makeRing); the drawing's strip is its own ring (layoutCarousel) and said nothing as it
+        // turned. It sends the same two events, which THE BUTTONS SAY THEIR NAMES hears: the tile showing the entry at the
+        // focus while it moves (a drag, the glide, the wheel), and a rest when it stops.
+        let _browseSaid = null, _browseRestT = 0;
+        function browseSay() {
+            clearTimeout(_browseRestT);
+            const ent = stripCenteredEntry();
+            const t = ent && _tilePool.find(x => x._ent === ent && x.style.display !== 'none');
+            if (!t)
+                return;
+            _browseSaid = t;
+            t.dispatchEvent(new CustomEvent('ring-focus', { bubbles: true, detail: { button: t } }));
+        }
+        function browseRest(ms) {
+            clearTimeout(_browseRestT);
+            const go = () => {
+                if (_browseSaid)
+                    _browseSaid.dispatchEvent(new CustomEvent('ring-rest', { bubbles: true, detail: { button: _browseSaid } }));
+                _browseSaid = null;
+            };
+            if (ms)
+                _browseRestT = setTimeout(go, ms);
+            else
+                go();
+        }
+        // a drag that ends with no throw starts no glide, so nothing else would say the strip has come to rest
+        for (const ev of ['pointerup', 'pointercancel'])
+            window.addEventListener(ev, () => setTimeout(() => {
+                if (_browseSaid && !momentum.raf)
+                    browseRest();
+            }, 0));
         function stripFollowFocus() {
+            browseSay();
             if (!STRIP_PAN_SELECTS)
                 return;
             if (state.editMode)
@@ -31195,8 +31229,10 @@
         function startMomentum(vel) {
             stopMomentum();
             let v = Math.max(-RING_V_MAX, Math.min(RING_V_MAX, vel || 0));
-            if (!isFinite(v) || Math.abs(v) < RING_V_MIN)
+            if (!isFinite(v) || Math.abs(v) < RING_V_MIN) {
+                browseRest();
                 return;
+            }
             const step = () => {
                 if (!stripShowing()) { // put away mid-glide: it stops where it is (see stripShowing)
                     momentum.raf = 0;
@@ -31216,6 +31252,7 @@
                     const s = $('shapeScroller');
                     if (s)
                         s.classList.remove('spinning');
+                    browseRest();
                     return;
                 }
                 momentum.raf = requestAnimationFrame(step);
@@ -31349,6 +31386,7 @@
                 currentAngle += px / ITEM_W();
                 layoutCarousel();
                 stripFollowFocus();
+                browseRest(250);
             }, {
                 passive: false
             });
@@ -59292,7 +59330,9 @@
             });
             document.addEventListener('pointerout', e => {
                 const b = e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
-                if (b && !(e.relatedTarget && b.contains(e.relatedTarget)))
+                // (only the button the name is of: a ring turning under a still pointer carries other chips out from
+                // under it, and their leaving is not the end of what the ring is saying)
+                if (b && b === shown && !(e.relatedTarget && b.contains(e.relatedTarget)))
                     hide();
             });
             // capture, so neither a ring taking the press for a spin nor a tile claiming it stops it reaching us
