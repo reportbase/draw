@@ -2852,7 +2852,15 @@
                       width: min(240px, 60vw); font-size: 18px; padding: 6px 8px; color: var(--fg);
                       background: var(--bg, #0b0b10); border: 1px solid var(--line2); border-radius: 6px; outline: none;
                     }
-                    .add-strip > .controls > .icon-btn:disabled { opacity: 0.35; }
+                    /* A DISABLED TILE IS STILL SEEN (7 Dec 2026, Tom: "disabled buttons in the footer are not visible."). The
+                       whole tile was faded to 0.35 and its glyph to 0.34 on top of that, a tenth of its strength, on a
+                       foot that has had no plate behind it since 1 Dec: over the drawing there was nothing to see.
+                       The chip keeps its fill and its edge, as a disabled button of the top bar does, and only what
+                       is drawn on it is dimmed, enough to read as off and still say which tile it is. */
+                    .add-strip > .controls > .icon-btn:disabled { opacity: 1; }
+                    .add-strip > .controls > .icon-btn:disabled > svg,
+                    .add-strip > .controls > .icon-btn:disabled > canvas,
+                    .add-strip > .controls > .icon-btn:disabled > .sw-disc { opacity: 0.45; }
                     /* a swatch tile is its colour, a disc in a chip; the colour in use has the gold ring the panel gave it */
                     .add-strip .sw-disc { display: block; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--chip-line); }
                     .add-strip .sw-disc.none { background: linear-gradient(135deg, transparent 46%, var(--red) 46%, var(--red) 54%, transparent 54%) !important; }
