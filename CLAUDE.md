@@ -273,7 +273,9 @@ compatibly.
   slopes by tangent addition from one tan(π/n) a layout, a drag read back by one arctangent; a chip past the strip's ends is
   off until turned to. What the item above says of the line chart and the chips drawn smaller describes 27 Nov to 7 Dec for
   the bars; the row, the drag and the throw stand. The ring holds its chips as an array (`buttons`): the play on the
-  Cauchy's stage. The shape browser (`BROWSE_LINE`) still lies on the line chart.
+  Cauchy's stage. The shape browser is on the Cauchy too (8 Dec 2026, Tom: "What about the shape bar"; THE SHAPE BAR IS ON
+  THE CAUCHY TOO at `currentAngle`, `browseSlopes`, `browseChipsAt`): entry e at the turn (e − f)·π/n by its slope, full size,
+  a tile wholly past the strip's end not drawn; `BROWSE_LINE` is gone.
 - The top bar holds the options and the strip at the foot their values (13 Nov 2026, Tom: "keep the options in the header
   and the footer is just for the values of that option"): Fill, Outline, Align, Order, Merge and Name stay on the
   top bar. Group left it (14 Nov 2026: "remove the group button in the top toolbar"): it is the selection strip's tile, and
