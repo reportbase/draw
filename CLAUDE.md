@@ -267,6 +267,13 @@ compatibly.
   "update the shape browser to the new ring to."; THE SHAPE BROWSER IS THE RING READ FROM ONE VANTAGE TOO at `currentAngle`):
   `layoutCarousel` still pools its tiles, but `currentAngle` is its focus in entries, a drag keeps the tile under the finger
   (`browseDrag`), and it lies as a row whenever its tiles fit side by side (`stripFits`); `boma` lays out nothing now.
+  The bars' ring is on the Cauchy again (7 Dec 2026, Tom: "Switch to use cauchy in the toolbars in all applications, create
+  an array of buttons.      The array of buttons is the physics."; THE CAUCHY'S TURN at `RING_CAUCHY`, THE CAUCHY IS THE STAGE
+  in `makeRing`): where a bar turns, chip k stands at the turn (k − f)·π/n, laid by its slope, x = P·s, at full size; the
+  slopes by tangent addition from one tan(π/n) a layout, a drag read back by one arctangent; a chip past the strip's ends is
+  off until turned to. What the item above says of the line chart and the chips drawn smaller describes 27 Nov to 7 Dec for
+  the bars; the row, the drag and the throw stand. The ring holds its chips as an array (`buttons`): the play on the
+  Cauchy's stage. The shape browser (`BROWSE_LINE`) still lies on the line chart.
 - The top bar holds the options and the strip at the foot their values (13 Nov 2026, Tom: "keep the options in the header
   and the footer is just for the values of that option"): Fill, Outline, Align, Order, Merge and Name stay on the
   top bar. Group left it (14 Nov 2026: "remove the group button in the top toolbar"): it is the selection strip's tile, and
