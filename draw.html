@@ -57526,6 +57526,13 @@
                     f = i;
                     layout();
                 },
+                // turn the ring to a chip (on the Cauchy a ring shows a window of its chips, and one round the turn is reached
+                // by turning, as 3d's `show` does; 7 Dec 2026)
+                show(el) {
+                    const i = items().indexOf(el);
+                    if (i >= 0)
+                        this.focus(i);
+                },
                 get angle() { return f; },
                 // the array of buttons the ring lays out, in order: the physics; the Cauchy is the stage it stands on
                 get buttons() { return chips.slice(); },
@@ -64520,6 +64527,11 @@
                 if (window.__selStripSync)
                     window.__selStripSync();
                 const t = document.querySelector('.add-strip > .controls[data-mode="select"] .sel-btn[data-name="' + name + '"]');
+                // a tile round the turn of the Cauchy's ring is turned to first (THE CAUCHY'S TURN, 7 Dec 2026: the ring shows a
+                // window of its tiles, not all of them shrunk)
+                const sr = t && !t.disabled && t.style.display === 'none' && window.__strip && window.__strip.ring && window.__strip.ring('select');
+                if (sr && sr.show)
+                    sr.show(t);
                 if (!t || t.disabled || t.style.display === 'none' || !t.offsetParent)
                     return null;
                 const r = t.getBoundingClientRect(), c = cv.getBoundingClientRect();
