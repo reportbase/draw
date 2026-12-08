@@ -30820,21 +30820,53 @@
         // reads it) but is the focus now, in entries: entry e stands d = e − f from it, the nearer way round, at
         // x = s/(1 + |s|) of the half-width with s = d/H, drawn smaller as its room shrinks, gone below 0.15. Rational both
         // ways, the strip's ends the horizon; no boma, no angle, no tan.
+        // THE SHAPE BAR IS ON THE CAUCHY TOO (8 Dec 2026, Tom: "What about the shape bar", after the bars' "Switch to use
+        // cauchy in the toolbars in all applications, create an array of buttons.      The array of buttons is the physics."):
+        // what the item above says of the line chart, the tiles drawn smaller and 0.15 describes 27 Nov to 8 Dec. Where the
+        // strip turns, entry e stands at the turn (e − f)·π/n from the focus and is laid by its slope, x = P·s, at full size,
+        // as the bars are (THE CAUCHY'S TURN at RING_CAUCHY): one tan(π/n) a layout, then tangent addition out to the horizon
+        // (browseSlopes, written here as a function so it is there however early the strip is first laid out); an entry with
+        // no slope is round the back of the turn, and one wholly past the strip's end is not drawn (a tile part shown is
+        // shown). A drag reads a pixel back to entries by one arctangent (browseChipsAt). The stage is the Cauchy; the
+        // drawing's shapes are the play, what stands in its places.
         let currentAngle = 0;
-        let _browseGeo = null; // { left, mid, half, H, n } while the strip is a ring; null while it is a row
-        const BROWSE_LINE = { x: s => s / (1 + (s < 0 ? -s : s)), s: x => x / (1 - (x < 0 ? -x : x)) };
-        function browseSAt(clientX) {
+        let _browseGeo = null; // { left, mid, P, n } while the strip is a ring; null while it is a row
+        function browseSlopes(n, f) {
+            const S = new Array(n).fill(null);
+            if (!n)
+                return S;
+            const t = Math.tan(Math.PI / n), k0 = Math.round(f), u = Math.tan((k0 - f) * Math.PI / n);
+            const at = k => ((k % n) + n) % n;
+            S[at(k0)] = u;
+            let s = u;
+            for (let j = 1; j <= n / 2; j++) {
+                const den = 1 - s * t;
+                if (den <= 0)
+                    break;
+                s = (s + t) / den;
+                if (S[at(k0 + j)] === null)
+                    S[at(k0 + j)] = s;
+            }
+            s = u;
+            for (let j = 1; j <= n / 2; j++) {
+                const den = 1 + s * t;
+                if (den <= 0)
+                    break;
+                s = (s - t) / den;
+                if (S[at(k0 - j)] === null)
+                    S[at(k0 - j)] = s;
+            }
+            return S;
+        }
+        // entries from the focus at a pixel: the turn of its slope, read back
+        function browseChipsAt(clientX) {
             const g = _browseGeo;
-            if (!g)
-                return 0;
-            let x = (clientX - g.left - g.mid) / g.half;
-            x = x > 0.995 ? 0.995 : x < -0.995 ? -0.995 : x;
-            return BROWSE_LINE.s(x);
+            return g ? Math.atan((clientX - g.left - g.mid) / g.P) * g.n / Math.PI : 0;
         }
         // how far the focus moves for a drag from x0 to x: the entry under the finger stays under it
         function browseDrag(x0, x) {
             const g = _browseGeo;
-            return g ? g.H * (browseSAt(x0) - browseSAt(x)) : -(x - x0) / ITEM_W();
+            return g ? browseChipsAt(x0) - browseChipsAt(x) : -(x - x0) / ITEM_W();
         }
 
         // A press on a turning bar's own ground that never travelled is no turn: it is handed to what lies beneath the bar
@@ -30900,32 +30932,18 @@
                 if (currentAngle < 0)
                     currentAngle += n;
                 const w = itemExtent - 16;
-                let half = Math.max(itemExtent, halfWidth - w / 2);
-                let H = Math.max(1, half / itemExtent - 1); // the focus's neighbours a pitch apart
-                // the whole strip, as the button rings (THE RING USES THE WHOLE STRIP at makeRing): the horizon moved
-                // out until the tile farthest round stands at the strip's end
-                const mFar = n / 2, E = halfWidth - 6 - 0.2 * w;
-                if (E > itemExtent * 1.05 && itemExtent * mFar > E * 1.02) {
-                    H = Math.max(0.25, mFar * (E - itemExtent) / (itemExtent * mFar - E));
-                    half = E * (H + mFar) / mFar;
-                }
-                _browseGeo = { left: strip.getBoundingClientRect().left, mid: halfWidth, half, H, n };
-                const X = d => BROWSE_LINE.x(d / H) * half;
-                const f0 = Math.round(currentAngle), seen = new Set();
-                for (let side = -1; side <= 1; side += 2) {
-                    for (let o = (side < 0 ? 0 : 1); o <= Math.ceil(n / 2); o++) {
-                        const e = ((f0 + side * o) % n + n) % n;
-                        if (seen.has(e))
-                            break;
-                        let d = e - currentAngle;
-                        d -= Math.round(d / n) * n; // the nearer way round
-                        const itemX = X(d), room = Math.min(X(d + 1) - itemX, itemX - X(d - 1));
-                        const sc = Math.min(1, room / (w + 4));
-                        if (sc < 0.06) // the button rings' RING_GONE
-                            break; // and every one past it has less
-                        seen.add(e);
-                        show.push({ entIdx: e, itemX, x: itemX + halfWidth, sc });
-                    }
+                // THE SHAPE BAR IS ON THE CAUCHY TOO (see currentAngle): each entry by its slope, full size; one wholly past
+                // the strip's end, or round the back of the turn, gets no pooled tile
+                const P = itemExtent / Math.tan(Math.PI / n), edge = halfWidth + w / 2;
+                _browseGeo = { left: strip.getBoundingClientRect().left, mid: halfWidth, P, n };
+                const S = browseSlopes(n, currentAngle);
+                for (let e = 0; e < n; e++) {
+                    if (S[e] === null)
+                        continue;
+                    const itemX = P * S[e];
+                    if (!(itemX > -edge && itemX < edge))
+                        continue;
+                    show.push({ entIdx: e, itemX, x: itemX + halfWidth, sc: 1 });
                 }
                 show.sort((a, b) => a.entIdx - b.entIdx);
             }
