@@ -57855,7 +57855,11 @@
                 // the Mirror button now and turns the strip to these: the lock's four choices first, each pressing
                 // the panel's own button (kept in the page, unseen) and lit as it is; then the array, six tiles. The
                 // panel is not opened from the page any more.
-                tools: { btn: 'bTools', lit: () => typeof mirrorMode === 'function' && mirrorMode() !== 'off',
+                // (7 Dec 2026, Tom: "The mirror button is always selected". It stayed lit while the mirror was on, strip up
+                // or not, and the mirror is kept with the session, so once set it was lit on every visit and read as
+                // the button whose strip was showing. It is lit as the others are now, while its strip is up; which
+                // mirror is on is said by the strip's own tiles.)
+                tools: { btn: 'bTools',
                     build: host => {
                         const half = '<path d="M20 14l-10 14l10 14z"/>', axisV = '<path d="M28 6v44" stroke-dasharray="3 4"/>', axisH = '<path d="M6 28h44" stroke-dasharray="3 4"/>';
                         animTile(host, { mir: 'off' }, 'Mirror lock off', 'mirror off', '<path d="M18 16l-10 12l10 12z"/><path d="M28 8v40" stroke-dasharray="3 4" opacity="0.4"/><path d="M12 44L44 12"/>');
