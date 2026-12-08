@@ -1115,7 +1115,8 @@ T.current = 'the strip holds still while put away';
     const cv = await hp.locator('#cv').boundingBox();
     await hp.evaluate(() => window.__box.select([15]));
     const bx = await hp.evaluate(() => window.__box.handles().box);
-    const clear = async () => { await hp.keyboard.press('Escape'); await hp.mouse.click(700, 150); await hp.waitForTimeout(400); };
+    // (a click on the empty drawing puts the foot away since 6 Dec, A CLICK ON THE EMPTY DRAWING DOES IT: brought back, since the strip is what is measured)
+    const clear = async () => { await hp.keyboard.press('Escape'); await hp.mouse.click(700, 150); await hp.evaluate(() => window.__foot.set(false)); await hp.waitForTimeout(400); };
     await clear();
     const tiles = () => hp.evaluate(() => [...document.querySelectorAll('#shapeScroller .shape-tile')].filter(t => t.style.display !== 'none')
       .map(t => t.dataset.idx + '@' + Math.round(t.getBoundingClientRect().left)).join(' '));
@@ -1159,7 +1160,8 @@ T.current = 'few shapes lie as a centred row';
     for (let i = 0; i < 5; i++) svg += `<circle cx="${50 + i * 100}" cy="50" r="40" fill="#c84"/>`;
     await rp.setInputFiles('#fLoad', { name: 'five.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg + '</svg>') });
     await rp.waitForTimeout(1500);
-    await rp.keyboard.press('Escape'); await rp.mouse.click(700, 150); await rp.waitForTimeout(400);
+    // (a click on the empty drawing puts the foot away since 6 Dec, A CLICK ON THE EMPTY DRAWING DOES IT: brought back, since the strip is what is measured)
+    await rp.keyboard.press('Escape'); await rp.mouse.click(700, 150); await rp.evaluate(() => window.__foot.set(false)); await rp.waitForTimeout(400);
     const row = () => rp.evaluate(() => {
       const s = document.getElementById('shapeScroller').getBoundingClientRect();
       const t = [...document.querySelectorAll('#shapeScroller .shape-tile')].filter(e => e.style.display !== 'none')
@@ -1558,6 +1560,8 @@ T.current = 'panel: group button and menu switch';
     await gp.waitForTimeout(1500);
     const box = await gp.locator('#cv').boundingBox();
     await gp.mouse.click(box.x + 20, box.y + box.height - 20);
+    // (a click on the empty drawing puts the foot away since 6 Dec, A CLICK ON THE EMPTY DRAWING DOES IT: brought back, since the group tile is the strip's)
+    await gp.evaluate(() => window.__foot.set(false));
     await gp.keyboard.press('ControlOrMeta+a');
     await gp.waitForTimeout(600);
     const g = await gp.evaluate(() => window.__box.group());
@@ -1686,12 +1690,13 @@ T.current = 'several held move as one; a pinch selects nothing';
     const b1 = await boxes();
     const moved = b1.map((b, i) => b.map((v, k) => v - b0[i][k]).join());
     if (held !== '0,1' || moved.join(' ') !== '40,-30,40,-30 40,-30,40,-30') throw new Error('a drag from a corner with two selected: held ' + held + ', moved ' + moved.join(' '));
-    // several held have no grips at all, the rotate grip included; one group alone has them (a word of text is one)
+    // several held have no resize grips; the rotate grip is theirs again since 7 Dec 2026 (THE ROTATE GRIP IS BACK FOR SEVERAL, Tom:
+    // "the rotate button is hidden when the group button is shown."); one group alone has all nine (a word of text is one)
     const grips = async () => sp.evaluate(() => Object.keys(window.__box.handles().pts).join());
     await sp.evaluate(() => window.__box.select([0, 1])); await sp.waitForTimeout(200);
     const g2 = await grips(); await sp.evaluate(() => window.__box.run('bt-group')); await sp.waitForTimeout(200);
     const gg = await grips(); await sp.evaluate(() => window.__box.run('bt-group')); await sp.waitForTimeout(200);
-    if (g2 !== '' || gg !== 'nw,n,ne,w,e,sw,s,se,rot' || await grips() !== '') throw new Error('the grips of two held, then grouped: ' + g2 + ' | ' + gg);
+    if (g2 !== 'rot' || gg !== 'nw,n,ne,w,e,sw,s,se,rot' || await grips() !== 'rot') throw new Error('the grips of two held, then grouped: ' + g2 + ' | ' + gg);
     // one selected: the same drag from its corner changes its shape, not its place
     await sp.evaluate(() => window.__box.select([0])); await sp.waitForTimeout(200);
     const x2 = cv.x + b1[0][2], y2 = cv.y + b1[0][3];

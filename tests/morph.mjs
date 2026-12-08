@@ -915,7 +915,9 @@ T.current = 'the animation\'s bar and strip';
     const tiles = () => ap.evaluate(() => [...document.querySelectorAll('.add-strip .controls.on .strip-tile')].map(t => (t.classList.contains('on') ? '*' : '') + t.getAttribute('aria-label')).join());
     const s0 = await ap.evaluate(() => ({ live: document.body.classList.contains('morphing'), mode: window.__strip.mode, pop: document.getElementById('morphPop').classList.contains('open'),
       barH: document.getElementById('shapeBar').getBoundingClientRect().height, slider: !!document.querySelector('#animBar #morphT'),
-      under: document.getElementById('cv').getBoundingClientRect().bottom <= document.getElementById('animBar').getBoundingClientRect().top + 1 }));
+      // the drawing runs under the bar and the strip while a morph is live (1 Dec 2026, THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE
+      // TOO; Tom: "to footer is still not transparent"); until then the canvas ended above the bar
+      under: document.getElementById('cv').getBoundingClientRect().bottom >= document.getElementById('animBar').getBoundingClientRect().bottom - 1 }));
     if (!s0.live || s0.mode !== 'animKeys' || s0.pop || s0.barH > 1 || !s0.slider || !s0.under || await tiles() !== '*Key 1,Key 2,Add key,Delete key')
       throw new Error('Animate pressed: ' + JSON.stringify(s0) + ' ' + await tiles());
     // a key's tile stands the morph on it; the pose halfway made a key is a tile more
@@ -1010,7 +1012,8 @@ T.current = 'the animation\'s bar and strip';
       throw new Error('path, physics, timing, advanced: ' + JSON.stringify({ pa, drawn, ph, ti, ad }));
     // THE ANIMATION'S BAR GOES WITH ITS STRIP (15 Nov 2026, Tom: "Morph bar does not close when footer closes or
     // changes"): the strip turned to Fill takes the bar away and gives the canvas its room, the strip closed leaves
-    // it away, and Animate brings both back
+    // it away, and Animate brings both back. (The canvas no longer gains room: since 1 Dec it runs under the foot while a
+    // morph is live, THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE TOO, so its foot stays at the window's.)
     const barAt = () => ap.evaluate(() => [String(window.__strip.mode), getComputedStyle(document.getElementById('animBar')).display,
       Math.round(document.getElementById('cv').getBoundingClientRect().bottom)]);
     const b0 = await barAt();
@@ -1023,7 +1026,7 @@ T.current = 'the animation\'s bar and strip';
     await ap.click('#bMorphOpen');
     await ap.waitForTimeout(500);
     const b3 = await barAt();
-    if (b0[1] !== 'flex' || b1[0] !== 'fill' || b1[1] !== 'none' || !(b1[2] > b0[2] + 20) || b2[0] !== 'null' || b2[1] !== 'none' || b3[0] !== 'animKeys' || b3[1] !== 'flex' || b3[2] !== b0[2])
+    if (b0[1] !== 'flex' || b1[0] !== 'fill' || b1[1] !== 'none' || b1[2] !== b0[2] || b2[0] !== 'null' || b2[1] !== 'none' || b3[0] !== 'animKeys' || b3[1] !== 'flex' || b3[2] !== b0[2])
       throw new Error('the bar and its strip: ' + JSON.stringify({ b0, b1, b2, b3 }));
     const more = true;
     await ap.click('#abExit');
