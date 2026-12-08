@@ -1545,13 +1545,13 @@
            off and gold when on, as the grid's and the mirror's do.) */
         /* (And the menu's button, the same day: "Menu button should follow standard button scheme". It is still pinned
            outside the ring; it no longer says so in gold.) */
-        #bCancelEdit, #bLockEdit:not(.active) {
+        #bCancelEdit {
             background: rgba(212, 160, 82, 0.14);
             color: #d4a052;
             border-color: rgba(212, 160, 82, 0.5);
         }
 
-        #bCancelEdit:hover, #bLockEdit:not(.active):hover {
+        #bCancelEdit:hover {
             background: rgba(212, 160, 82, 0.30);
             color: #f2d7a8;
             border-color: rgba(212, 160, 82, 0.65);
@@ -1568,15 +1568,7 @@
 
         /* (the lock is on the top bar's ring since 15 Nov 2026, THE LOCK IS ON THE BAR in the script: no place of its own) */
 
-        body.editing #bLockEdit {
-            /* Mirror of #bCancelEdit, on the other end of the same absolutely-positioned bar. */
-            position: absolute;
-            left: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            z-index: 2;
-            cursor: pointer;
-        }/* The bar's two outer slots: equal flex, so whatever sits between them is centred. *//* (.edit-bar-side is gone with the two-sided flex row the footer used to be. Its
+        /* (body.editing #bLockEdit, the lock pinned at the edit bar's left end, went with the button, 8 Dec 2026) *//* The bar's two outer slots: equal flex, so whatever sits between them is centred. *//* (.edit-bar-side is gone with the two-sided flex row the footer used to be. Its
            buttons are a ring now — see .edit-bar .controls.) *//* In edit mode the top bar holds nothing at all — Cancel moved down to the edit bar,
            next to the only other controls the mode has. The bar itself STAYS, empty: its height
            is pinned precisely so that switching modes cannot resize the canvas and shift the
@@ -6988,17 +6980,8 @@
                     </svg>
                 </button>
             </div>
-            <!-- THE LOCK IS NOT ON THE RING EITHER — same argument as the X below, mirrored.
-                   It is pinned to the LEFT end of the bar, opposite the close button and in the
-                   same place it holds in the top toolbar, so the one control that decides what a
-                   drag means is in the same corner in both views instead of drifting past on a
-                   ring that spins. Same flag, same handler, same gold corner-button chip. -->
-            <button id="bLockEdit" class="icon-btn" title="lock the shape so dragging pans the view instead of sculpting — hover still reads the triangle (L)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="4.5" y="10.5" width="15" height="10" rx="2"/>
-                    <path class="shackle" d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>
-                </svg>
-            </button>
+            <!-- (THE LOCK LEFT THE EDIT VIEW'S BAR, 8 Dec 2026, Tom: "Lock icon should be removed from the toolbar.": #bLockEdit, pinned
+                 at the bar's left end, is gone; L and the menu's "lock the shapes" still toggle it, as in the scene view) -->
             <!-- THE CLOSE X IS NOT ON THE RING. It sits pinned to the right-hand end of the bar,
                    outside the strip, exactly as #gearBtn does in the top toolbar — and for the same
                    reason that button gives: a row that SPINS has no fixed slots, and the way out of
@@ -59439,7 +59422,7 @@
                 bMorphOpen: 'Morph', bTools: 'Mirror', bRead: 'Reading', bGrid: 'Grid', bTourStrip: 'Tour',
                 bStyle: 'Fill', bLine: 'Outline', bDesc: 'Name and note', bFit: 'Fit to view', gearBtn: 'Settings',
                 // the edit view's bar
-                bLockEdit: 'Lock', bCancelEdit: 'Close', bUndoEdit: 'Undo', bRedoEdit: 'Redo',
+                bCancelEdit: 'Close', bUndoEdit: 'Undo', bRedoEdit: 'Redo',
                 bLeafVH: 'Tangent construction', bAutoEdit: 'Walk the contour', bCascadeEdit: 'Cascade dial',
                 bSeenEdit: 'What the reader holds', bRegisterEdit: 'Register strip', bSerialEdit: 'Relation bar',
                 bChecksumEdit: 'Checksum', b4AtomsEdit: 'Four quarters', bCauchyView: "The reader's circle",
