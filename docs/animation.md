@@ -384,3 +384,15 @@ animation bar's height, which ended the canvas above the bar and the strip. On a
 580 of 780 pixels, with the page's dark ground under the buttons. The margin is gone (`body.morphing #shapeBar` is not
 shown); the canvas is the window's height in a morph, and the bar and strip stand over the drawing. Measured on a 390 by
 780 window with a drawing zoomed past the edges: the canvas's foot at 780, the drawing behind every button.
+
+**The drawing framed above the foot** (8 Dec 2026, Tom: "Fix the failing tests"). With the canvas running under the foot
+since 1 Dec, three things still framed the drawing as if the canvas stopped above the bar. A fit knew only the shape
+browser as its wall (`fitReserve`): it now takes the highest of what is up at the foot (`footWall`: the browser, a
+tool's strip, the animation's bar, the AI's). A scene opened was framed over the browser, and its morphs then brought the
+animation's bar, which stands higher: the physics-by-hand check's table sat under the Keys chip, and its press turned
+the chips instead of dragging the table. When the bar comes up for a scene just opened (the morph's watcher, `_frameAfterBar`)
+the view is moved into the band left, and shrunk if it must be (`viewIntoFootWall`). It is not fitted again, because a fit reads
+every shape's leaves and that turns an exact shape into leaves. A scene with a camera frames itself. A row of shapes laid out while
+the foot was put away read the fallback width of 600px, and came back centred on 300: the foot brought back lays the browser out
+again (`__foot.set`). The checks that predated 1 Dec (the canvas no longer gains room when the bar goes) and 6 and 7 Dec (a click
+on the empty drawing puts the foot away; several held have the rotate grip) were brought up to date.

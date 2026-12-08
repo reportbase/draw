@@ -692,7 +692,15 @@
                 for (const sp of S)
                     if (sp && !sp.stroke && sp.fill && sp.fill.color)
                         sp.lineWidth = 0;
+                const wallBefore = footWall();
                 applySceneMorphs(d, S);
+                // FRAMED AGAIN ONCE THE ANIMATION'S BAR IS UP (8 Dec 2026): loadSvg framed the drawing over the shape
+                // browser, before the morphs brought the animation's bar and its chips, which stand higher; the drawing
+                // was left under them, where a shape cannot be pressed. The frame is moved into the band left, never fitted
+                // again (a fit reads every shape's leaves, which turns an exact shape into leaves). A camera frames its own.
+                // The bar comes up when the page's watcher sees the morph live, after this returns, so it is done there.
+                if (!EMBED && morphRuns.length)
+                    _frameAfterBar = wallBefore; // done when the bar comes up, a moment after (the morph's watcher in draw.html)
                 morphCameraFollow(); // A CAMERA: the view where the scene starts
                 state.svgName = name;
                 applyShapeSelection(new Set());

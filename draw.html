@@ -32005,8 +32005,43 @@
                 // than taking a layout row out of it, so the canvas rect no longer stops where the
                 // free space does. Measured rather than assumed — it collapses to nothing when the
                 // scene holds one shape, and a fit should have that height back when it does.
-                bottom: (editing ? px('editBar') : px('.shape-scroller') + 12),
+                // EVERYTHING AT THE FOOT IS A WALL (8 Dec 2026): since 1 Dec the canvas runs under the foot while a morph is live too
+                // (THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE TOO), and a tool's strip stands where the browser did, so a
+                // fit that knew only the browser framed the drawing under the animation's bar and its chips, where a shape cannot
+                // be pressed (the physics-by-hand check's table, under the Keys chip). The wall is the highest of what is up.
+                bottom: (editing ? px('editBar') : footWall() + 12),
             };
+        }
+        function footWall() {
+            const cb = cv.getBoundingClientRect().bottom;
+            let wall = 0;
+            for (const sel of ['.shape-scroller', '.add-strip', '#animBar', '#aiBar']) {
+                const e = document.querySelector(sel);
+                if (!e || getComputedStyle(e).display === 'none')
+                    continue;
+                const r = e.getBoundingClientRect();
+                if (r.height > 0)
+                    wall = Math.max(wall, cb - r.top);
+            }
+            return wall;
+        }
+        // The foot grew from `before` to what it is now (a scene's morphs bring the animation's bar): the view framed for
+        // the old band is moved, and shrunk if it must be, so what stood at that band's middle stands at the new one's.
+        // No leaf is read, so an exact shape stays exact.
+        var _frameAfterBar = null; // a scene just opened: the foot's height before its morphs, until the animation's bar is up
+        function viewIntoFootWall(before) {
+            const after = footWall();
+            if (!(after > before + 1))
+                return;
+            const h = cv.getBoundingClientRect().height || 1, w = cv.getBoundingClientRect().width || 1;
+            const top = fitReserve().top;
+            const oldH = Math.max(80, h - top - before - 12), newH = Math.max(80, h - top - after - 12);
+            const s0 = Math.min(w, h) * 0.40 * state.view.zoom;
+            const wy = state.view.panY + (h / 2 - (top + oldH / 2)) / s0;
+            state.view.zoom *= Math.min(1, newH / oldH);
+            const s1 = Math.min(w, h) * 0.40 * state.view.zoom;
+            state.view.panY = wy - (h / 2 - (top + newH / 2)) / s1;
+            drawAll();
         }
 
         // Is the camera already where fitToView(indexSet) would put it? Answered by running the
@@ -59219,6 +59254,12 @@
                     if (live) {
                         setMode('animKeys');
                         animSync();
+                        // a scene just opened is framed again now its bar is up (FRAMED AGAIN ONCE THE ANIMATION'S BAR IS UP)
+                        if (_frameAfterBar != null) {
+                            if (!(state.morphCamera && state.morphCamera.length))
+                                viewIntoFootWall(_frameAfterBar);
+                            _frameAfterBar = null;
+                        }
                     } else {
                         _mrAsk = false;
                         if (mode && mode.slice(0, 4) === 'anim')
@@ -59305,6 +59346,10 @@
                 document.body.classList.toggle('foot-off', off);
                 if (typeof resizeCanvas === 'function')
                     resizeCanvas();
+                // THE FOOT BACK IS LAID OUT AGAIN (8 Dec 2026): put away, the strip has no width, and a layout then
+                // reads the fallback 600px, so the shapes came back as a row centred on 300px, not on the strip
+                if (!off && typeof layoutCarousel === 'function')
+                    layoutCarousel();
                 if (!quiet)
                     drawAll();
             }

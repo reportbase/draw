@@ -425,6 +425,9 @@ T.current = 'combining exact shapes';
     const status = () => xp.evaluate(() => document.getElementById('status').textContent);
     const fresh = async () => {
       await xp.mouse.click(...P(20, 780));
+      // (a click on the empty drawing puts the foot away since 6 Dec, A CLICK ON THE EMPTY DRAWING DOES IT; this click is only to give the
+      //  canvas the keys, so the foot is brought back, or the selection's tiles below are not there to press)
+      await xp.evaluate(() => window.__foot && window.__foot.set(false));
       await xp.keyboard.press('ControlOrMeta+a');
       await xp.keyboard.press('Delete');
       await xp.keyboard.press('Delete'); // a group's first Delete ungroups it; the second removes the shapes
