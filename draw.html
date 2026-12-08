@@ -57911,7 +57911,7 @@
                 // lit while a background is on, as it was.
                 // THE TOUR IS ON THE BAR: its eight buttons. Start and pause are lit by what the tour is doing, and the
                 // speed's caption is the speed.
-                tour: { btn: 'bTourStrip', lit: () => !!tourState,
+                tour: { btn: 'bTourStrip', // (lit only while its strip is up, and the tour stops when the strip goes: 8 Dec 2026, below)
                     build: host => {
                         const F = 'fill="currentColor" stroke="none"';
                         animTile(host, { t: 'start' }, 'Start the tour', 'start', '<path d="M20 14v28l24-14z" ' + F + '/>');
@@ -57988,7 +57988,7 @@
                         return b.dataset.v != null && !!el && el.value === b.dataset.v;
                     },
                     off: b => { const el = $(b.dataset.ai); return b.dataset.v == null && (!el || !!el.disabled); } },
-                grid: { btn: 'bGrid', lit: () => !!(state.grid && state.grid.on),
+                grid: { btn: 'bGrid', // (lit only while its strip is up, 8 Dec 2026; the background itself stays, it is seen on the drawing)
                     build: host => {
                         const frame = '<rect x="8" y="8" width="40" height="40" rx="3"/>';
                         const hatch = n => { let s = ''; for (let i = 1; i < n; i++) { const p = (8 + i * 40 / n).toFixed(1); s += 'M' + p + ' 8V48M8 ' + p + 'H48'; } return frame + '<path d="' + s + '" stroke-width="1.4"/>'; };
@@ -58698,6 +58698,13 @@
                 // up now. So it is on while its strip shows and off when the strip is closed or turned to another.
                 if (was === 'tools' && next !== 'tools' && mirrorOn() && typeof window._setMirrorMode === 'function')
                     window._setMirrorMode('off');
+                // THE SAME FOR THE GRID AND THE TOUR (the same day, Tom: "do the same for grid and tour"). Neither button
+                // stays lit with its strip closed (no `lit` on a mode any more: a top-bar button is gold exactly while
+                // the foot holds its values). A tour run from its strip stops when the strip is closed or turned to
+                // another, as the mirror does. The grid's background is left on: it is drawn on the drawing, so nothing
+                // is on unseen, and a grid that went when its strip closed could not be drawn over.
+                if (was === 'tour' && next !== 'tour' && tourState && typeof tourStop === 'function')
+                    tourStop();
                 if (next === 'arrows' && was !== 'arrows')
                     lineRestyle = selKey(); // WHAT THE LINE TOOL'S CHOICES RESTYLE
                 mode = next;
