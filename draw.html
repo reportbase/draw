@@ -57284,7 +57284,10 @@
                 // focus, the n chips sharing a half turn, and is laid on the strip by its slope s, x = P·s, so the chips spread by
                 // 1/(1 + s²), the Cauchy (RING_CAUCHY). P puts the focus's neighbours a pitch apart; past the strip's ends a chip
                 // is off, reached by turning (the window, K chips whatever n). Nothing is shrunk: the lens spaces.
-                const P = ITEM / Math.tan(Math.PI / n), edge = mid - chipW / 2 - 2;
+                // A CHIP PART SHOWN IS SHOWN (8 Dec 2026, Tom: "The buttons are being hidden if they are not fully visible"): a
+                // chip is off only once the whole of it is past the strip's end; one standing across the end shows the part
+                // that is in, as a chip turning out of view should.
+                const P = ITEM / Math.tan(Math.PI / n), lo = -mid - chipW / 2, hi = W - mid + chipW / 2;
                 geo = { mid, P, n };
                 strip.classList.add('turns');
                 const S = RING_CAUCHY.slopes(n, f);
@@ -57292,7 +57295,7 @@
                     b.style.marginLeft = '';
                     const s = S[k], x = s === null ? Infinity : P * s;
                     b.style.setProperty('--ring-s', '1');
-                    if (!(x >= -edge && x <= edge)) {
+                    if (!(x > lo && x < hi)) {
                         b.style.display = 'none';
                         return;
                     }
