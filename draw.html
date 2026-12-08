@@ -58692,6 +58692,12 @@
                         p.classList.remove('open');
                 }
                 const was = mode;
+                // THE MIRROR GOES WITH ITS STRIP (8 Dec 2026, Tom: "The should turn off if the tool bar is closed", of the
+                // mirror, after "The mirror button is always selected"). The mirror is a lock on what a drag does, and
+                // with its strip closed nothing on the page said it was on: the button is lit only while the strip is
+                // up now. So it is on while its strip shows and off when the strip is closed or turned to another.
+                if (was === 'tools' && next !== 'tools' && mirrorOn() && typeof window._setMirrorMode === 'function')
+                    window._setMirrorMode('off');
                 if (next === 'arrows' && was !== 'arrows')
                     lineRestyle = selKey(); // WHAT THE LINE TOOL'S CHOICES RESTYLE
                 mode = next;
@@ -63657,8 +63663,9 @@
             // back with the session — but only as one of the four modes it actually has, because
             // a saved file is untrusted input and mirrorMode's fallback should never be the thing
             // that catches it.
-            if (d.mirror != null && MIRROR_MODES.includes(d.mirror))
-                state.mirror = d.mirror;
+            // (8 Dec 2026: a saved mirror is not put back. The mirror is on only while its strip is up, THE MIRROR GOES
+            // WITH ITS STRIP, and a session opens with the strip on the drawing's shapes.)
+            state.mirror = 'off';
             if (typeof window._syncMirrorLight === 'function')
                 window._syncMirrorLight();
             state.showFills = d.showFills !== false;
