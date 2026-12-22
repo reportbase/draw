@@ -1917,9 +1917,8 @@
                    rule is, for the modes' more specific ones. */
                 body.foot-off .shape-bar,
                 body.foot-off .shape-scroller,
-                body.foot-off .add-strip,
-                body.foot-off #animBar,
-                body.foot-off #aiBar { display: none !important; }
+                body.foot-off:not(.strip-top) .add-strip,
+                body.foot-off #animBar { display: none !important; } /* (a tool's strip is the top's second row, not the foot's) */
                 /* The settings panel is the topmost layer in the app, above the edit bar, the
                    shape bar and every popover. It was already above them by declaration order,
                    but on nothing more than "no one else set a z-index" — one stacking context
@@ -2795,11 +2794,23 @@
                       display: none;
                     }
                     body.adding .add-strip { display: block; }
-                    body.adding .shape-scroller { visibility: hidden; }
+                    body.adding:not(.strip-top) .shape-scroller { visibility: hidden; }
+                    /* A TOOL'S VALUES ARE THE TOP'S SECOND ROW (22 Dec 2026, Tom: "bottom toolbar in the main view should be on top on
+                       the second toolbar row. however, keep the default symbols bottom toolbar on the bottom"). What a button of
+                       the top bar turns the strip to (Fill's colours, the line's ends, the selection's options) stands
+                       right under that bar now, beside the button that asked for it, and the shapes keep the foot: the
+                       drawing's own strip, which no longer steps aside for a tool, and the library, which is shapes too.
+                       A live morph's bar and its strip stay at the foot together, a player's controls under its picture.
+                       body.strip-top is set with the strip's mode (stripIsTop). */
+                    body { --bar-h: 48px; }
+                    body.strip-top .add-strip { top: var(--bar-h); bottom: auto; height: 88px; }
+                    body.strip-top .add-strip:has(> .strip-form.on) { height: auto; min-height: 88px; }
+                    body.strip-top .add-strip > .strip-form.on { min-height: 88px; padding: 8px 12px; box-sizing: border-box; }
                     /* GENERATE WITH AI IS ON THE BAR: the box to type in, above its strip */
                     #aiBar { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: 112px; z-index: 26; width: min(640px, calc(100vw - 24px));
                       flex-direction: column; gap: 6px; padding: 8px; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
                     body[data-strip="ai"] #aiBar { display: flex; }
+                    body.strip-top #aiBar { top: calc(var(--bar-h) + 92px); bottom: auto; } /* (under its strip, as that is under the bar) */
                     #aiBar #aiPrompt { width: 100%; min-height: 54px; max-height: 30vh; box-sizing: border-box; resize: vertical; font: 13px/1.4 system-ui, sans-serif; padding: 6px 8px;
                       color: var(--fg); background: var(--bg, #0b0b10); border: 1px solid var(--line2); border-radius: 6px; outline: none; }
                     #aiBar #aiPrompt:focus { border-color: var(--gold); }
@@ -3240,6 +3251,7 @@
                       .topbar button.icon-btn, .topbar label.icon-btn { width: 52px; height: 52px; border-radius: 14px; }
                       .topbar button.icon-btn svg, .topbar label.icon-btn svg { width: 26px; height: 26px; }
                       .topbar { min-height: 68px; }
+                      body { --bar-h: 68px; }
                       .topbar .controls { height: 56px; padding-right: 64px; padding-left: 64px; }
                       .topbar .controls > .icon-btn { margin: -26px 0 0 -26px; }
                     }
@@ -22413,12 +22425,18 @@
             if (keep !== 'knife' && knifeMode)
                 setKnife(false);
         }
+        // where the bars at the top end: the top bar, or a tool's strip under it (A TOOL'S VALUES ARE THE TOP'S SECOND ROW)
+        function topBarsEnd() {
+            let end = 0;
+            for (const el of [document.querySelector('.topbar'), document.body.classList.contains('strip-top') && $('addStrip')]) {
+                const r = el && el.getBoundingClientRect();
+                if (r && r.height)
+                    end = Math.max(end, r.bottom);
+            }
+            return end || 52;
+        }
         function placeStrip(strip) {
-            const bar = document.querySelector('.topbar');
-            const br = bar ? bar.getBoundingClientRect() : {
-                bottom: 52
-            };
-            strip.style.top = (br.bottom + 8) + 'px';
+            strip.style.top = (topBarsEnd() + 8) + 'px';
             strip.style.left = Math.max(8, (innerWidth - strip.offsetWidth) / 2) + 'px';
         }
         function setCornersTool(on) {
@@ -31024,8 +31042,8 @@
         // A pick on the canvas asks this before the strip has turned to the selection's buttons (it turns on the redraw
         // that follows), so it also asks whether the selection is about to take it (__selStripWant).
         function stripShowing() {
-            if (document.body.classList.contains('adding'))
-                return false;
+            if (document.body.classList.contains('adding') && !document.body.classList.contains('strip-top'))
+                return false; // (a tool's strip stands at the top and leaves the shapes the foot)
             return !(window.__selStripWant && window.__selStripWant());
         }
         function centerShape(idx) {
@@ -31979,7 +31997,7 @@
             const chromeOff = document.body.classList.contains('chrome-off');
             const subH = (editing && state.subHead && !chromeOff) ? (px('subHead') || 88) : 0;
             return {
-                top: (editing ? px('editHead') + subH : px('.topbar')) + furniture,
+                top: (editing ? px('editHead') + subH : Math.max(px('.topbar'), document.body.classList.contains('strip-top') ? topBarsEnd() - cv.getBoundingClientRect().top : 0)) + furniture,
                 // NOT the property panel: that is not a wall the shape has to avoid, it is part of
                 // what is being fitted. It travels with the shape (see fitToView) so the two are
                 // centred as one assembly rather than the shape being shoved into the leftovers.
@@ -31998,7 +32016,7 @@
         function footWall() {
             const cb = cv.getBoundingClientRect().bottom;
             let wall = 0;
-            for (const sel of ['.shape-scroller', '.add-strip', '#animBar', '#aiBar']) {
+            for (const sel of document.body.classList.contains('strip-top') ? ['.shape-scroller', '#animBar'] : ['.shape-scroller', '.add-strip', '#animBar', '#aiBar']) {
                 const e = document.querySelector(sel);
                 if (!e || getComputedStyle(e).display === 'none')
                     continue;
@@ -55283,12 +55301,7 @@
             if (strip) {
                 strip.classList.toggle('open', shapeTool);
                 if (shapeTool) {
-                    // just above the strip at the foot, centred, as Fill's sliders stand over theirs
-                    const foot = $('addStrip');
-                    const fr = foot && foot.getBoundingClientRect();
-                    const top = fr && fr.height ? fr.top - strip.offsetHeight - 8 : innerHeight - strip.offsetHeight - 120;
-                    strip.style.top = Math.max(8, top) + 'px';
-                    strip.style.left = Math.max(8, (innerWidth - strip.offsetWidth) / 2) + 'px';
+                    placeStrip(strip); // just under the tool's strip, centred, as Fill's sliders stand under theirs
                 }
             }
             cv.style.cursor = shapeTool ? 'crosshair' : '';
@@ -56039,7 +56052,8 @@
             let left = a.left + a.width / 2 - p.width / 2;
             left = Math.max(8, Math.min(window.innerWidth - p.width - 8, left));
             let top = a.top - p.height - 8;
-            if (top < 8)
+            // under a tile of the top's second row, never over the bar above it however small the panel
+            if (top < 8 || (document.body.classList.contains('strip-top') && anchor.closest && anchor.closest('.add-strip')))
                 top = Math.min(window.innerHeight - p.height - 8, a.bottom + 8);
             pop.style.left = left + 'px';
             pop.style.top = top + 'px';
@@ -58665,6 +58679,9 @@
                     t.disabled = !!(s && s.disabled) || !!(M.off && M.off(t)); // (off: a mode's own say of a tile not offered)
                 }
             }
+            // which modes are a tool's, and stand under the top bar: all but the library of shapes and a live morph's chips
+            // (A TOOL'S VALUES ARE THE TOP'S SECOND ROW); choosing what to animate is still a tool's
+            const stripIsTop = m => !!m && m !== 'add' && (m.slice(0, 4) !== 'anim' || m === 'animPick');
             function setMode(next) {
                 next = next && MODES[next] ? next : null;
                 if (next !== mode)
@@ -58691,6 +58708,9 @@
                 if (next === 'arrows' && was !== 'arrows')
                     lineRestyle = selKey(); // WHAT THE LINE TOOL'S CHOICES RESTYLE
                 mode = next;
+                // (before the tools are armed: the shape tool's panel is placed under the strip)
+                document.body.classList.toggle('adding', !!mode);
+                document.body.classList.toggle('strip-top', stripIsTop(mode));
                 // the line tool: its drag armed, or its path pen (linePath); leaving it puts the pen away
                 if (was === 'arrows' && mode !== 'arrows' && drawMode && lineMode)
                     setDrawMode(false);
@@ -58700,7 +58720,6 @@
                 setTextTool(mode === 'text'); // and the Text mode the text tool (THE TEXT TOOL)
                 if (typeof setShapeTool === 'function')
                     setShapeTool(mode === 'shape'); // and the Shape mode the shape tool (THE SHAPE TOOL'S CHOICES ARE THE STRIP'S)
-                document.body.classList.toggle('adding', !!mode);
                 {
                     // THE ANIMATION'S BAR GOES WITH ITS STRIP (15 Nov 2026, Tom: "Morph bar does not close when footer
                     // closes or changes"). The bar stood above the strip for as long as a morph was live, whatever the
@@ -59354,14 +59373,16 @@
                     drawAll();
             }
             document.addEventListener('click', e => {
-                const b = document.body.classList.contains('foot-off') && e.target && e.target.closest && e.target.closest('.topbar .controls .icon-btn');
+                // (22 Dec 2026: only the buttons whose values are still said at the foot, the library's and Animate's; a tool's
+                // are the top's second row, which is not put away with the shapes)
+                const b = document.body.classList.contains('foot-off') && e.target && e.target.closest && e.target.closest('#bAddStrip, #bMorphOpen');
                 if (!b)
                     return;
                 set(false);
                 // the button whose strip is already the foot's: its press brings the foot back as it was, and is
                 // spent there; passed on, it would close that strip and show the shapes instead (6 Dec 2026, "not
                 // consistent about how the toggle the footer bar")
-                if (window.__strip && window.__strip.btn === b.id) {
+                if (window.__strip && window.__strip.btn === b.id && !document.body.classList.contains('strip-top')) {
                     e.stopPropagation();
                     e.preventDefault();
                 }
