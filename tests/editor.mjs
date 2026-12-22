@@ -505,6 +505,15 @@ try {
       await sp.keyboard.press('Escape');
       await sp.waitForTimeout(400);
       const gone = await st();
+      // a click on a shape brings both rows back and never puts them away; a drag of one leaves them away (22 Dec 2026, Tom:
+      // "clicking a shape in the main viewer should show the bottom and top tool bars")
+      const rows = () => sp.evaluate(() => [window.__foot.off, ...['addStrip', 'shapeScroller'].map(id => getComputedStyle(document.getElementById(id)).display !== 'none')].join());
+      const act = async f => { await f(); await sp.waitForTimeout(400); return rows(); };
+      await sp.evaluate(() => window.__strip.open('grid'));
+      const r0 = await act(() => sp.mouse.click(mx + 150, my)), r1 = await act(() => sp.mouse.click(mx, my + 200));
+      const r2 = await act(async () => { await sp.mouse.move(mx - 150, my); await sp.mouse.down(); await sp.mouse.move(mx - 120, my, { steps: 5 }); await sp.mouse.up(); });
+      const r3 = await act(() => sp.mouse.click(mx + 150, my));
+      if ([r0, r1, r2, r3].join(' ') !== 'false,true,true true,false,false true,false,false false,true,true') throw new Error('the rows and a click on a shape: ' + [r0, r1, r2, r3].join(' '));
       if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,visible,7' || other !== shown || gone !== none)
         throw new Error('the Selection button: ' + JSON.stringify({ none, picked, shown, other, gone }));
     } finally {

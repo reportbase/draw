@@ -58883,7 +58883,7 @@
             // nothing moved, so the shapes to align, to reorder or to animate are tapped one after another and the
             // strip's tiles then act on them. It is the same taking of the press as the paint's.
             const PICKS = new Set(['align', 'order', 'animPick']);
-            const stripTakes = () => !state.editMode && (PICKS.has(mode) || (!!paint && paint.mode === mode));
+            const stripTakes = () => !state.editMode && (PICKS.has(mode) || (!!paint && paint.mode === mode && !document.body.classList.contains('foot-off'))); // (a strip put away paints nothing: the press brings it back)
             const paintTakes = e => stripTakes() && e.target === cv;
             window.addEventListener('pointerdown', e => {
                 if (!paintTakes(e) || (e.pointerType === 'mouse' && e.button !== 0))
@@ -59360,6 +59360,9 @@
         // morph is live. Not remembered any more: the page opens with its foot.
         // THE TWO ROWS GO TOGETHER (22 Dec 2026, Tom: "clicking the background should also toggle the 2nd toolbar on top, with the bottom toolbar"): a tool's
         // strip, the top's second row since that morning, is put away and brought back with the shapes at the foot.
+        // A CLICK ON A SHAPE BRINGS THEM BACK (the same day, Tom: "clicking a shape in the main viewer should show the bottom and top tool bars"):
+        // it selects as it always did, and the rows that act on what it selected are there again. A drag moves the shape
+        // and leaves the rows away, so a drawing can be arranged with the whole window.
         (function() {
             function set(off, quiet) {
                 off = !!off;
@@ -59401,9 +59404,10 @@
                 if (e.target !== cv || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || !idle())
                     return;
                 const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-                if (findShapeAt(x, y, r.width, r.height) >= 0 || (typeof handleAt === 'function' && handleAt(x, y)))
-                    return;
-                down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+                const shape = findShapeAt(x, y, r.width, r.height) >= 0;
+                if (shape ? !document.body.classList.contains('foot-off') : (typeof handleAt === 'function' && handleAt(x, y)))
+                    return; // (a shape's click only ever brings the rows back)
+                down = { shape, id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
             }, true);
             window.addEventListener('pointerdown', e => { if (!e.isPrimary) down = null; }, true); // a second finger: a pinch, not a click
             window.addEventListener('pointerup', e => {
@@ -59411,7 +59415,7 @@
                 down = null;
                 if (!d || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || performance.now() - d.t > 600 || !idle())
                     return;
-                set(!document.body.classList.contains('foot-off'));
+                set(!d.shape && !document.body.classList.contains('foot-off'));
             }, true);
             window.addEventListener('pointercancel', () => { down = null; }, true);
         })();
