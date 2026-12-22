@@ -140,6 +140,40 @@ try {
       const held = await mp.evaluate(() => window.__buttonName());
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       if (!held || held.name !== 'Shapes') throw new Error('a finger held on the shapes button was shown ' + JSON.stringify(held));
+      // THE OTHER ROWS GO WHILE THE TOP BAR TURNS (22 Dec 2026, Tom: "when pannimh top toolbar  hide 2nd and bottom toolbars.   when
+      // panning any toolbar, show the current butten with tooltiop with a new background color."): the tap above opened the
+      // library, so both rows stand; a finger turning the bar hides them and marks the button at its focus and its name, in one
+      // colour that is not the gold of a button that is on; let go, they come back and the mark goes. A turn of the library's
+      // own row marks its tile and hides nothing
+      const turn = async (sel, during) => {
+        const p = await mp.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p[0], y: p[1] }] });
+        for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p[0] - 15 * k, y: p[1] }] });
+        await mp.waitForTimeout(300); // (the chips' colours ease over 150 ms)
+        const out = await mp.evaluate(during);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        return out;
+      };
+      const seen = () => {
+        const up = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; };
+        const m = [...document.querySelectorAll('.icon-btn.at-focus, .shape-tile.at-focus')], tip = document.querySelector('.btn-name');
+        const bg = e => getComputedStyle(e).backgroundColor;
+        return { tool: up('.add-strip'), foot: up('#shapeScroller'), top: up('.topbar'), marks: m.length, inBar: !!m[0] && !!m[0].closest('.topbar'),
+          one: !!m[0] && bg(m[0]) === bg(tip), gold: !!m[0] && bg(m[0]) === 'rgb(212, 160, 82)', name: window.__buttonName() };
+      };
+      await mp.waitForFunction(() => window.__strip.mode === 'add', null, { timeout: 10000 });
+      const before = await mp.evaluate(seen);
+      if (!before.tool || !before.foot || before.marks) throw new Error('before the bar was turned: ' + JSON.stringify(before));
+      const tt = await turn('.topbar .controls', seen);
+      if (tt.tool || tt.foot || !tt.top || tt.marks !== 1 || !tt.inBar || !tt.one || tt.gold || !tt.name) throw new Error('the top bar being turned: ' + JSON.stringify(tt));
+      const back = () => mp.waitForFunction(() => !document.body.classList.contains('pan-top') && !document.querySelector('.at-focus:not(.btn-name)'), null, { timeout: 10000 });
+      await back();
+      const after = await mp.evaluate(seen);
+      if (!after.tool || !after.foot) throw new Error('the bar let go: ' + JSON.stringify(after));
+      const lt = await turn('#addRing', seen);
+      if (!lt.tool || !lt.foot || lt.marks !== 1 || lt.inBar || !lt.one || lt.gold || !lt.name) throw new Error("the library's row being turned: " + JSON.stringify(lt));
+      await back();
+      await mp.evaluate(() => window.__toolbarRing.focus(1)); // as the page opened
       await mp.evaluate(() => window.__strip.open(null)); // the lift was a tap, which opened the library
       // THE FOUR DRAWING TOOLS ARE ON THE BAR EVERYWHERE (6 Dec 2026, Tom: "move the four buttons into the main toolbar"): a
       // phone no longer holds them off for one Draw button whose strip listed them; each turns the strip to its own
@@ -174,6 +208,18 @@ try {
         sw: (b => !!b && window.__box.hit(b.cx, b.cy) === 'bt-mode')(window.__box.button('bt-mode')) }));
       if (sel.locked !== 'true' || sel.mode !== 'select' || !sel.sw || sel.on.includes('Exact') || sel.on.includes('Knife'))
         throw new Error('a shape selected on a locked phone: ' + JSON.stringify(sel));
+      // the drawing's own shapes at the foot too, a shape with no name marked though it has none to say
+      await mp.evaluate(() => window.__strip.open('add'));
+      await mp.evaluate(() => { for (const b of [...document.querySelectorAll('#addRing .add-pick')].slice(0, 7)) b.click(); });
+      await mp.waitForFunction(() => document.querySelector('#shapeScroller.turns'), null, { timeout: 10000 });
+      const ft = await turn('#shapeScroller', seen);
+      if (!ft.tool || !ft.foot || ft.marks !== 1 || ft.inBar || !ft.one || ft.gold) throw new Error('the shapes at the foot being turned: ' + JSON.stringify(ft));
+      await back();
+      // and a press on a button straight after a pan brings the rows back at once
+      await turn('.topbar .controls', () => 0);
+      await mp.waitForTimeout(100); // (the ring swallows a click that is the tail of its own drag)
+      const quick = await mp.evaluate(() => { const was = document.body.classList.contains('pan-top'); document.querySelector('.topbar .controls #bDrawShape').click(); return [was, document.body.classList.contains('pan-top'), window.__strip.mode]; });
+      if (quick.join() !== 'true,false,shape') throw new Error('a button pressed just after a pan: ' + quick);
     } finally { await ctx.close(); }
   });
 
