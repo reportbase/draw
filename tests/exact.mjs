@@ -232,15 +232,16 @@ T.current = 'exact shapes';
     // Shift snaps the line pen's edges to 45°: a wobbly rectangle comes out square.
     await xp.keyboard.press('Escape');
     await xp.evaluate(() => document.getElementById('bDrawLine').click()); // the pen, off the bar since 14 Nov 2026
-    await xp.mouse.click(...P(120, 120));
+    // (60 lower since 22 Dec 2026: a tool's strip is the top's second row, and a corner at 120 lay under its tiles)
+    await xp.mouse.click(...P(120, 180));
     await xp.keyboard.down('Shift');
-    await xp.mouse.click(...P(380, 131));
-    await xp.mouse.click(...P(388, 300));
-    await xp.mouse.click(...P(126, 309));
+    await xp.mouse.click(...P(380, 191));
+    await xp.mouse.click(...P(388, 360));
+    await xp.mouse.click(...P(126, 369));
     await xp.keyboard.up('Shift');
-    await xp.mouse.click(...P(121, 121));
+    await xp.mouse.click(...P(121, 181));
     await xp.waitForTimeout(300);
-    await xp.mouse.click(...P(250, 210));
+    await xp.mouse.click(...P(250, 270));
     await xp.waitForTimeout(300);
     let rc = await xp.evaluate(() => window.__box.corners());
     const q = rc && rc.pts;

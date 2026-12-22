@@ -70,15 +70,21 @@ try {
     await page.evaluate(() => window.__strip.open('grid'));
     // (6 Dec 2026: the button in the upper left is gone; a click on the empty drawing puts the foot away and the next brings it back)
     if (await page.evaluate(() => !!document.getElementById('bFoot'))) throw new Error("the foot's button is back");
-    const shown = () => page.evaluate(() => ({ off: window.__foot.off, strip: getComputedStyle(document.getElementById('addStrip')).display }));
+    // (22 Dec 2026, Tom: "bottom toolbar in the main view should be on top on the second toolbar row. however, keep the default symbols
+    // bottom toolbar on the bottom"): a tool's strip stands right under the top bar and the drawing's shapes keep the foot, shown
+    // at once; the library of shapes is still the foot's. The click puts away the shapes, not the tool's strip.
+    const place = () => page.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(), b = document.querySelector('.topbar').getBoundingClientRect();
+      return { under: Math.round(r('addStrip').top - b.bottom), foot: Math.round(innerHeight - r('addStrip').bottom), scroller: getComputedStyle(document.getElementById('shapeScroller')).visibility, scrollerFoot: Math.round(innerHeight - r('shapeScroller').bottom) }; });
+    const pl = await place(); if (Math.abs(pl.under) > 1 || pl.scroller !== 'visible' || pl.scrollerFoot !== 0) throw new Error("a tool's strip is not the second row over the shapes' foot: " + JSON.stringify(pl));
+    const shown = () => page.evaluate(() => ({ off: window.__foot.off, strip: getComputedStyle(document.getElementById('addStrip')).display, shapes: getComputedStyle(document.getElementById('shapeScroller')).display }));
     const empty = await page.evaluate(() => { const cv = document.querySelector('canvas'), r = cv.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height * 0.4 }; });
     await page.mouse.click(empty.x, empty.y);
-    let st = await shown(); if (!st.off || st.strip !== 'none') throw new Error('a click on the empty drawing did not put the foot away: ' + JSON.stringify(st));
-    await page.click('#bStyle');                                 // a top-bar button's values are said at the foot: its press brings the foot back
-    st = await shown(); if (st.off || st.strip === 'none') throw new Error('a top-bar button did not bring the foot back: ' + JSON.stringify(st));
+    let st = await shown(); if (!st.off || st.shapes !== 'none') throw new Error('a click on the empty drawing did not put the foot away: ' + JSON.stringify(st));
+    await page.click('#bStyle');                                 // a tool's strip shows with the foot away, and leaves it away
+    st = await shown(); if (!st.off || st.strip === 'none' || st.shapes !== 'none') throw new Error("a tool's strip with the foot away: " + JSON.stringify(st));
     await page.evaluate(() => window.__strip.open('grid'));
-    await page.mouse.click(empty.x, empty.y); await page.mouse.click(empty.x, empty.y);
-    st = await shown(); if (st.off || st.strip === 'none') throw new Error('a second click did not bring the foot back: ' + JSON.stringify(st));
+    await page.mouse.click(empty.x, empty.y);
+    st = await shown(); if (st.off || st.shapes === 'none') throw new Error('a second click did not bring the foot back: ' + JSON.stringify(st));
     await page.evaluate(() => { window.__strip.open(null); try { localStorage.removeItem('tangent.footOffV1'); } catch (_) {} });
   });
   /* The top bar's buttons say their names (13 Nov 2026, Tom: "The header buttons should show button title"): under
@@ -182,10 +188,14 @@ try {
      shape and the library stays, and the + (an × now) turns it back. Clicked the way a hand would, on the tile at
      the middle. */
   await step('the strip adds shapes', async () => {
+    await page.evaluate(() => window.__foot.set(true));   // (the library is said at the foot: its button's press brings the foot back)
     await page.click('#bAddStrip');
+    if (await page.evaluate(() => window.__foot.off)) throw new Error('the Shapes button did not bring the foot back');
     await page.waitForTimeout(400);
     const st = await page.evaluate(() => ({ on: window.__addStrip.on, tiles: document.querySelectorAll('#addRing .add-pick').length,
-      shown: window.__addStrip.ring && window.__addStrip.ring.shown, scroller: getComputedStyle(document.getElementById('shapeScroller')).visibility }));
+      shown: window.__addStrip.ring && window.__addStrip.ring.shown, scroller: getComputedStyle(document.getElementById('shapeScroller')).visibility,
+      foot: Math.round(innerHeight - document.getElementById('addStrip').getBoundingClientRect().bottom) }));
+    if (st.foot !== 0) throw new Error('the library left the foot: ' + JSON.stringify(st));   // (it is shapes, and stays there: 22 Dec 2026)
     if (!st.on || st.tiles < 50 || !(st.shown >= 5) || st.scroller !== 'hidden') throw new Error('opened, the strip is ' + JSON.stringify(st));
     // its name is one word like the others', open or shut (Tom: "tool tip for shapes button should just be shapes")
     await page.waitForTimeout(100);
@@ -492,7 +502,7 @@ try {
       await sp.keyboard.press('Escape');
       await sp.waitForTimeout(400);
       const gone = await st();
-      if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,hidden,7' || other !== shown || gone !== none)
+      if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,visible,7' || other !== shown || gone !== none)
         throw new Error('the Selection button: ' + JSON.stringify({ none, picked, shown, other, gone }));
     } finally {
       await sp.close();
@@ -1237,7 +1247,7 @@ T.current = 'the selection takes the strip';
       await qp.waitForTimeout(300);
       const r = await qp.evaluate(([n, id]) => { const t = document.querySelector('.sel-btn[data-name="' + n + '"]').getBoundingClientRect(),
         e = document.getElementById(id), r = e.getBoundingClientRect();
-        return { open: e.classList.contains('open'), gap: Math.round(t.top - r.bottom), mid: Math.round((r.left + r.right) / 2 - (t.left + t.right) / 2) }; }, [tile, tool]);
+        return { open: e.classList.contains('open'), gap: Math.round(r.top - t.bottom) /* (under its tile since 22 Dec 2026) */, mid: Math.round((r.left + r.right) / 2 - (t.left + t.right) / 2) }; }, [tile, tool]);
       if (!r.open || r.gap < 0 || r.gap > 20 || Math.abs(r.mid) > 4) throw new Error(tool + ' over its tile: ' + JSON.stringify(r));
       await qp.mouse.click(cv.x + b.cx, cv.y + b.cy);
       await qp.waitForTimeout(300);
@@ -1301,7 +1311,7 @@ T.current = 'the shape and line tools in the strip';
     await tp.click('#bDrawShape');
     const s0 = await tp.evaluate(() => { const p = document.getElementById('shapeTool').getBoundingClientRect(), f = document.getElementById('addStrip').getBoundingClientRect();
       return { mode: window.__strip.mode, tiles: [...document.querySelectorAll('.add-strip [data-mode="shape"] .strip-tile')].map(t => t.getAttribute('aria-label')).join(),
-        open: document.getElementById('shapeTool').classList.contains('open'), above: Math.round(f.top - p.bottom) }; });
+        open: document.getElementById('shapeTool').classList.contains('open'), above: Math.round(p.top - f.bottom) }; }); // (under the strip since 22 Dec 2026, when the strip went to the top)
     if (s0.mode !== 'shape' || s0.tiles !== 'Rectangle,Triangle,Pentagon,Hexagon,Octagon,Star,Eight-point star,Ellipse,Rounded rectangle,Block arrow,Cloud,Heart,Speech bubble,Bracket' || !s0.open || s0.above < 0 || s0.above > 20)
       throw new Error('the shape tool: ' + JSON.stringify(s0));
     await tp.click('.add-strip [data-mode="shape"] [aria-label="Star"]');
@@ -1425,14 +1435,14 @@ T.current = 'measure, bubble, bracket';
       return { corners: r ? r.x.length : 0, open: !!(s && s.open) }; });
     await mp2.click('#bDrawShape');
     await mp2.click('.add-strip [data-mode="shape"] [aria-label="Speech bubble"]');
-    await drag(120, 120, 330, 260);
+    await drag(120, 160, 330, 290); // (below the tool's strip, the top's second row since 22 Dec 2026)
     const bub = await last();
     await mp2.click('.add-strip [data-mode="shape"] [aria-label="Bracket"]');
     await drag(120, 330, 330, 330);
     const br = await last();
     // MORE SHAPES (Tom: "2 3 5 1", the fifth): a heart is two corners joined by curves, an ellipse four
     await mp2.click('.add-strip [data-mode="shape"] [aria-label="Heart"]');
-    await drag(420, 120, 580, 240);
+    await drag(420, 160, 580, 270);
     const heart = await last();
     await mp2.click('.add-strip [data-mode="shape"] [aria-label="Ellipse"]');
     await drag(420, 300, 580, 380);
