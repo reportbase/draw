@@ -72,19 +72,22 @@ try {
     if (await page.evaluate(() => !!document.getElementById('bFoot'))) throw new Error("the foot's button is back");
     // (22 Dec 2026, Tom: "bottom toolbar in the main view should be on top on the second toolbar row. however, keep the default symbols
     // bottom toolbar on the bottom"): a tool's strip stands right under the top bar and the drawing's shapes keep the foot, shown
-    // at once; the library of shapes is still the foot's. The click puts away the shapes, not the tool's strip.
+    // at once; the library of shapes is still the foot's. The click puts both rows away and the next brings both back
+    // (the same day: "clicking the background should also toggle the 2nd toolbar on top, with the bottom toolbar"), as does a top-bar button.
     const place = () => page.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(), b = document.querySelector('.topbar').getBoundingClientRect();
       return { under: Math.round(r('addStrip').top - b.bottom), foot: Math.round(innerHeight - r('addStrip').bottom), scroller: getComputedStyle(document.getElementById('shapeScroller')).visibility, scrollerFoot: Math.round(innerHeight - r('shapeScroller').bottom) }; });
     const pl = await place(); if (Math.abs(pl.under) > 1 || pl.scroller !== 'visible' || pl.scrollerFoot !== 0) throw new Error("a tool's strip is not the second row over the shapes' foot: " + JSON.stringify(pl));
     const shown = () => page.evaluate(() => ({ off: window.__foot.off, strip: getComputedStyle(document.getElementById('addStrip')).display, shapes: getComputedStyle(document.getElementById('shapeScroller')).display }));
+    const tiles = async () => { await page.waitForTimeout(300); return page.evaluate(() => [...document.querySelectorAll('.add-strip > .controls.on > *')].map(t => Math.round(t.getBoundingClientRect().left)).join()); }, was = await tiles();
     const empty = await page.evaluate(() => { const cv = document.querySelector('canvas'), r = cv.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height * 0.4 }; });
     await page.mouse.click(empty.x, empty.y);
-    let st = await shown(); if (!st.off || st.shapes !== 'none') throw new Error('a click on the empty drawing did not put the foot away: ' + JSON.stringify(st));
-    await page.click('#bStyle');                                 // a tool's strip shows with the foot away, and leaves it away
-    st = await shown(); if (!st.off || st.strip === 'none' || st.shapes !== 'none') throw new Error("a tool's strip with the foot away: " + JSON.stringify(st));
-    await page.evaluate(() => window.__strip.open('grid'));
+    let st = await shown(); if (!st.off || st.shapes !== 'none' || st.strip !== 'none') throw new Error('a click on the empty drawing did not put both rows away: ' + JSON.stringify(st));
     await page.mouse.click(empty.x, empty.y);
-    st = await shown(); if (st.off || st.shapes === 'none') throw new Error('a second click did not bring the foot back: ' + JSON.stringify(st));
+    st = await shown(); if (st.off || st.shapes === 'none' || st.strip === 'none') throw new Error('a second click did not bring both rows back: ' + JSON.stringify(st));
+    const back = await tiles(); if (back !== was) throw new Error('the row came back laid out otherwise: ' + was + ' / ' + back);
+    await page.mouse.click(empty.x, empty.y);
+    await page.click('#bStyle');                                 // a top-bar button brings both rows back
+    st = await shown(); if (st.off || st.strip === 'none' || st.shapes === 'none') throw new Error("a tool's button with the rows away: " + JSON.stringify(st));
     await page.evaluate(() => { window.__strip.open(null); try { localStorage.removeItem('tangent.footOffV1'); } catch (_) {} });
   });
   /* The top bar's buttons say their names (13 Nov 2026, Tom: "The header buttons should show button title"): under
