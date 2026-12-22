@@ -600,7 +600,7 @@ try {
       await lp.waitForTimeout(300);
       const t4 = await st();
       if (t0 !== 'tools;false;true;*mirror off|left · right|top · bottom|four-fold|row ×3|row ×6|column ×3|column ×6|ring ×6|ring ×12' || t1 !== 'tools;false;true;mirror off|*left · right|top · bottom|four-fold|row ×3|row ×6|column ×3|column ×6|ring ×6|ring ×12'
-          || t2 !== 'null;false;true;' || !/^tools;false;true;.*;true;0$/.test(t3) || t4 !== 'null;false;false;')
+          || t2 !== 'null;false;false;' || /* (lit only while its strip is up, since 7 Dec 2026) */ !/^tools;false;true;.*;true;0$/.test(t3) || t4 !== 'null;false;false;')
         throw new Error('the mirror lock in the strip: ' + JSON.stringify({ t0, t1, t2, t3, t4 }));
     } finally {
       await lp.close();
@@ -609,7 +609,7 @@ try {
 
   // THE BACKGROUNDS ARE THE STRIP'S (15 Nov 2026, Tom: "do the same for background grid. just have buttons for
   // different backgrounds, no sliders needed"): the grid's button turns the strip to six backgrounds and opens no
-  // panel; a tile is the whole setting and is lit; the button stays lit with the strip closed while one is on.
+  // panel; a tile is the whole setting and is lit; the button is lit only while the strip is up (8 Dec 2026).
   await step('the background grid uses the strip', async () => {
     const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     gp.on('pageerror', e => failures.push(`[backgrounds] ${e.message}`));
@@ -641,7 +641,7 @@ try {
       await gp.waitForTimeout(300);
       const g4 = await st(), i4 = await ink();
       if (g0 !== 'grid;false;true;*none|fine grid|grid|coarse grid|lines|dots;0' || g1 !== 'grid;false;true;none|fine grid|grid|coarse grid|lines|*dots;0'
-          || g2 !== 'grid;false;true;none|fine grid|*grid|coarse grid|lines|dots;0' || g3 !== 'null;false;true;;0' || g4 !== 'null;false;false;;0'
+          || g2 !== 'grid;false;true;none|fine grid|*grid|coarse grid|lines|dots;0' || g3 !== 'null;false;false;;0' /* (the same, since 8 Dec 2026) */ || g4 !== 'null;false;false;;0'
           || !(i1 > i0) || !(i2 > i1) || i4 !== i0)
         throw new Error('backgrounds in the strip: ' + JSON.stringify({ g0, g1, g2, g3, g4, i0, i1, i2, i4 }));
     } finally {
