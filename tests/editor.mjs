@@ -197,9 +197,9 @@ try {
     await page.waitForTimeout(400);
     const st = await page.evaluate(() => ({ on: window.__addStrip.on, tiles: document.querySelectorAll('#addRing .add-pick').length,
       shown: window.__addStrip.ring && window.__addStrip.ring.shown, scroller: getComputedStyle(document.getElementById('shapeScroller')).visibility,
-      foot: Math.round(innerHeight - document.getElementById('addStrip').getBoundingClientRect().bottom) }));
-    if (st.foot !== 0) throw new Error('the library left the foot: ' + JSON.stringify(st));   // (it is shapes, and stays there: 22 Dec 2026)
-    if (!st.on || st.tiles < 50 || !(st.shown >= 5) || st.scroller !== 'hidden') throw new Error('opened, the strip is ' + JSON.stringify(st));
+      under: Math.round(document.getElementById('addStrip').getBoundingClientRect().top - document.querySelector('.topbar').getBoundingClientRect().bottom) }));
+    if (Math.abs(st.under) > 1) throw new Error('the library is not under the top bar: ' + JSON.stringify(st));   // (22 Dec 2026, Tom: "the shapes toolbar should go on top")
+    if (!st.on || st.tiles < 50 || !(st.shown >= 5) || st.scroller !== 'visible') throw new Error('opened, the strip is ' + JSON.stringify(st));
     // its name is one word like the others', open or shut (Tom: "tool tip for shapes button should just be shapes")
     await page.waitForTimeout(100);
     const named = await page.evaluate(() => window.__buttonName());
@@ -216,7 +216,7 @@ try {
       added.push(at[2]);
     }
     if (!await page.evaluate(() => window.__addStrip.on)) throw new Error('the library closed after a pick; it should stay for the next');
-    // a tile dragged UP out of the strip and let go over the drawing puts the shape there (13 Nov 2026, Tom: "1 2", the
+    // a tile dragged DOWN out of the strip and let go over the drawing puts the shape there (13 Nov 2026, Tom: "1 2", the
     // second "drag a shape from the strip onto the drawing"); let go back on the strip, it puts nothing
     {
       const mid = () => page.evaluate(() => { let best = null, bd = 1e9; for (const b of document.querySelectorAll('#addRing .add-pick')) {
@@ -225,17 +225,22 @@ try {
       const n0 = await page.evaluate(() => window.__box.count());
       let t = await mid();
       await page.mouse.move(t[0], t[1]); await page.mouse.down();
-      await page.mouse.move(t[0] + 4, t[1] - 40, { steps: 3 }); await page.mouse.move(300, 260, { steps: 8 });
+      await page.mouse.move(t[0] + 4, t[1] + 40, { steps: 3 }); await page.mouse.move(300, 360, { steps: 8 });
       const ghost = await page.evaluate(() => !!document.querySelector('.strip-ghost'));
       await page.mouse.up(); await page.waitForTimeout(300);
       const n1 = await page.evaluate(() => window.__box.count());
       const at = await page.evaluate(() => { const h = window.__box.handles(), r = document.getElementById('cv').getBoundingClientRect(); return h && [(h.box.x0 + h.box.x1) / 2 + r.left, (h.box.y0 + h.box.y1) / 2 + r.top]; });
-      if (!ghost || n1 !== n0 + 1 || !at || Math.abs(at[0] - 300) > 40) throw new Error(`a tile dragged to (300, 260): ghost ${ghost}, ${n0} → ${n1} shapes, its box centred at ${JSON.stringify(at)}`);
+      if (!ghost || n1 !== n0 + 1 || !at || Math.abs(at[0] - 300) > 40 || Math.abs(at[1] - 360) > 40) throw new Error(`a tile dragged to (300, 360): ghost ${ghost}, ${n0} → ${n1} shapes, its box centred at ${JSON.stringify(at)}`);
       t = await mid();
       await page.mouse.move(t[0], t[1]); await page.mouse.down();
-      await page.mouse.move(t[0], t[1] - 40, { steps: 3 }); await page.mouse.move(t[0] + 120, t[1], { steps: 5 });
+      await page.mouse.move(t[0], t[1] + 40, { steps: 3 }); await page.mouse.move(t[0] + 120, t[1], { steps: 5 });
       await page.mouse.up(); await page.waitForTimeout(300);
       if (await page.evaluate(() => window.__box.count()) !== n1) throw new Error('a tile let go back on the strip added a shape');
+      t = await mid();   // nor let go on the drawing's shapes at the foot
+      await page.mouse.move(t[0], t[1]); await page.mouse.down();
+      await page.mouse.move(t[0], t[1] + 40, { steps: 3 }); await page.mouse.move(300, await page.evaluate(() => innerHeight - 40), { steps: 5 });
+      await page.mouse.up(); await page.waitForTimeout(300);
+      if (await page.evaluate(() => window.__box.count()) !== n1) throw new Error('a tile let go on the shapes at the foot added a shape');
     }
     await page.click('#bAddStrip');
     await page.waitForTimeout(300);
