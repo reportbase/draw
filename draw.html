@@ -2800,7 +2800,9 @@
                        the second toolbar row. however, keep the default symbols bottom toolbar on the bottom"). What a button of
                        the top bar turns the strip to (Fill's colours, the line's ends, the selection's options) stands
                        right under that bar now, beside the button that asked for it, and the shapes keep the foot: the
-                       drawing's own strip, which no longer steps aside for a tool, and the library, which is shapes too.
+                       drawing's own strip, which no longer steps aside for a tool. The library of shapes the Shapes button
+                       opens kept the foot too for an afternoon, and is under the bar since (the same day, Tom: "the shapes toolbar should go on top"):
+                       it is a button's values like the rest, and a shape added is seen to arrive at the foot.
                        A live morph's bar and its strip stay at the foot together, a player's controls under its picture.
                        body.strip-top is set with the strip's mode (stripIsTop). */
                     body { --bar-h: 48px; }
@@ -3611,7 +3613,7 @@
                      turns the strip to the library, and pressed again back to the drawing's shapes. It wears the Shapes
                      button's own glyph, the circle and the square (the same day, Tom: "use the old shapes not a plus
                      sign"), and lights as the grid's button does while the library shows. -->
-            <button id="bAddStrip" class="icon-btn" title="add shapes: the strip at the foot shows the library of shapes, and a tap on one puts it in the drawing (press again to go back to the drawing's shapes)" aria-label="Shapes">
+            <button id="bAddStrip" class="icon-btn" title="add shapes: the library of shapes stands under the bar, and a tap on one puts it in the drawing, or drag one down onto it (press again to put the library away)" aria-label="Shapes">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="8.5" cy="8.5" r="5"/>
                     <rect x="11" y="11" width="9.5" height="9.5" rx="1.2"/>
@@ -57438,7 +57440,7 @@
             window.addEventListener('pointermove', e => {
                 if (!spin || e.pointerId !== spin.id)
                     return;
-                // a tile lifted out of the ring (the strip's library, dragged up onto the drawing) is no spin
+                // a tile lifted out of the ring (the strip's library, dragged down onto the drawing) is no spin
                 if (strip.__ringHeld) {
                     spin = null;
                     strip.classList.remove('grabbing');
@@ -58680,9 +58682,9 @@
                     t.disabled = !!(s && s.disabled) || !!(M.off && M.off(t)); // (off: a mode's own say of a tile not offered)
                 }
             }
-            // which modes are a tool's, and stand under the top bar: all but the library of shapes and a live morph's chips
-            // (A TOOL'S VALUES ARE THE TOP'S SECOND ROW); choosing what to animate is still a tool's
-            const stripIsTop = m => !!m && m !== 'add' && (m.slice(0, 4) !== 'anim' || m === 'animPick');
+            // which modes stand under the top bar: all but a live morph's chips (A TOOL'S VALUES ARE THE TOP'S SECOND
+            // ROW); the library of shapes too, and choosing what to animate
+            const stripIsTop = m => !!m && (m.slice(0, 4) !== 'anim' || m === 'animPick');
             function setMode(next) {
                 next = next && MODES[next] ? next : null;
                 if (next !== mode)
@@ -58944,10 +58946,11 @@
                     }
                 }, { capture: true, passive: false });
             // A SHAPE CAN BE DRAGGED OUT OF THE LIBRARY (13 Nov 2026, Tom: "1 2", the second "drag a shape from the strip
-            // onto the drawing"). A tap adds a shape at the middle of the view; a press that goes UP out of the strip
+            // onto the drawing"). A tap adds a shape at the middle of the view; a press that goes DOWN out of the strip (up,
+            // while the library stood at the foot, until 22 Dec 2026)
             // lifts the tile instead, a picture of it follows the finger or the mouse, and letting go over the drawing
-            // puts the shape there (addPrimitive's `at`); letting go anywhere else, back on the strip or up on the bar,
-            // puts nothing. Sideways is still the ring's: a lift is taken only when the press has gone up further than it
+            // puts the shape there (addPrimitive's `at`); letting go anywhere else, back on the strip, on the bar or on the
+            // shapes at the foot, puts nothing. Sideways is still the ring's: a lift is taken only when the press has gone down further than it
             // has gone across, and before the ring has begun to turn (its .grabbing), and once a tile is lifted the ring
             // is told to let the gesture go (__ringHeld, read in makeRing's move).
             {
@@ -58971,8 +58974,8 @@
                     if (!lift || e.pointerId !== lift.id)
                         return;
                     if (!lift.ghost) {
-                        const up = lift.y - e.clientY, across = Math.abs(e.clientX - lift.x);
-                        if (addHost.classList.contains('grabbing') || up < LIFT_PX || up < across * 1.2) {
+                        const down = e.clientY - lift.y, across = Math.abs(e.clientX - lift.x);
+                        if (addHost.classList.contains('grabbing') || down < LIFT_PX || down < across * 1.2) {
                             if (across > LIFT_PX * 2)
                                 lift = null; // a spin, not a lift
                             return;
@@ -58995,8 +58998,8 @@
                         lift = null;
                         return;
                     }
-                    const key = lift.b.dataset.shape, r = cv.getBoundingClientRect(), foot = box.getBoundingClientRect().top;
-                    const bar = document.querySelector('.topbar'), top = bar ? bar.getBoundingClientRect().bottom : 0;
+                    const key = lift.b.dataset.shape, r = cv.getBoundingClientRect(), top = box.getBoundingClientRect().bottom;
+                    const own = $('shapeScroller'), foot = own && state.subpaths.length ? own.getBoundingClientRect().top : r.bottom; // (an empty drawing has no tiles there)
                     const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY > top && e.clientY < foot;
                     end();
                     // the release can still be read as a click on the tile it began on; it was a drop, not a tap
