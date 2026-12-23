@@ -166,7 +166,7 @@ try {
       if (!before.tool || !before.foot || before.marks) throw new Error('before the bar was turned: ' + JSON.stringify(before));
       const tt = await turn('.topbar .controls', seen);
       if (tt.tool || tt.foot || !tt.top || tt.marks !== 1 || !tt.inBar || !tt.one || tt.gold || !tt.name) throw new Error('the top bar being turned: ' + JSON.stringify(tt));
-      const back = () => mp.waitForFunction(() => !document.body.classList.contains('pan-top') && !document.querySelector('.at-focus:not(.btn-name)'), null, { timeout: 10000 });
+      const back = () => mp.waitForFunction(() => !document.body.classList.contains('pan-top') && !document.querySelector('.at-focus:not(.btn-name)'), null, { timeout: 30000 }); // (a glide is counted in frames, and a slow machine's are long)
       await back();
       const after = await mp.evaluate(seen);
       if (!after.tool || !after.foot) throw new Error('the bar let go: ' + JSON.stringify(after));
@@ -228,7 +228,11 @@ try {
             if (t || __seq.length) __seq.push([t ? (m => m.dataset.idx)(t) : null, m.length, lit, !t || (own ? tip.classList.contains('on') && tip.textContent === own : !tip.classList.contains('on'))]);
             if (__watch) requestAnimationFrame(look); };
           requestAnimationFrame(look); }, ['#shapeScroller', '.btn-name']);
-        for (let s = 0; s < 3; s++) { await finger('touchStart', mid + 90); for (let k = 1; k <= 8; k++) { await finger('touchMove', mid + 90 - k * 16); await mp.waitForTimeout(10); } await finger('touchEnd'); await mp.waitForTimeout(150); }
+        // (the swipes are played inside the page, a move a frame: sent from here, a slow machine's pauses between one touch and the next
+        // made a swipe a press held and then a drag, and what a held press does is another thing. The last one rests before it moves)
+        await mp.evaluate(async ([y, x]) => { const ms = t => new Promise(r => setTimeout(r, t)), frame = () => new Promise(requestAnimationFrame);
+          for (const wait of [0, 0, 150]) { const on = document.elementFromPoint(x, y), say = (type, x) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 77, pointerType: 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
+            say('pointerdown', x); if (wait) await ms(wait); for (let k = 1; k <= 8; k++) { say('pointermove', x - k * 16); await frame(); } say('pointerup', x - 128); await ms(100); } }, [y, mid + 90]);
         const seq = await mp.evaluate(() => { __watch = false; return __seq; }), order = seq.map(f => f[0]).filter((v, k, a) => !k || v !== a[k - 1]);
         const bad = seq.findIndex(f => f[0] === null || f[1] !== 1 || f[2] !== 1 || !f[3]);
         if (order.length < 3 || bad >= 0 || new Set(order).size !== order.length) throw new Error('swiped three times the mark went ' + order.join() + (bad >= 0 ? ', and frame ' + bad + ' of ' + seq.length + ' had [mark, marks, lit, its own name] ' + JSON.stringify(seq[bad]) : ''));

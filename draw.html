@@ -59623,8 +59623,9 @@
             // A PRESS ON A BAR THAT TURNS SAYS NOTHING UNTIL IT IS NOT A DRAG (23 Dec 2026, the same words of Tom's): each swipe
             // begins with a press on whatever button the finger lands on, which took the name and the mark from the one at the
             // focus, and the drag then brought them back, so a row turned by swipe after swipe flickered between the two. The
-            // pressed one's name comes when the finger has stayed 0.12 s, or lifts without having moved.
-            const PRESS_SAYS_MS = 120;
+            // pressed one's name comes when the finger has stayed 0.12 s, or lifts without having moved. While the last turn's mark
+            // and name are up the press is most likely the next swipe, so they stay up through it and it has 0.3 s to begin.
+            const PRESS_SAYS_MS = 120, PRESS_AFTER_TURN_MS = 300;
             let pressT = null;
             const pressOff = () => {
                 const was = pressT !== null;
@@ -59640,19 +59641,21 @@
                 if (!b)
                     return ring ? undefined : hide(); // (the ground of a bar that turns is where a drag begins too)
                 press = { x: e.clientX, y: e.clientY, id: e.pointerId, button: b };
-                if (ring)
+                if (ring) {
+                    clearTimeout(hideT);
                     pressT = setTimeout(() => {
                         pressT = null;
                         show(b);
-                    }, PRESS_SAYS_MS);
-                else
+                    }, marked ? PRESS_AFTER_TURN_MS : PRESS_SAYS_MS);
+                } else
                     show(b);
             }, true);
             window.addEventListener('pointermove', e => {
                 if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > LONG_PRESS_MOVE_TOL) {
                     press = null;
-                    if (!pressOff()) // (nothing was said for this press, so there is nothing of its to take away)
-                        hide();
+                    // (nothing was said for a press that became a drag, so there is nothing of its to take away, and what the last turn
+                    // left up goes as it would have, unless this one says the next)
+                    hide(pressOff() ? 900 : 0);
                 }
             }, true);
             for (const ev of ['pointerup', 'pointercancel'])
