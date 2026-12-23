@@ -220,6 +220,20 @@ try {
       await mp.waitForTimeout(100); // (the ring swallows a click that is the tail of its own drag)
       const quick = await mp.evaluate(() => { const was = document.body.classList.contains('pan-top'); document.querySelector('.topbar .controls #bDrawShape').click(); return [was, document.body.classList.contains('pan-top'), window.__strip.mode]; });
       if (quick.join() !== 'true,false,shape') throw new Error('a button pressed just after a pan: ' + quick);
+      // while a thrown bar glides under a mouse at rest, the mark stays with the focus and does not go to what slides under the
+      // mouse (23 Dec 2026): seen where frames are slow, so the page's are slowed here
+      await back();
+      await mp.evaluate(() => { const o = window.requestAnimationFrame.bind(window), T = new Map(); let n = 1e6; window.__raf = [o, window.cancelAnimationFrame];
+        window.requestAnimationFrame = f => { const k = ++n; T.set(k, setTimeout(() => { T.delete(k); o(f); }, 120)); return k; };
+        window.cancelAnimationFrame = k => { clearTimeout(T.get(k)); T.delete(k); }; });
+      const mid = await mp.evaluate(() => { const r = document.querySelector('.topbar .controls').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      await mp.mouse.move(mid[0], mid[1]); await mp.mouse.down(); await mp.mouse.move(mid[0] - 100, mid[1], { steps: 5 });
+      await mp.evaluate(() => { window.__lost = window.__seen = 0; const k = setInterval(() => { __seen++; if (!document.querySelector('.topbar .at-focus')) __lost++; }, 4);
+        document.addEventListener('ring-rest', () => { clearInterval(k); window.__done = true; }, { once: true }); });
+      await mp.mouse.up();
+      await mp.waitForFunction(() => window.__done, null, { timeout: 30000 });
+      const lost = await mp.evaluate(() => [__lost, __seen]);
+      if (lost[0] || lost[1] < 20) throw new Error('the mark while the bar glided under a mouse at rest: lost ' + lost.join(' of '));
     } finally { await ctx.close(); }
   });
 
