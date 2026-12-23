@@ -59558,8 +59558,12 @@
                     go();
             }
             const at = (e, sel) => e.target && e.target.closest && e.target.closest(sel);
+            // WHILE A BAR TURNS NOTHING IS POINTED AT (23 Dec 2026): the buttons of a gliding bar slide under a mouse at rest, and the
+            // browser says "pointer over" for each, so where frames are slow the name and the mark left the button at the focus for
+            // whatever was passing and came back with the next frame. They are the focus's until the bar says it is at rest.
+            let turning = false;
             document.addEventListener('pointerover', e => {
-                const b = e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
+                const b = !turning && e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
                 if (b)
                     show(b);
             });
@@ -59567,7 +59571,7 @@
                 const b = e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
                 // (only the button the name is of: a ring turning under a still pointer carries other chips out from
                 // under it, and their leaving is not the end of what the ring is saying)
-                if (b && b === shown && !(e.relatedTarget && b.contains(e.relatedTarget)))
+                if (b && !turning && b === shown && !(e.relatedTarget && b.contains(e.relatedTarget)))
                     hide();
             });
             // capture, so neither a ring taking the press for a spin nor a tile claiming it stops it reaching us
@@ -59615,10 +59619,12 @@
             // hide what the ring is saying
             document.addEventListener('ring-focus', e => {
                 press = null;
+                turning = true;
                 show(e.detail.button);
                 mark(e.detail.button); // (a shape given no name has no name to say, and is marked all the same)
             });
             document.addEventListener('ring-rest', e => {
+                turning = false;
                 if (shown === e.detail.button || marked === e.detail.button)
                     hide(900);
             });
