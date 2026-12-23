@@ -166,7 +166,7 @@ try {
       if (!before.tool || !before.foot || before.marks) throw new Error('before the bar was turned: ' + JSON.stringify(before));
       const tt = await turn('.topbar .controls', seen);
       if (tt.tool || tt.foot || !tt.top || tt.marks !== 1 || !tt.inBar || !tt.one || tt.gold || !tt.name) throw new Error('the top bar being turned: ' + JSON.stringify(tt));
-      const back = () => mp.waitForFunction(() => !document.body.classList.contains('pan-top') && !document.querySelector('.at-focus:not(.btn-name)'), null, { timeout: 10000 });
+      const back = () => mp.waitForFunction(() => !document.body.classList.contains('pan-top') && !document.querySelector('.at-focus:not(.btn-name)'), null, { timeout: 30000 }); // (a glide is counted in frames, and a slow machine's are long)
       await back();
       const after = await mp.evaluate(seen);
       if (!after.tool || !after.foot) throw new Error('the bar let go: ' + JSON.stringify(after));
@@ -214,6 +214,32 @@ try {
       await mp.waitForFunction(() => document.querySelector('#shapeScroller.turns'), null, { timeout: 10000 });
       const ft = await turn('#shapeScroller', seen);
       if (!ft.tool || !ft.foot || ft.marks !== 1 || ft.inBar || !ft.one || ft.gold) throw new Error('the shapes at the foot being turned: ' + JSON.stringify(ft));
+      await back();
+      // THE MARK AND THE NAME HOLD STILL (23 Dec 2026, Tom: "the high light and tooltip in the bottom tool bar is not stable, ît
+      // flickers between buttons"): swipe after swipe one way, read frame by frame, there is always one button marked, the name is its
+      // own, and the mark never goes back; and a finger trembling where two are equally near does not pass it between them
+      { const cdpT = await ctx.newCDPSession(mp), bar = await mp.locator('#shapeScroller').boundingBox(), y = bar.y + bar.height / 2, mid = bar.x + bar.width / 2;
+        const finger = (type, x) => cdpT.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+        const at = () => mp.evaluate(q => { const m = document.querySelector(q); return m ? m.dataset.idx : null; }, '#shapeScroller .at-focus');
+        await mp.evaluate(([q, tq]) => { window.__seq = []; window.__watch = true;
+          const look = () => { const m = [...document.querySelectorAll(q + ' .at-focus')], tip = document.querySelector(tq), t = m[0];
+            const lit = [...document.querySelectorAll(q + ' .shape-tile')].filter(e => getComputedStyle(e).display !== 'none' && getComputedStyle(e).backgroundColor === 'rgb(37, 99, 201)').length;
+            const own = t ? (t.dataset.tip || '') : '';
+            if (t || __seq.length) __seq.push([t ? (m => m.dataset.idx)(t) : null, m.length, lit, !t || (own ? tip.classList.contains('on') && tip.textContent === own : !tip.classList.contains('on'))]);
+            if (__watch) requestAnimationFrame(look); };
+          requestAnimationFrame(look); }, ['#shapeScroller', '.btn-name']);
+        // (the swipes are played inside the page, a move a frame: sent from here, a slow machine's pauses between one touch and the next
+        // made a swipe a press held and then a drag, and what a held press does is another thing. The last one rests before it moves)
+        await mp.evaluate(async ([y, x]) => { const ms = t => new Promise(r => setTimeout(r, t)), frame = () => new Promise(requestAnimationFrame);
+          for (const wait of [0, 0, 150]) { const on = document.elementFromPoint(x, y), say = (type, x) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 77, pointerType: 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
+            say('pointerdown', x); if (wait) await ms(wait); for (let k = 1; k <= 8; k++) { say('pointermove', x - k * 16); await frame(); } say('pointerup', x - 128); await ms(100); } }, [y, mid + 90]);
+        const seq = await mp.evaluate(() => { __watch = false; return __seq; }), order = seq.map(f => f[0]).filter((v, k, a) => !k || v !== a[k - 1]);
+        const bad = seq.findIndex(f => f[0] === null || f[1] !== 1 || f[2] !== 1 || !f[3]);
+        if (order.length < 3 || bad >= 0 || new Set(order).size !== order.length) throw new Error('swiped three times the mark went ' + order.join() + (bad >= 0 ? ', and frame ' + bad + ' of ' + seq.length + ' had [mark, marks, lit, its own name] ' + JSON.stringify(seq[bad]) : ''));
+        await finger('touchStart', mid); await finger('touchMove', mid - 14); let x = mid - 14, was = await at();
+        while (x > mid - 150) { await finger('touchMove', --x); const now = await at(); if (now !== was) { was = now; break; } }
+        for (let k = 0; k < 12; k++) { await finger('touchMove', x + (k % 2 ? 0 : 3)); const now = await at(); if (now !== was) throw new Error('a finger trembling between two passed the mark from ' + was + ' to ' + now); }
+        await finger('touchEnd'); }
       await back();
       // and a press on a button straight after a pan brings the rows back at once
       await turn('.topbar .controls', () => 0);
