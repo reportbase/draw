@@ -1664,6 +1664,8 @@
            with a new background color."): the button at the focus and its name wear one colour while the bar turns, blue,
            since gold already says a button is on. A button that is on keeps its gold edge. The bar's rules are more than
            one kind of button's, some of them by id, hence the !important. */
+        /* (one button wears it at a time: a colour that faded from the last as it came to the next had two or three lit at once, 23 Dec 2026) */
+        .turns .icon-btn, .turns .shape-tile { transition: none !important; }
         .btn-name.at-focus, .icon-btn.at-focus, .shape-tile.at-focus {
             background: var(--focus-bg) !important;
             color: #fff !important;
@@ -30854,6 +30856,20 @@
         // drawing's shapes are the play, what stands in its places.
         let currentAngle = 0;
         let _browseGeo = null; // { left, mid, P, n } while the strip is a ring; null while it is a row
+        // THE ONE AT THE FOCUS HOLDS UNTIL ANOTHER IS PLAINLY NEARER (23 Dec 2026): which button a ring is at was the nearest, so a
+        // finger resting where two are equally near passed the name back and forth between them at every tremble. The one named
+        // keeps it until the focus is 0.6 of a button from it. Every ring asks here (makeRing's bars and the shape browser).
+        function ringNearest(f, n, was) {
+            if (!n)
+                return null;
+            if (was !== null && was < n) {
+                let d = f - was;
+                d -= Math.round(d / n) * n;
+                if (Math.abs(d) <= 0.6)
+                    return was;
+            }
+            return ((Math.round(f) % n) + n) % n;
+        }
         function browseSlopes(n, f) {
             const S = new Array(n).fill(null);
             if (!n)
@@ -30982,11 +30998,31 @@
                 _tilePool.push(tile);
             }
 
+            // A TILE KEEPS ITS SHAPE WHILE IT IS IN VIEW (23 Dec 2026, Tom: "the high light and tooltip in the bottom tool bar is
+            // not stable, ît flickers between buttons"). The pool was handed out in order, the i-th tile to the i-th shape in view,
+            // so each time one slid off the end every tile took its neighbour's shape: nothing moved to the eye, but the mark at
+            // the focus had to change tiles, and faded out over the shape beside it while it faded in where it stood. A tile
+            // stays with its shape for as long as that is shown, and only one out of view is given another.
+            const free = new Set(_tilePool), given = new Array(show.length).fill(null);
+            for (const t of _tilePool) {
+                const i = t._ent ? show.findIndex(s => ents[s.entIdx] === t._ent) : -1;
+                if (i >= 0 && !given[i]) {
+                    given[i] = t;
+                    free.delete(t);
+                }
+            }
+            for (let i = 0; i < show.length; i++) {
+                if (given[i])
+                    continue;
+                given[i] = free.values().next().value;
+                free.delete(given[i]);
+            }
+
             for (let i = 0; i < show.length; i++) {
                 const {entIdx} = show[i];
                 const x = show[i].x;
                 const ent = ents[entIdx];
-                const t = _tilePool[i];
+                const t = given[i];
                 // THE STAMP IS THE ENTRY, NOT THE INDEX. A tile holds its subpath index for the
                 // handlers (they all speak subpaths), but "is this the same thing it was showing?"
                 // has to be asked of the ENTRY: a group's lead index is a perfectly ordinary
@@ -31031,8 +31067,8 @@
             }
             // Spare tiles stand down. They keep their index and their thumbnail, so scrolling
             // back over the same shapes costs nothing.
-            for (let i = show.length; i < _tilePool.length; i++)
-                _tilePool[i].style.display = 'none';
+            for (const t of free)
+                t.style.display = 'none';
         }
 
         // Pan the camera onto a set of shapes without touching the zoom. "Centre on this" is
@@ -31123,10 +31159,12 @@
         // WHAT IS AT ITS FOCUS, in makeRing); the drawing's strip is its own ring (layoutCarousel) and said nothing as it
         // turned. It sends the same two events, which THE BUTTONS SAY THEIR NAMES hears: the tile showing the entry at the
         // focus while it moves (a drag, the glide, the wheel), and a rest when it stops.
-        let _browseSaid = null, _browseRestT = 0;
+        let _browseSaid = null, _browseRestT = 0, _browseAt = null;
         function browseSay() {
             clearTimeout(_browseRestT);
-            const ent = stripCenteredEntry();
+            const list = browseEntries();
+            _browseAt = ringNearest(currentAngle, list.length, _browseAt);
+            const ent = list[_browseAt];
             const t = ent && _tilePool.find(x => x._ent === ent && x.style.display !== 'none');
             if (!t)
                 return;
@@ -57384,14 +57422,13 @@
             // the chip at the focus (the one the ring is turned to, at its middle) says its name while the ring moves, as a
             // pointer resting on it would (THE BUTTONS SAY THEIR NAMES, which listens for these two events), and for a
             // moment after it comes to rest. A row that fits turns nothing and says nothing.
+            let _at = null; // the chip last said, by its place (ringNearest)
             const atFocus = () => {
                 if (!geo)
                     return null;
                 const btns = items();
-                let k = Math.round(f) % btns.length;
-                if (k < 0)
-                    k += btns.length;
-                return btns[k] || null;
+                _at = ringNearest(f, btns.length, _at);
+                return btns[_at] || null;
             };
             let _said = null;
             const announce = () => {
@@ -59561,9 +59598,17 @@
             // WHILE A BAR TURNS NOTHING IS POINTED AT (23 Dec 2026): the buttons of a gliding bar slide under a mouse at rest, and the
             // browser says "pointer over" for each, so where frames are slow the name and the mark left the button at the focus for
             // whatever was passing and came back with the next frame. They are the focus's until the bar says it is at rest.
-            let turning = false;
+            // Nor is anything once it has stopped, until the mouse moves: a drag let go, and a button come to rest under a still mouse,
+            // both read as "pointer over", at the very place the mouse was last seen.
+            let turning = false, seenAt = null;
+            for (const ev of ['pointermove', 'pointerup'])
+                window.addEventListener(ev, e => {
+                    if (e.pointerType === 'mouse')
+                        seenAt = [e.clientX, e.clientY];
+                }, true);
+            const still = e => !!marked && !!seenAt && e.clientX === seenAt[0] && e.clientY === seenAt[1];
             document.addEventListener('pointerover', e => {
-                const b = !turning && e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
+                const b = !turning && !still(e) && e.pointerType === 'mouse' && (at(e, BUTTONS) || at(e, TILES));
                 if (b)
                     show(b);
             });
@@ -59575,24 +59620,46 @@
                     hide();
             });
             // capture, so neither a ring taking the press for a spin nor a tile claiming it stops it reaching us
+            // A PRESS ON A BAR THAT TURNS SAYS NOTHING UNTIL IT IS NOT A DRAG (23 Dec 2026, the same words of Tom's): each swipe
+            // begins with a press on whatever button the finger lands on, which took the name and the mark from the one at the
+            // focus, and the drag then brought them back, so a row turned by swipe after swipe flickered between the two. The
+            // pressed one's name comes when the finger has stayed 0.12 s, or lifts without having moved.
+            const PRESS_SAYS_MS = 120;
+            let pressT = null;
+            const pressOff = () => {
+                const was = pressT !== null;
+                clearTimeout(pressT);
+                pressT = null;
+                return was;
+            };
             document.addEventListener('pointerdown', e => {
                 if (e.pointerType === 'mouse')
                     return;
-                const b = at(e, BUTTONS) || at(e, TILES);
+                pressOff();
+                const b = at(e, BUTTONS) || at(e, TILES), ring = at(e, '.turns');
                 if (!b)
-                    return hide();
-                press = { x: e.clientX, y: e.clientY, id: e.pointerId };
-                show(b);
+                    return ring ? undefined : hide(); // (the ground of a bar that turns is where a drag begins too)
+                press = { x: e.clientX, y: e.clientY, id: e.pointerId, button: b };
+                if (ring)
+                    pressT = setTimeout(() => {
+                        pressT = null;
+                        show(b);
+                    }, PRESS_SAYS_MS);
+                else
+                    show(b);
             }, true);
             window.addEventListener('pointermove', e => {
                 if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > LONG_PRESS_MOVE_TOL) {
                     press = null;
-                    hide();
+                    if (!pressOff()) // (nothing was said for this press, so there is nothing of its to take away)
+                        hide();
                 }
             }, true);
             for (const ev of ['pointerup', 'pointercancel'])
                 window.addEventListener(ev, e => {
                     if (press && e.pointerId === press.id) {
+                        if (pressOff() && ev === 'pointerup')
+                            show(press.button);
                         press = null;
                         hide(shown && shown.matches(TILES) ? 1600 : 900);
                     }
@@ -59619,6 +59686,7 @@
             // hide what the ring is saying
             document.addEventListener('ring-focus', e => {
                 press = null;
+                pressOff();
                 turning = true;
                 show(e.detail.button);
                 mark(e.detail.button); // (a shape given no name has no name to say, and is marked all the same)

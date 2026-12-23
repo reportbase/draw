@@ -215,6 +215,28 @@ try {
       const ft = await turn('#shapeScroller', seen);
       if (!ft.tool || !ft.foot || ft.marks !== 1 || ft.inBar || !ft.one || ft.gold) throw new Error('the shapes at the foot being turned: ' + JSON.stringify(ft));
       await back();
+      // THE MARK AND THE NAME HOLD STILL (23 Dec 2026, Tom: "the high light and tooltip in the bottom tool bar is not stable, ît
+      // flickers between buttons"): swipe after swipe one way, read frame by frame, there is always one button marked, the name is its
+      // own, and the mark never goes back; and a finger trembling where two are equally near does not pass it between them
+      { const cdpT = await ctx.newCDPSession(mp), bar = await mp.locator('#shapeScroller').boundingBox(), y = bar.y + bar.height / 2, mid = bar.x + bar.width / 2;
+        const finger = (type, x) => cdpT.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+        const at = () => mp.evaluate(q => { const m = document.querySelector(q); return m ? m.dataset.idx : null; }, '#shapeScroller .at-focus');
+        await mp.evaluate(([q, tq]) => { window.__seq = []; window.__watch = true;
+          const look = () => { const m = [...document.querySelectorAll(q + ' .at-focus')], tip = document.querySelector(tq), t = m[0];
+            const lit = [...document.querySelectorAll(q + ' .shape-tile')].filter(e => getComputedStyle(e).display !== 'none' && getComputedStyle(e).backgroundColor === 'rgb(37, 99, 201)').length;
+            const own = t ? (t.dataset.tip || '') : '';
+            if (t || __seq.length) __seq.push([t ? (m => m.dataset.idx)(t) : null, m.length, lit, !t || (own ? tip.classList.contains('on') && tip.textContent === own : !tip.classList.contains('on'))]);
+            if (__watch) requestAnimationFrame(look); };
+          requestAnimationFrame(look); }, ['#shapeScroller', '.btn-name']);
+        for (let s = 0; s < 3; s++) { await finger('touchStart', mid + 90); for (let k = 1; k <= 8; k++) { await finger('touchMove', mid + 90 - k * 16); await mp.waitForTimeout(10); } await finger('touchEnd'); await mp.waitForTimeout(150); }
+        const seq = await mp.evaluate(() => { __watch = false; return __seq; }), order = seq.map(f => f[0]).filter((v, k, a) => !k || v !== a[k - 1]);
+        const bad = seq.findIndex(f => f[0] === null || f[1] !== 1 || f[2] !== 1 || !f[3]);
+        if (order.length < 3 || bad >= 0 || new Set(order).size !== order.length) throw new Error('swiped three times the mark went ' + order.join() + (bad >= 0 ? ', and frame ' + bad + ' of ' + seq.length + ' had [mark, marks, lit, its own name] ' + JSON.stringify(seq[bad]) : ''));
+        await finger('touchStart', mid); await finger('touchMove', mid - 14); let x = mid - 14, was = await at();
+        while (x > mid - 150) { await finger('touchMove', --x); const now = await at(); if (now !== was) { was = now; break; } }
+        for (let k = 0; k < 12; k++) { await finger('touchMove', x + (k % 2 ? 0 : 3)); const now = await at(); if (now !== was) throw new Error('a finger trembling between two passed the mark from ' + was + ' to ' + now); }
+        await finger('touchEnd'); }
+      await back();
       // and a press on a button straight after a pan brings the rows back at once
       await turn('.topbar .controls', () => 0);
       await mp.waitForTimeout(100); // (the ring swallows a click that is the tail of its own drag)
