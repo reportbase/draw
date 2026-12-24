@@ -215,9 +215,15 @@ def report(R, say):
         say('    %-32s ' % name + '; '.join('%s %s x' % (n, line(lambda r: g(r)[h] / r['png'])) for n, h in (('8 digits', 'spec'), ('codes as whole numbers', 'int'), ('3 digits', 'short'))[:hows]))
     say('\nP   packed: the leaves as 8-bit numbers in a lossless image file (PNG or WebP, the smaller)')
     for name, g in [('mirrored, N = 128 of 256, L = 1', lambda r: {**r['seg']['mirrored', 128, 1], 'alike': r['seg']['mirrored', 128, 2]['alike']})] + rowsets[2:]:
-        size = lambda r: r['jpeg'][min(95, g(r)['alike'][0])]['size']
-        say('    %-32s %s x PNG; %s x the JPEG that looks as good by SSIMULACRA2; %s x JPEG 85' % (name, line(lambda r: g(r)['packed'] / r['png']), line(lambda r: g(r)['packed'] / size(r), 1), line(lambda r: g(r)['packed'] / r['jpeg'][85]['size'], 1)))
+        with_jpeg = [r for r in R if g(r)['alike'][0] < 100]             # the rest look better than JPEG 95 does
+        same = [g(r)['packed'] / r['jpeg'][g(r)['alike'][0]]['size'] for r in with_jpeg]
+        say('    %-32s %s x PNG; %s x JPEG 85; ' % (name, line(lambda r: g(r)['packed'] / r['png']), line(lambda r: g(r)['packed'] / r['jpeg'][85]['size'], 1)) +
+            ('%.1f x the JPEG that looks as good by SSIMULACRA2' % np.median(same) if len(same) == len(R) else 'better than JPEG 95 on %d of %d' % (len(R) - len(same), len(R))))
     say('    (8-bit leaves against arctan ones: at most %.2f dB apart)' % max(abs(r['seg'][k, n, 1]['packed psnr'] - r['seg'][k, n, 1]['psnr']) for r in R for k, n in (('mirrored', 128), ('mirrored', 160), ('mirrored', 192))))
+
+    say('\nEach photo: PNG; the exact file as text, 8 digits; then bare, N = 128 of 256, L = 2: dB, JPEG as good by SSIMULACRA2 and by SSIM, size as text')
+    for r in R:
+        s = r['seg']['bare', 128, 2]; say('    %s  %4.0f KB  %.2f x  %5.1f dB  JPEG %3d, %3d  %.2f x' % (r['name'], r['png'] / 1000, r['exact']['spec'] / r['png'], s['psnr'], *s['alike'], s['spec'] / r['png']))
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('folder'); p.add_argument('--out'); a = p.parse_args(); t0 = time.time()

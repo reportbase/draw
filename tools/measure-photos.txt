@@ -1,0 +1,80 @@
+tools/measure-photos.py on 24 files, sha256 of their sha256s 900976cefbe968ace159eab8a39afd0411fed99e8ffb83c0dea097d1723c77fa
+Medians over 24 photos, lowest to highest in brackets.
+
+C1  a leaf on every pixel, N = 16, 32, 64, 128, 256 and the whole row
+    8 digits: worst value off by 3.8e-11 of a level of 255.  3 digits give every 8-bit value back: True
+    Lanczos-3, cubic and mirrored the same way: worst 5.3e-11 of a level
+
+C2  whole rows, fewer leaves than pixels: dB against Lanczos-3 (+ is ahead)
+    each kernel's own best fit
+      1/2 of the pixels: Lanczos-3 33.8 (26.0 to 39.8) dB; bare +0.07 (-0.70 to +0.30); mirrored +0.14 (-0.33 to +0.88); cubic -0.21 (-0.43 to +0.10)
+      1/4 of the pixels: Lanczos-3 28.9 (21.9 to 33.6) dB; bare +0.03 (-0.24 to +0.29); mirrored +0.04 (-0.05 to +0.43); cubic -0.06 (-0.12 to +0.15)
+      1/8 of the pixels: Lanczos-3 25.9 (19.3 to 30.4) dB; bare +0.09 (-0.26 to +0.55); mirrored +0.07 (-0.06 to +0.54); cubic -0.06 (-0.12 to -0.01)
+    every kernel given the same Lanczos-shrunk row
+      1/2 of the pixels: Lanczos-3 33.2 (25.5 to 39.2) dB; bare +0.05 (-0.77 to +0.25); mirrored +0.12 (-0.13 to +0.49); cubic -0.35 (-0.58 to -0.19)
+      1/4 of the pixels: Lanczos-3 28.6 (21.7 to 33.3) dB; bare +0.04 (-0.24 to +0.22); mirrored +0.04 (-0.02 to +0.21); cubic -0.13 (-0.20 to +0.00)
+      1/8 of the pixels: Lanczos-3 25.7 (19.1 to 30.2) dB; bare +0.06 (-0.22 to +0.30); mirrored +0.05 (-0.05 to +0.29); cubic -0.11 (-0.16 to -0.05)
+
+C3  segments of 256 pixels, N = 128
+    bare      L = 1: 33.4 (26.0 to 39.1) dB; L = 2: 33.4 (26.0 to 39.1) dB; the second level adds 0.012 (0.004 to 0.068) dB; 15 of 24 photos in 30 to 35
+    mirrored  L = 1: 33.7 (26.1 to 40.0) dB; L = 2: 33.7 (26.1 to 40.1) dB; the second level adds 0.014 (0.004 to 0.075) dB; 13 of 24 photos in 30 to 35
+
+C4  looks: the lowest JPEG quality that looks at least as good (steps of 5)
+    JPEG 50: SSIMULACRA2 61.1 (52.0 to 65.9), SSIM 0.9135 (0.8753 to 0.9508), 32.6 (27.6 to 35.1) dB
+    JPEG 85: SSIMULACRA2 80.5 (76.0 to 82.1), SSIM 0.9611 (0.9488 to 0.9777), 36.5 (33.2 to 38.7) dB
+    JPEG 90: SSIMULACRA2 84.4 (80.8 to 85.3), SSIM 0.9723 (0.9630 to 0.9832), 38.1 (35.3 to 40.1) dB
+    bare, N = 128 of 256, L = 2      SSIMULACRA2 66.3 (42.2 to 78.1), SSIM 0.9438 (0.8922 to 0.9745), 33.4 (26.0 to 39.1) dB -> JPEG 65 by SSIMULACRA2, 77 by SSIM
+    mirrored, N = 128 of 256, L = 2  SSIMULACRA2 73.4 (42.9 to 83.3), SSIM 0.9489 (0.8964 to 0.9791), 33.7 (26.1 to 40.1) dB -> JPEG 75 by SSIMULACRA2, 82 by SSIM
+    mirrored, N = 160 of 256, L = 1  SSIMULACRA2 79.7 (51.9 to 88.7), SSIM 0.9722 (0.9444 to 0.9898), 36.7 (29.1 to 43.5) dB -> JPEG 85 by SSIMULACRA2, 92 by SSIM
+    mirrored, N = 192 of 256, L = 1  SSIMULACRA2 86.3 (63.7 to 92.7), SSIM 0.9868 (0.9725 to 0.9951), 40.3 (32.3 to 47.3) dB -> JPEG 95 by SSIMULACRA2, 100 by SSIM
+    mirrored, N = 224 of 256, L = 1  SSIMULACRA2 91.7 (77.4 to 95.1), SSIM 0.9948 (0.9885 to 0.9979), 44.8 (36.2 to 51.3) dB -> JPEG 100 by SSIMULACRA2, 100 by SSIM
+    both ways, 4/8 each way          SSIMULACRA2 58.5 (38.2 to 71.9), SSIM 0.8809 (0.7788 to 0.9541), 31.0 (23.9 to 35.6) dB -> JPEG 50 by SSIMULACRA2, 40 by SSIM
+    both ways, 5/8 each way          SSIMULACRA2 68.1 (48.8 to 78.8), SSIM 0.9365 (0.8798 to 0.9739), 33.5 (26.8 to 39.2) dB -> JPEG 70 by SSIMULACRA2, 75 by SSIM
+    both ways, 6/8 each way          SSIMULACRA2 79.3 (61.8 to 86.4), SSIM 0.9694 (0.9437 to 0.9874), 37.0 (29.9 to 43.2) dB -> JPEG 85 by SSIMULACRA2, 90 by SSIM
+    both ways, 7/8 each way          SSIMULACRA2 87.9 (76.8 to 92.6), SSIM 0.9878 (0.9773 to 0.9948), 41.3 (33.9 to 47.7) dB -> JPEG 95 by SSIMULACRA2, 100 by SSIM
+
+C5  size against PNG (636 (505 to 889) KB)
+    exact, as gzipped text: 8 digits 2.15 (1.91 to 2.51) x; 3 digits 1.92 (1.69 to 2.19) x; whole numbers 0 to 255 1.65 (1.45 to 1.86) x
+    WebP lossless 0.72 (0.65 to 0.77) x
+    bare, N = 128 of 256, L = 1      8 digits 1.38 (1.16 to 1.60) x; codes as whole numbers 0.94 (0.76 to 1.07) x; 3 digits 1.13 (0.94 to 1.32) x
+    bare, N = 128 of 256, L = 2      8 digits 3.36 (2.54 to 3.88) x; codes as whole numbers 2.17 (1.63 to 2.55) x; 3 digits 2.74 (2.06 to 3.19) x
+    mirrored, N = 160 of 256, L = 1  8 digits 1.69 (1.43 to 1.96) x; codes as whole numbers 1.16 (0.93 to 1.30) x
+    mirrored, N = 192 of 256, L = 1  8 digits 2.00 (1.70 to 2.28) x; codes as whole numbers 1.37 (1.10 to 1.53) x
+    mirrored, N = 224 of 256, L = 1  8 digits 2.28 (1.95 to 2.59) x; codes as whole numbers 1.57 (1.27 to 1.74) x
+
+P   packed: the leaves as 8-bit numbers in a lossless image file (PNG or WebP, the smaller)
+    mirrored, N = 128 of 256, L = 1  0.38 (0.35 to 0.41) x PNG; 3.0 (2.1 to 3.8) x JPEG 85; 3.7 x the JPEG that looks as good by SSIMULACRA2
+    mirrored, N = 160 of 256, L = 1  0.48 (0.44 to 0.51) x PNG; 3.7 (2.6 to 4.8) x JPEG 85; better than JPEG 95 on 2 of 24
+    mirrored, N = 192 of 256, L = 1  0.57 (0.52 to 0.60) x PNG; 4.5 (3.1 to 5.7) x JPEG 85; better than JPEG 95 on 8 of 24
+    mirrored, N = 224 of 256, L = 1  0.66 (0.61 to 0.69) x PNG; 5.1 (3.6 to 6.7) x JPEG 85; better than JPEG 95 on 20 of 24
+    both ways, 4/8 each way          0.21 (0.18 to 0.22) x PNG; 1.6 (1.1 to 2.1) x JPEG 85; 3.3 x the JPEG that looks as good by SSIMULACRA2
+    both ways, 5/8 each way          0.31 (0.28 to 0.33) x PNG; 2.4 (1.7 to 3.1) x JPEG 85; 3.6 x the JPEG that looks as good by SSIMULACRA2
+    both ways, 6/8 each way          0.45 (0.40 to 0.47) x PNG; 3.4 (2.4 to 4.4) x JPEG 85; 3.0 x the JPEG that looks as good by SSIMULACRA2
+    both ways, 7/8 each way          0.59 (0.54 to 0.62) x PNG; 4.5 (3.2 to 5.9) x JPEG 85; better than JPEG 95 on 9 of 24
+    (8-bit leaves against arctan ones: at most 0.57 dB apart)
+
+Each photo: PNG; the exact file as text, 8 digits; then bare, N = 128 of 256, L = 2: dB, JPEG as good by SSIMULACRA2 and by SSIM, size as text
+    kodim01.png   778 KB  1.99 x   30.2 dB  JPEG  60,  65  2.88 x
+    kodim02.png   617 KB  2.18 x   35.8 dB  JPEG  80,  80  3.40 x
+    kodim03.png   540 KB  2.32 x   39.1 dB  JPEG  75,  90  3.88 x
+    kodim04.png   637 KB  2.36 x   34.7 dB  JPEG  70,  85  3.44 x
+    kodim05.png   807 KB  2.12 x   30.0 dB  JPEG  60,  60  2.80 x
+    kodim06.png   667 KB  2.04 x   33.4 dB  JPEG  65,  85  3.16 x
+    kodim07.png   565 KB  2.39 x   37.3 dB  JPEG  80,  80  3.79 x
+    kodim08.png   787 KB  2.10 x   26.0 dB  JPEG  35,  35  2.87 x
+    kodim09.png   583 KB  2.22 x   33.5 dB  JPEG  55,  75  3.65 x
+    kodim10.png   593 KB  2.33 x   33.3 dB  JPEG  50,  65  3.66 x
+    kodim11.png   635 KB  2.16 x   33.0 dB  JPEG  75,  80  3.45 x
+    kodim12.png   568 KB  2.18 x   36.0 dB  JPEG  60,  85  3.70 x
+    kodim13.png   889 KB  1.91 x   28.0 dB  JPEG  60,  65  2.54 x
+    kodim14.png   739 KB  2.15 x   33.3 dB  JPEG  70,  85  3.00 x
+    kodim15.png   611 KB  2.29 x   33.4 dB  JPEG  70,  70  3.41 x
+    kodim16.png   573 KB  2.13 x   38.3 dB  JPEG  80,  90  3.71 x
+    kodim17.png   624 KB  2.21 x   35.1 dB  JPEG  70,  85  3.41 x
+    kodim18.png   779 KB  2.08 x   30.7 dB  JPEG  65,  70  2.84 x
+    kodim19.png   671 KB  2.17 x   30.6 dB  JPEG  30,  70  3.31 x
+    kodim20.png   505 KB  2.00 x   34.5 dB  JPEG  55,  75  3.09 x
+    kodim21.png   679 KB  2.00 x   33.4 dB  JPEG  80,  85  3.25 x
+    kodim22.png   701 KB  2.10 x   33.1 dB  JPEG  65,  75  3.15 x
+    kodim23.png   557 KB  2.51 x   37.2 dB  JPEG  55,  80  3.79 x
+    kodim24.png   705 KB  2.06 x   30.3 dB  JPEG  50,  60  3.13 x
