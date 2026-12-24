@@ -152,12 +152,14 @@ every script runs in a frame of no origin, since one may be unread. It plays the
 `tools/flow-env.mjs` sets it and the library up under Node, and a check that imports a flow calls it first).
 A flow's `move` and `follow` say places in the drawing's units and the editor turns them to a shape's size (`units: 'svg'` on a slide, `by` on a camera's `fit` key; `sceneSlideIn`, `sceneCameraIn` in `parts/scene-link.js`), so the library measures no shape: keep it so. `flows/algebra.mjs` moves words. An equation is laid out by `F.terms` (a thing a term, widths from `widthOf`'s table of the common sans-serif's advances; `L.to`, `L.after`, `L.add`), not by positions set by eye.
 **`slide`** is the editor's motion for a place without a pose (19 Nov 2026, `parts/morph-engine.js`): a new kind of
-motion goes in `MORPH_MOTIONS`, `morphMotionOk`, `morphMotionMap` and `ANIM_MORPH_FIELDS`, then `npm run player`. `flows/breath.mjs` is the gallery's `breath` said
-again, and motion compares the two scenes move for move: a change to either that makes them differ fails it.
+motion goes in `MORPH_MOTIONS`, `morphMotionOk`, `morphMotionMap` and `ANIM_MORPH_FIELDS`, then `npm run player`. `flows/breath.mjs` is the gallery's old
+`breath` said again, and motion compares it move for move with that scene as it stood (`tests/fixtures/breath-scene.json`):
+a change to either that makes them differ fails it.
 
 **Making a scene or an explainer** (the rules found making them; the rest is in
 `docs/explainers.md`): a new example is an entry in `EXAMPLES` or `SHOWPIECES` and an id in
-`SECTIONS`; an explainer is also an entry in `explained.html`'s `EXPLAINERS`. A clip plays its
+`SECTIONS`; an explainer is also an entry in `explained.html`'s `EXPLAINERS`, which holds only what explains this
+format since 24 Dec 2026 (Tom: "retire them.", the nineteen written from wander's essays). A clip plays its
 keys from the first key's time to the last's across its window, so give the last key again at
 the window's end where a pose is to hold. A morph that must hold between keys needs
 `straight`. A clip holds its first pose before its window: a thing not to be seen until it

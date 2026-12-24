@@ -2,6 +2,16 @@
 
 Moved here from `CLAUDE.md` (12 Nov 2026), unchanged: the dated notes of what was built, with the names to search for in the code. `CLAUDE.md` keeps the rules; read this before working on this part.
 
+**Retired, 24 Dec 2026** (Tom: "retire them."): the nineteen explainers written from wander's essays (`reading`, `turned`,
+`addresses`, `nearfar`, `standpoints`, `pictures`, `rates`, `cauchymap`, `plane`, `special`, `parties`, `array`, `kn`,
+`writer`, `free`, `order`, `paradox`, `breath`, `premise`). The essays had been corrected past their words, and are working
+notes now. Their tiles, their `.tvfs` files and their entries on `explained.html` are gone; all of it is in the history at
+`9988b9b`. What stays is what explains this format: how leaves become a curve, and the Tangent Bridge (`?x=bridge`). The page,
+its watch mode, its lit phrases, `?src=`, `?preview=1` and `npm run video` stay as they were; the **dial** in a beat went, since
+only two of the retired ones had one. An old `?x=` link opens the leaves and says the explainer was retired. The accounts
+below describe the retired ones as they stood, for what was learnt making them. `flows/kn.mjs` is another thing, a flow
+about the format, and stays; `flows/breath.mjs` stays for its test, off the playground's list.
+
 ## explained.html and its first explainers
 
   - `explained` (28 Oct 2026, Tom: "build the scrolling explainer page") is the last page (`body.page-explained`, not a

@@ -6,6 +6,9 @@
 // stops and words. What the port needed that the library lacked: a thing popped in (`in: 'pop'`), and a name for several
 // things at once (`group`), for a beat's words.
 //
+// The gallery's explainer was retired on 24 Dec 2026, so neither is on a page now. This flow stays for that check, against
+// the gallery's scene as it stood (tests/fixtures/breath-scene.json).
+//
 //   npm run flow -- flows/breath.mjs
 export default function (TVF_FLOW) {
   const { flow } = TVF_FLOW;
