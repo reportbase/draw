@@ -12,7 +12,7 @@ button has Claude draw or animate from a description (sign-in required).
 | **The editor** | https://reportbase.github.io/draw/ |
 | **The gallery** (help, by example: 31 pages) | https://reportbase.github.io/draw/gallery/index.html |
 | **The player** (plays a `.tvfs`, or a Lottie file) | https://reportbase.github.io/draw/player/player.html |
-| **Explainers** (scrolling, from the essays) | https://reportbase.github.io/draw/gallery/explained.html |
+| **Explained** (scrolling: how leaves become a curve, and the Tangent Bridge) | https://reportbase.github.io/draw/gallery/explained.html |
 | **The labs** (every experiment, with a link that runs it) | https://reportbase.github.io/draw/labs.html |
 | **The papers** (the format and the theorem behind it) | https://reportbase.github.io/draw/papers.html |
 

@@ -835,21 +835,20 @@ await step('a flow written in code opens in the editor, and its scene file is up
 });
 
 /* THE SAME SCENE, SAID TWO WAYS (18 Nov 2026): the gallery's `breath` explainer, written against the scene's own fields,
-   and flows/breath.mjs, the same explainer said with tvf-flow.js. Each is read back as what happens: which shapes there
+   and flows/breath.mjs, the same explainer said with tvf-flow.js. The explainer was retired on 24 Dec 2026 and is on no
+   page; its scene is kept as it stood in tests/fixtures/breath-scene.json, for this. Each is read back as what happens: which shapes there
    are, when each thing comes and how, each move it makes (from when to when, to which pose, by which ease), the camera,
    the stops and the words with what they light. The two must tell the same story to a thousandth of the loop. A hold
    is not a move, so the gallery's key given again and the library's are the same thing here. */
-await step("a flow tells the gallery's own explainer: breath, the same shapes, moves, camera and words", async () => {
+await step("a flow tells a scene written by hand: breath, the same shapes, moves, camera and words", async () => {
   await (await import('../tools/flow-env.mjs')).flowEnv();
   const mine = (await import('../flows/breath.mjs')).default(globalThis.TVF_FLOW);
   const gp = await browser.newPage();
   gp.on('pageerror', e => failures.push(`[breath as a flow] ${e.message}`));
-  await gp.route(/fonts\.g/, r => r.abort());
   try {
-    await gp.goto(new URL('gallery/animated.html', base).href, { waitUntil: 'load' });
-    await gp.waitForFunction(() => typeof EXAMPLES !== 'undefined' && EXAMPLES.some(e => e.id === 'breath'));
-    const diff = await gp.evaluate(mine => {
-      const theirs = EXAMPLES.find(e => e.id === 'breath');
+    const { readFile } = await import('node:fs/promises');
+    const theirs = JSON.parse(await readFile(new URL('fixtures/breath-scene.json', import.meta.url), 'utf8'));
+    const diff = await gp.evaluate(({ mine, theirs }) => {
       const story = p => { const sh = [...new DOMParser().parseFromString(p.svg, 'image/svg+xml').documentElement.children].map(e => e.outerHTML), S = p.scene;
         const of = m => { const c = m.clip, key = sh[m.keys[0]], moves = [];
           if (m.times) for (let i = 1; i < m.keys.length; i++) if (m.keys[i] !== m.keys[i - 1])
@@ -872,7 +871,7 @@ await step("a flow tells the gallery's own explainer: breath, the same shapes, m
       else A.camera.forEach((x, i) => { const y = B.camera[i]; if (!near(x.t, y.t) || x.pad !== y.pad || x.fit !== y.fit) bad.push('camera key ' + i + ': ' + [x.t, x.pad] + ' and ' + [y.t, y.pad] + (x.fit !== y.fit ? ', fitting other things' : '')); });
       A.beats.forEach((x, i) => { const y = B.beats[i] || {}; if (x.title !== y.title || x.text !== y.text) bad.push('beat ' + (i + 1) + ' reads otherwise'); });
       return { bad, n: A.M.length, moves: A.M.reduce((n, m) => n + m.moves.length, 0) };
-    }, { svg: mine.svg, scene: mine.scene });
+    }, { mine: { svg: mine.svg, scene: mine.scene }, theirs });
     if (diff.bad.length) throw new Error(diff.bad.length + ' differences, the first: ' + diff.bad.slice(0, 3).join(' ;; '));
     if (diff.n !== 40 || diff.moves !== 79) throw new Error('compared only ' + diff.n + ' morphs and ' + diff.moves + ' moves');
   } finally { await gp.close(); }

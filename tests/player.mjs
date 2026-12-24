@@ -445,95 +445,47 @@ await step('the scrolling explainer', async () => {
   }
   await bp.close();
   if (bt.some((t, i) => i && !(t > bt[i - 1])) || !(bt[3] > 0.99)) throw new Error('the Tangent Bridge clock against the scroll: ' + bt.join(' '));
-  // WHERE IT SHOWS UP (?x=pictures, 1 Nov 2026): essay 7's three pictures in six beats and a closing one, the switcher on
-  // it, the clock following the reading, and the scene's own features there: a beam spun in a clip, two paths ridden,
-  // two plotted laws as one morph's keys, eases given as cubic Béziers, and labels into labels
+  // THE WATCH AND A LIT PHRASE (2 Nov 2026), on a scene from a file, flows/pythagoras.tvfs, since the explainers written
+  // from wander's essays were retired (24 Dec 2026): the watch, started by a real click, plays its first beat, holds at its
+  // stop and goes on, scrolling the next beat into view (6 s on a quiet machine; given up to 40 s, since its clock slows
+  // with a slow machine's frames), and a key stops it
   const pp = await browser.newPage({ viewport: { width: 1300, height: 860 } });
-  pp.on('pageerror', e => failures.push(`[explained ?x=pictures] ${e.message}`));
+  pp.on('pageerror', e => failures.push(`[explained ?src=pythagoras] ${e.message}`));
   await pp.route(/fonts\.g/, r => r.abort());
-  await pp.goto(new URL('gallery/explained.html?x=pictures', base).href, { waitUntil: 'load' });
+  await pp.goto(new URL('gallery/explained.html?src=../flows/pythagoras.tvfs', base).href, { waitUntil: 'load' });
   await pp.waitForFunction(() => window.__explained && window.__explained.ctl.scene, null, { timeout: 20000 });
-  const xq = await pp.evaluate(async () => { const sc = await (await fetch('../player/examples/pictures.tvfs')).json(), M = sc.morphs || [];
-    return [window.__explained.beats, window.__explained.titles[0], document.querySelector('#xs a.on') && document.querySelector('#xs a.on').dataset.x,
-      M.filter(m => m.own && m.own.spin).length, M.filter(m => m.own && m.own.path != null).length, (sc.stops || []).length, (sc.camera || []).length]; });
-  const pt = [];
-  for (const f of [0.15, 0.5, 0.85]) {
-    await scrollAt(pp, f);
-    pt.push(await pp.evaluate(() => window.__explained.ctl.t));
-  }
-  // the dial on the third beat (2 Nov 2026): a real click at each end of c sets the clock within its stretch and reads
-  // the count within β; then the watch, started by a real click, plays on through the stops by itself and scrolls the
-  // beat played into view, and a key stops it
-  const dial = pp.locator('.beat .dial input');
-  await dial.scrollIntoViewIfNeeded();
-  await pp.waitForTimeout(900);
-  const db = await dial.boundingBox(), dq = [];
-  for (const f of [0, 1]) {
-    await pp.mouse.click(db.x + 4 + f * (db.width - 8), db.y + db.height / 2);
-    await pp.waitForTimeout(250);
-    dq.push([await pp.locator('.beat .dial output').textContent(), await pp.evaluate(() => window.__explained.ctl.t)]);
-  }
-  await pp.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  await pp.waitForTimeout(300);
+  const stop1 = await pp.evaluate(() => window.__explained.ctl.scene.stops[0]);
   await pp.click('#watch');
-  // the watch has played its first beat, held at its stop and gone on, scrolling the next beat into view (9 s on a quiet
-  // machine; given up to 40 s, since its clock slows with a slow machine's frames)
-  await pp.waitForFunction(() => window.__explained.ctl.t > 0.12 && scrollY > 100, null, { timeout: 40000 }).catch(() => {});
+  await pp.waitForFunction(s => window.__explained.ctl.t > s + 0.01 && scrollY > 100, stop1, { timeout: 40000 }).catch(() => {});
   const wq = await pp.evaluate(() => [window.__explained.watching(), window.__explained.ctl.t, scrollY]);
   await pp.keyboard.press('ArrowDown');
   await pp.waitForTimeout(200);
   const wStop = await pp.evaluate(() => window.__explained.watching());
-  // a lit phrase (2 Nov 2026): pointed at by the real mouse it takes the clock into its beat and lights its morphs,
-  // the canvas ringed in gold; moved away, the light goes
-  const ph = pp.locator('.beat .lit', { hasText: 'Greenland' });
+  if (!wq[0] || !(wq[1] > stop1) || !(wq[2] > 100) || wStop) throw new Error('the watch: ' + JSON.stringify([wq, wStop]));
+  // a lit phrase: pointed at by the real mouse it takes the clock into its beat and lights its morphs, the canvas ringed
+  // in gold; moved away, the light goes
+  const ph = pp.locator('.beat .lit', { hasText: 'three of them' });
   await ph.scrollIntoViewIfNeeded();
   await pp.waitForTimeout(900);
   await ph.hover();
   await pp.waitForTimeout(500);
-  const gold = () => pp.evaluate(() => { const c = document.querySelector('#stage canvas') || document.querySelector('canvas'),
+  const gold = () => pp.evaluate(() => { const c = document.getElementById('cv'),
     x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
     for (let i = 0; i < x.length; i += 4) if (x[i] > 190 && x[i + 1] > 130 && x[i + 1] < 175 && x[i + 2] < 60) n++; return n; });
   const lq = [await pp.evaluate(() => window.__explained.ctl.lit), await pp.evaluate(() => window.__explained.ctl.t), await gold()];
   await pp.mouse.move(3, 3);
   await pp.waitForTimeout(300);
   lq.push(await pp.evaluate(() => window.__explained.ctl.lit), await gold());
-  await pp.close();
-  if (JSON.stringify(lq[0]) !== '[33]' || !(lq[1] > 0.52 && lq[1] <= 0.75) || !(lq[2] > 100) || lq[3] !== null || !(lq[4] < lq[2] / 4))
+  if (JSON.stringify(lq[0]) !== '[4,6,7]' || !(lq[1] > stop1 && lq[1] <= 0.6771) || !(lq[2] > 100) || lq[3] !== null || !(lq[4] < lq[2] / 4))
     throw new Error('the lit phrase: ' + JSON.stringify(lq));
-  if (!/6 of 12/.test(dq[0][0]) || !/4 of 12/.test(dq[1][0]) || !(dq[0][1] < dq[1][1]) || Math.abs(dq[1][1] - 0.45) > 0.01)
-    throw new Error('the where-it-shows-up dial: ' + JSON.stringify(dq));
-  if (!wq[0] || !(wq[1] > 0.12) || !(wq[2] > 100) || wStop) throw new Error('the watch: ' + JSON.stringify([wq, wStop]));
-  if (xq[0] !== 7 || xq[1] !== 'A lamp turns over a straight shore' || xq[2] !== 'pictures' || xq[3] < 1 || xq[4] < 2 || xq[5] !== 5 || xq[6] < 10)
-    throw new Error('the where-it-shows-up explainer: ' + JSON.stringify(xq));
-  if (pt.some((t, i) => i && !(t > pt[i - 1]))) throw new Error('the where-it-shows-up clock against the scroll: ' + pt.join(' '));
-  // RATES, NOT ANGLES (?x=rates, 2 Nov 2026): essay 14 in six beats, the switcher on it; the pitch dial on the first beat
-  // reads six in twelve as v/h 0.5 and the writer's 26.57°, and sets the clock on its linear stretch; a lit phrase
-  // ("the radius") lights the radius's morph
-  const rp = await browser.newPage({ viewport: { width: 1300, height: 860 } });
-  rp.on('pageerror', e => failures.push(`[explained ?x=rates] ${e.message}`));
-  await rp.route(/fonts\.g/, r => r.abort());
-  await rp.goto(new URL('gallery/explained.html?x=rates', base).href, { waitUntil: 'load' });
-  await rp.waitForFunction(() => window.__explained && window.__explained.ctl.scene, null, { timeout: 20000 });
-  const rq = await rp.evaluate(() => [window.__explained.beats, window.__explained.titles[0], document.querySelector('#xs a.on') && document.querySelector('#xs a.on').dataset.x,
-    document.querySelectorAll('.beat .lit').length]);
-  const rdial = rp.locator('.beat .dial input');
-  await rdial.scrollIntoViewIfNeeded();
-  await rp.waitForTimeout(700);
-  await rdial.fill('6');
-  await rdial.dispatchEvent('input');
-  await rp.waitForTimeout(200);
-  const rd = [await rp.locator('.beat .dial output').textContent(), await rp.evaluate(() => window.__explained.ctl.t)];
-  const rl = rp.locator('.beat .lit', { hasText: 'radius' });
-  await rl.scrollIntoViewIfNeeded();
-  await rp.waitForTimeout(700);
-  await rl.hover();
-  await rp.waitForTimeout(300);
-  const rlit = await rp.evaluate(() => window.__explained.ctl.lit);
-  await rp.close();
-  if (rq[0] !== 7 || rq[1] !== 'Six in twelve' || rq[2] !== 'rates' || rq[3] < 10) throw new Error('the rates explainer: ' + JSON.stringify(rq));
-  if (!/6 in 12 · v\/h = 0\.5 · the writer's angle 26\.57°/.test(rd[0]) || Math.abs(rd[1] - 0.055) > 0.003)
-    throw new Error('the rates dial: ' + JSON.stringify(rd));
-  if (!rlit || rlit.length !== 1) throw new Error('the rates lit phrase: ' + JSON.stringify(rlit));
+  // an old link to a retired explainer lands on the leaves, and says it was retired; the page's own two do not say so
+  await pp.goto(new URL('gallery/explained.html?x=array', base).href, { waitUntil: 'load' });
+  await pp.waitForFunction(() => window.__explained && window.__explained.ctl.scene, null, { timeout: 20000 });
+  const rt = await pp.evaluate(() => [(document.getElementById('retired') || {}).textContent, window.__explained.titles[0], document.querySelectorAll('#xs a').length]);
+  await pp.goto(new URL('gallery/explained.html?x=bridge', base).href, { waitUntil: 'load' });
+  rt.push(await pp.evaluate(() => !!document.getElementById('retired')));
+  await pp.close();
+  if (!/has been retired/.test(rt[0]) || rt[1] !== 'Eight leaves' || rt[2] !== 2 || rt[3]) throw new Error('a retired explainer\'s link: ' + JSON.stringify(rt));
 });
 
 /* TEXT IN A SCENE, AND AN EXPLAINER'S BEATS. A scene link's <text> comes in as exact shapes, one a part of each

@@ -1,6 +1,6 @@
 // Write an explainer as a video: the scene played by the TVF player, frame by frame, into an MP4.
 //
-//   node tools/explainer-video.mjs pictures                 the explainer ?x=pictures (player/examples/pictures.tvfs)
+//   node tools/explainer-video.mjs bridge                   the explainer ?x=bridge (player/examples/bridge.tvfs)
 //   node tools/explainer-video.mjs path/to/scene.tvfs       any scene with stops and beats
 //     --out file.mp4   (default: <name>.mp4 in the working directory)
 //     --size 1280x720  --fps 30  --hold 1.5 (seconds held at each stop)  --speed 1 (the scene's loop played at this rate)
