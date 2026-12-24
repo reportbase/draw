@@ -1257,6 +1257,63 @@ T.current = 'the strip holds still while put away';
   await hp.close();
 }
 
+/* THE SHAPE BAR HOLDS EVERY SHAPE (24 Dec 2026, Tom: "build the shape bar"): where the tiles do not fit, the strip is even
+   slots, the focus alone in the middle and the rest of the drawing in stacks each way. At rest and part way through a drag the
+   tiles stand for all sixty shapes, each once; a tap on a stack opens it and selects nothing; the strip comes to rest on a
+   shape, with nothing overlapping; and a selected shape is on the face of the stack that holds it. */
+T.current = 'the shape bar holds every shape';
+{
+  const bp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  bp.on('pageerror', e => failures.push(`[shape bar] ${e.message}`));
+  await bp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await bp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await bp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    let svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600">';
+    for (let i = 0; i < 60; i++) svg += `<circle cx="${50 + (i % 10) * 100}" cy="${50 + Math.floor(i / 10) * 100}" r="${20 + i % 20}" fill="#c84"/>`;
+    await bp.setInputFiles('#fLoad', { name: 'sixty.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg + '</svg>') });
+    await bp.waitForFunction(() => window.__shapeBar.law && window.__shapeBar.law.n === 60, null, { timeout: 15000 });
+    await bp.evaluate(() => { window.__box.select([]); window.__foot.set(false); });
+    await bp.waitForFunction(() => window.__strip.mode === null, null, { timeout: 10000 });
+    const bar = () => bp.evaluate(() => ({ f: window.__shapeBar.f, law: window.__shapeBar.law, tiles: window.__shapeBar.tiles(), sel: !!window.__box.handles() }));
+    const whole = (b, when) => {
+      const sum = b.tiles.reduce((a, t) => a + t.held, 0), faces = new Set(b.tiles.map(t => t.e));
+      if (sum !== 60 || faces.size !== b.tiles.length) throw new Error(when + ' the tiles stand for ' + sum + ' of 60: ' + JSON.stringify(b.tiles));
+    };
+    const atRest = async when => {
+      await bp.waitForFunction(() => !window.__shapeBar.moving, null, { timeout: 20000 });
+      const b = await bar(), mid = b.tiles.find(t => Math.abs(t.x - 600) < 1);
+      whole(b, when);
+      if (b.f % 1 || !mid || mid.e !== b.f || mid.held !== 1) throw new Error(when + ' the middle holds ' + JSON.stringify(mid) + ', the focus at ' + b.f);
+      const gaps = b.tiles.slice(1).map((t, i) => t.x - b.tiles[i].x);
+      if (b.tiles.length !== b.law.K || gaps.some(g => Math.abs(g - b.law.slot) > 0.5)) throw new Error(when + ' the slots are not even: ' + gaps.map(Math.round));
+      return b;
+    };
+    const b0 = await atRest('at first'), y = (await bp.locator('#shapeScroller .shape-tile').first().boundingBox()).y + 36;
+    const far = b0.tiles.at(-1);
+    if (far.held < 5) throw new Error('the last slot holds ' + far.held);
+    await bp.mouse.click(far.x, y);
+    const b1 = await atRest('a stack opened');
+    if (b1.f !== far.e || b1.sel) throw new Error('a tap on the stack of ' + far.e + ' went to ' + b1.f + (b1.sel ? ' and selected it' : ''));
+    await bp.mouse.move(700, y); await bp.mouse.down(); await bp.mouse.move(500, y, { steps: 9 });
+    whole(await bar(), 'part way through a drag');
+    await bp.mouse.up();
+    const b2 = await atRest('a drag let go');
+    if (b2.f === b1.f) throw new Error('a drag did not turn it');
+    await bp.mouse.move(600, 300); await bp.mouse.move(600, y); await bp.mouse.wheel(0, 120);
+    await bp.waitForFunction(f => window.__shapeBar.f === (f + 1) % 60, b2.f, { timeout: 20000 });
+    // the farthest shape there is, selected: on the face of its stack, in gold
+    const e = (b2.f + 31) % 60;
+    await bp.evaluate(i => { window.__box.select([i]); window.__perf.layout(); }, e); // (the hook selects without laying the strip out)
+    await bp.waitForFunction(i => { const t = document.querySelector('#shapeScroller .shape-tile.active'); return t && +t.dataset.idx === i && t.style.display !== 'none'; }, e, { timeout: 10000 });
+  } catch (e) {
+    failures.push(`[shape bar] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the shape bar holds every shape, and a tap on a stack opens it`);
+  await bp.close();
+}
+
 /* Few shapes lie as a centred row (13 Nov 2026, Tom: "If the number of shapes width is less then the width of the screen
    then you should center the shapes, as the wrap around is not needed"): five tiles stand in their order, a pitch apart,
    centred on the strip, and a drag across them does not turn them. */
