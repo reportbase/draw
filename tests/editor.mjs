@@ -1257,60 +1257,51 @@ T.current = 'the strip holds still while put away';
   await hp.close();
 }
 
-/* THE SHAPE BAR HOLDS EVERY SHAPE (24 Dec 2026, Tom: "build the shape bar"): where the tiles do not fit, the strip is even
-   slots, the focus alone in the middle and the rest of the drawing in stacks each way. At rest and part way through a drag the
-   tiles stand for all sixty shapes, each once; a tap on a stack opens it and selects nothing; the strip comes to rest on a
-   shape, with nothing overlapping; and a selected shape is on the face of the stack that holds it. */
-T.current = 'the shape bar holds every shape';
-{
-  const bp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
-  bp.on('pageerror', e => failures.push(`[shape bar] ${e.message}`));
+/* THE SHAPE BAR WRAPS AROUND (24 Dec 2026, Tom: "the shape toolbar is broken, it does not wrap around like the other
+   toolbars"): as a crowded strip is dragged every tile in view moves the way of the hand, none standing still at an end; the
+   last shape has the first beside it; and turned on and on one way it comes round to where it began, every shape having
+   passed the middle in order. */
+T.current = 'the shape bar wraps around';
+for (const [w, n] of [[1200, 24], [390, 9]]) {
+  const bp = await browser.newPage({ viewport: { width: w, height: 800 } });
+  bp.on('pageerror', e => failures.push(`[shape bar ${w}] ${e.message}`));
   await bp.route(/fonts\.g/, r => r.abort());
   const before = failures.length;
   try {
     await bp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
-    await bp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
-    let svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600">';
-    for (let i = 0; i < 60; i++) svg += `<circle cx="${50 + (i % 10) * 100}" cy="${50 + Math.floor(i / 10) * 100}" r="${20 + i % 20}" fill="#c84"/>`;
-    await bp.setInputFiles('#fLoad', { name: 'sixty.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg + '</svg>') });
-    await bp.waitForFunction(() => window.__shapeBar.law && window.__shapeBar.law.n === 60, null, { timeout: 15000 });
+    await bp.waitForFunction(() => window.__box && window.__foot, null, { timeout: 60000 });
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n * 100} 100">`;
+    for (let i = 0; i < n; i++) svg += `<circle cx="${50 + i * 100}" cy="50" r="${20 + i}" fill="#c84"/>`;
+    await bp.setInputFiles('#fLoad', { name: 'many.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg + '</svg>') });
+    await bp.waitForFunction(() => document.querySelector('#shapeScroller.turns'), null, { timeout: 15000 });
     await bp.evaluate(() => { window.__box.select([]); window.__foot.set(false); });
     await bp.waitForFunction(() => window.__strip.mode === null, null, { timeout: 10000 });
-    const bar = () => bp.evaluate(() => ({ f: window.__shapeBar.f, law: window.__shapeBar.law, tiles: window.__shapeBar.tiles(), sel: !!window.__box.handles() }));
-    const whole = (b, when) => {
-      const sum = b.tiles.reduce((a, t) => a + t.held, 0), faces = new Set(b.tiles.map(t => t.e));
-      if (sum !== 60 || faces.size !== b.tiles.length) throw new Error(when + ' the tiles stand for ' + sum + ' of 60: ' + JSON.stringify(b.tiles));
-    };
-    const atRest = async when => {
-      await bp.waitForFunction(() => !window.__shapeBar.moving, null, { timeout: 20000 });
-      const b = await bar(), mid = b.tiles.find(t => Math.abs(t.x - 600) < 1);
-      whole(b, when);
-      if (b.f % 1 || !mid || mid.e !== b.f || mid.held !== 1) throw new Error(when + ' the middle holds ' + JSON.stringify(mid) + ', the focus at ' + b.f);
-      const gaps = b.tiles.slice(1).map((t, i) => t.x - b.tiles[i].x);
-      if (b.tiles.length !== b.law.K || gaps.some(g => Math.abs(g - b.law.slot) > 0.5)) throw new Error(when + ' the slots are not even: ' + gaps.map(Math.round));
-      return b;
-    };
-    const b0 = await atRest('at first'), y = (await bp.locator('#shapeScroller .shape-tile').first().boundingBox()).y + 36;
-    const far = b0.tiles.at(-1);
-    if (far.held < 5) throw new Error('the last slot holds ' + far.held);
-    await bp.mouse.click(far.x, y);
-    const b1 = await atRest('a stack opened');
-    if (b1.f !== far.e || b1.sel) throw new Error('a tap on the stack of ' + far.e + ' went to ' + b1.f + (b1.sel ? ' and selected it' : ''));
-    await bp.mouse.move(700, y); await bp.mouse.down(); await bp.mouse.move(500, y, { steps: 9 });
-    whole(await bar(), 'part way through a drag');
+    const tiles = () => bp.evaluate(() => [...document.querySelectorAll('#shapeScroller .shape-tile')].filter(t => t.style.display !== 'none')
+      .map(t => [+t.dataset.idx, parseFloat(t.style.left)]).sort((a, b) => a[1] - b[1]));
+    const middle = ts => ts.reduce((a, t) => Math.abs(t[1] - w / 2) < Math.abs(a[1] - w / 2) ? t : a);
+    const inOrder = ts => ts.every((t, i) => !i || t[0] === (ts[i - 1][0] + 1) % n);
+    const y = (await bp.locator('#shapeScroller .shape-tile').first().boundingBox()).y + 36;
+    // a small drag, held: every tile in view both before and after has gone with the hand
+    const t0 = await tiles();
+    await bp.mouse.move(w / 2, y); await bp.mouse.down(); await bp.mouse.move(w / 2 - 40, y, { steps: 5 });
+    const t1 = new Map(await tiles()), still = t0.filter(t => t1.has(t[0]) && !(t1.get(t[0]) < t[1] - 10));
     await bp.mouse.up();
-    const b2 = await atRest('a drag let go');
-    if (b2.f === b1.f) throw new Error('a drag did not turn it');
-    await bp.mouse.move(600, 300); await bp.mouse.move(600, y); await bp.mouse.wheel(0, 120);
-    await bp.waitForFunction(f => window.__shapeBar.f === (f + 1) % 60, b2.f, { timeout: 20000 });
-    // the farthest shape there is, selected: on the face of its stack, in gold
-    const e = (b2.f + 31) % 60;
-    await bp.evaluate(i => { window.__box.select([i]); window.__perf.layout(); }, e); // (the hook selects without laying the strip out)
-    await bp.waitForFunction(i => { const t = document.querySelector('#shapeScroller .shape-tile.active'); return t && +t.dataset.idx === i && t.style.display !== 'none'; }, e, { timeout: 10000 });
+    if (still.length || !inOrder(t0)) throw new Error('dragged 40px left, these did not go with it: ' + JSON.stringify(still) + ' of ' + JSON.stringify(t0));
+    // a lap and more by the wheel: in order, the last beside the first, and round to the start
+    const seen = [];
+    await bp.mouse.move(w / 2, y);
+    for (let k = 0; k < 6 * n && seen.length <= n + 1; k++) {
+      await bp.mouse.wheel(0, 120);
+      await bp.waitForTimeout(20);
+      const ts = await tiles(), m = middle(ts)[0];
+      if (!inOrder(ts)) throw new Error('the tiles are out of order: ' + ts.map(t => t[0]));
+      if (seen.at(-1) !== m) seen.push(m);
+    }
+    if (seen.length < n + 2 || !seen.every((m, i) => !i || m === (seen[i - 1] + 1) % n)) throw new Error('turned one way the middle held ' + seen);
   } catch (e) {
-    failures.push(`[shape bar] ${e.message.split('\n')[0]}`);
+    failures.push(`[shape bar ${w}] ${e.message.split('\n')[0]}`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the shape bar holds every shape, and a tap on a stack opens it`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the shape bar wraps around, ${n} shapes at ${w}px`);
   await bp.close();
 }
 
