@@ -10,6 +10,8 @@
 
 *Revised 24 October 2026: structure (§2.9). A drawn shape's corners, radii, smooth corners, cubic edges and holes, carried in `#meta` tags beside its leaves since 23 October by the drawing tool and now specified, with which layer wins, and the leaves' check (`leafsum`), so that leaves edited elsewhere win over a structure that no longer describes them.*
 
+*Revised 24 December 2026: two things this document listed as open were measured on 3 November 2026, in the wander repository (`reportbase/wander`, `plans/amx-plan.md` and `plans/txt-plan.md`), and are entered here. Recorded audio, against FLAC and Opus (§7). A shape's leaves as text, counted in tokens against SVG (§6). §9 is brought up to date with both. The format is unchanged.*
+
 This is the tight specification. It supersedes the v22.x working document,
 which accreted iteration logs, extrapolations later withdrawn, and
 interpretive material across dozens of dated revisions. What remains here is
@@ -965,6 +967,36 @@ value as a training format is that it carries the cascade representation
 without them. Empirical training results are not yet measured — this is
 structurally enabled, not demonstrated.
 
+**What the text costs a model, measured (3 November 2026).** 73 outlines from the
+drawing tool's library, each written as leaves and as an SVG path to the same
+accuracy, 0.5% of the figure's size, and counted by a standard tokenizer
+(o200k_base):
+
+| Outlines | TVF tokens against SVG's, median |
+|---|---|
+| Smooth (12) | 0.63 |
+| With corners (61) | 4.28 |
+| All (73) | 3.42 |
+
+At 0.1% the gap over all of them is 11.8, and 7 did not get there within 1,024
+leaves. The two formats pay for different things: leaves for how fast the outline
+turns, a path for how many corners it has. Round a polygon's corners to a tenth
+of its size and the leaves become the shorter text.
+
+Mistakes were tried too, 20 of each kind on every outline, counting a shape as
+broken when it moved by more than 5% of its size:
+
+| Mistake | Leaves broken | SVG path broken |
+|---|---|---|
+| One token lost | 51% | 89% |
+| One number wrong | 71% | 49% |
+| Every number a little off | 0% | 0% (absolute path), 10% (relative) |
+
+So as text for a model, leaves suit smooth outlines. For outlines with corners a
+path is several times shorter. The leaves were written alone: corners carried
+beside them (§2.9) were not measured. No model was trained or asked to write
+either form.
+
 ---
 
 ## 7. Operating envelope
@@ -993,6 +1025,42 @@ representation, not a delivery codec — it lands in the standard formats'
 ballpark at the transparent point and wins on architecture (editability,
 resolution-independence, content-agnosticism, text access), not on bytes.
 FLAC remains the byte-efficient choice for pure lossless storage.
+
+**Measured on recordings (3 November 2026).** The file and settings behind the
+FLAC figures above were not recorded, so they could not be run again. These are
+new runs with a simpler encoder: 2 s clips, single-level, in frames of 1,024
+samples, each frame given the fewest leaves that met the target. Sizes are
+against FLAC's audio alone, without its header and padding. "Text" is the leaves
+as decimal text, gzipped; "packed" is the same leaves predicted and Rice-coded, as
+FLAC codes samples.
+
+| Clip | Form | 40 dB | 60 dB | 16-bit floor |
+|---|---|---|---|---|
+| Snare, from a lossy source | text | 1.69× | 2.41× | 3.48× |
+| | packed | 0.58× | 0.87× | 1.26× |
+| Trumpet, from a lossy source | text | 0.98× | 2.20× | 3.27× |
+| | packed | 0.43× | 0.98× | 1.44× |
+| Film score, percussive, lossless source | packed | 0.07× | 0.27× | 1.97× |
+| Film score, tonal, lossless source | packed | 0.39× | 1.02× | 1.38× |
+
+- **Recorded audio makes the round trip.** Every target was met on every clip, the
+  snare's attacks included, once a frame could take as many leaves as samples. A
+  frame that takes them all has to store its invisible mode (§5.2) as well, or it
+  cannot be written exactly.
+- **The text is what costs.** Packed, the same leaves are 0.34 to 0.44 of the
+  gzipped text.
+- **FLAC still wins where it counts.** At the 16-bit floor even the packed leaves
+  are larger than the lossless file. Made lossless, by adding the remainder, the
+  best was 1.10× and 1.11× FLAC on the film score, and the leaves gave almost none
+  of that: the samples alone, packed the same way, did as well.
+- **Against Opus, by two perceptual measures and no listeners.** On the tonal
+  passage Opus was far ahead: the leaves needed 2.5 times its bytes to match it at
+  128 kb/s. On the percussive passage, a low and loud opening, the leaves were
+  ahead by both measures from about 6.5 to 11 KB; at 5.4 and 6 KB the measures
+  disagreed. One passage of each.
+
+The tie with FLAC at the transparent point was not met by this encoder as text. It
+is not the cascade, so it does not settle what the cascade does.
 
 ---
 
@@ -1169,14 +1237,25 @@ inner wall).
 - **Not done:** a reader other than the tool's own engine. The motions are
   specified by the tool's code, not yet in this document.
 
+**Recorded audio and text length, 3 November 2026:**
+- **Measured:** four recorded clips against FLAC, two of them against Opus (§7);
+  73 outlines in tokens against SVG paths, and what a slip does to each (§6).
+- **Result:** recorded audio round-trips at every target tried. As text, on the two
+  clips written so, it was larger than FLAC everywhere but at 40 dB on one. Leaves are the shorter text on
+  smooth outlines and the longer one, by about four times, where there are corners.
+- **Not done:** the cascade on recorded audio (the runs were single-level); a
+  listening test; shapes with their corners carried as structure (§2.9).
+
 **Partially validated:** forward transform on *real* (non-synthetic) sensor
-output; multi-depth segmented encoder (30–33 dB on landscapes, tuning open);
+output (recorded audio done, §7; other sensors not); multi-depth segmented encoder (30–33 dB on landscapes, tuning open);
 AI training on TVF (structurally enabled, not measured); domain-specific meta
 conventions.
 
-**Open:** real captured-data round-trip on photos and audio (synthetic only so
-far); regularization above 5% noise; production GPU shaders; the full 16-bit
-N×L cascade sweep; more tokenizer-efficient text encodings; benchmark of the log-magnitude/band-byte kernel arithmetic against
+**Open:** real captured-data round-trip on photos (synthetic only so far; audio
+is measured, §7); regularization above 5% noise; production GPU shaders; the full 16-bit
+N×L cascade sweep; a shorter text form for the rows (what the present one costs is
+measured, §6; none shorter has been tried); whether a packed form belongs beside
+the text (§2.7 has none; on audio it would save more than half, §7); benchmark of the log-magnitude/band-byte kernel arithmetic against
 the trig path (OI-10's implementation gate — no speed claim until run).
 
 ---
@@ -1194,7 +1273,8 @@ are withdrawn:
   zoom on 2035 displays"). TVF is interchange, not consumer delivery.
 - **"5–20× gzip" and "TVF.gz beats FLAC by 32%"** — extrapolations validated
   only by ear. Remeasured: TVF.gz *ties* FLAC at the transparent point, ~2×
-  at bit-exact. Withdrawn.
+  at bit-exact. Withdrawn. (§7 has the runs of November 2026, where a simpler
+  encoder's text did not tie.)
 - **Diagnostic triad as predictive** — stress testing showed jump ratio,
   kernel residual, and depth adequacy are correlative, not predictive.
 - **0.0895 Gibbs constant** — the Fourier value; the K_N kernel's is 0.1411
