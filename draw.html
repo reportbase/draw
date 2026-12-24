@@ -3132,19 +3132,6 @@
                       border-color: rgba(212,160,82,0.65);
                     }
                     .shape-tile.focused { }
-                    /* A STACK (24 Dec 2026, THE SHAPE BAR HOLDS EVERY SHAPE at currentAngle): a tile that stands for several shapes
-                       has a card's edge behind it for each order of ten. Each card is two shadows of the tile, its line and its
-                       fill; above the tile and narrower, so a stack takes no more of the strip's width than a tile does. */
-                    .shape-tile.deck1, .shape-tile.deck2, .shape-tile.deck3 {
-                      --card1: 0 -8px 0 -4px var(--chip-bg), 0 -8px 0 -3px var(--card-line);
-                      --card2: 0 -15px 0 -7px var(--chip-bg), 0 -15px 0 -6px var(--card-line);
-                      --card3: 0 -22px 0 -10px var(--chip-bg), 0 -22px 0 -9px var(--card-line);
-                      --card-line: #6d6d78;
-                    }
-                    .shape-tile.deck1 { --cards: var(--card1); }
-                    .shape-tile.deck2 { --cards: var(--card1), var(--card2); }
-                    .shape-tile.deck3 { --cards: var(--card1), var(--card2), var(--card3); }
-                    .shape-tile.deck1, .shape-tile.deck2, .shape-tile.deck3 { box-shadow: var(--cards), var(--chip-shadow); }
                     /* THE PICTURE IS THE POINT OF THIS TILE, so it gets the room. It was sized at the
                        header's icon-in-a-chip ratio (0.62 — 44px in a 72px tile), which is right for a glyph:
                        an icon needs air around it because it is a symbol standing in a button. A thumbnail is
@@ -30486,15 +30473,9 @@
                     });
                 }
             }
-            const at = new Array(N).fill(-1); // a shape's entry, for the selection (see layoutCarousel)
-            list.forEach((e, k) => {
-                for (const i of e.members)
-                    at[i] = k;
-            });
             _browse = {
                 n: N,
-                list,
-                at
+                list
             };
             return list;
         }
@@ -30543,11 +30524,8 @@
                 layoutCarousel();
                 return;
             }
-            if (typeof stopMomentum === 'function') {
-                if (momentum.raf)
-                    setTimeout(browseSettle, 0); // a turn cut short between two shapes goes on to one
+            if (typeof stopMomentum === 'function')
                 stopMomentum();
-            }
             invalidateBrowse(); // membership may have changed; the entry list is what moved
             // Every tile is now stale: the shape it was showing may have changed, moved or gone.
             // -1 makes layoutCarousel re-stamp and redraw whatever it hands the tile next.
@@ -30657,8 +30635,12 @@
             // (.tname, in the styles), and what the tile says is said in the buttons' own popup, on a pointer over it
             // as on a press (THE BUTTONS SAY THEIR NAMES reads data-tip). No title attribute: the browser's own tip
             // would come a second later and say it twice.
-            // (written by stackTile, which adds to it on a tile that stands for several)
-            tile._tip = tip;
+            if ((tile.dataset.tip || '') !== tip) {
+                if (tip)
+                    tile.dataset.tip = tip;
+                else
+                    delete tile.dataset.tip;
+            }
             if (tile.title)
                 tile.removeAttribute('title');
             tile.dataset.thumb = '1';
@@ -30863,30 +30845,17 @@
         // reads it) but is the focus now, in entries: entry e stands d = e − f from it, the nearer way round, at
         // x = s/(1 + |s|) of the half-width with s = d/H, drawn smaller as its room shrinks, gone below 0.15. Rational both
         // ways, the strip's ends the horizon; no boma, no angle, no tan.
-        // (27 Nov to 24 Dec it was a ring of buttons: on that law, then, from 8 Dec, "What about the shape bar", at the turn
-        // (e − f)·π/n and laid by its slope. Either way a drawing of many shapes showed the few round the focus, and the rest
-        // were off the ends until the strip was turned to them.)
-        //
-        // THE SHAPE BAR HOLDS EVERY SHAPE (24 Dec 2026, Tom: "build the shape bar", of the second bar of wander's
-        // two-toolbars.html: "is it possible to create a toolbar using relations spaces"). Where the tiles do not fit side by
-        // side the strip is K even slots, K odd and as many as there is room for. The middle slot holds the shape at the
-        // focus alone; slot m holds the shapes between the slopes tan((m − ½)a) and tan((m + ½)a) from it, over tan(a), and
-        // the last one each way everything beyond, the two ways round meeting there. So every shape of the drawing is in some
-        // slot, whatever their number, and a slot of many is a stack: one of them on its face, a card behind for each order
-        // of ten (.deck1 to .deck3).
-        //   a is π/K, K equal shares of the half turn. A drawing with only a few shapes more than fit would leave the end
-        //   slots bare on that and stack shapes there is room for, so a is less then: as wide as it can be with something in
-        //   the last slot (browseLaw).
-        //   Near the focus a slot holds one shape, out to slot `near`, and there the tiles slide under the finger, a slot a
-        //   shape. The stacks stand still: a tile slides out from under the first of them as it comes and under the one
-        //   opposite as it goes, so nothing jumps, and at rest nothing overlaps, since the strip always comes to rest on a
-        //   shape (startMomentum).
-        //   A stack's face is the shape whose number is roundest (the most halvings) near the slot's middle, so it changes
-        //   seldom while the strip turns; a selected shape has the face of whatever stack holds it.
-        //   A tap on a stack opens it (browseOpen): its face comes to the middle and its neighbours out of the stacks.
-        //   Nothing is selected by that, so a selection is not lost on the way to a shape.
+        // THE SHAPE BAR IS ON THE CAUCHY TOO (8 Dec 2026, Tom: "What about the shape bar", after the bars' "Switch to use
+        // cauchy in the toolbars in all applications, create an array of buttons.      The array of buttons is the physics."):
+        // what the item above says of the line chart, the tiles drawn smaller and 0.15 describes 27 Nov to 8 Dec. Where the
+        // strip turns, entry e stands at the turn (e − f)·π/n from the focus and is laid by its slope, x = P·s, at full size,
+        // as the bars are (THE CAUCHY'S TURN at RING_CAUCHY): one tan(π/n) a layout, then tangent addition out to the horizon
+        // (browseSlopes, written here as a function so it is there however early the strip is first laid out); an entry with
+        // no slope is round the back of the turn, and one wholly past the strip's end is not drawn (a tile part shown is
+        // shown). A drag reads a pixel back to entries by one arctangent (browseChipsAt). The stage is the Cauchy; the
+        // drawing's shapes are the play, what stands in its places.
         let currentAngle = 0;
-        let _browseGeo = null; // { left, mid, slot, law } while the strip turns; null while it is a row
+        let _browseGeo = null; // { left, mid, P, n } while the strip is a ring; null while it is a row
         // THE ONE AT THE FOCUS HOLDS UNTIL ANOTHER IS PLAINLY NEARER (23 Dec 2026): which button a ring is at was the nearest, so a
         // finger resting where two are equally near passed the name back and forth between them at every tremble. The one named
         // keeps it until the focus is 0.6 of a button from it. Every ring asks here (makeRing's bars and the shape browser).
@@ -30901,98 +30870,42 @@
             }
             return ((Math.round(f) % n) + n) % n;
         }
-        // The law for n shapes in K slots (see THE SHAPE BAR HOLDS EVERY SHAPE): `far(p)` is how many shapes from the focus the
-        // place p stands, p in slots, by the slopes alone.
-        let _browseLaw = null;
-        function browseLaw(n, K) {
-            if (_browseLaw && _browseLaw.n === n && _browseLaw.K === K)
-                return _browseLaw;
-            const last = (K - 1) / 2, reach = a => Math.tan(last * a) / Math.tan(a);
-            let a = Math.PI / K;
-            if (reach(a) > n / 2) {
-                let lo = 1e-4, hi = a;
-                for (let i = 0; i < 40; i++) {
-                    a = (lo + hi) / 2;
-                    if (reach(a) > n / 2)
-                        hi = a;
-                    else
-                        lo = a;
-                }
-                a = lo;
+        function browseSlopes(n, f) {
+            const S = new Array(n).fill(null);
+            if (!n)
+                return S;
+            const t = Math.tan(Math.PI / n), k0 = Math.round(f), u = Math.tan((k0 - f) * Math.PI / n);
+            const at = k => ((k % n) + n) % n;
+            S[at(k0)] = u;
+            let s = u;
+            for (let j = 1; j <= n / 2; j++) {
+                const den = 1 - s * t;
+                if (den <= 0)
+                    break;
+                s = (s + t) / den;
+                if (S[at(k0 + j)] === null)
+                    S[at(k0 + j)] = s;
             }
-            const t = Math.tan(a), far = p => p * a < Math.PI / 2 - 1e-9 ? Math.tan(p * a) / t : Infinity;
-            let near = 0;
-            while (near < last - 1 && Math.ceil(far(near + 0.5)) === near + 1 && Math.ceil(far(near + 1.5)) === near + 2)
-                near++;
-            return ( _browseLaw = { n, K, last, a, t, far, near }) ;
+            s = u;
+            for (let j = 1; j <= n / 2; j++) {
+                const den = 1 + s * t;
+                if (den <= 0)
+                    break;
+                s = (s - t) / den;
+                if (S[at(k0 - j)] === null)
+                    S[at(k0 - j)] = s;
+            }
+            return S;
         }
-        // shapes from the focus at p slots, for a hand: a slot a shape as far as the tiles slide, the law's from there on
-        function browseFar(p) {
-            const L = _browseGeo.law, m = Math.abs(p), e = L.near + 1;
-            return m <= e ? p : Math.sign(p) * (e + L.far(m) - L.far(e));
-        }
-        // and back: the place of a shape d from the focus
-        function browsePlace(d) {
-            const L = _browseGeo.law, m = Math.abs(d), e = L.near + 1;
-            return m <= e ? d : Math.sign(d) * Math.atan((m - e + L.far(e)) * L.t) / L.a;
-        }
+        // entries from the focus at a pixel: the turn of its slope, read back
         function browseChipsAt(clientX) {
             const g = _browseGeo;
-            return browseFar(Math.max(-g.law.last, Math.min(g.law.last, (clientX - g.left - g.mid) / g.slot)));
+            return g ? Math.atan((clientX - g.left - g.mid) / g.P) * g.n / Math.PI : 0;
         }
         // how far the focus moves for a drag from x0 to x: the entry under the finger stays under it
         function browseDrag(x0, x) {
-            return _browseGeo ? browseChipsAt(x0) - browseChipsAt(x) : 0;
-        }
-        // the number from lo to hi (0 ≤ lo ≤ hi) with the most halvings
-        function roundest(lo, hi) {
-            if (lo === 0)
-                return 0;
-            let s = 1;
-            while (Math.ceil(lo / (2 * s)) * 2 * s <= hi)
-                s *= 2;
-            return Math.ceil(lo / s) * s;
-        }
-        // What each slot holds with the focus at f: the tiles that slide, and the stacks. `sel` is the entries selected.
-        function browseSlots(n, f, L, sel) {
-            const at = k => ((k % n) + n) % n, out = [], near = L.near + 1, half = n / 2, E = 1e-6;
-            for (let k = Math.ceil(f - near + E); k < f + near - E; k++)
-                if (k > f - half && k <= f + half)
-                    out.push({ e: at(k), p: k - f, held: 1 });
-            const stacks = [];
-            for (const way of [1, -1])
-                for (let m = near; m <= L.last; m++) {
-                    // the shapes from `a` to `b` of the focus that way, both counted outward
-                    const g = way * f, from = m === near ? near : L.far(m - 0.5), to = m === L.last ? Infinity : L.far(m + 0.5);
-                    const a = Math.ceil(g + from - E), top = way > 0 ? Math.floor(g + half + E) : Math.ceil(g + half - E) - 1;
-                    const b = Math.min(top, to === Infinity ? top : Math.ceil(g + to - E) - 1);
-                    if (b < a)
-                        continue;
-                    // its face: the roundest near the slot's middle, and in the first stack not the one about to slide out
-                    const a1 = m === near && b > a ? a + 1 : a;
-                    let u = Math.max(a1, Math.ceil(g + L.far(m - 0.25))), v = Math.min(b, Math.floor(g + L.far(m + 0.25)));
-                    if (v < u) {
-                        u = a1;
-                        v = b;
-                    }
-                    const lo = at(way > 0 ? u : -v), hi = lo + v - u;
-                    stacks.push({ e: hi >= n ? 0 : roundest(lo, hi), p: way * m, held: b - a + 1, way, a, b });
-                }
-            let bare = stacks.length;
-            for (const e of sel || []) {
-                if (!bare)
-                    break;
-                for (const s of stacks) {
-                    const k = s.a + at(s.way * e - s.a);
-                    if (s.lit || k > s.b)
-                        continue;
-                    s.e = e;
-                    s.lit = true;
-                    bare--;
-                    break;
-                }
-            }
-            return out.concat(stacks);
+            const g = _browseGeo;
+            return g ? browseChipsAt(x0) - browseChipsAt(x) : -(x - x0) / ITEM_W();
         }
 
         // A press on a turning bar's own ground that never travelled is no turn: it is handed to what lies beneath the bar
@@ -31048,24 +30961,29 @@
             if (stripFits(n, W)) {
                 const w = itemExtent - 16, pitch = w + Math.max(4, Math.min(16, (W - n * w) / (n + 1)));
                 for (let e = 0; e < n; e++) {
-                    show.push({ entIdx: e, x: (e - (n - 1) / 2) * pitch + halfWidth, held: 1 });
+                    const itemX = (e - (n - 1) / 2) * pitch;
+                    show.push({ entIdx: e, itemX, x: itemX + halfWidth, sc: 1 });
                 }
             } else {
-                // K EVEN SLOTS, AND EVERY SHAPE IN ONE OF THEM (see THE SHAPE BAR HOLDS EVERY SHAPE at currentAngle)
+                // THE RING READ FROM ONE VANTAGE (see currentAngle): walk out from the focus each way, the nearer way round,
+                // until a tile has too little room to be drawn; only those get a pooled tile.
                 currentAngle = currentAngle % n;
                 if (currentAngle < 0)
                     currentAngle += n;
-                let K = Math.max(5, Math.floor(W / (itemExtent - 8))); // a tile and 8px, at least
-                if (K % 2 === 0)
-                    K--;
-                const L = browseLaw(n, K), slot = W / K, sel = new Set();
-                _browseGeo = { left: strip.getBoundingClientRect().left, mid: halfWidth, slot, law: L };
-                const chosen = state.activeSet && state.activeSet.size ? state.activeSet : state.activeSp >= 0 ? [state.activeSp] : [];
-                for (const i of chosen)
-                    if (_browse.at[i] >= 0)
-                        sel.add(_browse.at[i]);
-                for (const s of browseSlots(n, currentAngle, L, sel))
-                    show.push({ entIdx: s.e, x: s.p * slot + halfWidth, held: s.held });
+                const w = itemExtent - 16;
+                // THE SHAPE BAR IS ON THE CAUCHY TOO (see currentAngle): each entry by its slope, full size; one wholly past
+                // the strip's end, or round the back of the turn, gets no pooled tile
+                const P = itemExtent / Math.tan(Math.PI / n), edge = halfWidth + w / 2;
+                _browseGeo = { left: strip.getBoundingClientRect().left, mid: halfWidth, P, n };
+                const S = browseSlopes(n, currentAngle);
+                for (let e = 0; e < n; e++) {
+                    if (S[e] === null)
+                        continue;
+                    const itemX = P * S[e];
+                    if (!(itemX > -edge && itemX < edge))
+                        continue;
+                    show.push({ entIdx: e, itemX, x: itemX + halfWidth, sc: 1 });
+                }
                 show.sort((a, b) => a.entIdx - b.entIdx);
             }
 
@@ -31121,17 +31039,15 @@
                 t._ent = ent;
                 t.style.display = '';
                 ensureTileThumb(t); // about to be seen → give it its picture
-                stackTile(t, show[i].held);
 
                 // ONE TILE SIZE (Tom, Sep 11), the same ruling as the toolbar's rings: the lens SPACES
                 // the tiles, it does not scale them. They used to shrink toward half size away from
                 // the focus (0.5 + 0.5·f). Nothing overlaps without it — project() is tan from the
                 // focus, so the pitch is ITEM_W (tile + 16) at the centre and only widens outward.
-                // (Since 24 Dec 2026 the pitch is the slot's, the same all along the strip.)
                 t.style.left = x + 'px';
-                t.style.transform = '';
+                t.style.transform = show[i].sc < 0.999 ? 'scale(' + show[i].sc + ')' : '';
                 t.style.opacity = ''; // solid, like the header's chips — see makeRing
-                t.style.zIndex = show[i].held > 1 ? '60' : '40'; // a tile slides out from under a stack
+                t.style.zIndex = String(40 + Math.round(show[i].sc * 60));
                 // .active = genuinely selected (in the multi-select set, or the single
                 // active signal) — NOT the show-all state where nothing is isolated.
                 // An entry is selected when ANY of its members is. A selection expands to whole
@@ -31153,22 +31069,6 @@
             // back over the same shapes costs nothing.
             for (const t of free)
                 t.style.display = 'none';
-        }
-
-        // A tile that stands for several shapes: a card behind it for each order of ten, and how many, in what it says
-        function stackTile(t, held) {
-            const cards = held > 1 ? Math.min(3, Math.ceil(Math.log10(held))) : 0;
-            if (t._held === held && t.classList.contains('deck1') === (cards === 1) && t._stackTip === t._tip)
-                return;
-            t._held = held;
-            t._stackTip = t._tip;
-            for (let c = 1; c <= 3; c++)
-                t.classList.toggle('deck' + c, cards === c);
-            const tip = held > 1 ? (t._tip ? t._tip + ', and ' + (held - 1) + ' more here' : held + ' shapes here') : t._tip || '';
-            if (tip)
-                t.dataset.tip = tip;
-            else
-                delete t.dataset.tip;
         }
 
         // Pan the camera onto a set of shapes without touching the zoom. "Centre on this" is
@@ -31286,7 +31186,6 @@
         // a drag that ends with no throw starts no glide, so nothing else would say the strip has come to rest
         for (const ev of ['pointerup', 'pointercancel'])
             window.addEventListener(ev, () => setTimeout(() => {
-                browseSettle();
                 if (_browseSaid && !momentum.raf)
                     browseRest();
             }, 0));
@@ -31380,9 +31279,7 @@
             raf: 0,
             vel: 0
         };
-        let _wheelT = 0;
         function stopMomentum() {
-            clearTimeout(_wheelT);
             if (momentum.raf) {
                 cancelAnimationFrame(momentum.raf);
                 momentum.raf = 0;
@@ -31418,37 +31315,28 @@
         const RING_FRICTION = 0.88; // velocity kept per frame
         const RING_V_MAX = 1.2; // entries/frame ceiling on the launch (the ring's focus is in entries since 27 Nov 2026)
         const RING_V_MIN = 0.004; // below this it is not motion, it is a stop
-        // THE STRIP COMES TO REST ON A SHAPE (24 Dec 2026, with THE SHAPE BAR HOLDS EVERY SHAPE). Where a throw would end is known
-        // when it is let go, the speed over one less the friction, so the speed is set to end it on the nearest shape: one
-        // movement, not a glide and then a correction. A drag let go with no throw goes to the shape at the focus the same way,
-        // and a wheel to the next one the way it turned (`lean`), since a notch is less than half a slot.
-        function startMomentum(vel, lean) {
+        function startMomentum(vel) {
             stopMomentum();
-            const n = browseEntries().length;
             let v = Math.max(-RING_V_MAX, Math.min(RING_V_MAX, vel || 0));
-            if (!isFinite(v) || Math.abs(v) < RING_V_MIN)
-                v = 0;
-            if (!_browseGeo || n <= 1) {
+            if (!isFinite(v) || Math.abs(v) < RING_V_MIN) {
                 browseRest();
                 return;
             }
-            const f = currentAngle;
-            let to = Math.round(f + v / (1 - RING_FRICTION));
-            if (!v) {
-                const d = ringNearest(f, n, _browseAt) - f;
-                to = lean ? (lean > 0 ? Math.ceil(f - 0.15) : Math.floor(f + 0.15)) : Math.round(f + d - Math.round(d / n) * n);
-            }
-            let left = to - f;
-            v = left * (1 - RING_FRICTION);
             const step = () => {
-                momentum.raf = 0;
-                const away = !stripShowing(); // put away mid-glide: it is at rest already (see stripShowing)
-                if (away || Math.abs(left) < 0.02) {
+                if (!stripShowing()) { // put away mid-glide: it stops where it is (see stripShowing)
+                    momentum.raf = 0;
                     momentum.vel = 0;
-                    currentAngle = Math.round(currentAngle + left);
-                    layoutCarousel();
-                    if (!away)
-                        stripFollowFocus();
+                    browseRest();
+                    return;
+                }
+                currentAngle += v;
+                layoutCarousel();
+                stripFollowFocus();
+                v *= RING_FRICTION;
+                momentum.vel = v;
+                if (Math.abs(v) < RING_V_MIN) {
+                    momentum.raf = 0;
+                    momentum.vel = 0;
                     // A glide launched by an inferred ending (endTileDrag's throw path) never had its
                     // 'spinning' class removed; the glide is over, so take it off here.
                     const s = $('shapeScroller');
@@ -31457,47 +31345,9 @@
                     browseRest();
                     return;
                 }
-                currentAngle += v;
-                left -= v;
-                layoutCarousel();
-                stripFollowFocus();
-                v *= RING_FRICTION;
-                momentum.vel = v;
                 momentum.raf = requestAnimationFrame(step);
             };
-            if (Math.abs(left) < 1e-6)
-                step();
-            else
-                momentum.raf = requestAnimationFrame(step);
-        }
-        // at rest between two shapes, which a press on a gliding strip leaves it: on to one
-        function browseSettle() {
-            const s = $('shapeScroller');
-            if (_browseGeo && !momentum.raf && !(s && s.classList.contains('spinning')) && Math.abs(currentAngle - Math.round(currentAngle)) > 1e-6)
-                startMomentum(0);
-        }
-        // A TAP ON A STACK OPENS IT: the shape on its face comes to the middle along the strip, at a pace of its own however
-        // many shapes that is
-        const BROWSE_OPEN_MS = 280;
-        function browseOpen(ent) {
-            const n = browseEntries().length, e = browseEntries().indexOf(ent);
-            if (e < 0 || !_browseGeo)
-                return;
-            stopMomentum();
-            const d = e - currentAngle, p0 = browsePlace(d - Math.round(d / n) * n), t0 = performance.now();
-            const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-            const step = now => {
-                momentum.raf = 0;
-                const u = still || !_browseGeo || !stripShowing() ? 1 : Math.max(0, Math.min(1, (now - t0) / BROWSE_OPEN_MS));
-                currentAngle = u < 1 ? e - browseFar(p0 * (1 - u) * (1 - u) * (1 - u)) : e;
-                layoutCarousel();
-                stripFollowFocus();
-                if (u < 1)
-                    momentum.raf = requestAnimationFrame(step);
-                else
-                    browseRest();
-            };
-            step(t0);
+            momentum.raf = requestAnimationFrame(step);
         }
         // Track velocity from successive pointer moves: keep the most recent angle delta
         // and the time between moves, converting to radians/frame on release.
@@ -31605,7 +31455,7 @@
                     stopMomentum();
                     return;
                 }
-                startMomentum(performance.now() - moved < RING_THROW_MS ? vt.get() : 0); // (held still before it was let go: no throw)
+                startMomentum(vt.get());
             };
             window.addEventListener('pointerup', () => endSpin(false));
             window.addEventListener('pointercancel', () => endSpin(true));
@@ -31626,7 +31476,7 @@
                 currentAngle += px / ITEM_W();
                 layoutCarousel();
                 stripFollowFocus();
-                _wheelT = setTimeout(() => startMomentum(0, px), 250);
+                browseRest(250);
             }, {
                 passive: false
             });
@@ -31764,7 +31614,7 @@
                 // indices, exactly as it did when a tile was a shape.
                 const ent = tile._ent;
                 const idx = +tile.dataset.idx;
-                const wasDrag = down.dragging, thrown = performance.now() - down.moved < RING_THROW_MS;
+                const wasDrag = down.dragging;
                 down = null;
                 if (!wasDrag && !(idx >= 0 && idx < state.subpaths.length))
                     return;
@@ -31772,13 +31622,9 @@
                 if (strip)
                     strip.classList.remove('spinning');
                 if (wasDrag) {
-                    startMomentum(thrown ? vt.get() : 0); // (held still before it was let go: no throw)
+                    startMomentum(vt.get());
                     return;
                 } // a flick coasts; a tap selects
-                if (ent && tile._held > 1) {
-                    browseOpen(ent); // …or opens the stack it is on
-                    return;
-                }
                 // A SECOND TAP IS JUST ANOTHER TAP. Two taps inside a double-tap window used to
                 // toggle the shape into and out of edit mode, counted by hand here because the
                 // pointer capture above stops the browser ever synthesising a dblclick.
@@ -64801,22 +64647,6 @@
         // test can neither start it nor read the phase without a handle.
         // The box's own switch, for headless checks: position (or null when it does not apply)
         // and the same click the canvas dispatches.
-        // THE SHAPE BAR HOLDS EVERY SHAPE, for the smoke test: the focus, the slots, and what each tile shown stands for
-        window.__shapeBar = {
-            get f() {
-                return currentAngle;
-            },
-            get law() {
-                const L = _browseGeo && _browseGeo.law;
-                return L ? { n: L.n, K: L.K, near: L.near, last: L.last, slot: _browseGeo.slot } : null;
-            },
-            get moving() {
-                return !!momentum.raf;
-            },
-            tiles: () => _tilePool.filter(t => t.style.display !== 'none').map(t => ({ e: browseEntries().indexOf(t._ent), x: parseFloat(t.style.left), held: t._held }))
-                .sort((a, b) => a.x - b.x),
-            slots: (n, f, K, sel) => browseSlots(n, f, browseLaw(n, K), sel)
-        };
         window.__perf = {
             layout: () => layoutCarousel(),
             tiles: () => _tilePool.length,

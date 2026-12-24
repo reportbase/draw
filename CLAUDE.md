@@ -274,17 +274,12 @@ compatibly.
   off until turned to. What the item above says of the line chart and the chips drawn smaller describes 27 Nov to 7 Dec for
   the bars; the row, the drag and the throw stand. The ring holds its chips as an array (`buttons`): the play on the
   Cauchy's stage. The shape browser is on the Cauchy too (8 Dec 2026, Tom: "What about the shape bar"; THE SHAPE BAR IS ON
-  THE CAUCHY TOO at `currentAngle`, `browseChipsAt`): entry e at the turn (e − f)·π/n by its slope, full size,
+  THE CAUCHY TOO at `currentAngle`, `browseSlopes`, `browseChipsAt`): entry e at the turn (e − f)·π/n by its slope, full size,
   a tile wholly past the strip's end not drawn; `BROWSE_LINE` is gone.
-  Since 24 Dec 2026 it holds every shape (Tom: "build the shape bar", after wander's `two-toolbars.html`; THE SHAPE BAR HOLDS
-  EVERY SHAPE at `currentAngle`): where the tiles do not fit, the strip is K even slots (odd, as many as there is room for, 5 at
-  least), the shape at the focus alone in the middle, slot m the shapes between the slopes tan((m ∓ ½)a) over tan(a), the last
-  slot each way everything beyond (`browseLaw`, `browseSlots`; a = π/K, or less where that would leave the end slots bare).
-  A slot of several is a stack, a card behind it for each order of ten (`.deck1` to `.deck3`, `stackTile`), its face the
-  roundest number near its middle or the selected shape it holds. Near the focus the tiles slide a slot a shape; the stacks
-  stand still and tiles come out from under them. A tap on a stack opens it and selects nothing (`browseOpen`); a throw, a
-  drag and a wheel all come to rest on a shape (`startMomentum`, `browseSettle`). A row that fits is still a row, and the
-  other bars are still `makeRing`'s. `window.__shapeBar` is its hook for the checks.
+  It wraps around as the bars do, and stays so: for an hour on 24 Dec 2026 a crowded drawing's strip was even slots with the
+  far shapes in stacks at each end, standing still while the tiles near the middle slid under them (after wander's
+  `two-toolbars.html`), and it was taken out (Tom: "the shape toolbar is broken, it does not wrap around like the other
+  toolbars"). A tile that turns off one end comes in at the other, every tile moves, and nothing at the ends stands still.
 - The top bar holds the options and the strip at the foot their values (13 Nov 2026, Tom: "keep the options in the header
   and the footer is just for the values of that option"): Fill, Outline, Align, Order, Merge and Name stay on the
   top bar. Group left it (14 Nov 2026: "remove the group button in the top toolbar"): it is the selection strip's tile, and
