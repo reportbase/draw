@@ -906,7 +906,7 @@
             if (morphPathOf(run) || run.spin) {
                 let ctr;
                 if (run.exact)
-                    ctr = exactCentre(morphPoseExact(run, t, true));
+                    ctr = morphTurnCentre(run, t, morphPoseExact(run, t, true));
                 else {
                     const N = run.keys[0].x.length,
                         bx = new Float64Array(N),
@@ -1027,7 +1027,7 @@
                     pos = 1;
                 }
                 T.splice(pos, 0, Math.max(0, Math.min(0.998, u)));
-                run.keys.splice(pos, 0, key);
+                run.keys.splice(pos, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(pos, 0, C);
                 if (run.eases)
@@ -1064,7 +1064,7 @@
         // replaced the page — a ladder, a fixture, a load — and the shapes the runs were writing
         // into are no longer there: restoring would put old keys back into a drawing that has
         // moved on, and keeping is a no-op because the poses are gone with everything else.
-        function morphAbandon(runs) {
+        function morphAbandon(runs, taken) { // taken: their keys are already put back, or in another morph
             const drop = runs || morphRuns.slice();
             for (const r of drop) {
                 if (r.sp) {
@@ -1077,8 +1077,19 @@
                     morphRuns.splice(i, 1);
             }
             for (const r of morphRuns) // ONE MORPH RIDING ANOTHER: a parent gone leaves its children where they are
-                if (r.parent && morphRuns.indexOf(r.parent) < 0)
+                if (r.parent && morphRuns.indexOf(r.parent) < 0) {
+                    const was = r.parent,
+                        pieces = r.piece ? morphRuns.filter(q => q.piece && q.parent === was) : [];
                     r.parent = null;
+                    if (pieces.length) { // DRAWINGS OF SEVERAL PIECES: the first of the rest leads now
+                        r.piece = false;
+                        if (!taken)
+                            r.members = was.members;
+                        for (const q of pieces)
+                            if (q !== r)
+                                q.parent = r;
+                    }
+                }
             if (!morphRuns.length) {
                 morphClockStop();
                 morphLive.path = null; // MOTION ALONG A PATH: the page has moved on without it
@@ -1170,9 +1181,27 @@
             }
             let made = 0;
             const label = 'pose t=' + morphLive.t.toFixed(3);
+            for (const lead of morphRuns) { // DRAWINGS OF SEVERAL PIECES: a drawing's pose is a drawing, grouped as it is
+                const pieces = lead.piece || morphPiecesOf(lead).length < 2 ? [] : morphPiecesOf(lead).filter(r => morphTargetOf(r) && morphOpenAt(r, morphLive.t) !== 0);
+                if (!pieces.length)
+                    continue;
+                const order = pieces.sort((a, b) => state.subpaths.indexOf(a.sp) - state.subpaths.indexOf(b.sp)),
+                    clones = order.map(r => morphPoseClone(r.sp, order.length < 2 ? label : null, r));
+                if (clones.length > 1) {
+                    const gid = state.nextGid++;
+                    clones.forEach(c => c.gid = gid);
+                    clones[0].groupLead = true;
+                    clones[0].gname = label;
+                }
+                const top = order[order.length - 1].sp,
+                    anchor = lead.tail && state.subpaths.indexOf(lead.tail) >= 0 ? lead.tail : top;
+                state.subpaths.splice(state.subpaths.indexOf(anchor) + 1, 0, ...clones);
+                lead.tail = clones[clones.length - 1];
+                made++;
+            }
             for (const run of morphRuns) {
                 const sp = morphTargetOf(run);
-                if (!sp)
+                if (!sp || run.piece || morphPiecesOf(run).length > 1)
                     continue;
                 // After the LAST pose this run dropped, not after the live shape — otherwise each keep
                 // shoulders in front of the previous one and a hand-built strip reads backwards. If
@@ -1197,13 +1226,14 @@
         // of state.subpaths — which is what lets several runs exit independently and in any order
         // without fighting over indices, and leaves everything drawn since then alone.
         function morphExit(runs) {
-            const list = runs || morphRuns.slice();
+            const list = runs ? [...new Set(runs.flatMap(r => morphPiecesOf(r.piece ? r.parent : r)))] : morphRuns.slice(); // (a drawing goes whole)
             if (!list.length)
                 return 0;
             let arr = state.subpaths;
             for (const run of list) {
                 if (!run.inPlace) {
-                    arr = run.members.slice();
+                    if (!run.piece) // (a drawing's keys are its lead's to give back)
+                        arr = run.members.slice();
                     continue;
                 } // solo owned the whole page
                 const out = [];
@@ -1228,7 +1258,7 @@
             morphRunPathsRelease(list); // EACH MORPH ITS OWN PATH: each back where it was
             if (morphRuns.every(r => list.indexOf(r) >= 0))
                 morphPathRelease(true); // MOTION ALONG A PATH: the path back where it was
-            morphAbandon(list);
+            morphAbandon(list, true);
             rebuildSignalSelect();
             rebuildScroller();
             applyShapeSelection(new Set());
@@ -1329,168 +1359,117 @@
             if (!morphLive.raf)
                 morphLive.raf = requestAnimationFrame(morphTick);
         }
-        function morphLiveStart(o) {
-            o = o || {};
-            // Solo owns the whole page by definition, so it cannot share it. Anything already
-            // running is dropped before it takes over. In place ADDS a run and leaves the others
-            // alone — that is the whole point of a list.
-            const inPlaceWanted = o.inPlace !== undefined ? !!o.inPlace : (state.morphInPlace !== false);
-            if (!inPlaceWanted && morphRuns.length)
-                morphAbandon();
-            const sel = selectedIndices();
-            // ONE SHAPE GOES LIVE TOO (DETAIL EFFECTS): a single key is a still, which an effect animates.
-            if (sel.length < 1) {
-                flashStatus('morph: select one shape to animate, or two or more to blend between');
-                return null;
-            }
-            // MORPHS THAT KEEP THEIR CORNERS: exact shapes (closed) morph as exact shapes, their
-            // corners, radii, curve edges and holes blended, unless the panel's switch says leaves. Asked
-            // before anything reads their leaves, which would turn them into leaves.
-            // DRAWING A LINE ON (28 Oct 2026, Tom: "1-3", for explainers): open lines go live too, as lines,
-            // when every key is one with the same number of corners (an arrow drawn on is one key, a
-            // line bending into another is two). Nothing pairs or rolls their corners: a line's ends are
-            // its ends.
-            const openMode = state.morphCorners !== false && sel.length >= 1 && sel.every(i => {
-                const sp = state.subpaths[i];
-                return sp && sp._lazy && sp._lazy.exact && sp._lazy.open && sp._lazy.x.length >= 2
-                    && sp._lazy.x.length === state.subpaths[sel[0]]._lazy.x.length;
-            });
-            const exactMode = openMode || (state.morphCorners !== false && sel.every(i => {
-                const sp = state.subpaths[i];
-                return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && sp._lazy.x.length >= 3;
-            }));
-            const idx = exactMode ? sel.slice() : sel.filter(i => {
-                const sp = state.subpaths[i];
-                return sp && sp.leafX && sp.leafX.length >= 3;
-            });
-            if (idx.length < 1) {
-                flashStatus('morph: those shapes have no leaves');
-                return null;
-            }
-            const src = idx.map(i => state.subpaths[i]);
-            const hR = state.hRun || 1,
-                align = o.align !== false;
-            const inPlace = inPlaceWanted;
-            const lag = Math.max(0, Math.min(MORPH_LAG_MAX, o.lag !== undefined ? +o.lag : (+state.morphLag || 0)));
-            // Selecting another run's live shape as a key CONSUMES that run: its shape is about to
-            // leave the scene, so it cannot stay live. Its original keys are inherited by the new
-            // run rather than dropped, so `exit` still unwinds all the way back to what you drew —
-            // one press, however many morphs deep the selection went.
-            const eaten = morphRuns.filter(r => src.indexOf(r.sp) >= 0);
-            const members = [];
+        // Selecting another run's live shape as a key CONSUMES that run: its shape is about to
+        // leave the scene, so it cannot stay live. Its original keys are inherited by the new
+        // run rather than dropped, so `exit` still unwinds all the way back to what you drew —
+        // one press, however many morphs deep the selection went.
+        function morphMembersOf(src) {
+            const eaten = morphRuns.filter(r => src.indexOf(r.sp) >= 0),
+                members = [];
             for (const sp of src) {
                 const owner = eaten.find(r => r.sp === sp);
-                if (owner) {
-                    for (const m of owner.members)
-                        members.push(m);
-                }
+                if (owner)
+                    members.push(...owner.members);
                 else
                     members.push(sp);
             }
-            let N, keys;
-            if (openMode) {
-                keys = src.map(exactKeyOf);
-                if (!inPlace)
-                    for (const K of keys) {
-                        const c = exactCentre(K);
-                        exactMove(K, -c.x, -c.y);
-                    }
-                N = keys[0].x.length;
-            } else if (exactMode) {
-                keys = morphExactKeys(src, inPlace, align);
-                N = keys[0].x.length;
-            } else {
+            return { eaten, members };
+        }
+        // the shapes' leaves as a morph's keys: as many on each, and lined up
+        function morphLeafKeys(src, inPlace, align) {
+            const hR = state.hRun || 1,
                 N = Math.max(...src.map(sp => sp.leafX.length));
-                // Two copies of every key: one centred, one where it stands. The centred set is what
-                // the alignment is measured on and what a solo morph blends; the standing set is what
-                // an in-place morph blends, so the pose travels between the two positions the drawing
-                // already put them in. resample is a kernel interpolation whose weights sum to one, so
-                // it commutes with the translation and the pair stays a pair.
-                const cen = [],
-                    raw = [];
-                for (const sp of src) {
-                    let cx = 0,
-                        cy = 0;
-                    const n = sp.leafX.length;
-                    for (let k = 0; k < n; k++) {
-                        cx += sp.leafX[k];
-                        cy += sp.leafY[k];
-                    }
-                    cx /= n;
-                    cy /= n;
-                    let R = new tvf.Shape(Float64Array.from(sp.leafX, v => v / hR),
-                    Float64Array.from(sp.leafY, v => v / hR));
-                    let C = new tvf.Shape(Float64Array.from(sp.leafX, v => (v - cx) / hR),
-                    Float64Array.from(sp.leafY, v => (v - cy) / hR));
-                    if (R.N !== N) {
-                        R = R.resample(N);
-                        C = C.resample(N);
-                    }
-                    raw.push(R);
-                    cen.push(C);
+            // Two copies of every key: one centred, one where it stands. The centred set is what
+            // the alignment is measured on and what a solo morph blends; the standing set is what
+            // an in-place morph blends, so the pose travels between the two positions the drawing
+            // already put them in. resample is a kernel interpolation whose weights sum to one, so
+            // it commutes with the translation and the pair stays a pair.
+            const cen = [],
+                raw = [];
+            for (const sp of src) {
+                let cx = 0,
+                    cy = 0;
+                const n = sp.leafX.length;
+                for (let k = 0; k < n; k++) {
+                    cx += sp.leafX[k];
+                    cy += sp.leafY[k];
                 }
-                const plans = cen.map((S, i) => (i === 0 || !align) ? null : morphAlignPlan(cen[0], S));
-                const base = inPlace ? raw : cen;
-                keys = base.map((S, i) => morphApplyPlan(S, plans[i])).map(S => ({
-                    x: Float64Array.from(S.x, v => v * hR),
-                    y: Float64Array.from(S.y, v => v * hR)
-                }));
+                cx /= n;
+                cy /= n;
+                let R = new tvf.Shape(Float64Array.from(sp.leafX, v => v / hR),
+                Float64Array.from(sp.leafY, v => v / hR));
+                let C = new tvf.Shape(Float64Array.from(sp.leafX, v => (v - cx) / hR),
+                Float64Array.from(sp.leafY, v => (v - cy) / hR));
+                if (R.N !== N) {
+                    R = R.resample(N);
+                    C = C.resample(N);
+                }
+                raw.push(R);
+                cen.push(C);
             }
-
-            if (state.editMode)
-                exitEditMode();
-            // an exact morph's live shape is an exact shape, made again every frame (morphWriteExact)
-            const sp0 = exactMode ? {
-                refLength: 0,
-                source: 'draw',
-                dirty: false,
-                stroke: src[0].stroke || null,
-                lineWidth: src[0].lineWidth,
-                strokeOpacity: src[0].strokeOpacity,
-                lineStyle: src[0].lineStyle || null, // an arrow keeps its heads
-                fill: src[0].fill || null
-            } : {
-                refX: new Float64Array(N),
-                refY: new Float64Array(N),
-                leafX: new Float64Array(N),
-                leafY: new Float64Array(N),
-                srcCoV: 0,
-                refLength: 0,
-                source: 'draw',
-                dirty: false,
-                stroke: src[0].stroke || null,
-                lineWidth: src[0].lineWidth,
-                fill: src[0].fill || null
-            };
-            const run = {
+            const plans = cen.map((S, i) => (i === 0 || !align) ? null : morphAlignPlan(cen[0], S));
+            const base = inPlace ? raw : cen;
+            return base.map((S, i) => morphApplyPlan(S, plans[i])).map(S => ({
+                x: Float64Array.from(S.x, v => v * hR),
+                y: Float64Array.from(S.y, v => v * hR)
+            }));
+        }
+        // a run of these keys and its live shape, which looks as the first of the shapes in src does
+        function morphRunOf(src, keys, o) {
+            const N = keys[0].x.length,
+                look = {
+                    refLength: 0,
+                    source: 'draw',
+                    dirty: false,
+                    stroke: src[0].stroke || null,
+                    lineWidth: src[0].lineWidth,
+                    fill: src[0].fill || null
+                };
+            return {
                 keys,
-                exact: exactMode, // MORPHS THAT KEEP THEIR CORNERS
-                open: openMode, // DRAWING A LINE ON: a line
-                curved: exactMode ? morphExactCurved(keys) : null,
+                exact: o.exact, // MORPHS THAT KEEP THEIR CORNERS
+                open: o.open, // DRAWING A LINE ON: a line
+                curved: o.exact ? morphExactCurved(keys) : null,
                 cols: morphColsOf(src.map(sp => sp.fill)), // COLOUR THAT MORPHS
-                sp: sp0,
-                inPlace,
-                lag: exactMode ? 0 : lag,
+                // an exact morph's live shape is an exact shape, made again every frame (morphWriteExact)
+                sp: o.exact ? Object.assign(look, {
+                    strokeOpacity: src[0].strokeOpacity,
+                    lineStyle: src[0].lineStyle || null // an arrow keeps its heads
+                }) : Object.assign(look, {
+                    refX: new Float64Array(N),
+                    refY: new Float64Array(N),
+                    leafX: new Float64Array(N),
+                    leafY: new Float64Array(N),
+                    srcCoV: 0
+                }),
+                inPlace: o.inPlace,
+                lag: o.exact ? 0 : o.lag,
                 spec: null,
                 freq: null,
-                fx: exactMode ? null : state.morphFx ? { kind: state.morphFx, amount: state.morphFxAmount != null ? state.morphFxAmount : 0.5 } : null, // DETAIL EFFECTS
+                fx: o.exact ? null : state.morphFx ? { kind: state.morphFx, amount: state.morphFxAmount != null ? state.morphFxAmount : 0.5 } : null, // DETAIL EFFECTS
                 // For solo the run owned the whole page, so what it has to put back IS the whole page.
-                members: inPlace ? members : state.subpaths.slice(),
+                members: o.inPlace ? o.members : state.subpaths.slice()
             };
+        }
+        // new runs, in the order they are drawn, set going in the place of the shapes at idx
+        function morphRunsLive(runs, idx, eaten, inPlace, name) {
+            if (state.editMode)
+                exitEditMode();
             if (eaten.length)
-                morphAbandon(eaten);
-            morphRuns.push(run);
+                morphAbandon(eaten, true);
             // The clock is shared, so a NEW run does not reset it — the others are mid-flight and
             // yanking t back to 0 would jump every one of them. Only the first run sets the clock.
-            if (morphRuns.length === 1) {
+            if (!morphRuns.length) {
                 morphLive.t = 0;
                 morphClockStop();
                 state.morphCamera = []; // A CAMERA, AND STOPS: a new scene's, not the last one's
                 state.morphStops = [];
             }
+            morphRuns.push(...runs);
             state.selected.clear();
             state.activeSet = new Set();
             state.activeSp = -1;
+            const live = runs.map(r => r.sp);
             if (inPlace) {
                 // The live shape takes the FIRST key's slot, so it lands in the drawing order its
                 // sources occupied rather than on top of everything.
@@ -1499,18 +1478,18 @@
                     kept = [];
                 for (let i = 0; i < state.subpaths.length; i++) {
                     if (i === at)
-                        kept.push(sp0);
+                        kept.push(...live);
                     if (!drop.has(i))
                         kept.push(state.subpaths[i]);
                 }
                 state.subpaths = kept;
             } else {
-                state.subpaths = [sp0];
-                state.svgName = 'morph · live · ' + keys.length + ' keys' + (align ? '' : ' · unaligned');
+                state.subpaths = live;
+                state.svgName = name;
                 state.lastLoadInfo = {
-                    totalElements: 1,
-                    multiSubpath: false,
-                    subpathCount: 1
+                    totalElements: live.length,
+                    multiSubpath: live.length > 1,
+                    subpathCount: live.length
                 };
             }
             morphWrite();
@@ -1526,6 +1505,405 @@
             drawAll();
             pushHistory();
             scheduleSave();
+        }
+        // ── DRAWINGS OF SEVERAL PIECES (25 Dec 2026, Tom: "Work on pieces next") ────────────────────────────
+        // Most drawings are more than one shape: 73 in a hundred of Material Design's icons are, and a word, a logo
+        // or an emoji is. A morph was one shape's: two groups selected became one morph with every piece of both a
+        // key of it. Now, when what is selected is two or more drawings and any of them is a group, each drawing is a
+        // key, and each piece of the first goes to a piece of the next. Every piece is a morph of its own (a track:
+        // its keys, corners, holes and colour, as any morph has), and the tracks are one drawing:
+        //   which goes to which   the piece nearest its own place in the other drawing, and of about its size and
+        //                         colour (the two drawings laid over each other, box on box);
+        //   a piece left over     opens from a point at its own place, or closes to it (morphOpenAt: at the point
+        //                         itself it is out of sight, an outline's width and all);
+        //   what lies over what   as in every key, wherever two pieces overlap there;
+        //   moving as one         the piece nearest the middle leads, and the others ride it (run.parent) as its
+        //                         pieces (run.piece), so a spin, a motion or a path given to the drawing is the lead's
+        //                         and carries them all. The live shapes are a group, so they are picked and moved as one.
+        // A group on its own is not a drawing to morph: its shapes are keys, as they were.
+        function morphDrawingsIn(sel) {
+            const sets = [],
+                by = new Map();
+            for (const i of sel) {
+                const g = state.subpaths[i].gid;
+                if (g == null)
+                    sets.push([i]);
+                else if (by.has(g))
+                    by.get(g).push(i);
+                else {
+                    by.set(g, [i]);
+                    sets.push(by.get(g));
+                }
+            }
+            return sets.length > 1 && sets.some(s => s.length > 1) ? sets.map(s => s.sort((a, b) => a - b)) : null;
+        }
+        // the live shapes of the drawing this run leads, as a group: picked and moved as one
+        function morphDrawingGroup(lead, runs = morphPiecesOf(lead)) {
+            if (runs.length < 2)
+                return;
+            const gid = state.nextGid++;
+            for (const r of runs) {
+                r.sp.gid = gid;
+                r.sp.groupLead = r === lead;
+            }
+        }
+        // the runs of the drawing this one leads, itself first; or itself alone
+        function morphPiecesOf(run) {
+            return [run].concat(morphRuns.filter(r => r.piece && r.parent === run));
+        }
+        // Which piece of each drawing goes with which: D, a list of pieces a drawing, each { box, kind, col, ring, holes }.
+        // Gives the tracks in the order they are drawn, each { j, p }: at every drawing the piece it is there (-1: none,
+        // shut) and its place.
+        function morphPiecesPair(D) {
+            const box = D.map(d => {
+                    const x0 = Math.min(...d.map(q => q.box.x0)), x1 = Math.max(...d.map(q => q.box.x1)),
+                        y0 = Math.min(...d.map(q => q.box.y0)), y1 = Math.max(...d.map(q => q.box.y1)),
+                        s = Math.max(x1 - x0, y1 - y0) || 1;
+                    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.max(x1 - x0, 0.3 * s), h: Math.max(y1 - y0, 0.3 * s), s }; // a row's height is not stretched to a square's
+                }),
+                mid = D.map(d => d.map(({ box: b }) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }))),
+                size = D.map((d, k) => d.map(({ box: b }) => Math.max(1e-6, Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / box[k].s))),
+                place = (a, b, p) => ({ x: box[b].x + (p.x - box[a].x) * box[b].w / box[a].w, y: box[b].y + (p.y - box[a].y) * box[b].h / box[a].h }),
+                NEVER = 1e6; // a line and an outline, or two lines of different corners, are not one shape
+            const round = q => { // 160 places evenly round its outline
+                    if (q.round)
+                        return q.round;
+                    const { x, y } = q.ring,
+                        n = x.length,
+                        len = Array.from({ length: n }, (_, i) => Math.hypot(x[(i + 1) % n] - x[i], y[(i + 1) % n] - y[i])),
+                        step = len.reduce((a, b) => a + b, 0) / 160 || 1;
+                    q.round = [];
+                    for (let i = 0, at = 0; i < n; at -= len[i++])
+                        for (; at < len[i]; at += step)
+                            q.round.push([x[i] + (x[(i + 1) % n] - x[i]) * at / len[i], y[i] + (y[(i + 1) % n] - y[i]) * at / len[i]]);
+                    return q.round;
+                },
+                ink = (q, x, y) => exactInside(q.ring, x, y) && !q.holes.some(h => exactInside(h, x, y)),
+                laps = (p, q) => { // whether it matters which of the two is drawn over the other
+                    if (p.box.x0 > q.box.x1 || q.box.x0 > p.box.x1 || p.box.y0 > q.box.y1 || q.box.y0 > p.box.y1)
+                        return false;
+                    if (p.plain && p.plain === q.plain)
+                        return false;
+                    return round(p).some(([x, y]) => ink(q, x, y)) || round(q).some(([x, y]) => ink(p, x, y));
+                },
+                known = D.map(d => d.map(() => [])),
+                over = (k, a, b) => a > b ? over(k, b, a) : known[k][a][b] != null ? known[k][a][b] : (known[k][a][b] = laps(D[k][a], D[k][b]));
+            const tracks = D[0].map((_, j) => ({ j: [j], p: [mid[0][j]] }));
+            for (let k = 1; k < D.length; k++) {
+                const last = tracks.map(T => { // the last drawing it was a piece of
+                        let q = k - 1;
+                        while (T.j[q] < 0)
+                            q--;
+                        return q;
+                    }),
+                    cost = tracks.map((T, i) => {
+                        const q = last[i],
+                            was = D[q][T.j[q]],
+                            p = place(k - 1, k, T.p[k - 1]);
+                        return D[k].map((to, j) => {
+                            const u = (p.x - mid[k][j].x) / box[k].w,
+                                v = (p.y - mid[k][j].y) / box[k].h,
+                                g = Math.log(size[k][j] / size[q][T.j[q]]),
+                                c = was.col && to.col ? (was.col.r - to.col.r) ** 2 + (was.col.g - to.col.g) ** 2 + (was.col.b - to.col.b) ** 2 : 0;
+                            return was.kind === to.kind ? u * u + v * v + 0.05 * g * g + 0.1 * c + (q < k - 1 ? 0.5 : 0) : NEVER; // one shut before opens again only if there is no other
+                        });
+                    });
+                // nearest first, then two swapped as long as that helps
+                const mate = new Array(tracks.length).fill(-1),
+                    of = new Array(D[k].length).fill(-1),
+                    at = (i, j) => j < 0 ? 0 : cost[i][j],
+                    all = [];
+                cost.forEach((r, i) => r.forEach((c, j) => c < NEVER && all.push([c, i, j])));
+                for (const [, i, j] of all.sort((a, b) => a[0] - b[0]))
+                    if (mate[i] < 0 && of[j] < 0) {
+                        mate[i] = j;
+                        of[j] = i;
+                    }
+                for (let again = true, g = 0; again && g < 50; g++) {
+                    again = false;
+                    for (let i = 0; i < mate.length; i++)
+                        for (let l = 0; l < i; l++) {
+                            const a = mate[i],
+                                b = mate[l];
+                            if (a !== b && at(i, b) + at(l, a) < at(i, a) + at(l, b) - 1e-9) {
+                                mate[i] = b;
+                                mate[l] = a;
+                                again = true;
+                            }
+                        }
+                }
+                // two that lie one over the other in both drawings, and the other way about in the second, change places
+                for (let again = true, g = 0; again && g < 20; g++) {
+                    again = false;
+                    for (let i = 0; i < mate.length; i++)
+                        for (let l = 0; l < mate.length; l++) {
+                            const a = tracks[i].j[k - 1],
+                                b = tracks[l].j[k - 1];
+                            if (a >= 0 && b >= 0 && a < b && mate[i] >= 0 && mate[l] >= 0 && mate[i] > mate[l] && over(k - 1, a, b) && over(k, mate[i], mate[l])
+                                && cost[i][mate[l]] < NEVER && cost[l][mate[i]] < NEVER) {
+                                [mate[i], mate[l]] = [mate[l], mate[i]];
+                                again = true;
+                            }
+                        }
+                }
+                tracks.forEach((T, i) => {
+                    T.j[k] = mate[i];
+                    T.p[k] = mate[i] >= 0 ? mid[k][mate[i]] : place(k - 1, k, T.p[k - 1]);
+                });
+                // one with no partner opens here, drawn just over the piece it is drawn over in this drawing
+                D[k].forEach((_, j) => {
+                    if (mate.includes(j))
+                        return;
+                    const T = { j: new Array(k).fill(-1).concat(j), p: [] };
+                    T.p[k] = mid[k][j];
+                    for (let q = k - 1; q >= 0; q--)
+                        T.p[q] = place(q + 1, q, T.p[q + 1]);
+                    let under = -1;
+                    tracks.forEach((U, i) => {
+                        if (U.j[k] >= 0 && U.j[k] < j && (under < 0 || U.j[k] > tracks[under].j[k]))
+                            under = i;
+                    });
+                    tracks.splice(under + 1, 0, T);
+                });
+            }
+            // that order, changed only where two pieces overlap in some drawing and are drawn the other way about there
+            const under = (A, B) => D.some((_, k) => A.j[k] >= 0 && B.j[k] >= 0 && A.j[k] < B.j[k] && over(k, A.j[k], B.j[k])),
+                left = tracks.slice(),
+                out = [];
+            while (left.length) {
+                const i = left.findIndex(T => !left.some(U => U !== T && under(U, T)));
+                if (i >= 0) {
+                    out.push(left.splice(i, 1)[0]);
+                    continue;
+                }
+                // no order suits every drawing: of the pieces that lie over each other in a circle, the smallest that is in
+                // two drawings closes in the one and opens in the other
+                const way = [];
+                let T = left[0];
+                while (!way.includes(T)) {
+                    way.push(T);
+                    T = left.find(U => U !== way[way.length - 1] && under(U, way[way.length - 1]));
+                }
+                const big = U => Math.max(...U.j.map((j, k) => j < 0 ? 0 : size[k][j])),
+                    U = way.slice(way.indexOf(T)).filter(U => U.j.filter(j => j >= 0).length > 1).reduce((a, b) => big(b) < big(a) ? b : a),
+                    first = U.j.findIndex(j => j >= 0),
+                    half = keep => { // the piece where keep says, and its place in the other drawings carried from there
+                        const p = [];
+                        U.j.forEach((j, k) => p[k] = keep(k) ? U.p[k] : null);
+                        for (let k = 1; k < p.length; k++)
+                            p[k] = p[k] || (p[k - 1] && place(k - 1, k, p[k - 1]));
+                        for (let k = p.length - 2; k >= 0; k--)
+                            p[k] = p[k] || place(k + 1, k, p[k + 1]);
+                        return { j: U.j.map((j, k) => keep(k) ? j : -1), p };
+                    };
+                left.splice(left.indexOf(U), 1, half(k => k === first), half(k => k > first && U.j[k] >= 0));
+            }
+            return out;
+        }
+        // for each of K keys, which of those at `on` is nearest to it, round the loop
+        function morphNearest(K, on) {
+            return Array.from({ length: K }, (_, k) => on.reduce((a, q, i) => {
+                const d = K > 2 ? Math.min(Math.abs(q - k), K - Math.abs(q - k)) : Math.abs(q - k);
+                return d < a.d ? { d, i } : a;
+            }, { d: Infinity, i: 0 }).i);
+        }
+        // a key shut to a point at p
+        function morphShutKey(K, exact, p) {
+            if (exact)
+                return exactCarry(exactKeyCopy(K), () => [p.x, p.y], 0);
+            return { x: new Float64Array(K.x.length).fill(p.x), y: new Float64Array(K.x.length).fill(p.y) };
+        }
+        // a key made from the pose where the clock stands: where the run is out of sight, its pose is a scrap of itself, and
+        // the key is shut, or the scrap would be seen
+        function morphKeyMade(run, key) {
+            if (morphOpenAt(run, morphLive.t) !== 0)
+                return key;
+            const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
+            return morphShutKey(key, run.exact, { x: mean(key.x), y: mean(key.y) });
+        }
+        // the keys at which a run is shut to a point, or null; a key put there by hand counts as well as one of a drawing's
+        function morphShuts(run) {
+            const was = run._shutOf;
+            if (!was || was.length !== run.keys.length || was.some((K, k) => K !== run.keys[k])) {
+                run._shutOf = run.keys.slice();
+                const size = run.keys.map(K => Math.max(Math.max(...K.x) - Math.min(...K.x), Math.max(...K.y) - Math.min(...K.y))),
+                    top = Math.max(...size);
+                run._shut = size.some(s => s <= 1e-6 * top) ? size.map(s => s <= 1e-6 * top) : null; // (all of them, should its open keys be taken away)
+            }
+            return run._shut;
+        }
+        // how much of a run that shuts somewhere is seen at t: none at the point, all of it a tenth of the way from there;
+        // undefined for one that never shuts
+        function morphOpenAt(run, t) {
+            const S = morphShuts(run);
+            if (!S)
+                return undefined;
+            const w = morphWeightsOf(morphRunT(run, t), run.keys.length, run);
+            const open = 10 * (1 - S.reduce((a, s, k) => a + (s ? w[k] : 0), 0));
+            return open < 1e-6 ? 0 : Math.min(1, open); // (at a shut key the weights sum to 1 but for rounding)
+        }
+        function morphDrawingsStart(sets, inPlace, align, lag) {
+            const D = sets.map(s => s.map(i => state.subpaths[i])),
+                corners = state.morphCorners !== false;
+            // a piece as the pairing reads it
+            const kindOf = sp => {
+                    const lz = sp && sp._lazy;
+                    if (corners && lz && lz.exact && (lz.open ? lz.x.length >= 2 : exactRingOk(lz.x, lz.ctrl)))
+                        return lz.open ? 'line ' + lz.x.length : 'shape';
+                    return sp && sp.leafX && sp.leafX.length >= 3 ? 'shape' : null;
+                },
+                P = D.map(d => d.filter(kindOf).map(sp => {
+                    const lz = sp._lazy,
+                        line = lineWidthOf(sp) > 0,
+                        full = sp.fill && !(sp.fill.opacity < 1) && !line;
+                    return {
+                        sp,
+                        kind: kindOf(sp),
+                        box: morphShapeBox(sp),
+                        col: morphColOf(sp.fill),
+                        plain: full ? sp.fill.color : null, // one full colour and no outline: over another of the same it cannot be told
+                        ring: lz ? exactDenseOf(exactKeyOf(sp)) : { x: sp.leafX, y: sp.leafY },
+                        holes: lz && !lz.open ? morphHolesOf(lz).map(exactDenseOf) : []
+                    };
+                }));
+            if (P.some(d => !d.length)) {
+                flashStatus('morph: one of those drawings has nothing in it to morph');
+                return null;
+            }
+            const { eaten, members } = morphMembersOf(D.flat()),
+                K = P.length,
+                centre = P.map(d => ({ // of a drawing: where a solo morph puts it, and what its lead is nearest
+                    x: (Math.min(...d.map(q => q.box.x0)) + Math.max(...d.map(q => q.box.x1))) / 2,
+                    y: (Math.min(...d.map(q => q.box.y0)) + Math.max(...d.map(q => q.box.y1))) / 2
+                })),
+                tracks = morphPiecesPair(P);
+            const runs = tracks.map(T => {
+                const on = T.j.map((_, k) => k).filter(k => T.j[k] >= 0),
+                    src = on.map(k => P[k][T.j[k]].sp),
+                    exact = corners && src.every(sp => sp._lazy && sp._lazy.exact),
+                    open = exact && !!src[0]._lazy.open,
+                    made = open ? src.map(exactKeyOf) : exact ? morphExactKeys(src, true, align) : morphLeafKeys(src, true, align),
+                    near = morphNearest(K, on),
+                    keys = P.map((_, k) => T.j[k] >= 0 ? made[near[k]] : morphShutKey(made[near[k]], exact, T.p[k]));
+                if (!inPlace)
+                    keys.forEach((Q, k) => {
+                        if (exact)
+                            exactMove(Q, -centre[k].x, -centre[k].y);
+                        else
+                            for (let i = 0; i < Q.x.length; i++) {
+                                Q.x[i] -= centre[k].x;
+                                Q.y[i] -= centre[k].y;
+                            }
+                    });
+                return morphRunOf(near.map(i => src[i]), keys, { exact, open, inPlace, lag, members: [] });
+            });
+            // the lead: of the pieces at least half as big as the biggest, the one nearest the drawings' middles
+            const far = tracks.map(T => T.j.reduce((a, j, k) => j < 0 ? a + 1 : a + Math.hypot(T.p[k].x - centre[k].x, T.p[k].y - centre[k].y) / Math.hypot(centre[k].x - Math.min(...P[k].map(q => q.box.x0)), centre[k].y - Math.min(...P[k].map(q => q.box.y0))), 0)),
+                big = tracks.map(T => T.j.reduce((a, j, k) => {
+                    const b = j >= 0 && P[k][j].box;
+                    return b ? a + Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / Math.hypot(centre[k].x - Math.min(...P[k].map(q => q.box.x0)), centre[k].y - Math.min(...P[k].map(q => q.box.y0))) : a;
+                }, 0)),
+                top = Math.max(...big),
+                lead = runs[far.reduce((a, f, i) => big[i] >= top / 2 && (a < 0 || f < far[a]) ? i : a, -1)],
+                named = D[0].map(sp => sp.gname).find(Boolean);
+            lead.members = inPlace ? members : state.subpaths.slice();
+            for (const r of runs)
+                if (r !== lead) {
+                    r.piece = true;
+                    r.parent = lead;
+                    r.parentAt = null;
+                    r.members = [];
+                }
+            if (named)
+                lead.sp.gname = named;
+            morphDrawingGroup(lead, runs);
+            morphRunsLive(runs, sets.flat(), eaten, inPlace, 'morph · live · ' + K + ' drawings');
+            flashStatus('morph live · ' + K + ' drawings of ' + P.map(d => d.length).join(' and ') + ' pieces, one key each · every piece goes to the piece nearest its place'
+            + (tracks.some(T => T.j.includes(-1)) ? ', and one left over opens from a point or closes to it' : '')
+            + ' · they are one group: a spin, a motion or a path moves the whole drawing');
+            return K;
+        }
+        function morphLiveStart(o) {
+            o = o || {};
+            // Solo owns the whole page by definition, so it cannot share it. Anything already
+            // running is dropped before it takes over. In place ADDS a run and leaves the others
+            // alone — that is the whole point of a list.
+            const inPlaceWanted = o.inPlace !== undefined ? !!o.inPlace : (state.morphInPlace !== false);
+            if (!inPlaceWanted && morphRuns.length)
+                morphAbandon();
+            const sel = o.sets ? o.sets.flat() : selectedIndices();
+            // ONE SHAPE GOES LIVE TOO (DETAIL EFFECTS): a single key is a still, which an effect animates.
+            if (sel.length < 1) {
+                flashStatus('morph: select one shape to animate, or two or more to blend between');
+                return null;
+            }
+            const sets = o.sets || morphDrawingsIn(sel); // DRAWINGS OF SEVERAL PIECES
+            if (sets)
+                return morphDrawingsStart(sets, inPlaceWanted, o.align !== false, Math.max(0, Math.min(MORPH_LAG_MAX, o.lag !== undefined ? +o.lag : (+state.morphLag || 0))));
+            // MORPHS THAT KEEP THEIR CORNERS: exact shapes (closed) morph as exact shapes, their
+            // corners, radii, curve edges and holes blended, unless the panel's switch says leaves. Asked
+            // before anything reads their leaves, which would turn them into leaves.
+            // DRAWING A LINE ON (28 Oct 2026, Tom: "1-3", for explainers): open lines go live too, as lines,
+            // when every key is one with the same number of corners (an arrow drawn on is one key, a
+            // line bending into another is two). Nothing pairs or rolls their corners: a line's ends are
+            // its ends.
+            // o.shut: those of the shapes that only say where a key is shut to a point (a scene's, DRAWINGS OF SEVERAL PIECES)
+            const shut = i => !!o.shut && o.shut.includes(i),
+                real = sel.filter(i => !shut(i));
+            if (!real.length)
+                return null;
+            const openMode = state.morphCorners !== false && real.every(i => {
+                const sp = state.subpaths[i];
+                return sp && sp._lazy && sp._lazy.exact && sp._lazy.open && sp._lazy.x.length >= 2
+                    && sp._lazy.x.length === state.subpaths[real[0]]._lazy.x.length;
+            });
+            const exactMode = openMode || (state.morphCorners !== false && real.every(i => {
+                const sp = state.subpaths[i];
+                return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && exactRingOk(sp._lazy.x, sp._lazy.ctrl);
+            }));
+            const idx = exactMode ? sel.slice() : sel.filter(i => {
+                const sp = state.subpaths[i];
+                return shut(i) || (sp && sp.leafX && sp.leafX.length >= 3);
+            });
+            if (idx.every(shut)) {
+                flashStatus('morph: those shapes have no leaves');
+                return null;
+            }
+            const src = idx.filter(i => !shut(i)).map(i => state.subpaths[i]);
+            const align = o.align !== false;
+            const inPlace = inPlaceWanted;
+            const lag = Math.max(0, Math.min(MORPH_LAG_MAX, o.lag !== undefined ? +o.lag : (+state.morphLag || 0)));
+            const { eaten, members } = morphMembersOf(idx.map(i => state.subpaths[i]));
+            let N, keys;
+            if (openMode) {
+                keys = src.map(exactKeyOf);
+                if (!inPlace)
+                    for (const K of keys) {
+                        const c = exactCentre(K);
+                        exactMove(K, -c.x, -c.y);
+                    }
+                N = keys[0].x.length;
+            } else if (exactMode) {
+                keys = morphExactKeys(src, inPlace, align);
+                N = keys[0].x.length;
+            } else {
+                keys = morphLeafKeys(src, inPlace, align);
+                N = keys[0].x.length;
+            }
+
+            if (o.shut && src.length < idx.length) {
+                const on = idx.map((_, k) => k).filter(k => !shut(idx[k])),
+                    near = morphNearest(idx.length, on),
+                    made = keys;
+                keys = idx.map((i, k) => {
+                    if (!shut(i))
+                        return made[near[k]];
+                    const B = morphShapeBox(state.subpaths[i]);
+                    return morphShutKey(made[near[k]], exactMode, { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2 });
+                });
+            }
+            const run = morphRunOf(idx.map(i => state.subpaths[i]), keys, { exact: exactMode, open: openMode, inPlace, lag, members });
+            morphRunsLive([run], idx, eaten, inPlace, 'morph · live · ' + keys.length + ' keys' + (align ? '' : ' · unaligned'));
             flashStatus('morph live · ' + keys.length + (exactMode ? ' keys of ' + N + ' corners, kept sharp (an exact morph: the lag and the effects act on leaves, so they wait)' : ' keys at N=' + N)
             + (inPlace ? ' · in place — the other ' + (state.subpaths.length - 1) + ' shape'
             + (state.subpaths.length === 2 ? '' : 's') + ' and the camera are untouched,'
@@ -1860,8 +2238,18 @@
                 const cc = lz.open && k === n - 1 ? null : edgeCtrl(X, Y, S, !!lz.open, k, (k + 1) % n, C);
                 c[k] = cc ? [cc.c1x, cc.c1y, cc.c2x, cc.c2y] : null;
             }
-            return { x: X, y: Y, r, c };
+            return exactThree({ x: X, y: Y, r, c }, lz.open);
         }
+        // A closed outline of two corners (a lens, two arcs back to back) with a corner more on each arc, drawn the same:
+        // everything that matches outlines asks for three
+        function exactThree(K, open) {
+            if (!open && K.x.length === 2 && hasCtrl(K.c)) {
+                exactSplitOne(K);
+                exactSplitOne(K);
+            }
+            return K;
+        }
+        const exactRingOk = (x, c) => x.length >= 3 || (x.length === 2 && hasCtrl(c));
         function exactKeyCopy(P) {
             const K = { x: Float64Array.from(P.x), y: Float64Array.from(P.y), r: Float64Array.from(P.r), c: P.c.map(e => e ? e.slice() : null) };
             if (P.o != null)
@@ -2750,6 +3138,12 @@
                 }
             return P;
         }
+        // What an exact morph turns about, P its pose before it is carried: the pose's own centre. A drawing's lead turns about
+        // the centre its pieces are carried by (its keys' centres, blended), which between two keys is not quite the same place,
+        // so that pieces that touch stay touching (DRAWINGS OF SEVERAL PIECES).
+        function morphTurnCentre(run, t, P) {
+            return morphPiecesOf(run).length > 1 ? morphBareCentre(run, t) : exactCentre(P);
+        }
         // the pose at t: the keys' corners, radii and handles weighed, then the path
         function morphPoseExact(run, t, bare) {
             const K = run.keys.length,
@@ -2758,7 +3152,7 @@
             if (run.keys[0].h && run.keys[0].h.length)
                 P.h = morphHolesBlend(run, t, w); // HOLES THAT MORPH: each hole blended as the outline is
             if ((morphPathOf(run) || run.spin) && !bare) { // MOTION ALONG A PATH and spin: the corners and handles carried
-                const ctr = exactCentre(P),
+                const ctr = morphTurnCentre(run, t, P),
                     q = morphPlace(run, t, ctr),
                     cs = Math.cos(q.turn),
                     sn = Math.sin(q.turn);
@@ -2802,7 +3196,7 @@
             };
         }
         function morphHolesOf(lz) {
-            return (lzHolesBaked(lz) || []).filter(h => h.x.length >= 3).map(h => morphHoleKey(h.x, h.y, h.smooth, h.ctrl));
+            return (lzHolesBaked(lz) || []).filter(h => exactRingOk(h.x, h.ctrl)).map(h => exactThree(morphHoleKey(h.x, h.y, h.smooth, h.ctrl)));
         }
         // holes as JSON (numbers to 9 digits) and back, for the autosave and the .tvfs
         function morphHolesSave(H) {
@@ -3432,13 +3826,13 @@
         // On its own path it starts at `at` (0 to 1 along it) and goes round `laps` times a loop; on
         // the shared path the morphs riding it are spread evenly along it, unless one says where.
         function morphPathOf(run) {
-            return (run && run.path) || morphLive.path;
+            return (run && run.path) || (run && run.piece ? null : morphLive.path); // a piece of a drawing goes where its lead does
         }
         function morphPathPlace(run, t) {
             const P = morphPathOf(run);
             let start = run.at;
             if (start == null) {
-                const riders = run.path ? [run] : morphRuns.filter(r => !r.path),
+                const riders = run.path ? [run] : morphRuns.filter(r => !r.path && !r.piece),
                     k = Math.max(0, riders.indexOf(run));
                 start = riders.length > 1 ? k / riders.length : 0;
             }
@@ -3546,7 +3940,8 @@
         }
         // the shape's own half-width and half-height, from its first key (kept: the keys change only by editing)
         function morphMotionSize(run) {
-            const K = run.keys[0];
+            const shut = morphShuts(run),
+                K = run.keys[shut ? shut.indexOf(false) : 0]; // (not of a point)
             if (run._msize && run._msizeOf === K)
                 return run._msize;
             const D = run.exact ? exactDenseOf(K) : { x: K.x, y: K.y };
@@ -3687,10 +4082,12 @@
                     n = Math.round(clampN(E.count, 1, 200, 12)),
                     spread = Array.isArray(E.spread) ? E.spread : [6, 0],
                     vary = clampN(E.vary, 0, 1, 0.5),
-                    keys = (Array.isArray(o.keys) ? o.keys : [o.keys]).filter(i => S[i]),
-                    uniq = [...new Set(keys)];
+                    keys = (Array.isArray(o.keys) ? o.keys : [o.keys]).filter(i => Array.isArray(i) || S[i]), // (a list: a drawing of several pieces)
+                    uniq = [...new Set(keys.flat())].filter(i => S[i]);
                 out[ei] = Object.assign({}, o, { emit: undefined });
-                const B0 = uniq.length ? morphShapeBox(S[uniq[0]]) : null;
+                const boxOf = is => is.map(i => morphShapeBox(S[i])).filter(Boolean).reduce((a, b) => a ? { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1), cx: (Math.min(a.x0, b.x0) + Math.max(a.x1, b.x1)) / 2 } : b, null),
+                    first = [].concat(uniq.length ? keys[0] : []).filter(i => S[i]),
+                    B0 = first.length ? boxOf(first) : null;
                 if (!B0)
                     continue;
                 const H = Math.max(1e-9, B0.y1 - B0.y0),
@@ -3712,11 +4109,11 @@
                         continue;
                     // a motion's distances are in its own heights, and a copy turned or sized is a different
                     // height: carried distances are put back in the first's, so every flake falls as far
-                    const Bc = morphShapeBox(S[map.get(uniq[0])]),
+                    const Bc = boxOf(first.map(i => map.get(i))),
                         f = Bc ? H / Math.max(1e-9, Bc.y1 - Bc.y0) : 1;
                     out.push(Object.assign({}, o, {
                         emit: undefined,
-                        keys: keys.map(i => map.get(i)),
+                        keys: keys.map(i => Array.isArray(i) ? i.filter(j => map.has(j)).map(j => map.get(j)) : map.get(i)),
                         phase: rnd(),
                         motion: morphVaryMotion(o.motion, vary, rnd, f)
                     }));
@@ -3735,47 +4132,57 @@
                 vary = 0.5,
                 made = [];
             for (const run of runs) {
-                if (morphRuns.indexOf(run) < 0 || state.subpaths.indexOf(run.sp) < 0)
+                if (morphRuns.indexOf(run) < 0 || state.subpaths.indexOf(run.sp) < 0 || (run.piece && runs.includes(run.parent)))
                     continue;
+                // DRAWINGS OF SEVERAL PIECES: a drawing is copied whole, its pieces in the order they are drawn
+                const at = r => state.subpaths.indexOf(r.sp),
+                    pieces = run.piece ? [run] : morphPiecesOf(run).filter(r => at(r) >= 0).sort((a, b) => at(a) - at(b));
                 const Z = morphMotionSize(run),
                     H = 2 * Z.h,
                     ax = viewBox ? 0.9 * (viewBox.x1 - viewBox.x0) : 12 * H,
                     ay = viewBox ? 0.25 * (viewBox.y1 - viewBox.y0) : 2 * H,
                     ox = viewBox ? (viewBox.x0 + viewBox.x1) / 2 : Z.cx,
-                    own = morphSaveOwn(run, false, null);
-                if (own.path)
-                    own.path = Object.assign({}, own.path, { member: null }); // the line ridden stays the first's to give back
+                    ownOf = r => {
+                        const own = morphSaveOwn(r, false, null);
+                        if (own.path)
+                            own.path = Object.assign({}, own.path, { member: null }); // the line ridden stays the first's to give back
+                        return own;
+                    },
+                    owns = pieces.map(ownOf);
                 for (let c = 1; c < count; c++) {
                     const { t, k } = morphEmitMap(rnd, vary, Z.cx, Z.cy, ax, ay, ox, Z.cy),
                         P = (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]],
-                        cp = spCopyXform(run.sp, t);
-                    if (!cp)
+                        cps = pieces.map(r => spCopyXform(r.sp, t));
+                    if (cps.some(cp => !cp))
                         continue;
-                    const keys = run.keys.map(K => {
-                        if (run.exact)
-                            return exactCarry(exactKeyCopy(K), P, k);
-                        const X = new Float64Array(K.x.length),
-                            Y = new Float64Array(K.x.length);
-                        for (let i = 0; i < X.length; i++)
-                            [X[i], Y[i]] = P(K.x[i], K.y[i]);
-                        return { x: X, y: Y };
+                    state.subpaths.splice(at(pieces[pieces.length - 1]) + 1, 0, ...cps);
+                    const copies = pieces.map((r, i) => {
+                        const keys = r.keys.map(K => {
+                            if (r.exact)
+                                return exactCarry(exactKeyCopy(K), P, k);
+                            const X = new Float64Array(K.x.length),
+                                Y = new Float64Array(K.x.length);
+                            for (let i = 0; i < X.length; i++)
+                                [X[i], Y[i]] = P(K.x[i], K.y[i]);
+                            return { x: X, y: Y };
+                        });
+                        return {
+                            keys,
+                            exact: !!r.exact,
+                            curved: r.exact ? morphExactCurved(keys) : undefined,
+                            sp: cps[i],
+                            inPlace: r.inPlace,
+                            lag: r.lag || 0,
+                            spec: null,
+                            freq: null,
+                            fx: r.fx ? Object.assign({}, r.fx) : null,
+                            members: [],
+                        };
                     });
-                    state.subpaths.splice(state.subpaths.indexOf(run.sp) + 1, 0, cp);
-                    const nr = {
-                        keys,
-                        exact: !!run.exact,
-                        curved: run.exact ? morphExactCurved(keys) : undefined,
-                        sp: cp,
-                        inPlace: run.inPlace,
-                        lag: run.lag || 0,
-                        spec: null,
-                        freq: null,
-                        fx: run.fx ? Object.assign({}, run.fx) : null,
-                        members: [],
-                    };
-                    const Bc = morphShapeBox(cp),
+                    const nr = copies[pieces.indexOf(run)],
+                        Bc = morphShapeBox(nr.sp),
                         f = Bc ? H / Math.max(1e-9, Bc.y1 - Bc.y0) : 1;
-                    morphRestoreOwn(nr, Object.assign({}, own, { phase: rnd(), motion: morphVaryMotion(run.motion, vary, rnd, f), onto: null }));
+                    morphRestoreOwn(nr, Object.assign({}, owns[pieces.indexOf(run)], { phase: rnd(), motion: morphVaryMotion(run.motion, vary, rnd, f), onto: null }));
                     if (run.ontoLink) // a contact stays on its targets, each copy landing on them from where it is
                         morphOntoLink(nr, morphVaryMotion(run.ontoLink.raw, vary, rnd, f), run.ontoLink.targets);
                     if (run.parent)
@@ -3784,8 +4191,15 @@
                         nr.look = run.look;
                         nr.lookRef = run.lookRef;
                     }
-                    morphRuns.push(nr);
-                    made.push(nr);
+                    copies.forEach((q, i) => {
+                        if (q !== nr) {
+                            morphRestoreOwn(q, Object.assign({}, owns[i], { phase: (nr.phase + (pieces[i].phase || 0) - (run.phase || 0) + 1) % 1, onto: null }));
+                            q.parent = nr;
+                        }
+                    });
+                    morphRuns.push(...copies);
+                    made.push(...copies);
+                    morphDrawingGroup(nr);
                 }
             }
             return made;
@@ -4260,14 +4674,15 @@
         }
         function morphShowFactor(run, t) {
             const c = run.clip,
-                io = morphClipIO(c);
+                io = morphClipIO(c),
+                open = morphOpenAt(run, t); // DRAWINGS OF SEVERAL PIECES: one shut to a point is out of sight
             if (!io)
-                return undefined;
+                return open;
             const s = +c.start,
                 e = s + +c.len;
             if ((io.i && t < s) || (io.o && t > e))
                 return 0;
-            let f = 1;
+            let f = open === undefined ? 1 : open;
             if (io.i === 'fade' && io.iL > 0)
                 f = Math.min(f, Math.max(0, Math.min(1, (t - s) / io.iL)));
             if (io.o === 'fade' && io.oL > 0)
@@ -4638,6 +5053,19 @@
             const A = morphParentRigid(run, t, depth);
             if (!A)
                 return null;
+            const lk = run.piece ? morphLookTurn(run.parent, t) : 0; // DRAWINGS OF SEVERAL PIECES: faces as its lead faces
+            if (lk) {
+                const c = morphCentreAt(run.parent, t),
+                    cs = Math.cos(lk),
+                    sn = Math.sin(lk);
+                return {
+                    turn: A.turn + lk,
+                    at: (x, y) => {
+                        const [u, v] = A.at(x, y);
+                        return [c.x + cs * (u - c.x) - sn * (v - c.y), c.y + sn * (u - c.x) + cs * (v - c.y)];
+                    }
+                };
+            }
             if (run.parentAt == null)
                 return A;
             const A0 = morphParentRigid(run, run.parentAt, depth); // undo the parent's motion at the moment it was picked
@@ -5059,11 +5487,12 @@
             morphTarget, morphPoseInto, morphWriteRun, morphNoteWritten, _morphAbsorbing, morphAbsorbEdits,
             morphUndoCarry, morphTakeEdit, morphWrite, morphClockStop, morphAbandon, _morphStaleGuard,
             morphCheckStale, morphPoseClone, morphKeep, morphExit, morphStop, morphTick, morphStopsPlayed,
-            morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphLiveStart, MORPH_FX, fxHash, fxSmooth,
+            morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
+            morphPiecesPair, morphKeyMade, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart, MORPH_FX, fxHash, fxSmooth,
             morphApplyFx, morphSetFx, MORPH_EASES, MORPH_BACK, morphBezierEase, morphBezierOk, morphEase,
             morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp, morphWeightsOf, morphWarpOf,
             MORPH_KEY_GAP, morphKeyTimeClamp, morphSetKeyTime, morphSetStepEase, morphEvenTimes, morphSetTiming,
-            exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf, exactCentre, exactArea,
+            exactThree, exactRingOk, exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf, exactCentre, exactArea,
             exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker, exactMatch, exactMove,
             exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys, morphExactCurved, exactTangents,
             exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,

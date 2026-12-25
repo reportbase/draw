@@ -4181,7 +4181,7 @@
         </div>
         <div class="pop-row">
             <button class="pop-act" id="bMorph" style="flex:1;" title="blend the selected shapes and lay the result out — a strip for two, a 4×4 bilinear grid for four. Replaces the current page in one history frame.">strip</button>
-            <button class="pop-act" id="bMorphLive" style="flex:1;" title="blend the selection into ONE shape you can scrub and play, with the t slider in the bottom bar. Two keys are a lerp; three or more sit on a time circle weighted by the cardinal kernel, so the loop closes. Nothing is baked — stop anywhere and `keep` gives you that shape. One shape goes live as a still, for the detail effects in the bar.">live</button>
+            <button class="pop-act" id="bMorphLive" style="flex:1;" title="blend the selection into ONE shape you can scrub and play, with the t slider in the bottom bar. Two keys are a lerp; three or more sit on a time circle weighted by the cardinal kernel, so the loop closes. Nothing is baked — stop anywhere and `keep` gives you that shape. Groups are drawings: with two or more, each drawing is a key, and each piece goes to the nearest in the next. One shape goes live as a still, for the detail effects in the bar.">live</button>
         </div>
     </div>
 
@@ -47255,11 +47255,12 @@
               morphTargetOf, morphTarget, morphPoseInto, morphWriteRun, morphNoteWritten, _morphAbsorbing,
               morphAbsorbEdits, morphUndoCarry, morphTakeEdit, morphWrite, morphClockStop, morphAbandon,
               _morphStaleGuard, morphCheckStale, morphPoseClone, morphKeep, morphExit, morphStop, morphTick,
-              morphStopsPlayed, morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphLiveStart,
+              morphStopsPlayed, morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
+              morphPiecesPair, morphKeyMade, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart,
               MORPH_FX, fxHash, fxSmooth, morphApplyFx, morphSetFx, MORPH_EASES, MORPH_BACK, morphBezierEase,
               morphBezierOk, morphEase, morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp,
               morphWeightsOf, morphWarpOf, MORPH_KEY_GAP, morphKeyTimeClamp, morphSetKeyTime, morphSetStepEase,
-              morphEvenTimes, morphSetTiming, exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf,
+              morphEvenTimes, morphSetTiming, exactThree, exactRingOk, exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf,
               exactCentre, exactArea, exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker,
               exactMatch, exactMove, exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys,
               morphExactCurved, exactTangents, exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave,
@@ -47301,7 +47302,13 @@
             if (!morphRuns.length)
                 return [];
             const sel = new Set(selectedIndices().map(i => state.subpaths[i]));
-            return morphRuns.filter(r => sel.has(r.sp));
+            return morphRuns.filter(r => sel.has(r.sp)).sort((a, b) => (a.piece ? 1 : 0) - (b.piece ? 1 : 0)); // (what is shown of several is the first's: a drawing's is its lead's)
+        }
+        // DRAWINGS OF SEVERAL PIECES: what moves a drawing (a spin, a motion, a path, what it follows and faces) is its
+        // lead's, which carries its pieces; so of the morphs selected, those not carried by another of them
+        function morphRunToolLeads() {
+            const runs = morphRunToolRuns();
+            return runs.filter(r => !(r.piece && runs.includes(r.parent)));
         }
         // the one shape selected that is not a live morph and could be ridden, or null
         // CONTACT: the one shape selected that is not a live morph, which a motion can be set onto
@@ -47336,6 +47343,7 @@
             if (!runs.length) // (shut, its controls are still kept true: the Shape chip's dials read them)
                 return;
             const r = runs[0],
+                leads = morphRunToolLeads(),
                 line = morphRunToolLine(),
                 state_ = [sig, r.rate, r.phase, r.spin, r.laps, r.at, !!r.path, r.trail && r.trail.kind, r.fx && r.fx.kind,
                     morphRuns.indexOf(r.parent), r.follow && r.follow.kind, r.follow && r.follow.amount, morphRuns.indexOf(r.look), morphRuns.length, !!line, !!morphRunToolOther(), r.motion && r.motion.kind,
@@ -47349,7 +47357,7 @@
                 if (el && document.activeElement !== el)
                     el.value = v;
             };
-            $('mrWho').textContent = runs.length > 1 ? runs.length + ' morphs' : 'morph ' + (morphRuns.indexOf(r) + 1);
+            $('mrWho').textContent = leads.length > 1 ? leads.length + ' morphs' : (runs.length > 1 ? 'drawing ' : 'morph ') + (morphRuns.indexOf(r) + 1);
             set('mrRate', r.rate || 1);
             set('mrPhase', Math.round(1000 * (r.phase || 0)));
             $('mrPhaseV').textContent = (r.phase || 0).toFixed(2);
@@ -47367,12 +47375,14 @@
             pb.disabled = !line && !own;
             pb.classList.toggle('on', own && !line);
             $('mrStagger').disabled = runs.length < 2;
-            $('mrSpread').disabled = runs.length < 2;
+            $('mrSpread').disabled = leads.length < 2;
             set('mrTrail', r.trail ? (r.trail.kind || '') : '*');
             set('mrFx', r.exact ? '' : (r.fx && r.fx.kind) || '');
             $('mrFx').disabled = runs.every(q => q.exact);
             const ps = $('mrParent');
             ps.innerHTML = '<option value="-1">nothing</option>' + morphRuns.map((q, i) => {
+                if (q.piece)
+                    return '';
                 const bad = runs.some(x => x === q || morphFollowsLoop(x, q));
                 return `<option value="${i}"${bad ? ' disabled' : ''}>morph ${i + 1}</option>`;
             }).join('');
@@ -47383,7 +47393,7 @@
             $('mrFollow').disabled = !runs.some(q => q.parent);
             $('mrFollowAmt').disabled = !runs.some(q => q.parent && q.follow);
             const ls = $('mrLook');
-            ls.innerHTML = '<option value="-1">nothing</option>' + morphRuns.map((q, i) => `<option value="${i}"${runs.includes(q) ? ' disabled' : ''}>morph ${i + 1}</option>`).join('');
+            ls.innerHTML = '<option value="-1">nothing</option>' + morphRuns.map((q, i) => q.piece ? '' : `<option value="${i}"${runs.includes(q) ? ' disabled' : ''}>morph ${i + 1}</option>`).join('');
             ls.value = String(r.look ? morphRuns.indexOf(r.look) : -1);
             mrKeysBuild(r);
             mrKeysLayout(r);
@@ -47492,8 +47502,8 @@
                 pushHistory();
             }, 450);
         }
-        function morphRunToolApply(fn) {
-            const runs = morphRunToolRuns();
+        function morphRunToolApply(fn, of) {
+            const runs = of || morphRunToolRuns();
             if (!runs.length)
                 return;
             runs.forEach(fn);
@@ -47613,7 +47623,7 @@
         // before the editor sees it (a capturing listener), so drawing a path never draws a shape.
         let _morphPathRec = null; // { runs, pts: [[x, y]…], id } while armed
         function morphPathRecArm(on) {
-            const runs = morphRunToolRuns();
+            const runs = morphRunToolLeads();
             if (on && runs.length) {
                 _morphPathRec = { runs, pts: [], id: null };
                 if (!morphLive.play) {
@@ -48215,11 +48225,13 @@
             // motion), each as long as its share of the morph's cycle, wherever that cycle falls on the shared
             // clock (rate times round, or within its clip); a chain's borders dragged there set the shares
             const nSteps = r => r.motion ? (r.motion.kind === 'chain' ? r.motion.steps.length : 1) : 0;
-            const sig = morphRuns.map(r => [r.keys.length, r.clip ? 'c' : r.rate || 1, sel.has(r) ? 1 : 0, nSteps(r)].join(':')).join('|');
+            const sig = morphRuns.map(r => r.piece ? 'p' : [r.keys.length, r.clip ? 'c' : r.rate || 1, sel.has(r) ? 1 : 0, nSteps(r)].join(':')).join('|');
             const rows = $('tlRows');
             if (sig !== _tlSig) {
                 _tlSig = sig;
                 rows.innerHTML = morphRuns.map((r, i) => {
+                    if (r.piece) // DRAWINGS OF SEVERAL PIECES: a drawing is one row, its lead's
+                        return '';
                     const col = (r.sp && r.sp.fill && r.sp.fill.color) || r.sp.stroke || '#d4a052';
                     let keys = '';
                     for (let k = 0; k < (r.keys.length > 1 ? r.keys.length : 0); k++) // a still has no keys to move
@@ -48338,6 +48350,8 @@
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             morphRuns.forEach((r, i) => {
+                if (r.piece) // a drawing has one number, its lead's
+                    return;
                 const c = morphCentreAt(r, morphLive.t),
                     q = worldToPx(c.x, c.y, w, h);
                 ctx.fillStyle = sel.has(r) ? 'rgba(212,160,82,0.95)' : 'rgba(20,20,26,0.8)';
@@ -48472,7 +48486,7 @@
                     morphPoseInto(run, t, key.x, key.y, true);
                 }
                 const C = run.cols ? morphColOf(morphColourAt(run, t)) : null; // the colour where you stand, as the new key's
-                run.keys.splice(at, 0, key);
+                run.keys.splice(at, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(at, 0, C);
                 run.spec = null;
@@ -54454,8 +54468,8 @@
                 // A CLIP SEEN ONLY WHEN IT PLAYS: its opacity on the same schedule (in steps for 'during')
                 const showTs = G ? G.ts : tsR(ri),
                     io = morphClipIO(run.clip),
-                    fadeAnim = io
-                    ? `<animate attributeName="opacity" calcMode="${io.i !== 'fade' && io.o !== 'fade' ? 'discrete' : 'linear'}" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${showTs.map(t => +morphShowFactor(run, t).toFixed(3)).join(';')}"/>` : '';
+                    fadeAnim = io || morphShuts(run) // DRAWINGS OF SEVERAL PIECES: one shut to a point is out of sight
+                    ? `<animate attributeName="opacity" calcMode="${io && io.i !== 'fade' && io.o !== 'fade' ? 'discrete' : 'linear'}" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${showTs.map(t => +morphShowFactor(run, t).toFixed(3)).join(';')}"/>` : '';
                 // DRAWING A LINE ON: the outline as a dash as long as the share drawn (pathLength 1), the fill
                 // coming in at the end, and an outline the shape has not got of its own drawn in its fill's
                 // colour and going as the fill comes, as the editor draws it
@@ -63163,7 +63177,7 @@
                     y: _b64f32(h.y),
                     smooth: Array.isArray(h.s) ? h.s : null,
                     ctrl: Array.isArray(h.c) ? h.c : null
-                })).filter(h => h.x && h.y && h.x.length >= 3 && h.x.length === h.y.length) : null,
+                })).filter(h => h.x && h.y && (h.x.length >= 3 || h.ctrl) && h.x.length === h.y.length) : null, // (a lens has two corners)
                 ctrl: Array.isArray(sp.cc) ? sp.cc : null
             } : null;
             const X = lz ? null : _b64f32(sp.x),
@@ -63634,6 +63648,7 @@
                 at = L && saved ? L.targets.map(sp => saved.indexOf(sp)) : null;
             return {
                 parent: r.parent ? morphRuns.indexOf(r.parent) : -1, // ONE MORPH RIDING ANOTHER
+                piece: r.piece ? true : undefined, // DRAWINGS OF SEVERAL PIECES: a piece of its parent's drawing
                 parentAt: r.parent && r.parentAt != null ? +r.parentAt : null,
                 follow: r.follow && MORPH_FOLLOW.includes(r.follow.kind) ? { kind: r.follow.kind, amount: +r.follow.amount || 0 } : null, // FOLLOWING LOOSELY
                 look: r.look ? morphRuns.indexOf(r.look) : -1, // FACING
@@ -63666,6 +63681,7 @@
             if (!run || !o)
                 return;
             o._run = run; // the parent is put back once every morph is (restoreMorphs)
+            run.piece = !!o.piece; // DRAWINGS OF SEVERAL PIECES
             run.phase = +o.phase || 0;
             run.rate = Math.max(1, Math.round(+o.rate || 1));
             run.spin = +o.spin || 0;
@@ -64965,6 +64981,9 @@
                 };
             }),
             count: () => state.subpaths.length,
+            // every shape in sight, in the order drawn: its box, its fill, how much of it shows and its group (DRAWINGS OF SEVERAL PIECES)
+            drawnShapes: () => state.subpaths.filter(sp => sp && sp._lazy && sp._fade !== 0).map(sp => ({ box: Array.from(sp._lazy.box),
+                fill: sp.fill && sp.fill.color || null, fade: sp._fade != null ? sp._fade : 1, gid: sp.gid != null ? sp.gid : null })),
             // select these shapes, as a marquee would
             select: idx => {
                 state.activeSet = new Set(idx);

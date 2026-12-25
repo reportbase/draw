@@ -370,6 +370,135 @@ T.current = 'holes';
   await hp.close();
 }
 
+/* DRAWINGS OF SEVERAL PIECES (25 Dec 2026). Two drawings, each a group: a face (a disc, two eyes, a mouth) and a house
+   (a wall, a roof, a door, two windows, a sun apart from it), the pieces in no matching order. Pressed live, each
+   drawing is one key: a morph a piece, one leading and the rest its pieces, each end drawn as the drawing was, a piece
+   left over shut to a point and out of sight. A spin given to the drawing turns it as one; the timeline has one row
+   for it; a key moved takes every piece along; a kept pose is a group. The scene link, the .tvfs, the svg and a reload
+   carry it, and exit puts both groups back. Then a scene that says it itself, its keys lists of shapes: three drawings
+   round a loop and back to the first, two of them of overlapping pieces drawn the other way about; and a lens, whose
+   outline has two corners. */
+T.current = 'pieces';
+{
+  const zlib = await import('node:zlib');
+  const pp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  pp.on('pageerror', e => failures.push(`[pieces] ${e.message}`));
+  await pp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  const sq = (x, y, w, h = w) => `M${x} ${y}h${w}v${h}h${-w}Z`, ci = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  const face = [[ci(100, 100, 80), '#e8c060'], [ci(70, 80, 10), '#333333'], [ci(130, 80, 10), '#333333'], [sq(65, 125, 70, 14), '#a03030']],
+    house = [['M440 20l80 50h-160Z', '#a03030'], [sq(370, 70, 140, 110), '#e8c060'], [sq(425, 130, 30, 50), '#604020'], [sq(385, 90, 22), '#333333'], [sq(473, 90, 22), '#333333'], [ci(560, 40, 16), '#f0a020']];
+  const svgOf = d => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">${d.map(([p, f]) => `<path d="${p}" fill="${f}"/>`).join('')}</svg>`;
+  const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'pieces', play: false, loop: 2 }, d)))).toString('base64url');
+  const open = (d, live) => go(link(d), live), go = async (href, live) => {
+    await pp.goto('about:blank'); await pp.goto(href, { waitUntil: 'load' });
+    await pp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    await pp.waitForFunction(live => !/scene=/.test(location.hash) && window.__box.count() && (!live || window.__box.morph()), live, { timeout: 15000 }); await pp.waitForTimeout(600);
+  };
+  // what is drawn at t: every shape seen, in its order, as its box, its colour and the group it is in
+  const at = t => pp.evaluate(t => {
+    if (t != null) window.__box.seek(t);
+    return window.__box.drawnShapes().map(s => ({ x: (s.box[0] + s.box[2]) / 2, y: (s.box[1] + s.box[3]) / 2, w: s.box[2] - s.box[0], h: s.box[3] - s.box[1], fill: s.fill, gid: s.gid }));
+  }, t);
+  const off = (a, b) => { const s = Math.max(...b.map(q => q.w)); return a.length !== b.length ? Infinity : Math.max(...a.map((p, i) => p.fill !== b[i].fill ? Infinity : Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(p[k] - b[i][k]))) / s)); };
+  const set = shapes => shapes.slice().sort((a, b) => a.fill < b.fill ? -1 : a.fill > b.fill ? 1 : a.x - b.x); // whatever their order
+  const group = async is => { await pp.evaluate(is => window.__box.select(is), is); await pp.keyboard.press('g'); await pp.waitForTimeout(80); };
+  // the whole drawing picked, as a click on any piece of it does, and spun
+  const spin = v => pp.evaluate(v => { window.__box.select([0, 1, 2, 3, 4, 5]); const e = document.getElementById('mrSpin'); e.value = v; e.dispatchEvent(new Event('change')); }, v);
+  const say = v => JSON.stringify(v).slice(0, 300);
+  try {
+    await open({ svg: svgOf([...face, ...house]), exact: true, morphs: [] });
+    const all = await at(), F = all.slice(0, 4), H = all.slice(4);
+    await group([0, 1, 2, 3]); await group([4, 5, 6, 7, 8, 9]);
+    await pp.keyboard.press('ControlOrMeta+a'); await pp.waitForTimeout(100);
+    await pp.evaluate(() => document.getElementById('bMorphLive').click()); await pp.waitForTimeout(300);
+    let m = await pp.evaluate(() => window.__box.morph());
+    if (!m || m.K !== 2 || m.runs.length !== 6 || m.runs.some(r => !r.exact)) throw new Error('two drawings of four and six pieces went live as ' + (m && [m.K + ' keys', m.runs.length + ' morphs']));
+    const lead = m.runs.findIndex(r => r.parent < 0);
+    if (m.runs.some((r, i) => r.parent !== (i === lead ? -1 : lead))) throw new Error('the pieces do not ride one of them: ' + m.runs.map(r => r.parent));
+    const ends = [await at(0), await at(1)];
+    if (off(set(ends[0]), set(F)) > 1e-3 || off(set(ends[1]), set(H)) > 1e-3) throw new Error('an end is not the drawing: ' + off(set(ends[0]), set(F)) + ', ' + off(set(ends[1]), set(H)));
+    if (new Set(ends.flat().map(s => s.gid)).size !== 1 || ends[0][0].gid == null) throw new Error('the live pieces are not one group');
+    // each piece to the one like it: at every moment two dark ones level with each other, and the big one under them
+    for (const t of [0.25, 0.5, 0.75]) {
+      const S = await at(t), dark = S.filter(s => s.fill === '#333333'), size = Math.max(...S.map(s => s.w));
+      if (S.length !== 6 || dark.length !== 2 || Math.abs(dark[0].y - dark[1].y) > 0.02 * size || S[0].w < 0.8 * size && S[1].w < 0.8 * size) throw new Error('on the way at ' + t + ': ' + say(S));
+    }
+    // the drawing spun: its pieces turned about the lead as one, each as far from it as it was
+    await spin(1);
+    m = await pp.evaluate(() => { window.__box.seek(0.0); return window.__box.morph(); });
+    if (m.runs.filter(r => r.spin).length !== 1 || !m.runs[lead].spin) throw new Error('the spin was given to ' + m.runs.map(r => r.spin));
+    const far = async t => pp.evaluate(([t, lead]) => { window.__box.seek(t); const R = window.__box.morph().runs; return R.map(r => [r.x0 - R[lead].x0, r.y0 - R[lead].y0]); }, [t, lead]);
+    const spun = await far(0.3);
+    await spin(0);
+    const still = await far(0.3), size = Math.max(...still.map(v => Math.hypot(...v))), a = 2 * Math.PI * 0.3;
+    const turned = s => Math.max(...still.map(([x, y], i) => Math.hypot(Math.cos(s * a) * x - Math.sin(s * a) * y - spun[i][0], Math.sin(s * a) * x + Math.cos(s * a) * y - spun[i][1])));
+    if (Math.min(turned(1), turned(-1)) > 1e-6 * size) throw new Error('the drawing does not turn as one: ' + Math.min(turned(1), turned(-1)) / size);
+    await spin(1);
+    // the timeline: one row; its loop button plays every piece once
+    const rows = await pp.evaluate(async () => { window.__anim.press('timeline'); await new Promise(r => setTimeout(r, 200)); const n = document.querySelectorAll('#tlRows .tl-row').length; document.querySelector('#tlRows .tl-once').click(); const c = window.__box.morph().runs.filter(r => r.clip).length; document.querySelector('#tlRows .tl-once').click(); window.__anim.press('timeline'); return [n, c]; });
+    if (rows.join() !== '1,6') throw new Error('the timeline: ' + rows[0] + ' rows, and played once by ' + rows[1] + ' of 6');
+    // everywhere it goes: the scene link, the .tvfs in the player, the svg
+    const poses = await pp.evaluate(() => [0, 0.2, 0.5, 0.9, 1].map(t => window.__box.morphPoses(t))), box = P => [Math.min(...P.x), Math.max(...P.x), Math.min(...P.y), Math.max(...P.y)];
+    const apart = (U, V) => { const s = Math.max(...U.flat().map(P => box(P)[1] - box(P)[0])); return Math.max(...U.flatMap((R, i) => R.map((P, k) => Math.max(...box(P).map((v, j) => Math.abs(v - box(V[i][k])[j]))) / s))); };
+    const out = await pp.evaluate(() => ({ svg: window.__box.morphSvg({}), tvfs: window.__box.tvfScene(), link: null }));
+    out.link = await pp.evaluate(() => window.__sceneShare().then(r => r && r.link));
+    const doc = await pp.evaluate(s => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); return { bad: !!d.querySelector('parsererror'), paths: d.querySelectorAll('path').length, shut: [...d.querySelectorAll('animate[attributeName="opacity"]')].map(a => a.getAttribute('values').split(';')).filter(v => +v[0] === 0).length }; }, out.svg);
+    if (doc.bad || doc.paths !== 6 || doc.shut !== 2) throw new Error('the svg: ' + say(doc));
+    if (out.tvfs.morphs.filter(q => q.own.piece).length !== 5) throw new Error('the .tvfs has ' + out.tvfs.morphs.filter(q => q.own.piece).length + ' pieces');
+    await pp.waitForTimeout(1200); await pp.reload(); await pp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await pp.waitForTimeout(700);
+    if (apart(poses, await pp.evaluate(() => [0, 0.2, 0.5, 0.9, 1].map(t => window.__box.morphPoses(t)))) > 1e-6) throw new Error('a reload changed it');
+    // moved at a key, by the disc: every piece goes along, and the other key stays
+    await spin(0);
+    const k0 = await at(0), k1 = await at(1); await at(0);
+    const p = await pp.evaluate(([x, y]) => window.__box.toPx(x, y), [k0[0].x, k0[0].y + 0.35 * k0[0].h]);
+    await pp.mouse.move(p.x, p.y); await pp.mouse.down(); await pp.mouse.move(p.x + 60, p.y + 40, { steps: 6 }); await pp.mouse.up(); await pp.waitForTimeout(300);
+    const n0 = await at(0), n1 = await at(1), dx = n0[0].x - k0[0].x, dy = n0[0].y - k0[0].y;
+    if (Math.abs(dx) < 0.05 * k0[0].w || off(n0, k0.map(s => Object.assign({}, s, { x: s.x + dx, y: s.y + dy }))) > 1e-6 || off(n1, k1) > 1e-6) throw new Error('moved at a key: ' + say([dx, dy, off(n1, k1)]));
+    // kept: the pose as a group of its own, without what is shut there
+    const n = await pp.evaluate(() => { window.__box.seek(0); window.__anim.press('keep'); return window.__box.count(); });
+    await pp.waitForTimeout(150);
+    const kept = (await at(0)).slice(4);
+    if (n !== 10 || kept.length !== 4 || new Set(kept.map(s => s.gid)).size !== 1 || kept[0].gid == null || kept[0].gid === n0[0].gid || off(kept, n0) > 1e-6) throw new Error('the kept pose: ' + n + ' shapes, ' + say(kept));
+    await pp.evaluate(() => window.__anim.press('exit')); await pp.waitForTimeout(300);
+    const back = await at();
+    if (back.length !== 14 || off(back.slice(0, 10), all) > 1e-6 || new Set(back.slice(0, 4).map(s => s.gid)).size !== 1 || new Set(back.slice(4, 10).map(s => s.gid)).size !== 1 || back[0].gid === back[4].gid) throw new Error('exit did not put the two groups back: ' + say(back.map(s => s.gid)));
+    // the scene the editor wrote, opened: the same drawing at every moment
+    if (!out.link) throw new Error('no scene link');
+    await go(out.link, true);
+    const again = await pp.evaluate(() => [0, 0.2, 0.5, 0.9, 1].map(t => window.__box.morphPoses(t))), one = U => { const B = U[2].map(box), x = B.map(b => [b[0], b[1]]).flat(), y = B.map(b => [b[2], b[3]]).flat(), s = Math.max(...x) - Math.min(...x); return U.map(R => R.map(P => ({ x: P.x.map(v => (v - Math.min(...x)) / s), y: P.y.map(v => (v - Math.min(...y)) / s) }))); };
+    if (again[0].length !== 6 || apart(one(poses), one(again)) > 0.01) throw new Error('the scene link: ' + again[0].length + ' morphs, ' + apart(one(poses), one(again)) + ' apart');
+    if ((await at(0)).length !== 4) throw new Error('the scene link shows ' + (await at(0)).length + ' pieces at the face');
+    // said in a scene: three drawings and the first again; a disc on a square, then a disc under a bar; and a lens
+    const lens = 'M40 300q40 -40 80 0q-40 40 -80 0Z';
+    const parts = [[sq(20, 220, 90), '#3060a0'], [ci(65, 265, 25), '#e08030'], [ci(265, 265, 45), '#e08030'], [sq(200, 255, 130, 20), '#3060a0'], [sq(380, 220, 40), '#3060a0'], [ci(450, 240, 20), '#e08030'], [lens.replace('M40 300', 'M480 300'), '#30a060']];
+    await open({ svg: svgOf(parts).replace('600 200', '600 400'), exact: true, morphs: [{ keys: [[0, 1], [2, 3], [4, 5, 6], [0, 1]], spin: 1, rate: 1 }] }, true);
+    m = await pp.evaluate(() => window.__box.morph());
+    if (m.K !== 4 || m.runs.filter(r => r.parent < 0).length !== 1 || m.runs.filter(r => r.spin).length !== 1 || m.runs.some(r => !r.exact)) throw new Error('keys that are lists of shapes: ' + say([m.K, m.runs.map(r => [r.parent, r.spin])]));
+    const seen = []; for (const t of [1 / 8, 3 / 8, 5 / 8, 7 / 8]) seen.push((await at(t)).map(s => s.fill).join());
+    if (seen.join(' ') !== '#3060a0,#e08030 #e08030,#3060a0 #3060a0,#e08030,#30a060 #3060a0,#e08030' && !(seen[0] === '#3060a0,#e08030' && seen[1] === '#e08030,#3060a0' && seen[2].split(',').length === 3 && seen[3] === seen[0])) throw new Error('what lies over what at the keys: ' + seen.join(' '));
+    // a key made where a piece is out of sight does not bring it in
+    const hid = []; for (const t of [0.2, 0.3, 0.45, 0.7, 0.8]) hid.push([t, (await at(t)).length]);
+    const [t3, n3] = hid.sort((a, b) => a[1] - b[1])[0]; await at(t3); await pp.evaluate(() => window.__anim.press('addKey')); await pp.waitForTimeout(150);
+    const n4 = (await at()).length; // where the clock now stands, which is on the new key
+    if (n3 > 2 || n4 !== n3 || (await pp.evaluate(() => window.__box.morph().K)) !== 5) throw new Error('a new key shows ' + n4 + ' pieces where ' + n3 + ' were seen');
+    // a hole whose outline has two corners: kept when its shape goes live, and through a reload
+    await open({ svg: svgOf([[sq(20, 20, 160) + 'M60 100q40 -40 80 0q-40 40 -80 0Z', '#3060a0'], [sq(300, 20, 160) + ci(380, 100, 40), '#3060a0']]).replace('<path ', '<path fill-rule="evenodd" '), exact: true, morphs: [[0, 1]] }, true);
+    const eye = () => pp.evaluate(() => { window.__box.seek(0); window.__box.select([0]); const r = window.__box.rings()[0]; return r.holes.length && Math.max(...r.holes[0].x) - Math.min(...r.holes[0].x) > 0.45 * (Math.max(...r.x) - Math.min(...r.x)); });
+    if (!await eye()) throw new Error('a hole with two corners was lost when its shape went live');
+    await pp.waitForTimeout(1200); await pp.reload(); await pp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await pp.waitForTimeout(700);
+    if (!await eye()) throw new Error('a hole with two corners was lost in a reload');
+    // words set as text: each a drawing of its letters
+    await open({ svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200"><text x="20" y="120" font-size="80" fill="#3060a0">LIT</text><text x="300" y="120" font-size="80" fill="#e08030">LIVE</text></svg>', exact: true, morphs: [{ keys: [[0], [1]] }] }, true);
+    m = await pp.evaluate(() => window.__box.morph());
+    if (m.K !== 2 || m.runs.length !== 4 || (await at(0)).length !== 3 || (await at(1)).length !== 4) throw new Error('a word into a longer one: ' + say([m.K, m.runs.length]));
+  } catch (e) {
+    failures.push(`[pieces] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} drawings of several pieces morph piece by piece, and move as one`);
+  await pp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about
@@ -414,6 +543,13 @@ T.current = 'examples';
     if (!s || s.runs !== 5 || s.K !== 3 || !s.exact) throw new Error('OPEN into DOOR did not open as four exact letters (and the paper) of three keys: ' + JSON.stringify(s));
     const eyes = await ep.evaluate(() => [1 / 6, 1 / 2].map(t => { window.__box.seek(t); return window.__box.tvfScene().morphs.map(m => m.keys[0].h ? m.keys.map(k => k.h.filter(h => h.o !== 0).length).join('') : '-').join(); }));
     if (eyes[0] !== '111,111,010,010') throw new Error('the holes of OPEN and DOOR: ' + eyes);
+    // DRAWINGS OF SEVERAL PIECES (25 Dec 2026): sun, rain and moon, and DAY into NIGHT, each a key; the letters over are shut at DAY
+    s = await open('weather');
+    if (!s || s.runs !== 10 || s.K !== 3 || !s.exact) throw new Error('sun, rain and moon did not open as a sky and nine pieces of three keys: ' + JSON.stringify(s));
+    s = await open('word-length');
+    if (!s || s.runs !== 6 || s.K !== 3 || !s.exact) throw new Error('DAY into NIGHT did not open as five exact letters (and the paper) of three keys: ' + JSON.stringify(s));
+    const seen = await ep.evaluate(() => [1 / 6, 1 / 2].map(t => { window.__box.seek(t); return window.__box.drawnShapes().length - 1; }));
+    if (seen.join() !== '3,5') throw new Error('DAY and NIGHT are drawn with ' + seen + ' letters');
     s = await open('word-pop');
     if (!s || s.runs !== 7) throw new Error('the popping letters opened as ' + (s && s.runs) + ' shapes');
     s = await open('word-draw');

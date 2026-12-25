@@ -63,6 +63,15 @@
    ]
   },
   {
+   "id": "drawings",
+   "title": "drawings of several pieces",
+   "note": "A key can be a whole drawing: a list of shapes, each going to the shape nearest its place and size in the next drawing, and one with no partner opening from a point or shutting to one. In the editor, select two groups and press the live button. The pieces move as one: a spin, a path or a motion is the drawing's.",
+   "ids": [
+    "weather",
+    "word-length"
+   ]
+  },
+  {
    "id": "text",
    "title": "vector text",
    "note": "Text as shapes: a word is its letters' outlines, so it can be drawn on, popped in or morphed like anything else. SVG text in a scene is traced when the scene opens, so no font is needed to play it; a letter's holes morph with it, and one the other letter lacks opens from a point or shuts to one.",
@@ -522,6 +531,24 @@
     "pop",
     "stagger"
    ]
+  },
+  "weather": {
+   "name": "one drawing into another",
+   "note": "Sun, rain, moon. Each is a drawing of several shapes, nine, six and six of them, and the morph is told only which shapes make up each drawing. The disc becomes the cloud and then the moon; the rays go to the drops and the drops to the stars, each to the one nearest its place; and those left over shut to a point where they stand.",
+   "tags": [
+    "drawings",
+    "morph",
+    "colour"
+   ]
+  },
+  "word-length": {
+   "name": "a longer word",
+   "note": "DAY and NIGHT, three letters and five, each word one drawing. The words are laid over each other, a letter goes to the nearest, and the two that NIGHT has over open from a point between their neighbours.",
+   "tags": [
+    "drawings",
+    "letters",
+    "morph"
+   ]
   }
  },
  "bytes": {
@@ -568,6 +595,8 @@
   "word-morph": 17765,
   "word-draw": 12456,
   "word-pop": 5412,
-  "word-holes": 40380
+  "word-holes": 40380,
+  "weather": 26937,
+  "word-length": 28862
  }
 }

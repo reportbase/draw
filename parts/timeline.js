@@ -23,9 +23,11 @@
                 return sel.length ? sel : morphRuns.slice();
             };
             $('tlTurn').addEventListener('click', () => {
-                const runs = pick();
+                const all = pick(),
+                    runs = all.filter(r => !(r.piece && all.includes(r.parent))); // DRAWINGS OF SEVERAL PIECES: a drawing takes one turn
                 runs.forEach((r, i) => {
-                    r.clip = { start: i / runs.length, len: 1 / runs.length };
+                    for (const q of morphPiecesOf(r))
+                        q.clip = { start: i / runs.length, len: 1 / runs.length };
                 });
                 morphTimelineChanged();
                 flashStatus(runs.length + ' morphs in turn, each once, a ' + (runs.length > 1 ? (1 / runs.length * 100).toFixed(0) + '%' : 'whole') + ' share of the loop');
@@ -263,10 +265,12 @@
                         st = Math.max(0, Math.min(end0 - MIN, t));
                     else
                         en = Math.min(1, Math.max(c0.start + MIN, t));
-                    run.clip = Object.assign({}, run.clip, { start: st, len: en - st });
+                    for (const q of morphPiecesOf(run)) { // (a drawing's row is all its pieces')
+                        q.clip = Object.assign({}, q.clip || run.clip, { start: st, len: en - st });
+                        q._centres = null;
+                    }
                     drag.c0 = c0;
                     drag.moved = true;
-                    run._centres = null;
                     morphWrite();
                     morphBarSync();
                     drawAll();
@@ -284,7 +288,7 @@
                     u = t * (run.rate || 1) + (run.phase || 0) - drag.m;
                     u = run.keys.length === 2 ? Math.max(0, Math.min(1, u)) : u - Math.floor(u);
                 }
-                const v = morphSetKeyTime([run], drag.k, u);
+                const v = morphSetKeyTime(morphPiecesOf(run), drag.k, u);
                 if (v == null)
                     return;
                 drag.moved = true;
@@ -316,7 +320,9 @@
                 if (once) { // looping or once
                     const run = morphRuns[+once.dataset.r];
                     if (run) {
-                        run.clip = run.clip ? null : { start: 0, len: 1 };
+                        const loops = !run.clip;
+                        for (const q of morphPiecesOf(run))
+                            q.clip = loops ? { start: 0, len: 1 } : null;
                         morphTimelineChanged();
                     }
                     return;
