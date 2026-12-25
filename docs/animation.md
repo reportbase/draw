@@ -443,8 +443,8 @@ an `<svg>` stands where it is drawn, at its size; and a `foreignObject`, which I
 longer sends the file the older way. And the status line's short note ("1 exact shape…") no longer wipes, when its time is up,
 what has been written since: a second file refused within a second and a half of the first lost its reason.
 
-Not done: each copy is a shape of its own, saved in full, so a `.tvf` does not say that two shapes are one. A clip and a mask are
-not applied, and what a file draws past the edge of its page is kept.
+Not done: each copy is a shape of its own, saved in full, so a `.tvf` does not say that two shapes are one. (A clip and a mask were
+not applied, and what a file draws past the edge of its page was kept, until CLIPS AND MASKS below.)
 
 ## Gradients
 
@@ -470,13 +470,49 @@ through the middle colour, which is the one moment both are the same. The player
 the gradient's own points and colours; a run that has both kinds is in it twice, seen by turns.
 
 **An explainer's files** are put in one drawing, and an editor numbers its gradients from 1 in every file, so each
-file's are given names of their own first (`explainerGradients`).
+file's are given names of their own first (`explainerIds`; clips and masks too).
 
 Not done: a line drawn with a gradient is its middle colour; a pattern is no fill; there is no control that makes a
 gradient or edits one; and Lottie's are still left out (`docs/player.md`). The reader for crowded or odd files
 (`svg-import.js`) still gives none.
 
 Tests: "gradients" in `tests/exact.mjs`, "gradients that morph" in `tests/morph.mjs`.
+
+## Clips and masks
+
+25 Dec 2026 (Tom: "yes", to working on them next). A file can hide part of what it draws: a clip shows only what is inside a
+shape, a mask shows by how light another drawing is, and nothing is seen past the page's edge. All three were ignored, so a round
+flag came in square, with everything behind it. Over 421 icons with a clip or a mask from seventeen public sets, 10.99% of the
+picture was wrong on average and 1.28% is now; over 240 others, not looked at until the work was done, 14.97% and 1.52%; and 320
+with neither, checked for harm, went from 0.66% to 0.46%, none of them worse.
+
+**Each shape is cut as it is read** (CLIPS AND MASKS in `draw.html`, before `parseSvgExact`). One that is left whole is the file's
+own, corner for corner. One that is hidden is not there. A cut one is the part that shows, an exact shape like any other, its
+curves still the file's curves, by the boolean that Combine uses (`ringsBoolean`). So nothing new is saved: a `.tvf`, an exported
+SVG, a morph and the player know nothing of clips. The hidden part is gone from the drawing; the file it came from has it.
+
+- A clip may be given by several shapes, by one used again, with rules of its own for filling, in its element's box, on a group
+  round the thing, or on another clip; they are taken together.
+- A mask is read as areas, each showing by one amount: its lightness, or how solid it is. A shape under two of them comes in two
+  parts, each as strong as it shows.
+- A line that is cut becomes the band of it that is left, a filled shape. A hairline that loses only the ends of its width, as a
+  chart's do at its frame, stays a line.
+- The page's edge cuts only a file that is opened or pasted, and only what goes past it by more than 0.4% of the page. A scene and an
+  explainer keep what is off the page: a thing may wait there to come in. An explainer's files each keep clips of their own
+  (`explainerIds`).
+
+Put right with it: a star drawn in one crossing stroke, and a ring inside another turned the same way, are solid, as a file means
+them, where they came in with holes. And a hole with an island in it, whose middle lay on the island, went to the island.
+
+`ringsBoolean` looks only at edges that lie over the same stretch (`edgeBands`), and keeps a region's edges for the next cut
+(`ringsEdges`), since one mask may cut 260 shapes: the flag of Wales took 28 seconds and takes two. Its answers are the same, on
+4,500 pairs of random shapes.
+
+Not done: blurs, shadows and other filters; a mask that fades is taken at its middle amount; a clip made of text or a picture, or
+given as a shape in the style (`clip-path: circle(…)`), cuts nothing; a line of a width that does not scale is kept or dropped whole. The reader for crowded or odd files
+(`svg-import.js`) still ignores all three.
+
+Tests: "clips and masks" in `tests/exact.mjs`.
 
 ## The animation's bar and strip
 

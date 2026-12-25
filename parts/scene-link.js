@@ -770,15 +770,16 @@
                 const base = String(file).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').replace(/^[\d\s._-]+/, '').replace(/[_-]+/g, ' ').trim();
                 return base ? base[0].toUpperCase() + base.slice(1) : String(file);
             }
-            // GRADIENTS (25 Dec 2026): the files stand in one drawing, and two of them may each have a gradient of the same id
-            // (an editor numbers them from 1 in every file it saves); each file's get names of their own
-            function explainerGradients(root, own) {
-                const ids = new Set([...root.querySelectorAll('linearGradient[id], radialGradient[id]')].map(g => g.id));
+            // GRADIENTS, CLIPS AND MASKS (25 Dec 2026): the files stand in one drawing, and two of them may each have a gradient or
+            // a clip of the same id (an editor numbers them from 1 in every file it saves); each file's get names of their own
+            function explainerIds(root, own) {
+                const NAMED = /Gradient$|^(clipPath|mask)$/,
+                    ids = new Set([...root.querySelectorAll('linearGradient[id], radialGradient[id], clipPath[id], mask[id]')].map(g => g.id));
                 if (!ids.size)
                     return;
                 const told = s => s.replace(/url\(\s*(["']?)#([^"')]+)\1\s*\)/g, (all, q, id) => ids.has(id.trim()) ? 'url(#' + own + id.trim() + ')' : all);
                 for (const el of [root, ...root.querySelectorAll('*')]) {
-                    if (ids.has(el.id) && /Gradient$/.test(el.nodeName))
+                    if (ids.has(el.id) && NAMED.test(el.nodeName))
                         el.id = own + el.id;
                     if (/Gradient$/.test(el.nodeName))
                         for (const a of ['href', 'xlink:href']) {
@@ -786,7 +787,7 @@
                             if (h[0] === '#' && ids.has(h.slice(1)))
                                 el.setAttribute(a, '#' + own + h.slice(1));
                         }
-                    for (const a of ['fill', 'stroke', 'style'])
+                    for (const a of ['fill', 'stroke', 'clip-path', 'mask', 'style'])
                         if (el.hasAttribute(a))
                             el.setAttribute(a, told(el.getAttribute(a)));
                     if (el.nodeName.toLowerCase() === 'style')
@@ -813,7 +814,7 @@
                     } catch (e) {
                         return { error: svgs[k].name + ': ' + e.message };
                     }
-                    explainerGradients(root, 'tvfb' + k + '-');
+                    explainerIds(root, 'tvfb' + k + '-');
                     const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
                     const box = vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0 ? vb
                         : [0, 0, parseFloat(root.getAttribute('width')) || 1000, parseFloat(root.getAttribute('height')) || 1000];
@@ -840,7 +841,7 @@
                         tx = frame[0] + (frame[2] - box[2] * sc) / 2 - box[0] * sc, ty = frame[1] + (frame[3] - box[3] * sc) / 2 - box[1] * sc;
                     const same = Math.abs(sc - 1) < 1e-9 && Math.abs(tx) < 1e-9 && Math.abs(ty) < 1e-9;
                     let g = '<g' + (same ? '' : ' transform="translate(' + tx + ' ' + ty + ') scale(' + sc + ')"');
-                    for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'style', 'class', 'font-family', 'font-size'])
+                    for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'clip-path', 'mask', 'style', 'class', 'font-family', 'font-size'])
                         if (root.hasAttribute(a))
                             g += ' ' + a + '="' + root.getAttribute(a).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '"';
                     const X = new XMLSerializer();
