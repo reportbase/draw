@@ -15163,9 +15163,11 @@
             el._html = null;
             if (_flashTimer)
                 clearTimeout(_flashTimer);
+            const said = el.textContent;
             _flashTimer = setTimeout(() => {
                 _flashTimer = null;
-                updateStatus();
+                if (el.textContent === said) // what has been written since stays: a file opened just after this one and refused says why
+                    updateStatus();
             }, 1400);
         }
 
@@ -28390,9 +28392,12 @@
         // SVG pasted or opened arrives exact: each subpath's points are corners, each curve an
         // edge's own cubic (CURVE EDGES), each element's transforms applied to both; a filled
         // element's rings nested by containment, the inner ones holes (HOLES); its fill and line
-        // colours carried. Fitted to the page as the import fits it. A file with images, text or
-        // <use> goes the old way (held if it is crowded, convertible), and so does anything this
-        // reader cannot read. Returns true when it loaded the file.
+        // colours carried. Fitted to the page as the import fits it. What this reader cannot read
+        // goes the old way (held if it is crowded, convertible). Returns true when it loaded the file.
+        //
+        // REUSED SHAPES (25 Dec 2026, Tom: "yes, work on reused shapes next"). Until then a <use> anywhere sent the file
+        // the old way: a chart's markers and letters, a flag's stars, and every Illustrator file with a clip, whose
+        // <use> stands in the clip and draws nothing. Each copy is now a shape of its own.
         //
         // HOWEVER MANY SHAPES (25 Dec 2026, Tom: "Work on the 150-shape limit next"). Until then a file of
         // LAZY_MIN_SHAPES or more went the old way too, and could not be edited by its corners or saved by them. The
@@ -28418,11 +28423,12 @@
             const root = doc.documentElement;
             if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror'))
                 return null;
-            if (root.querySelector(lines ? 'use, foreignObject' : 'use, image, text, foreignObject'))
-                return null; // the old importer expands these, or they have no outline to read (words and pictures, which it
-                             // leaves out too: a chart with its lines read is read here, or they would come out shut)
+            if (!lines && root.querySelector('image, text, foreignObject'))
+                return null; // these have no outline to read (words and pictures, which the old importer leaves out too: a
+                             // file with its lines read is read here, or they would come out shut. Illustrator puts a
+                             // foreignObject that draws nothing in every file it saves for itself)
             const host = document.createElement('div');
-            host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;pointer-events:none;'; // (visible, so that what the file hides can be told)
+            host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;pointer-events:none;color:#000;'; // (visible, so that what the file hides can be told; black, which is what currentColor is until a file says, and not this page's own)
             const svg = document.importNode(svgInert(root), true); // no scripts or handlers (svg-import.js)
             const shut = new Map(), // a hidden layer hides what is in it, and only the layer's own style says so
                 isShut = el => {
@@ -28434,9 +28440,25 @@
                 };
             host.appendChild(svg);
             document.body.appendChild(host);
+            const veil = new Map(), // and a group see-through makes what is in it so (a <use> is one: expandUseReferences)
+                veilOf = el => {
+                    if (!el || el === host)
+                        return 1;
+                    if (!veil.has(el)) {
+                        const o = parseFloat(getComputedStyle(el).opacity);
+                        veil.set(el, (isFinite(o) ? o : 1) * veilOf(el.parentNode));
+                    }
+                    return veil.get(el);
+                };
             try {
                 if (typeof SVGPathElement.prototype.getPathData !== 'function')
                     return null;
+                expandUseReferences(svg); // REUSED SHAPES: every copy is a shape of its own (svg-import.js)
+                // where an element stands. getCTM stops at the nearest <svg>, so one inside another is told by the screen,
+                // against a mark that stands in the outer one's own units
+                const mark = svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g')),
+                    placeOf = el => el.nearestViewportElement === svg || !el.nearestViewportElement ? el.getCTM()
+                        : mark.getCTM().multiply(mark.getScreenCTM().inverse()).multiply(el.getScreenCTM());
                 const shapes = [];
                 for (const el of svg.querySelectorAll('path, rect, circle, ellipse, polygon, polyline, line')) {
                     if (el.closest('defs, symbol, clipPath, mask, pattern, marker'))
@@ -28451,8 +28473,9 @@
                         continue;
                     const num = (v, d) => isFinite(parseFloat(v)) ? parseFloat(v) : d,
                         alpha = /^rgba\(/.test(cs.fill) ? num(cs.fill.split(',')[3], 1) : 1; // what a colour lets through is its own
-                    const op = num(cs.opacity, 1) * num(cs.fillOpacity, 1) * alpha;
-                    const ctm = el.getCTM && el.getCTM();
+                    const over = veilOf(el.parentNode),
+                        op = num(cs.opacity, 1) * over * num(cs.fillOpacity, 1) * alpha;
+                    const ctm = placeOf(el);
                     const M = ctm ? [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] : [1, 0, 0, 1, 0, 0];
                     const T = (x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
                     const pd = el.getPathData({
@@ -28604,7 +28627,9 @@
                                     parent[i] = j;
                             }
                     const line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2]))); // A LINE AS ITS FILE DRAWS IT
-                    const name = (el.getAttribute('id') || (el.querySelector('title') && el.querySelector('title').textContent) || '').trim() || null;
+                    if (line)
+                        line.opacity *= over;
+                    const name = (el.getAttribute('data-use-id') || el.getAttribute('id') || (el.querySelector('title') && el.querySelector('title').textContent) || '').trim() || null;
                     const style = {
                         fill: fill ? {
                             color: fill,
@@ -29101,8 +29126,7 @@
         // load used to. Small files (fewer than LAZY_MIN_SHAPES) load as they always did.
         //
         // Since 24 Oct 2026 an opened SVG comes in by its corners (SVG AS EXACT SHAPES), and since 25 Dec one of any
-        // number of shapes; what is still held is a crowded file that reader leaves to the import: one with a <use>, or
-        // opened with exact shapes switched off.
+        // number of shapes, whatever it reuses; what is still held is a crowded file opened with exact shapes switched off.
         const LAZY_MIN_SHAPES = 150;
         const LAZY_KEYS = ['leafX', 'leafY', 'refX', 'refY'];
         // Test hook: how many shapes were held, how many converted, and (with trace on) which

@@ -1057,8 +1057,8 @@ try {
   failures.push(`[${T.current}] ${e.message.split('\n')[0]}`);
 }
 
-/* CONVERT ON TOUCH (draw.html). A crowded import, 150 shapes or more, that the exact reader leaves to the older one (here
-   for its <use>; any other opens exact, tests/exact.mjs, 'a big drawing') is held as it arrived and each shape is turned into leaves the first time something needs them. Checked on a page
+/* CONVERT ON TOUCH (draw.html). A crowded import, 150 shapes or more, opened with exact shapes switched off in the menu
+   (otherwise it opens exact, tests/exact.mjs, 'a big drawing') is held as it arrived and each shape is turned into leaves the first time something needs them. Checked on a page
    of its own, with every CDN blocked, because the importer must not need one (the path-data
    polyfill is inlined; without it a 200-path file took 40 s): 300 shapes load held; clicking
    the one in the middle converts that one and no other; the autosave keeps the rest held, and
@@ -1092,7 +1092,8 @@ T.current = 'crowded import';
       svg += `<path d="${d}Z" fill="hsl(${n % 360},60%,50%)"/>`;
       n++;
     }
-    svg += '<defs><circle id="disc" cx="500" cy="500" r="120" fill="#c84"/></defs><use href="#disc"/></svg>';
+    svg += '<circle cx="500" cy="500" r="120" fill="#c84"/></svg>';
+    await cp.evaluate(() => { const t = document.getElementById('tSvgExact'); t.checked = false; t.dispatchEvent(new Event('change')); });
     await cp.setInputFiles('#fLoad', { name: 'crowd.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
     await cp.waitForFunction(() => window.__lazy && window.__lazy.held() === 300, null, { timeout: 30000 });
     const status = await cp.evaluate(() => document.getElementById('status').textContent);

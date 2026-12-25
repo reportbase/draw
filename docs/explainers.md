@@ -253,7 +253,7 @@ another's: the same words in the next file take its place with a cut at the half
 `explainerOpen` opens the scene (`openScene`, asking first if a drawing would be replaced) and says what it made; the
 menu's **compile an explainer…** hands it the files chosen, and **preview the explainer** presses the beats panel's
 preview. `tools/compile-explainer.mjs` does the same in headless Chromium for a folder and writes the `.tvfs` the
-tvfs button would. Not done: `.tvf` files as beats, `<use>` and `<image>` (refused, with the file named), `<style>`
+tvfs button would. A `<use>` is a shape of its own there too, by its own id (25 Dec 2026; it was refused). Not done: `.tvf` files as beats, `<image>` (refused, with the file named), `<style>`
 sheets that name the same class differently in two files, and gradients (the editor reads flat paint). The smoke test
 (motion) compiles three files given out of order and reads the result in the page.
 GATHERED A CHOICE AT A TIME (the same day, Tom, having tried it on the published page: "It only loads a single svg

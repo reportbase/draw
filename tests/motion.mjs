@@ -737,7 +737,7 @@ await step('an explainer compiled from files: a beat a file, each drawing morphi
   const S = inner => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${inner}</svg>`;
   const files = [
     { name: '10-the-end.svg', text: S('<desc>All done.</desc><circle id="body" cx="200" cy="150" r="90" fill="#e2563f"/>') },
-    { name: '1-one.svg', text: S('<rect id="body" x="110" y="60" width="180" height="180" fill="#7c5cff"/>') },
+    { name: '1-one.svg', text: S('<defs><rect id="square" width="180" height="180"/></defs><use id="body" href="#square" x="110" y="60" fill="#7c5cff"/>') }, // (a copy is a shape like any other, by its own name)
     { name: '2-two_shapes.svg', text: S('<polygon id="body" points="200,40 330,240 70,240" fill="#3aa675"/><rect x="20" y="20" width="60" height="40" fill="#e9b949"/>') },
     { name: '2-two_shapes.md', text: 'A triangle now, and a **small box** arrives.' }];
   const ep = await browser.newPage({ viewport: { width: 1280, height: 800 } });

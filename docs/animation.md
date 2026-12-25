@@ -350,8 +350,9 @@ file draws it (A LINE AS ITS FILE DRAWS IT in `draw.html`):
 Checked on four icons and three drawings of every end, corner and unit: the SVG, the link opened again and the `.tvf` opened
 again differ from the browser's picture of the file by 0.5 to 2% of its ink, the edges' smoothing. The gallery's 46 other
 examples are drawn on the page as they were; in their files, and in those of the flows, a line now ends round, as the page
-draws it (`garden`, `explainer` and `bridge` have some). A Lottie file's strokes keep their ends and corners too. Not done: a file
-with a `<use>` is read the older way, which closes its open lines (so was one with 150 shapes or more, until Big drawings, below).
+draws it (`garden`, `explainer` and `bridge` have some). A Lottie file's strokes keep their ends and corners too. (Until
+Big drawings and Shapes used again, below, a file of 150 shapes or more, or with a `<use>`, was read the older way, which closes
+its open lines.)
 
 ## Dashes
 
@@ -413,8 +414,36 @@ What came with it, since files go by the exact reader now that did not:
 - **Arrange** leaves shapes exact, in a drawing of any size: the captions it writes asked every shape for its leaves (an exact
   shape's caption gives its corners now).
 
-Not done: a file with a `<use>` still opens the older way; a gradient is not kept; a drawing too large for the browser's storage
+Not done: a gradient is not kept; a drawing too large for the browser's storage
 (about 4.4 million characters, somewhere past the world map) is still not saved between visits, and says so.
+
+## Shapes used again
+
+25 Dec 2026 (Tom: "yes, work on reused shapes next"). An SVG can draw a shape once and point at it wherever it is wanted again
+(`<use href="#id">`): a chart's markers and the letters of its labels, a formula's, a flag's stars. A file with one `<use>` in it
+opened as leaves. Every Illustrator file with a clip did too, for a `<use>` that stands in the clip and draws nothing.
+
+`expandUseReferences` (EVERY COPY A FILE DRAWS, `svg-import.js`) puts a copy where each one stands, for the exact reader, the
+older one, an explainer's files and 3d. It was there before, and dropped all a `<use>` says but its place: the markers of a chart
+made with matplotlib, whose colours are written on the `<use>`, came in black. A copy has the colours, line and class of its
+`<use>`, a symbol is fitted into the size asked for, and a copy with an id of its own goes by it. A file that asks for more than
+200,000 elements of copies (a few lines can ask for billions) is refused, and says so; it hung the page.
+
+| | before | now |
+| --- | --- | --- |
+| a matplotlib line chart, 176 copies | leaves, 1,269 KB, false lines across it | exact, 138 KB |
+| a MathJax formula, 28 copies | leaves, 237 KB | exact, 86 KB |
+| the seal of California, 572 shapes, two copies in clips | leaves, 4,693 KB, opened in 0.7 s | exact, 486 KB, in 0.1 s |
+| 47 flags of flag-icons with a `<use>` and no clip or gradient | leaves, 36.8 MB in all | exact, 3.7 MB |
+
+Put right with it, in the exact reader: `currentColor` is black until a file says otherwise (it was the editor's own pale grey,
+so an icon that leaves its colour open came in grey); a group see-through makes its shapes so, each by itself; an `<svg>` inside
+an `<svg>` stands where it is drawn, at its size; and a `foreignObject`, which Illustrator writes and which draws nothing, no
+longer sends the file the older way. And the status line's short note ("1 exact shape…") no longer wipes, when its time is up,
+what has been written since: a second file refused within a second and a half of the first lost its reason.
+
+Not done: each copy is a shape of its own, saved in full, so a `.tvf` does not say that two shapes are one. A clip and a mask are
+not applied, and what a file draws past the edge of its page is kept.
 
 ## The animation's bar and strip
 
