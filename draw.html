@@ -14793,8 +14793,8 @@
         // text — into a message, a file, another tab — and come back as a shape.
         //
         // PRECEDENCE. After an in-app copy the SAME shapes sit on both clipboards, and
-        // the in-app copy is the higher-fidelity one (it keeps line width, opacity and
-        // smoothing, which the .tvf meta does not carry). So the text wins only when it
+        // the in-app copy is the higher-fidelity one (it keeps the smoothing, which
+        // the .tvf meta does not carry). So the text wins only when it
         // is not simply our own last copy echoed back: paste something copied HERE and
         // you get the full-fidelity in-app version; paste .tvf text from anywhere else
         // and you get the shapes it describes.
@@ -14810,10 +14810,12 @@
             }
             // EXACT SHAPES IN A .tvf: each curve's corners, if it carries them, ride along
             const exInfo = tvfExactInfo(text),
-                gradInfo = tvfGradInfo(text); // GRADIENTS
+                paint = tvfPaintInfo(text); // its gradient and its line
             parsed.subpaths.forEach((sp, k) => {
-                sp.fill = tvfFill(sp.fill, gradInfo[k]);
-                if (exInfo[k] || gradInfo[k]) {
+                const { grad, line } = paint[k] || {};
+                sp.fill = tvfFill(sp.fill, grad);
+                sp._line = line;
+                if (exInfo[k] || grad || line) {
                     sp._ex = exInfo[k] || null;
                     sp._readX = Float64Array.from(sp.leafX);
                     sp._readY = Float64Array.from(sp.leafY);
@@ -14883,6 +14885,7 @@
                     const t = state.subpaths[state.subpaths.length - 1];
                     tvfMakeExact(t, sp._ex, sp._readX, sp._readY);
                 }
+                tvfLineSet(state.subpaths[state.subpaths.length - 1], sp);
                 made.push(state.subpaths.length - 1);
             }
             if (!targetN)
@@ -55814,34 +55817,36 @@
                     if (E.holes.some(h => h.smooth))
                         lines.push(`#meta holesmooth:${E.holes.map(h => h.smooth ? Array.from(h.smooth).map((v, k) => v ? k : -1).filter(k => k >= 0).join(' ') : '').join(' | ')}`);
                 }
-                const LS = lineStyleOf(subpath); // LINE STYLE
-                if (LS.dash) // by name, or a file's own, in line widths
-                    lines.push(`#meta dash:${Array.isArray(LS.dash) ? LS.dash.map(v => fmtSig(v, 6)).join(' ') : LS.dash}`);
-                if (LS.dashAt)
-                    lines.push(`#meta dashoffset:${fmtSig(LS.dashAt, 6)}`);
-                if (LS.arrows)
-                    lines.push(`#meta arrows:${['', 'end', 'both', 'start', 'measure'][LS.arrows]}`);
-                // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
-                // ends and its corners
-                if (subpath.lineWidth != null)
-                    lines.push(`#meta width:${fmtSig(subpath.lineWidth, 8)}px`);
-                else if (LS.w)
-                    lines.push(`#meta width:${fmtSig(LS.w, 8)}`);
-                if (LS.cap)
-                    lines.push(`#meta cap:${LS.cap}`);
-                if (LS.join)
-                    lines.push(`#meta join:${LS.join}${LS.miter ? ' ' + fmtSig(LS.miter, 6) : ''}`);
-                if (subpath.strokeOpacity != null && subpath.strokeOpacity < 1)
-                    lines.push(`#meta strokeOpacity:${(+subpath.strokeOpacity).toFixed(3)}`);
-                // THE LEAVES' CHECK (24 Oct 2026, Tom: "yes, do both"; TVF §2.9), where leaves are
-                // written at all. The structure above wins over the leaves below only while the leaves are the ones written with
-                // it. Another tool that edits the leaves and carries these tags through would
-                // otherwise have its edit thrown away on the next load here. So the leaves' sums
-                // go beside the structure, taken from the values as written (8 digits), and the
-                // reader drops the structure when the leaves no longer give them.
-                if (!bare)
-                    lines.push(`#meta leafsum:${leafSumText(rowX, rowY)}`);
             }
+            // ITS LINE, which a shape made of leaves has as much as one held by its corners (until 25 Dec 2026 only the
+            // second had these written, so a thick line saved from leaves came back thin)
+            const LS = lineStyleOf(subpath); // LINE STYLE
+            if (LS.dash) // by name, or a file's own, in line widths
+                lines.push(`#meta dash:${Array.isArray(LS.dash) ? LS.dash.map(v => fmtSig(v, 6)).join(' ') : LS.dash}`);
+            if (LS.dashAt)
+                lines.push(`#meta dashoffset:${fmtSig(LS.dashAt, 6)}`);
+            if (LS.arrows)
+                lines.push(`#meta arrows:${['', 'end', 'both', 'start', 'measure'][LS.arrows]}`);
+            // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
+            // ends and its corners
+            if (subpath.lineWidth != null)
+                lines.push(`#meta width:${fmtSig(subpath.lineWidth, 8)}px`);
+            else if (LS.w)
+                lines.push(`#meta width:${fmtSig(LS.w, 8)}`);
+            if (LS.cap)
+                lines.push(`#meta cap:${LS.cap}`);
+            if (LS.join)
+                lines.push(`#meta join:${LS.join}${LS.miter ? ' ' + fmtSig(LS.miter, 6) : ''}`);
+            if (subpath.strokeOpacity != null && subpath.strokeOpacity < 1)
+                lines.push(`#meta strokeOpacity:${(+subpath.strokeOpacity).toFixed(3)}`);
+            // THE LEAVES' CHECK (24 Oct 2026, Tom: "yes, do both"; TVF §2.9), where leaves are
+            // written at all. The structure above wins over the leaves below only while the leaves are the ones written with
+            // it. Another tool that edits the leaves and carries these tags through would
+            // otherwise have its edit thrown away on the next load here. So the leaves' sums
+            // go beside the structure, taken from the values as written (8 digits), and the
+            // reader drops the structure when the leaves no longer give them.
+            if (subpath._exactOut && !bare)
+                lines.push(`#meta leafsum:${leafSumText(rowX, rowY)}`);
             if (bare)
                 return lines.join('\n') + '\n';
 
@@ -61412,13 +61417,6 @@
                                     smooth[k] = 1;
                             }
                         }
-                        const ar = ({
-                            end: 1,
-                            both: 2,
-                            start: 3,
-                            measure: 4
-                        })[meta.arrows] || 0;
-                        const da = (meta.dash === 'dash' || meta.dash === 'dot') ? meta.dash : meta.dash ? meta.dash.trim().split(/\s+/).map(Number) : null;
                         // HOLES: rings of corners, " | " between, and their smooth corners
                         let holes = null;
                         if (!open && meta.holes) {
@@ -61480,19 +61478,7 @@
                             round,
                             smooth,
                             ctrl,
-                            holes,
-                            // A LINE AS ITS FILE DRAWS IT: a width in px is the screen's, one without in the corners' units
-                            lineWidth: /px$/.test(meta.width || '') && parseFloat(meta.width) >= 0 ? parseFloat(meta.width) : null,
-                            strokeOpacity: meta.strokeOpacity != null && +meta.strokeOpacity >= 0 && +meta.strokeOpacity < 1 ? +meta.strokeOpacity : null,
-                            lineStyle: lineStyleMade(lineStyleOf({ lineStyle: {
-                                dash: da,
-                                dashAt: +meta.dashoffset,
-                                arrows: ar,
-                                w: /px$/.test(meta.width || '') ? 0 : +meta.width,
-                                cap: meta.cap,
-                                join: (meta.join || '').split(' ')[0],
-                                miter: +(meta.join || '').split(' ')[1]
-                            } }))
+                            holes
                         };
                     }
                 }
@@ -61501,24 +61487,59 @@
             }
             return out;
         }
-        // the gradients a file's curves carry (GRADIENTS; `#meta gradient`, TVF §2.12), one text or null for each curve
-        // parseTvfText returns, read here and not there for the reason above
-        function tvfGradInfo(text) {
+        // how a file's curves are painted beyond their two colours, for each curve parseTvfText returns, read here and not
+        // there for the reason above: its gradient (GRADIENTS; `#meta gradient`, TVF §2.12) and its line (A LINE AS ITS FILE
+        // DRAWS IT; `#meta width` and the rest, TVF §2.9), each null where the file says nothing of it
+        function tvfPaintInfo(text) {
             const out = [];
-            let H = 0,
-                got = null;
+            let got = null;
             for (const line of text.split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
-                    g = !h && /^\s*#meta\s+(gradient|fillOpacity)\s*:(.*)$/.exec(line);
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|dash|dashoffset|arrows|cap|join)\s*:(.*)$/.exec(line);
                 if (h) {
-                    H = +h[2];
                     got = {};
-                    for (let r = 0; r < H; r++)
+                    for (let r = 0; r < +h[2]; r++)
                         out.push(got);
                 } else if (g && got)
                     got[g[1]] = g[2].trim();
             }
-            return out.map(q => q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null);
+            return out.map(q => {
+                const px = /px$/.test(q.width || '') ? parseFloat(q.width) : null, // the screen's; without px it is in the shape's units
+                    [join, miter] = (q.join || '').split(' '),
+                    L = {
+                        width: px >= 0 && isFinite(px) ? px : null,
+                        opacity: q.strokeOpacity && +q.strokeOpacity >= 0 && +q.strokeOpacity < 1 ? +q.strokeOpacity : null,
+                        style: lineStyleMade(lineStyleOf({ lineStyle: {
+                            dash: q.dash === 'dash' || q.dash === 'dot' ? q.dash : q.dash ? q.dash.split(/\s+/).map(Number) : null,
+                            dashAt: +q.dashoffset,
+                            arrows: { end: 1, both: 2, start: 3, measure: 4 }[q.arrows] || 0,
+                            w: px != null ? 0 : +q.width,
+                            cap: q.cap,
+                            join,
+                            miter: +miter
+                        } }))
+                    };
+                return {
+                    grad: q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null,
+                    line: px != null && L.width != null || L.opacity != null || L.style ? L : null
+                };
+            });
+        }
+        // a shape just placed given its line: `read` is the curve as the file gave it (_line, and its leaves as read), and its
+        // leaves as fitted to the page say how much a width in its own units has grown
+        function tvfLineSet(sp, read) {
+            const L = read._line;
+            if (!L)
+                return;
+            if (L.style) {
+                const { sx, sy } = tvfPlaced(read._readX, read._readY, read.leafX, read.leafY);
+                sp.lineStyle = L.style;
+                lineStyleScale(sp, Math.sqrt(Math.abs(sx * sy)));
+            }
+            if (L.width != null)
+                sp.lineWidth = L.width;
+            if (L.opacity != null)
+                sp.strokeOpacity = L.opacity;
         }
         // a curve's fill as its file says it
         function tvfFill(fill, G) {
@@ -61546,8 +61567,10 @@
             };
             const B0 = box(readX, readY),
                 B1 = box(leafX, leafY);
-            const sx = (B0[2] - B0[0]) > 1e-12 ? (B1[2] - B1[0]) / (B0[2] - B0[0]) : 1,
-                sy = (B0[3] - B0[1]) > 1e-12 ? (B1[3] - B1[1]) / (B0[3] - B0[1]) : 1;
+            const kx = (B0[2] - B0[0]) > 1e-12 ? (B1[2] - B1[0]) / (B0[2] - B0[0]) : null,
+                ky = (B0[3] - B0[1]) > 1e-12 ? (B1[3] - B1[1]) / (B0[3] - B0[1]) : null,
+                sx = kx != null ? kx : ky != null ? ky : 1, // (a line straight across or up has no size the other way: the one it has)
+                sy = ky != null ? ky : sx;
             return { B0, B1, sx, sy, m: [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy] };
         }
         const tvfFillPlaced = (sp, X, Y) => fillCopy(sp.fill, sp.fill && sp.fill.grad && sp._readX ? tvfPlaced(sp._readX, sp._readY, X, Y).m : null);
@@ -61574,14 +61597,6 @@
                     ctrl: ctrlMapped(h.ctrl, [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy])
                 })) : null
             });
-            if (info.lineStyle) {
-                sp.lineStyle = info.lineStyle;
-                lineStyleScale(sp, Math.sqrt(Math.abs(sx * sy))); // its width, carried by the same map
-            }
-            if (info.lineWidth != null)
-                sp.lineWidth = info.lineWidth;
-            if (info.strokeOpacity != null)
-                sp.strokeOpacity = info.strokeOpacity;
         }
 
         function loadTvfFiles(files, append) {
@@ -61610,13 +61625,16 @@
                 }
                 console.log('[TVF LOAD]', file.name, '-> blocks:', parsed.blockCount, 'subpaths:', parsed.subpaths.length);
                 const exInfo = tvfExactInfo(text), // EXACT SHAPES IN A .tvf
-                    gradInfo = tvfGradInfo(text); // GRADIENTS
+                    paint = tvfPaintInfo(text); // its gradient and its line
                 editedElsewhere += tvfExactInfo.edited || 0; // the leaves' check (TVF §2.9)
                 for (const [k, sp] of parsed.subpaths.entries()) {
+                    const { grad, line } = paint[k] || {},
+                        more = exInfo[k] || grad || line;
                     subpaths.push({
                         _ex: exInfo[k] || null,
-                        _readX: exInfo[k] || gradInfo[k] ? Float64Array.from(sp.leafX) : null,
-                        _readY: exInfo[k] || gradInfo[k] ? Float64Array.from(sp.leafY) : null,
+                        _line: line,
+                        _readX: more ? Float64Array.from(sp.leafX) : null,
+                        _readY: more ? Float64Array.from(sp.leafY) : null,
                         refX: sp.leafX.slice(),
                         refY: sp.leafY.slice(),
                         leafX: sp.leafX,
@@ -61630,7 +61648,7 @@
                         // saving it again lost them from the file. Pasting the same text always kept both.
                         // The name is cleaned as an opened SVG's is, and a colour has to look like one: it is
                         // written as it stands into an exported SVG.
-                        fill: tvfFill(sp.fill && isColour(sp.fill.color) ? sp.fill : null, gradInfo[k]),
+                        fill: tvfFill(sp.fill && isColour(sp.fill.color) ? sp.fill : null, grad),
                         stroke: isColour(sp.stroke) ? sp.stroke : null,
                         gname: cleanGroupName(sp.gname) || null,
                         note: cleanNote(sp.note) || null,
@@ -61673,6 +61691,7 @@
                     });
                     if (sp._ex)
                         tvfMakeExact(state.subpaths[state.subpaths.length - 1], sp._ex, sp._readX, sp._readY);
+                    tvfLineSet(state.subpaths[state.subpaths.length - 1], sp);
                     added++;
                 }
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (sources[0] || 'tvf');
@@ -61749,6 +61768,7 @@
             subpaths.forEach((sp, i) => {
                 if (sp._ex)
                     tvfMakeExact(state.subpaths[i], sp._ex, sp._readX, sp._readY);
+                tvfLineSet(state.subpaths[i], sp);
             });
             console.log('[TVF LOAD] state.subpaths installed:', state.subpaths.length, 'N=', state.N);
             if (typeof syncRung === 'function')
