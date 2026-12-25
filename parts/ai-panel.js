@@ -695,7 +695,7 @@
             // what a morph can be told, shared by "animate it" and "make a scene" (one vocabulary: the scene link's)
             const ANIM_MORPH_FIELDS = [
                 'A MORPH blends its keys in order and loops back from the last key to the first, smoothly (a key may repeat: [bud, bloom, bud]). One key is a still that can ride a path, spin or take an effect. Fields:',
-                '- keys: shape numbers. A shape can be a key of one morph only. The first key is where the morph is drawn.',
+                '- keys: shape numbers. A shape can be a key of one morph only. The first key is where the morph is drawn. A key may also be a LIST of shape numbers, a whole drawing of several shapes: [[0, 1, 2], [3, 4, 5, 6]] turns the first drawing into the second, each shape going to the one nearest its place and size, any left over shrinking to a point; a spin, path or motion then moves the whole drawing.',
                 '- path: a shape number to ride (an open line goes along it and back, or "mode":"along" round a closed loop); laps: whole times round per loop; at: where on the path it starts (0–1); turn: true to face along the path.',
                 '- rate: a whole number of times the morph plays per loop (a fast flicker 3, a slow drift 1). phase: 0–1, its offset on the clock (stagger a row: 0, 0.1, 0.2 …).',
                 '- spin: whole turns per loop (negative anticlockwise on screen).',

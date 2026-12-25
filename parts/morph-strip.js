@@ -12,20 +12,20 @@
             const strip = $('morphRunTool');
             if (!strip)
                 return;
-            const num = (id, fn) => $(id).addEventListener('change', e => {
+            const num = (id, fn, of) => $(id).addEventListener('change', e => { // of: whose it is, when not every selected morph's
                 const v = parseFloat(e.target.value);
                 if (Number.isFinite(v))
-                    morphRunToolApply(r => fn(r, v));
+                    morphRunToolApply(r => fn(r, v), of && of());
             });
             num('mrRate', (r, v) => r.rate = Math.max(1, Math.min(64, Math.round(v))));
-            num('mrSpin', (r, v) => r.spin = v);
+            num('mrSpin', (r, v) => r.spin = v, morphRunToolLeads);
             // PHYSICAL MOTIONS: the kind from the select (its usual size when it is new), the size from the box
             $('mrMotion').addEventListener('change', e => {
                 const k = e.target.value;
                 morphRunToolApply(r => {
                     r.ontoLink = null; // CONTACT THAT FOLLOWS: another kind is set by hand
                     r.motion = k ? morphMotionOk(Object.assign({}, r.motion && r.motion.kind === k ? r.motion : {}, { kind: k })) : null;
-                });
+                }, morphRunToolLeads());
             });
             num('mrMotionAmt', (r, v) => {
                 if (!r.motion)
@@ -54,15 +54,16 @@
             $('mrPhase').addEventListener('input', e => morphRunToolApply(r => r.phase = (+e.target.value) / 1000));
             $('mrAt').addEventListener('input', e => morphRunToolApply(r => r.at = (+e.target.value) / 1000));
             $('mrStagger').addEventListener('click', () => {
-                const runs = morphRunToolRuns();
-                morphRunToolApply(r => r.phase = runs.indexOf(r) / runs.length);
+                const leads = morphRunToolLeads(),
+                    runs = leads.length > 1 ? leads : morphRunToolRuns(); // a drawing on its own: its pieces one after another
+                morphRunToolApply(r => r.phase = runs.indexOf(runs.includes(r) ? r : r.parent) / runs.length);
             });
             // FOLLOWING LOOSELY, AND FACING
             $('mrFollow').addEventListener('change', e => {
                 const k = e.target.value,
                     amt = (+$('mrFollowAmt').value) / 100;
                 morphRunToolApply(r => {
-                    r.follow = r.parent && MORPH_FOLLOW.includes(k) ? { kind: k, amount: r.follow ? r.follow.amount : (Number.isFinite(amt) ? amt : 0.5) } : null;
+                    r.follow = r.parent && !r.piece && MORPH_FOLLOW.includes(k) ? { kind: k, amount: r.follow ? r.follow.amount : (Number.isFinite(amt) ? amt : 0.5) } : null;
                 });
                 pushHistory();
             });
@@ -72,7 +73,7 @@
             }));
             $('mrLook').addEventListener('change', e => {
                 const L = morphRuns[+e.target.value] || null;
-                morphRunToolApply(r => morphSetLook(r, L));
+                morphRunToolApply(r => morphSetLook(r, L), morphRunToolLeads());
                 pushHistory();
             });
             // KEYS AT CHOSEN TIMES: a key dragged along the track; a stretch clicked for its next ease
@@ -132,8 +133,8 @@
                 pushHistory();
             });
             $('mrSpread').addEventListener('click', () => {
-                const runs = morphRunToolRuns();
-                morphRunToolApply(r => r.at = runs.indexOf(r) / runs.length);
+                const runs = morphRunToolLeads();
+                morphRunToolApply(r => r.at = runs.indexOf(r) / runs.length, runs);
             });
             // CHAINS IN THE EDITOR: a step added after the motion (the motion itself when there is none), a step
             // picked, a border dragged, a step taken out; a contact's own record follows the same change
@@ -159,7 +160,7 @@
                         r.ontoLink.raw = { kind: 'chain', steps: rs };
                         morphOntoRefresh(r, true);
                     }
-                });
+                }, morphRunToolLeads());
             });
             const steps = $('mrSteps');
             let cut = null;
@@ -261,7 +262,7 @@
                 flashStatus(n ? n + ' motion' + (n > 1 ? 's' : '') + ' set onto the shape' : 'nothing to set onto it: fall, bounce, throw and roll can land on a shape');
             });
             $('mrPath').addEventListener('click', () => {
-                const runs = morphRunToolRuns(),
+                const runs = morphRunToolLeads(),
                     line = morphRunToolLine();
                 if (!runs.length)
                     return;
@@ -289,7 +290,11 @@
             });
             $('mrParent').addEventListener('change', e => {
                 const P = morphRuns[+e.target.value] || null;
-                morphRunToolApply(r => morphSetParent(r, P, morphLive.t)); // carried from where they stand now
+                morphRunToolApply(r => { // carried from where they stand now
+                    if (r.piece && r.parent !== P)
+                        r.piece = false; // out of its drawing
+                    morphSetParent(r, P, morphLive.t);
+                }, morphRunToolLeads());
             });
             $('mrClose').addEventListener('click', () => {
                 _mrClosedSig = morphRunToolRuns().map(r => morphRuns.indexOf(r)).join(',');

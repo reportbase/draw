@@ -320,6 +320,11 @@
                     drop = new Set();
                 out.morphs.forEach((e, ei) => {
                     const keys = Array.isArray(e) ? e : e && e.keys;
+                    // DRAWINGS OF SEVERAL PIECES: a label in a drawing is all its letters
+                    if (!Array.isArray(e) && Array.isArray(keys) && keys.some(Array.isArray)) {
+                        e.keys = keys.map(k => [].concat(k).flatMap(i => labelAt.has(i) ? [i].concat(L.extra[labelAt.get(i)]) : [i]));
+                        return;
+                    }
                     if (!Array.isArray(keys) || !keys.length || !keys.every(k => labelAt.has(k)))
                         return;
                     // LABELS INTO LABELS (28 Oct 2026, Tom: "1,2,3"): a morph between different labels ("N = 8", then
@@ -494,9 +499,15 @@
                     for (const entry of morphEmitExpand(Array.isArray(d.morphs) ? d.morphs : [], S)) { // EMITTERS
                         made.push(null);
                         const o = Array.isArray(entry) ? { keys: entry } : typeof entry === 'number' ? { keys: [entry] } : (entry || {});
-                        const list = (Array.isArray(o.keys) ? o.keys : [o.keys]).filter(i => S[i]),
+                        // DRAWINGS OF SEVERAL PIECES: a key may be a list of shapes, a drawing of several pieces; `shut` numbers
+                        // the keys whose shape only says where the morph is shut to a point
+                        const given = Array.isArray(o.keys) ? o.keys : [o.keys],
+                            whole = given.some(Array.isArray),
+                            list = whole ? given.map(k => [].concat(k).filter(i => S[i])).filter(k => k.length).map(k => k.join()) : given.filter(i => S[i]),
                             uniq = [...new Set(list)],
-                            idx = uniq.map(i => state.subpaths.indexOf(S[i]));
+                            sets = whole ? uniq.map(k => k.split(',').map(i => state.subpaths.indexOf(S[i])).sort((a, b) => a - b)) : null,
+                            idx = whole ? sets.flat() : uniq.map(i => state.subpaths.indexOf(S[i])),
+                            shut = !whole && Array.isArray(o.shut) && given.length === list.length ? o.shut.filter(k => idx[uniq.indexOf(list[k])] >= 0).map(k => idx[uniq.indexOf(list[k])]) : null;
                         if (!idx.length || idx.some(i => i < 0))
                             continue;
                         state.activeSet = new Set(idx);
@@ -510,39 +521,50 @@
                             state.morphFxAmount = clamp(o.fx.amount, 0, 1, 0.5);
                         }
                         try {
-                            morphLiveStart({ inPlace: o.inPlace !== false, align: true, lag: clamp(o.lag != null ? o.lag : d.lag, 0, MORPH_LAG_MAX, 0) });
+                            morphLiveStart({ sets, shut, inPlace: o.inPlace !== false, align: true, lag: clamp(o.lag != null ? o.lag : d.lag, 0, MORPH_LAG_MAX, 0) });
                         } finally {
                             state.morphFx = fxKeep;
                             state.morphFxAmount = fxAmtKeep;
                         }
-                        const run = morphRuns[morphRuns.length - 1];
-                        if (!run || run === last)
+                        const newest = morphRuns[morphRuns.length - 1],
+                            run = newest && newest.piece && sets ? newest.parent : newest; // (a drawing's lead)
+                        if (!run || newest === last)
                             continue;
                         made[made.length - 1] = run;
                         run._parentEntry = Number.isInteger(o.parent) ? o.parent : null;
                         run._lookEntry = Number.isInteger(o.look) ? o.look : null; // FACING
                         run.follow = o.follow && MORPH_FOLLOW.includes(o.follow.kind) ? { kind: o.follow.kind, amount: clamp(o.follow.amount, 0, 1, 0.5) } : null;
-                        if (list.length !== uniq.length) { // the keys in the order the list gives them
-                            const byShape = run.keys.slice(),
-                                copy = k => run.exact ? exactKeyCopy(k) : { x: Float64Array.from(k.x), y: Float64Array.from(k.y) };
-                            run.keys = list.map(i => copy(byShape[uniq.indexOf(i)]));
-                            if (run.cols) {
-                                const cs = run.cols;
-                                run.cols = list.map(i => cs[uniq.indexOf(i)]);
+                        const pieces = sets ? morphPiecesOf(run) : [run];
+                        if (list.length !== uniq.length) // the keys in the order the list gives them
+                            for (const r of pieces) {
+                                const byShape = r.keys.slice(),
+                                    copy = k => r.exact ? exactKeyCopy(k) : { x: Float64Array.from(k.x), y: Float64Array.from(k.y) };
+                                r.keys = list.map(i => copy(byShape[uniq.indexOf(i)]));
+                                if (r.cols) {
+                                    const cs = r.cols;
+                                    r.cols = list.map(i => cs[uniq.indexOf(i)]);
+                                }
+                                if (r.exact)
+                                    r.curved = morphExactCurved(r.keys);
+                                r.spec = null;
+                                r.freq = null;
+                                r._centres = null;
                             }
-                            if (run.exact)
-                                run.curved = morphExactCurved(run.keys);
-                            run.spec = null;
-                            run.freq = null;
-                            run._centres = null;
-                        }
                         sceneRunOwn(run, o, d, S, false);
+                        for (const r of pieces) // a drawing's timing is all its pieces'; what moves it is its lead's
+                            if (r !== run)
+                                sceneRunOwn(r, { phase: o.phase, rate: o.rate, times: o.times, eases: o.eases, straight: o.straight, clip: o.clip, trail: o.trail }, d, S, true);
+                        if (!sets && o.piece)
+                            run.piece = Number.isInteger(o.parent);
                     }
                     for (const run of made.slice(opts && opts.existing ? opts.existing.length : 0)) // ONE MORPH RIDING ANOTHER: `parent` names an entry of the list
                         if (run && run._parentEntry != null) {
-                            morphSetParent(run, made[run._parentEntry]);
+                            run.piece = morphSetParent(run, made[run._parentEntry]) && !!run.piece;
                             delete run._parentEntry;
                         }
+                    for (const run of made.slice(opts && opts.existing ? opts.existing.length : 0))
+                        if (run && !run.piece && run.sp.gid == null)
+                            morphDrawingGroup(run);
                     if (has('t'))
                         morphLive.t = clamp(d.t, 0, 1, 0);
                     for (const run of made.slice(opts && opts.existing ? opts.existing.length : 0)) // FACING: `look` names an entry; drawn facing it as things stand at t
@@ -965,8 +987,10 @@
                     }
                     if (c.follow !== undefined)
                         run.follow = c.follow && MORPH_FOLLOW.includes(c.follow.kind) ? { kind: c.follow.kind, amount: clamp(c.follow.amount, 0, 1, 0.5) } : null;
-                    if (c.parent !== undefined)
+                    if (c.parent !== undefined) {
+                        run.piece = false;
                         morphSetParent(run, Number.isInteger(c.parent) ? all[c.parent] : null);
+                    }
                     if (c.look !== undefined)
                         morphSetLook(run, Number.isInteger(c.look) ? all[c.look] : null);
                 }
@@ -998,8 +1022,9 @@
                     items = [], // { sp } | { K, exact, run, k } | { P }
                     keysOf = new Map();
                 const putKeys = run => {
-                    const ids = run.keys.map((K, k) => {
-                        items.push({ K, exact: !!run.exact, run, k });
+                    const shut = morphShuts(run),
+                        ids = run.keys.map((K, k) => {
+                        items.push({ K, exact: !!run.exact, run, k, shut: !!shut && shut[k] });
                         return items.length - 1;
                     });
                     keysOf.set(run, ids);
@@ -1097,7 +1122,8 @@
                     if (it.K) {
                         const run = it.run,
                             K = it.K,
-                            d = it.exact ? [K, ...(K.h || []).filter(h => h.o > 0)] // a shut hole is not written: it is found again when the link is opened
+                            d = it.shut ? 'M' + f2(M[0] * K.x[0] + M[4] - 1) + ' ' + f2(M[3] * K.y[0] + M[5] - 1) + 'h2v2h-2Z' // where it is shut (DRAWINGS OF SEVERAL PIECES)
+                                : it.exact ? [K, ...(K.h || []).filter(h => h.o > 0)] // a shut hole is not written: it is found again when the link is opened
                                 .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, false, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M))).join(' ') : fitD(outs[i]);
                         const C = run.cols && run.cols[it.k],
                             fill = C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill;
@@ -1110,8 +1136,13 @@
                 const r4 = v => +(+v).toFixed(4);
                 const entryOf = new Map(runs.map((r, i) => [r, i]));
                 const morphs = runs.map(run => {
-                    const o = { keys: keysOf.get(run) };
-                    if (run.inPlace === false)
+                    const o = { keys: keysOf.get(run) },
+                        shut = morphShuts(run);
+                    if (shut)
+                        o.shut = shut.map((s, k) => s ? k : -1).filter(k => k >= 0);
+                    if (run.piece)
+                        o.piece = true;
+                    if (run.inPlace === false && !run.piece && morphPiecesOf(run).length < 2) // (a drawing's keys stand about its middle already)
                         o.inPlace = false;
                     if ((run.rate || 1) !== 1)
                         o.rate = run.rate;

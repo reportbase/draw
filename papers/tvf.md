@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a twelfth time: a morph may be marked as a piece of the drawing its parent leads (§2.10, `piece`), and a morph's key may be shut to a point ("Drawings of several pieces"). The version is unchanged, and a file without them means what it did.*
+
 *Revised 25 December 2026, an eleventh time: scenes gain version 3 (§2.10, "Holes that morph"). A morph's keys may each have holes, which go from one key's to the next's, or open from a point and shut to one. The drawing tool writes it only for a scene that has them, and a file of version 1 or 2 means what it did.*
 
 *Revised 25 December 2026, a tenth time: the drawing tool's own morph of shapes that keep their corners now matches the corners first, and was run again on the same 120 pairs (§5.1, "Two drawings blended, measured"). It was called worse than flubber's and is now called better. The format is unchanged.*
@@ -816,6 +818,7 @@ Where the keys' colours differ they blend in linear light.
 | `path`, `laps`, `start` | its own path (below), ridden `laps` times a loop from `start` (0–1) |
 | `motion` | a computed motion: `{kind, amount, …}` with `kind` one of `bounce`, `fall`, `swing`, `spring`, `roll`, `throw`, `sway`, `pop`, `drift`, or `chain` with `steps` |
 | `parent`, `parentAt`, `follow` | the morph whose moves and turns carry this one (an index into `morphs`, −1 for none), from the time `parentAt`, and how loosely (`{kind: "lag" | "spring", amount}`) |
+| `piece` | true for a piece of the drawing its `parent` leads (below) |
 | `look`, `lookRef` | a morph it keeps turning to face, from the way it faced at `lookRef` |
 | `trail` | `{kind, len}`: echoes of earlier poses, or a ribbon along its centre's way |
 | `cols` | each key's colour in linear light, `{r, g, b, a}`, when they differ |
@@ -886,6 +889,15 @@ to one. The openness blends between a key and the next along the stretch's ease,
 three keys or more, unless `straight`, by f²(3 − 2f). Holes are filled by the even-odd rule. They carry
 no radii: a rounded corner is written as its curve. A version-2 reader would fill the holes in, which is why this is
 version 3. A morph of one key keeps its `holes`, which any version may have.
+
+**Drawings of several pieces** (`own.piece`). A morph from one drawing of several shapes to another is a morph a piece: one
+leads, and each of the others has the leader as its `parent` and `piece: true`. A piece is carried by its parent as any
+morph is, and by its parent's turn to face another (`look`) as well. A leader with a spin or a path turns about its keys'
+centres, blended as the keys are, and not about the centre of its pose, so that the pieces keep their places in the
+drawing. A piece that one of the drawings does not have is there *shut*: that key has all its corners at one point. Any morph's key may
+be, and a morph is not drawn where it is shut. As it opens its opacity is ten times the share of the pose that is not of shut keys, up to 1, so
+that a line's width does not show as a dot. A reader that knows none of this draws the same scene, but for such dots and a
+small slip between the pieces of a drawing that turns.
 
 **Touch.** A morph with `touch` can be taken: held, it stays posed where it
 was taken (its own clock stopped there) and goes with the hand; let go, it

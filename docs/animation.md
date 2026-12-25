@@ -34,7 +34,7 @@ lines) and the live morph's settings, written into `draw.html#scene=<payload>` (
 base64url of the JSON deflated, or 'r' plain; `{v:1, name, svg, exact, morphs: [[shape indices]…], path, turn,
 mode, fx, trail, ease, hold, loop, onion, corners, lag, t, play}`, shapes named by their order in the SVG). A
 `morphs` entry is a list of shapes or an object `{keys, path, laps, at, turn, mode, rate, phase, spin, fx, trail,
-lag, inPlace, parent, follow, look, times, eases}` (`parent`: the index of another entry, whose every move and turn carries this one, measured
+lag, inPlace, parent, follow, look, times, eases}` (a key may be a list of shapes, a whole drawing: DRAWINGS OF SEVERAL PIECES, below; `parent`: the index of another entry, whose every move and turn carries this one, measured
 from where the parent was drawn: ONE MORPH RIDING ANOTHER; `follow: {kind: 'lag' | 'spring', amount}` how loosely, and
 `look` an entry it keeps turning to face, from the way it faces at the link's `t`: FOLLOWING LOOSELY, AND FACING; `times` a time per key on the morph's clock, `eases` an
 ease per stretch between keys, 'linear', 'inout', 'in', 'out', 'anticipate', 'overshoot', 'elastic' or null for the bar's: KEYS AT CHOSEN TIMES): what a morph has of its own (EACH MORPH ITS OWN TIME, PATH, COLOUR, TRAIL in `draw.html`, 25 Oct
@@ -266,6 +266,41 @@ outside the outline or over another hole. Six pairs had one of two icons whose o
 Of the other 594 the worst moment was under 0.1% in 547, at most 1% in 578, and 4.9% at the most. Making the keys took
 6 ms for the middle pair and 141 ms for the slowest. What still goes wrong is holes that cross each other on the way, as when a row
 of them becomes a column. The script and the icons are not kept here.
+
+## Drawings of several pieces
+
+25 Dec 2026 (Tom: "Work on pieces next"). Most drawings are more than one shape: 73 in a hundred of 7,447 Material Design Icons
+are, and a word or a logo is. Until then two groups made live became one morph with every shape of both a key of it. Now,
+when what is selected is two or more drawings (a group each, or a shape on its own) and at least one is a group, each
+drawing is a key and each piece goes to a piece of the next (`morphDrawingsIn`, `morphDrawingsStart`). A group on its own is
+as it was: its shapes are keys.
+- **What it is made of.** Every piece is a morph of its own, so its corners, holes and colours blend as any morph's do.
+  One leads, of the big ones the nearest to the middle; the others ride it (`run.parent`) and are marked `run.piece`. The live
+  shapes are a group. A spin, path, motion, follow or facing set in the strip goes to the lead and carries them all
+  (`morphRunToolLeads`); times, eases, rate, clip and trail go to every piece. On the timeline a drawing is one row.
+- **Which piece goes to which** (`morphPiecesPair`): the drawings are laid over each other box on box, and a piece goes to
+  the one nearest its place, size and colour, nearest pairs first and then partners traded while that shortens the whole. A
+  line goes only to a line with as many corners.
+- **A piece left over** opens from a point at its own place, or shuts to one: its key there is the piece at no size
+  (`morphShutKey`). At the point it is not drawn at all, line and all, and it comes in over the first tenth of the way
+  (`morphOpenAt`).
+- **What lies over what** is as it is in every drawing, wherever two pieces overlap there. Where no one order would do,
+  two partners are traded, or the smallest piece is made into two, one that shuts and one that opens.
+- **Turning.** An exact morph spins about the centre of its pose; a lead spins about its keys' centres blended, which is
+  where its pieces are carried from (`morphTurnCentre`), so pieces that touch stay touching.
+- **In a scene link** a key may be a list of shapes: `{keys: [[1, 2], [3, 4, 5]]}` is two drawings, and the entry is the lead's (a
+  later entry's `parent` or `look` names it so). A `<text>` in the list is all its letters. The editor writes the pieces out one by one, as entries with `piece: true` and
+  `parent`, and `shut: [k, …]` for the keys whose shape only marks the point. In the `.tvfs`, `own.piece`.
+- **In the gallery**: `weather` (sun, rain, moon) and `word-length` (DAY into NIGHT).
+
+Checked on 415 pairs of drawings drawn at random from three open sets (Twemoji, Phosphor's duotone icons, Material Design Icons), each
+end of the morph against the drawing itself: none differed but in the smoothing of its edges, and exit gave every shape back.
+Making a morph took 28 to 66 ms for the middle pair of a set, 167 ms at the most. Before it was built in, the pairing
+was tried by itself on 160 pairs of icons of at most nine pieces (Material Design Icons and Material Symbols): the area where pieces lay over each other, at six moments on the way,
+averaged 2.8% of the larger drawing (5.9% at the worst of the six). Opening a piece as a copy of its neighbour, tried beside it,
+gave 17.9% (34.4%). Not done: lines with different numbers of corners
+(most of an icon set drawn in strokes), which shut and open and do not turn into each other. The scripts and the icons are
+not kept here.
 
 ## The animation's bar and strip
 
