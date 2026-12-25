@@ -327,6 +327,52 @@ T.current = 'shapes used again';
   await sp.close();
 }
 
+/* CLIPS AND MASKS (25 Dec 2026, Tom: "yes", to working on them next). What a file hides came in: a clip and a mask were not
+   applied, and what lies past the page's edge was kept. Each shape is cut as it is read now: one the clip leaves whole is the
+   file's own, one it hides is not there, and a cut one is the part that shows, its curves still curves. A clip may be a shape
+   used again or a circle, on the thing or on a group round it; a mask shows by its lightness, or by how solid it is; a line cut
+   is the band of it that is left. A star drawn in one crossing stroke, and a ring inside another turned the same way, are solid. */
+T.current = 'clips and masks';
+{
+  const cp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  cp.on('pageerror', e => failures.push(`[clips and masks] ${e.message}`));
+  await cp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await cp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await cp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const frame = '<path id="page" d="M0 0H200V100H0Z" fill="#ffffff"/>';
+    const load = async s => { await cp.setInputFiles('#fLoad', { name: 'cut.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">${frame}${s}</svg>`) }); await cp.waitForTimeout(1000); };
+    const saved = async () => { const [dl] = await Promise.all([cp.waitForEvent('download', { timeout: 30000 }), cp.evaluate(() => document.getElementById('bSaveTvf').click())]); return blocksOf(await readFile(await dl.path(), 'utf8')); };
+    const tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-';
+    // each shape as: its name, left, top, width and height in the file's units, corners, colour, how solid, holes (h) or a line (its width)
+    const said = B => B.slice(1).map(b => { const v = tag(b, 'corners').split(' ').map(q => +q * 100 / 0.9), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2), x = Math.min(...X), y = Math.max(...Y);
+      return [tag(b, 'name'), ...[x + 100, 50 - y, Math.max(...X) - x, y - Math.min(...Y)].map(q => Math.round(q)), 'n' + X.length, tag(b, 'fill'), +tag(b, 'fillOpacity') || '-', /^#meta holes?:/m.test(b) ? 'h' : '', tag(b, 'stroke')].join(' '); });
+    const expect = async (what, s, want) => { await load(s); const B = await saved(), got = said(B); if (got.join('|') !== want.join('|')) throw new Error(what + ': ' + JSON.stringify(got)); return B; };
+    // an explainer's files, each with a clip of the same name, and a thing waiting past the page's edge, which stays whole (first: it asks before replacing a drawing)
+    const beats = await cp.evaluate(async () => { const f = (x, more) => ({ name: x + '.svg', text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="c"><path d="M${x} 0H${x + 40}V100H${x}Z"/></clipPath><path id="q" d="M0 0H100V100H0Z" clip-path="url(#c)"/>${more}</svg>` });
+      await window.__explainer.open([f(0, '<path id="w" d="M90 40H130V60H90Z"/>'), f(60, '')], { name: 'two' }); await new Promise(r => setTimeout(r, 400));
+      const S = window.__box.tvfScene().morphs.flatMap(m => m.keys).map(k => [Math.min(...k.x), Math.max(...k.x)]), x0 = S[0][0], u = (S[0][1] - x0) / 40; return S.map(([a, b]) => Math.round((a - x0) / u) + ' ' + Math.round((b - x0) / u)).join('|'); });
+    if (beats !== '0 40|0 40|60 100|90 130') throw new Error('an explainer: ' + beats);
+    const B = await expect('clips', '<defs><path id="q" d="M0 0H50V50H0Z"/><clipPath id="c"><use href="#q"/></clipPath><clipPath id="o"><circle cx="100" cy="50" r="20"/></clipPath><clipPath id="n" clip-path="url(#c)"><path d="M30 0H90V50H30Z"/></clipPath></defs>'
+      + '<g clip-path="url(#c)"><path id="whole" d="M5 5H15V15H5Z" fill="#ff0000"/><path id="gone" d="M60 60H70V70H60Z"/><path id="half" d="M40 10H60V20H40Z" fill="#00ff00"/></g>'
+      + '<path id="disc" d="M100 20H140V80H100Z" fill="#0000ff" clip-path="url(#o)"/><path id="line" d="M30 40H70" stroke="#ff00ff" stroke-width="4" fill="none" clip-path="url(#c)"/>'
+      + '<path id="edge" d="M190 10H230V20H190Z" fill="#00ffff"/><path id="off" d="M210 10H230V20H210Z"/><path id="both" d="M0 25H100V30H0Z" fill="#808080" clip-path="url(#n)"/>',
+      ['whole 5 5 10 10 n4 #ff0000 1  -', 'half 40 10 10 10 n4 #00ff00 1  -', 'disc 100 30 20 40 n3 #0000ff 1  -', 'line 30 38 20 4 n4 #ff00ff 1  -', 'edge 190 10 10 10 n4 #00ffff 1  -', 'both 30 25 20 5 n4 #808080 1  -']);
+    if (tag(B[3], 'smooth') !== '2' || !/^1 .*, 2 /.test(tag(B[3], 'curves'))) throw new Error('the half disc is not round: ' + tag(B[3], 'curves'));
+    await expect('masks', '<mask id="m"><path d="M0 0H20V50H0Z" fill="#fff"/><path d="M20 0H40V50H20Z" fill="#fff" opacity=".5"/><path d="M0 0H10V5H0Z"/></mask><mask id="a" style="mask-type:alpha"><path d="M0 60H20V80H0Z"/></mask>'
+      + '<path id="m" d="M0 0H60V10H0Z" fill="#ff0000" mask="url(#m)"/><path id="a" d="M10 70H60V75H10Z" fill="#00ff00" mask="url(#a)"/>',
+      ['m 0 0 20 10 n6 #ff0000 1  -', 'm 20 0 20 10 n4 #ff0000 0.5  -', 'a 10 70 10 5 n4 #00ff00 1  -']);
+    await expect('solid', '<path id="star" d="M50 10L62 47L31 24H69L38 47Z" fill="#ff0000"/><path id="ring" d="M100 10H140V50H100ZM110 20H130V40H110Z" fill="#00ff00"/><path id="hole" d="M150 10H190V50H150ZM160 20V40H180V20Z" fill="#0000ff"/>'
+      + '<path id="odd" d="M100 60H140V90H100ZM110 70H130V80H110Z" fill="#00ffff" fill-rule="evenodd"/>',
+      ['star 31 10 38 37 n10 #ff0000 1  -', 'ring 100 10 40 40 n4 #00ff00 1  -', 'hole 150 10 40 40 n4 #0000ff 1 h -', 'odd 100 60 40 30 n4 #00ffff 1 h -']);
+  } catch (e){
+    failures.push(`[clips and masks] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's clips and masks cut what they hide`);
+  await cp.close();
+}
+
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
    is still there, and the drawing wears it. A colour that is not one is left out. So is its line, whichever way it is held: its

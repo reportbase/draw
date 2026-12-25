@@ -22050,17 +22050,100 @@
                     inside = !inside;
             return inside;
         }
+        // EDGES IN BANDS. A list of edges by where they lie along x or along y, so that a question about one place asks the few
+        // that are there and not all of them (an edge over many bands is in none, and is asked every time).
+        function edgeBands(E, axis) {
+            let lo = Infinity,
+                hi = -Infinity;
+            for (const e of E) {
+                lo = Math.min(lo, e.a[axis], e.b[axis]);
+                hi = Math.max(hi, e.a[axis], e.b[axis]);
+            }
+            const n = Math.max(1, Math.min(4096, E.length >> 1)),
+                k = hi > lo ? n / (hi - lo) : 0,
+                at = v => Math.max(0, Math.min(n - 1, Math.floor((v - lo) * k))),
+                bands = Array.from({ length: n }, () => []), // each edge, then the band it starts in
+                wide = [];
+            for (const e of E) {
+                const p = at(e.a[axis]),
+                    q = at(e.b[axis]),
+                    i = p < q ? p : q,
+                    j = p < q ? q : p;
+                if (j - i > 32)
+                    wide.push(e, 0);
+                else
+                    for (let b = i; b <= j; b++)
+                        bands[b].push(e, i);
+            }
+            return {
+                at: v => [bands[at(v)], wide],
+                near: (e, f) => { // f of every edge whose stretch meets e's, once
+                    for (let m = 0; m < wide.length; m += 2)
+                        f(wide[m]);
+                    const p = at(e.a[axis]),
+                        q = at(e.b[axis]),
+                        i = p < q ? p : q,
+                        j = p < q ? q : p;
+                    for (let b = i; b <= j; b++) {
+                        const L = bands[b];
+                        for (let m = 0; m < L.length; m += 2)
+                            if (b === i || L[m + 1] === b)
+                                f(L[m]);
+                    }
+                }
+            };
+        }
+        // how often the edges go round a point; by the even-odd rule it is inside when that is odd
+        function bandsRound(byY, x, y) {
+            let w = 0;
+            for (const L of byY.at(y))
+                for (let m = 0; m < L.length; m += 2) {
+                    const { a, b } = L[m];
+                    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x)
+                        w += b.y > a.y ? 1 : -1;
+                }
+            return w;
+        }
+        // A point well inside a ring: half way over the widest stretch of it at one height. (Its corners will not do for asking
+        // what a ring lies in: rings may touch there.)
+        function ringInner(P) {
+            let lo = Infinity,
+                hi = -Infinity;
+            for (const p of P) {
+                lo = Math.min(lo, p.y);
+                hi = Math.max(hi, p.y);
+            }
+            const y = lo + 0.4871 * (hi - lo),
+                X = [];
+            for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+                if ((P[i].y > y) !== (P[j].y > y))
+                    X.push((P[j].x - P[i].x) * (y - P[i].y) / (P[j].y - P[i].y) + P[i].x);
+            X.sort((a, b) => a - b);
+            let at = P[0].x,
+                wide = 0;
+            for (let k = 0; k + 1 < X.length; k += 2)
+                if (X[k + 1] - X[k] > wide) {
+                    wide = X[k + 1] - X[k];
+                    at = (X[k] + X[k + 1]) / 2;
+                }
+            return { x: at, y };
+        }
         // Every ring turned the way its nesting says: an outline (inside an even number of the
         // others) anticlockwise, a hole clockwise. The edges kept by ringsBoolean then run with
         // the region on their left, and chain end to start into rings that are turned the same way.
         function orientRings(rings) {
-            return rings.map(R => {
+            const area = rings.map(ringArea);
+            return rings.map((R, i) => {
                 let depth = 0;
-                for (const S of rings)
-                    if (S !== R && ringContains(R[0].x, R[0].y, S))
-                        depth++;
+                if (rings.length > 1) {
+                    const q = ringInner(R);
+                    rings.forEach((S, j) => {
+                        if (Math.abs(area[j]) > Math.abs(area[i]) && ringContains(q.x, q.y, S))
+                            depth++;
+                    });
+                }
                 const want = depth % 2 === 0 ? 1 : -1;
-                return Math.sign(ringArea(R)) === want ? R : R.slice().reverse();
+                return Math.sign(area[i]) === want ? R : R.slice().reverse();
             });
         }
         // A boolean of two regions, each a set of rings (an outline and its holes, or several),
@@ -22092,67 +22175,78 @@
             }
             return out;
         }
-        function ringsBoolean(A0, B0, op) {
-            let sx = 0,
-                cx = 0,
+        // One region's rings as loops of edges, turned by orientRings, every corner one object the edges at it share: moved a
+        // hair sideways (eps), and for a union grown a hair about its middle. Kept for the next time the same rings are asked
+        // for, since a clip cuts many shapes (CLIPS AND MASKS); so rings once asked about are never changed in place.
+        const ringsKept = new WeakMap();
+        function ringsEdges(rings, grow, eps) {
+            const was = ringsKept.get(rings);
+            if (was && was.grow === grow && was.eps === eps)
+                return was;
+            let cx = 0,
                 cy = 0,
-                nb = 0;
-            for (const R of A0.concat(B0))
-                for (const p of R)
-                    sx = Math.max(sx, Math.abs(p.x), Math.abs(p.y));
-            for (const R of B0)
+                n = 0;
+            for (const R of rings)
                 for (const p of R) {
                     cx += p.x;
                     cy += p.y;
-                    nb++;
+                    n++;
                 }
-            cx /= nb || 1;
-            cy /= nb || 1;
-            const eps = 1e-9 * (sx || 1),
-                g = op === 'or' ? 1 + 1e-7 : 1;
-            const A = orientRings(A0),
-                B = orientRings(B0.map(R => R.map(p => ({
-                    x: cx + (p.x - cx) * g + eps * 0.7071,
-                    y: cy + (p.y - cy) * g + eps * 0.3333,
+            cx /= n || 1;
+            cy /= n || 1;
+            const E = [];
+            for (const R of orientRings(rings)) {
+                const V = R.map(p => ({
+                    x: cx + (p.x - cx) * grow + eps * 0.7071,
+                    y: cy + (p.y - cy) * grow + eps * 0.3333,
                     c: p.c,
                     src: p.src
-                }))));
-            // each ring as a loop of edges, every corner one shared object
-            const edgesOf = rings => {
-                const E = [];
-                for (const R of rings) {
-                    const V = R.map(p => ({
-                        x: p.x,
-                        y: p.y,
-                        c: p.c,
-                        src: p.src
-                    }));
-                    for (let i = 0; i < V.length; i++)
-                        E.push({
-                            a: V[i],
-                            b: V[(i + 1) % V.length],
-                            cuts: []
-                        });
+                }));
+                for (let i = 0; i < V.length; i++)
+                    E.push({
+                        a: V[i],
+                        b: V[(i + 1) % V.length],
+                        i: E.length,
+                        first: !i,
+                        cuts: []
+                    });
+            }
+            const kept = { E, grow, eps, x: edgeBands(E, 'x'), y: edgeBands(E, 'y') };
+            ringsKept.set(rings, kept);
+            return kept;
+        }
+        function ringsBoolean(A0, B0, op) {
+            let sx = 0,
+                x0 = Infinity,
+                x1 = -Infinity;
+            for (const R of A0)
+                for (const p of R) {
+                    sx = Math.max(sx, Math.abs(p.x), Math.abs(p.y));
+                    x0 = Math.min(x0, p.x);
+                    x1 = Math.max(x1, p.x);
                 }
-                return E;
-            };
-            const EA = edgesOf(A),
-                EB = edgesOf(B);
+            for (const R of B0)
+                for (const p of R)
+                    sx = Math.max(sx, Math.abs(p.x), Math.abs(p.y));
+            const eps = 1e-9 * 2 ** Math.ceil(Math.log2(sx || 1)); // (one of a few sizes, so that what is kept is of use)
+            const { E: EA, y: upA } = ringsEdges(A0, 1, 0),
+                { E: EB, x: acrossB, y: upB } = ringsEdges(B0, op === 'or' ? 1 + 1e-7 : 1, eps),
+                met = new Set();
             for (const e of EA) {
                 const rx = e.b.x - e.a.x,
                     ry = e.b.y - e.a.y;
-                for (const f of EB) {
+                acrossB.near(e, f => {
                     const qx = f.b.x - f.a.x,
                         qy = f.b.y - f.a.y;
                     const den = rx * qy - ry * qx;
                     if (den === 0)
-                        continue;
+                        return;
                     const dx = f.a.x - e.a.x,
                         dy = f.a.y - e.a.y;
                     const ta = (dx * qy - dy * qx) / den,
                         tb = (dx * ry - dy * rx) / den;
                     if (!(ta > 0 && ta < 1 && tb > 0 && tb < 1))
-                        continue;
+                        return;
                     const v = {
                         x: e.a.x + rx * ta,
                         y: e.a.y + ry * ta,
@@ -22167,16 +22261,23 @@
                         t: tb,
                         v
                     });
-                }
+                    met.add(e).add(f);
+                });
             }
             const keep = [];
             const pieces = (E, other, wantInside, flip) => {
+                let isIn = false, // (as the piece before it is, where no crossing lies between them)
+                    last = -2;
                 for (const e of E) {
+                    const on = !e.first && e.i === last + 1;
+                    last = e.i;
                     const pts = [e.a].concat(e.cuts.sort((p, q) => p.t - q.t).map(c => c.v), [e.b]);
                     for (let i = 0; i + 1 < pts.length; i++) {
                         const p = pts[i],
                             q = pts[i + 1];
-                        if (ringsContain((p.x + q.x) / 2, (p.y + q.y) / 2, other) === wantInside)
+                        if (i || !on)
+                            isIn = bandsRound(other, (p.x + q.x) / 2, (p.y + q.y) / 2) % 2 !== 0;
+                        if (isIn === wantInside)
                             keep.push(flip ? {
                                 a: q,
                                 b: p
@@ -22187,8 +22288,17 @@
                     }
                 }
             };
-            pieces(EA, B, op === 'and', false);
-            pieces(EB, A, op !== 'or', op === 'sub');
+            // (B's edges inside A are among those over A's stretch of x)
+            let over = EB;
+            if (op !== 'or') {
+                over = [];
+                acrossB.near({ a: { x: x0 }, b: { x: x1 } }, f => over.push(f));
+                over.sort((p, q) => p.i - q.i);
+            }
+            pieces(EA, upB, op === 'and', false);
+            pieces(over, upA, op !== 'or', op === 'sub');
+            for (const e of met)
+                e.cuts = [];
             const out = new Map();
             for (const k of keep)
                 out.set(k.a, k);
@@ -22209,6 +22319,8 @@
                     });
                     c = out.get(c.b);
                 }
+                if (c !== k)
+                    rings.torn = true; // it did not come back to where it started (CLIPS AND MASKS asks)
                 if (R.length >= 3)
                     rings.push(R);
             }
@@ -22226,8 +22338,10 @@
                 if (ringArea(H) > 0)
                     continue;
                 let best = null;
+                const q = ringInner(H), // (which may be in an island within the hole: that is smaller than the hole)
+                    a = -ringArea(H);
                 for (const o of outs)
-                    if (ringContains(H[0].x, H[0].y, o.outer) && (!best || o.area < best.area))
+                    if (o.area > a && ringContains(q.x, q.y, o.outer) && (!best || o.area < best.area))
                         best = o;
                 if (best)
                     best.holes.push(H);
@@ -22838,7 +22952,8 @@
         // points where a round join's arc belongs (each corner's miter, each square cap's two
         // corners). o.limit: how far a wedge may reach, in d; o.caps: a line's ends carried on
         // by d (to be rounded); o.disks: a finely sampled outline's round joins, where a corner
-        // turns more than 15° a disc of radius d in place of the wedge, and a disc at each end.
+        // turns more than 15° a disc of radius d in place of the wedge, and a disc at each end (or not: o.ends).
+        // o.flat: a corner past the limit is cut from edge to edge, as an SVG's is.
         function offsetBand(P0, closed, d, o) {
             const limit = o.limit;
             // repeated points dropped first: an edge of no length has no direction, and would
@@ -22959,6 +23074,8 @@
                     };
                     pieces.push([v, p1, mp, p2]);
                     arcs.push(mp);
+                } else if (o.flat) {
+                    pieces.push([v, p1, p2]);
                 } else {
                     // too sharp: cut square across at limit·d along the bisector
                     let bx = n1.x + n2.x,
@@ -22987,7 +23104,7 @@
                     pieces.push([v, p1, at(p1, t1), at(p2, t2), p2]);
                 }
             }
-            if (o.disks && !closed && n >= 2)
+            if ((o.ends != null ? o.ends : o.disks) && !closed && n >= 2)
                 pieces.push(discAt(P[0], d), discAt(P[n - 1], d));
             return {
                 pieces,
@@ -28806,9 +28923,542 @@
                 return null;
             return '#' + p.slice(0, 3).map(q => Math.max(0, Math.min(255, Math.round(q))).toString(16).padStart(2, '0')).join('');
         }
+        // ── CLIPS AND MASKS (25 Dec 2026, Tom: "yes", to working on them next) ───────
+        // A file may draw a shape and show only the part of it that lies inside another: a clip (clipPath), an outline and
+        // nothing more, or a mask, a picture whose light parts show and whose dark ones hide. Until then both were passed
+        // over, and what the file hides was drawn: round flags came out square, a waving hand wore a block of shadow.
+        //   Each shape is cut as it is read, by the same boolean that combines shapes (ringsBoolean), so a curve that is
+        // cut is still the file's own curve. What is hidden is not kept: a shape here is what is seen of it, and so it is
+        // right in everything made from it, on the page, in a .tvf, an SVG, a morph and the player, none of which knows of clips.
+        //   A shape the cut leaves whole is left as it was. A line that is cut becomes a filled shape, the band it covered
+        // (lineBand), since a line has no way of ending along an edge; its fill, if it has one, is a shape of its own under it.
+        //   A mask is read as areas, each showing by one amount: how light it is, or with mask-type alpha how solid. A flat
+        // colour is one area. A gradient in a mask shows by its middle amount.
+        //   Not cut: a line whose width is in screen pixels, unless all of it is hidden, and anything whose clip has words
+        // or a picture in it.
+        //   The edge of the file's own page hides what lies past it too, and cuts as a clip does, but only what is well past it:
+        // an outline that hangs over by a hair, or a line that runs along the edge with half its width outside, is left whole.
+        const svgRefOf = v => (/url\(\s*["']?[^"')#]*#([^"')]+)/.exec(v || '') || [])[1] || null;
+        // Every clip and mask set out as a group of its own at the end of the file's tree, so what it is made of is copied
+        // (<use>), styled and placed as everything else is. Asked before the <use>s are expanded.
+        function svgCutStage(svg) {
+            const made = new Map(),
+                all = [...svg.querySelectorAll('clipPath, mask')];
+            if (all.length)
+                for (const u of svg.querySelectorAll('use')) // the <g> it becomes takes its style, and not these two
+                    for (const a of ['clip-path', 'mask'])
+                        if (u.hasAttribute(a) && !u.style.getPropertyValue(a))
+                            u.style.setProperty(a, u.getAttribute(a));
+            for (const el of all) {
+                if (!el.id || made.has(el.id))
+                    continue;
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('data-svg-cut', '');
+                const cs = getComputedStyle(el); // what it has of its own, and from the groups it stood in
+                for (const k of [...USE_HANDS_ON, 'clip-rule'])
+                    if (!/^(opacity|display)$/.test(k))
+                        g.style.setProperty(k, cs.getPropertyValue(k));
+                g.append(...[...el.childNodes].map(c => c.cloneNode(true)));
+                made.set(el.id, { el, g });
+            }
+            for (const q of made.values())
+                svg.appendChild(q.g);
+            return made;
+        }
+        const ringsAreas = new WeakMap(); // (kept, as their edges are)
+        function ringsArea(R) {
+            if (!ringsAreas.has(R))
+                ringsAreas.set(R, orientRings(R).reduce((a, r) => a + ringArea(r), 0));
+            return ringsAreas.get(R);
+        }
+        function ringsBox(R) {
+            const b = [Infinity, Infinity, -Infinity, -Infinity];
+            for (const r of R)
+                for (const p of r) {
+                    b[0] = Math.min(b[0], p.x);
+                    b[1] = Math.min(b[1], p.y);
+                    b[2] = Math.max(b[2], p.x);
+                    b[3] = Math.max(b[3], p.y);
+                }
+            return b;
+        }
+        // Does any edge of the rings pass through the box?
+        function ringsCross(R, b) {
+            for (const r of R)
+                for (let i = 0; i < r.length; i++) {
+                    const p = r[i],
+                        q = r[(i + 1) % r.length];
+                    if (Math.max(p.x, q.x) <= b[0] || Math.min(p.x, q.x) >= b[2] || Math.max(p.y, q.y) <= b[1] || Math.min(p.y, q.y) >= b[3])
+                        continue;
+                    const side = (x, y) => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x),
+                        s = [side(b[0], b[1]), side(b[2], b[1]), side(b[2], b[3]), side(b[0], b[3])];
+                    if (Math.min(...s) < 0 && Math.max(...s) > 0)
+                        return true;
+                }
+            return false;
+        }
+        // A boolean that has to come out: an answer that does not close, or is larger or smaller than it can be, two edges
+        // running too nearly together to tell apart, is asked again a hair to one side. null when none does.
+        function ringsSure(A, B, op) {
+            const b = ringsBox(A),
+                e = 1e-6 * Math.max(b[2] - b[0], b[3] - b[1]),
+                a = ringsArea(A),
+                c = ringsArea(B),
+                [least, most] = op === 'or' ? [Math.max(a, c), a + c] : op === 'sub' ? [a - c, a] : [0, Math.min(a, c)];
+            for (const hair of [0, 1, -2.3, 5.1]) {
+                const at = hair * e, // (A is the one moved: B may be a clip, kept for the next shape)
+                    R = ringsBoolean(hair ? A.map(r => r.map(p => Object.assign({}, p, { x: p.x - at, y: p.y + 0.62 * at }))) : A, B, op),
+                    left = ringsArea(R);
+                if (!R.torn && left > least - 1e-3 * a && left < most + 1e-3 * a)
+                    return R;
+            }
+            return null;
+        }
+        // What a path of several rings covers by its fill rule, as rings that neither cross nor lie one on another: every
+        // edge is cut where it crosses another, and a piece stays where one side of it is filled and the other is not. null
+        // when no answer closes (ringsSure).
+        function ringsWound(rings, rule) {
+            for (const hair of [1, 7.3, -3.1, 40]) {
+                const R = ringsWoundBy(rings, rule, hair * 1e-7);
+                if (!R.torn)
+                    return R;
+            }
+            return null;
+        }
+        function ringsWoundBy(rings0, rule, hair) {
+            const all = ringsBox(rings0),
+                size = Math.max(all[2] - all[0], all[3] - all[1]) || 1,
+                fills = rule === 'evenodd' ? w => w % 2 !== 0 : w => w !== 0;
+            // each ring grown a hair of its own about its middle, so that rings with an edge in common cross or part
+            const rings = rings0.map((R, i) => {
+                const b = ringsBox([R]),
+                    g = 1 + hair * (1 + (i * 0.6180339887) % 1),
+                    cx = (b[0] + b[2]) / 2,
+                    cy = (b[1] + b[3]) / 2;
+                return R.map(p => ({ x: cx + (p.x - cx) * g, y: cy + (p.y - cy) * g, c: p.c, src: p.src }));
+            });
+            const E = [];
+            for (const R of rings)
+                R.forEach((a, i) => {
+                    const b = R[(i + 1) % R.length];
+                    if (a.x !== b.x || a.y !== b.y)
+                        E.push({ a, b, first: !i, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), cuts: [] });
+                });
+            E.forEach((e, i) => e.i = i);
+            const across = edgeBands(E, 'x');
+            for (const e of E) {
+                const rx = e.b.x - e.a.x,
+                    ry = e.b.y - e.a.y;
+                across.near(e, f => {
+                    if (f.i <= e.i || f.y0 > e.y1 || f.y1 < e.y0)
+                        return;
+                    const qx = f.b.x - f.a.x,
+                        qy = f.b.y - f.a.y,
+                        den = rx * qy - ry * qx;
+                    if (den === 0)
+                        return;
+                    const dx = f.a.x - e.a.x,
+                        dy = f.a.y - e.a.y,
+                        ta = (dx * qy - dy * qx) / den,
+                        tb = (dx * ry - dy * rx) / den;
+                    if (!(ta > 0 && ta < 1 && tb > 0 && tb < 1))
+                        return;
+                    const v = { x: e.a.x + rx * ta, y: e.a.y + ry * ta, c: !!(e.a.c || e.b.c || f.a.c || f.b.c), src: cutSrc(e, ta, f, tb) };
+                    e.cuts.push({ t: ta, v });
+                    f.cuts.push({ t: tb, v });
+                });
+            }
+            const byY = edgeBands(E, 'y'),
+                round = (x, y) => bandsRound(byY, x, y);
+            const from = new Map(),
+                keep = [];
+            let sides = null;
+            for (const e of E) {
+                const pts = [e.a, ...e.cuts.sort((p, q) => p.t - q.t).map(c => c.v), e.b];
+                for (let i = 0; i + 1 < pts.length; i++) {
+                    const p = pts[i],
+                        q = pts[i + 1],
+                        L = Math.hypot(q.x - p.x, q.y - p.y);
+                    if (!(L > 0))
+                        continue;
+                    if (i || e.first || !sides) { // (as it was on the piece before, where no crossing lies between)
+                        const h = Math.min(1e-9 * size, 0.01 * L),
+                            nx = -(q.y - p.y) / L * h,
+                            ny = (q.x - p.x) / L * h,
+                            x = (p.x + q.x) / 2,
+                            y = (p.y + q.y) / 2;
+                        sides = [fills(round(x + nx, y + ny)), fills(round(x - nx, y - ny))];
+                    }
+                    if (sides[0] === sides[1])
+                        continue;
+                    const k = sides[0] ? { a: p, b: q } : { a: q, b: p };
+                    keep.push(k);
+                    from.set(k.a, (from.get(k.a) || []).concat(k));
+                }
+            }
+            const out = [],
+                used = new Set();
+            for (const k of keep) {
+                if (used.has(k))
+                    continue;
+                const R = [];
+                let c = k;
+                while (c && !used.has(c)) {
+                    used.add(c);
+                    R.push(c.a);
+                    c = (from.get(c.b) || []).find(q => !used.has(q)) || (c.b === k.a ? k : null);
+                }
+                if (c !== k)
+                    out.torn = true;
+                if (R.length > 2 && Math.abs(ringArea(R)) > 1e-10 * size * size)
+                    out.push(R);
+            }
+            return out;
+        }
+        // Does a ring cross itself, or one of the rings another?
+        function ringsKnotted(R) {
+            const E = [];
+            for (const r of R)
+                for (let i = 0; i < r.length; i++) {
+                    const a = r[i],
+                        b = r[(i + 1) % r.length];
+                    E.push({ a, b, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) });
+                }
+            E.forEach((e, i) => e.i = i);
+            const across = edgeBands(E, 'x'),
+                s = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+            for (const { a, b, y0, y1, i } of E) {
+                let hit = false;
+                across.near({ a, b }, f => {
+                    if (f.i > i && f.y0 <= y1 && f.y1 >= y0 && f.a !== b && f.b !== a && s(a, b, f.a) * s(a, b, f.b) < 0 && s(f.a, f.b, a) * s(f.a, f.b, b) < 0)
+                        hit = true;
+                });
+                if (hit)
+                    return true;
+            }
+            return false;
+        }
+        // Do the rings of a path leave any doubt what it covers? Two that cross do, and one in another where the rule would not
+        // turn from filled to empty or back. `apart`: rings that will be drawn each as a shape of its own ({ depth, how deep each
+        // is nested }), so two filled ones that only overlap are left as they are.
+        function ringsTangled(R, rule, apart) {
+            const boxes = R.map(r => ringsBox([r])),
+                a = R.map(ringArea),
+                round = a.map(Math.sign), // how often the path goes round what is just inside each ring
+                deep = a.map(() => 0);
+            for (let i = 0; i < R.length; i++)
+                for (let j = 0; j < R.length; j++) {
+                    if (i === j || Math.abs(a[j]) < Math.abs(a[i]) || boxes[i][0] >= boxes[j][2] || boxes[j][0] >= boxes[i][2] || boxes[i][1] >= boxes[j][3] || boxes[j][1] >= boxes[i][3])
+                        continue;
+                    const step = Math.max(1, R[i].length >> 5),
+                        in1 = R[i].filter((_, k) => k % step === 0).map(p => ringContains(p.x, p.y, R[j]));
+                    if (!in1.includes(true))
+                        continue;
+                    if (!in1.includes(false)) {
+                        round[i] += Math.sign(a[j]);
+                        deep[i]++;
+                    } else if (!apart || rule === 'evenodd' || a[i] * a[j] < 0 || apart.depth[i] % 2 || apart.depth[j] % 2)
+                        return true;
+                }
+            return rule !== 'evenodd' && round.some((w, i) => (w !== 0) !== (deep[i] % 2 === 0));
+        }
+        // The part of the rings A inside the rings B: A itself when that is all of it, null when it is none.
+        function ringsMeet(A, B, op) {
+            const b = ringsBox(A),
+                e = 1e-6 * Math.max(b[2] - b[0], b[3] - b[1]);
+            if (!ringsCross(B, [b[0] + e, b[1] + e, b[2] - e, b[3] - e]))
+                return ringsContain((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, B) === (op !== 'sub') ? A : null;
+            if (op === 'sub') { // (what is taken away reaches a hair past an edge the two share, or it would leave a thread there)
+                const [x0, y0, x1, y1] = ringsBox(B),
+                    x = (x0 + x1) / 2,
+                    y = (y0 + y1) / 2;
+                B = B.map(r => r.map(p => Object.assign({}, p, { x: x + (p.x - x) * (1 + 1e-7), y: y + (p.y - y) * (1 + 1e-7) })));
+            }
+            let from = A,
+                R = ringsSure(A, B, op || 'and');
+            if (!R && ringsKnotted(A)) { // a shape that crosses itself is told by what it covers, if it comes to that
+                from = ringsWound(A, A.length > 1 ? 'evenodd' : 'nonzero');
+                R = from && ringsSure(from, B, op || 'and');
+            }
+            const left = R ? ringsArea(R) / ringsArea(from) : 1;
+            return left > 1 - 1e-4 ? A : left > 1e-6 ? R : null;
+        }
+        // The band a line covers: its own width, joins, ends and dashes, as rings. `runs`: its runs of points, each closed or not.
+        function lineBand(runs, line) {
+            const d = line.w / 2,
+                cut = [];
+            for (const { pts, closed } of runs) {
+                if (!line.dash) {
+                    cut.push({ pts, closed });
+                    continue;
+                }
+                const D = line.dash.map(v => v * line.w),
+                    P = closed ? pts.concat([pts[0]]) : pts;
+                let i = 0,
+                    left = (line.dashAt || 0) * line.w;
+                while (left >= D[i % D.length] && i < 1e4)
+                    left -= D[i++ % D.length];
+                left = D[i % D.length] - left;
+                let run = i % 2 ? null : [P[0]];
+                for (let k = 0; k + 1 < P.length && cut.length < 5000; k++) {
+                    const a = P[k],
+                        q = P[k + 1],
+                        L = Math.hypot(q.x - a.x, q.y - a.y);
+                    let s = 0;
+                    while (L - s > left && cut.length < 5000) {
+                        s += left;
+                        const m = { x: a.x + (q.x - a.x) * s / L, y: a.y + (q.y - a.y) * s / L, c: a.c };
+                        if (run)
+                            cut.push({ pts: run.concat([m]), closed: false });
+                        run = run ? null : [m];
+                        left = D[++i % D.length];
+                    }
+                    left -= L - s;
+                    if (run)
+                        run.push(q);
+                }
+                if (run && run.length > 1)
+                    cut.push({ pts: run, closed: false });
+            }
+            const pieces = [],
+                round = !line.join;
+            for (const { pts, closed } of cut) {
+                const B = offsetBand(pts, closed, d, {
+                    limit: round ? 1.05 : line.join === 'bevel' ? 0 : line.miter || 4,
+                    flat: true,
+                    disks: round,
+                    ends: !line.cap,
+                    caps: line.cap === 'square'
+                });
+                for (const pc of B.pieces) {
+                    if (round || !line.cap || pts[0].c)
+                        for (const q of pc)
+                            q.c = true;
+                    pieces.push(pc);
+                }
+            }
+            return pieces.length ? ringsUnionAll(pieces) : [];
+        }
+        // K: what the reader of the file has: the <svg>, the stage, where an element stands (placeOf), the units everything is
+        // told in (root), its outlines (outlinesOf), how see-through its groups are (veilOf), whether it is hidden, and the
+        // size of the page. `of` gives an element's cuts, and `cut` the shapes a shape becomes.
+        function svgCutter(K) {
+            const back = gradBack(K.root),
+                fine = K.size / 6000,
+                known = new Map();
+            const boxesMeet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+            const joined = (A, B) => !A.length || !B.length || !boxesMeet(ringsBox(A), ringsBox(B)) ? A.concat(B) : ringsSure(A, B, 'or') || A.concat(B);
+            // the rings that bound what an element covers
+            const covers = (el, T, rule) => {
+                const R = K.outlinesOf(el, T, true).rings.map(r => ringPoints(r.x, r.y, null, r.smooth, r.ctrl).pts);
+                return (ringsTangled(R, rule) || ringsKnotted(R)) && ringsWound(R, rule) || R;
+            };
+            // rings inside a clip or a mask, less what the clips on them there hide: each on el or a group round it, up to the stage
+            const inner = (R, el, st, T, seen) => {
+                for (let n = el; R.length && n && n !== st.g; n = n.parentNode) {
+                    const id = svgRefOf(getComputedStyle(n).clipPath),
+                        A = id && !seen.includes(id) ? areasOf(n, id, false, T, seen) : null; // (one that names itself is no clip)
+                    if (A)
+                        R = A.length && ringsMeet(R, A[0].rings) || [];
+                }
+                return R;
+            };
+            const clipAreas = (st, T, seen) => {
+                let R = [];
+                for (const el of st.g.querySelectorAll(SVG_DRAWN))
+                    if (!K.hidden(el))
+                        R = joined(R, inner(covers(el, gradAfter(T, K.placeOf(el)), getComputedStyle(el).clipRule), el, st, T, seen));
+                return R.length ? [{ rings: R, v: 1 }] : [];
+            };
+            const maskAreas = (st, T, seen) => {
+                const alpha = /alpha/.test(getComputedStyle(st.el).maskType || st.el.getAttribute('mask-type') || (st.el.getAttribute('style') || '').replace(/^.*mask-type\s*:\s*/, ''));
+                let areas = [];
+                // one more thing painted: over what is there, and seen through where it is see-through
+                const paint = (R, v, solid) => {
+                    if (!R.length || !(solid > 0))
+                        return;
+                    const under = solid > 0.99 ? [] : areas.map(a => ({ rings: ringsMeet(a.rings, R) || [], v: v + (1 - solid) * a.v })).filter(a => a.rings.length);
+                    const same = areas.find(a => solid > 0.99 && Math.abs(a.v - v) < 0.01);
+                    let rest = R;
+                    for (const a of under)
+                        rest = ringsMeet(rest, a.rings, 'sub') || [];
+                    areas = areas.filter(a => a === same || (a.rings = ringsMeet(a.rings, R, 'sub') || []).length).concat(under);
+                    if (same)
+                        same.rings = joined(same.rings, R);
+                    else if (v > 0.004 && rest.length)
+                        areas.push({ rings: rest, v });
+                };
+                const amount = P => { // [how much it shows by, how solid it is]
+                    const [r, g, b, a] = P.grad ? gradAt(P.grad.stops, 0.5) : [...gradRgb(P.color), 1],
+                        o = P.opacity * a;
+                    return [alpha ? o : o * (0.2125 * r + 0.7154 * g + 0.0721 * b) / 255, o];
+                };
+                for (const el of st.g.querySelectorAll(SVG_DRAWN)) {
+                    if (K.hidden(el))
+                        continue;
+                    const M = gradAfter(T, K.placeOf(el)),
+                        P = K.paintsOf(el, M);
+                    if (P.fill)
+                        paint(inner(covers(el, M, getComputedStyle(el).fillRule), el, st, T, seen), ...amount(P.fill));
+                    if (P.line && P.line.w > 0 && !P.line.px) {
+                        const O = K.outlinesOf(el, M, false);
+                        paint(inner(lineBand(runsOf(O.rings, O.opens), P.line), el, st, T, seen), ...amount({ color: P.stroke, opacity: P.line.opacity }));
+                    }
+                }
+                return areas;
+            };
+            const runsOf = (rings, opens) => rings.map(r => ({ r, closed: true })).concat(opens.map(r => ({ r, closed: false }))).map(({ r, closed }) => {
+                // (sampled only as finely as the curve asks: the band has four corners for every point)
+                const E = exactSegs(r.x, r.y, null, !closed, r.smooth, r.ctrl),
+                    c = E.segs.some(g => g.type !== 'L'),
+                    pts = [{ x: E.start.x, y: E.start.y, c }];
+                for (const g of E.segs) {
+                    const { x, y } = pts[pts.length - 1];
+                    if (g.type === 'C') {
+                        const bend = Math.max(Math.hypot(x - 2 * g.c1x + g.c2x, y - 2 * g.c1y + g.c2y), Math.hypot(g.c1x - 2 * g.c2x + g.x, g.c1y - 2 * g.c2y + g.y)),
+                            n = Math.max(2, Math.min(64, Math.ceil(Math.sqrt(0.75 * bend / fine))));
+                        for (let q = 1; q < n; q++) {
+                            const t = q / n,
+                                u = 1 - t;
+                            pts.push({ x: u * u * u * x + 3 * u * u * t * g.c1x + 3 * u * t * t * g.c2x + t * t * t * g.x, y: u * u * u * y + 3 * u * u * t * g.c1y + 3 * u * t * t * g.c2y + t * t * t * g.y, c });
+                        }
+                    }
+                    pts.push({ x: g.x, y: g.y, c });
+                }
+                const end = pts[pts.length - 1];
+                if (closed && pts.length > 1 && Math.hypot(end.x - E.start.x, end.y - E.start.y) < 1e-9 * K.size)
+                    pts.pop();
+                return { pts, closed };
+            });
+            // the areas one clip or mask leaves to the element el that names it, in the file's units; null when it cuts nothing
+            // (into: el stands on the stage itself, and into lays it where it is wanted; seen: the clips it is already in)
+            const areasOf = (el, id, isMask, into, seen = []) => {
+                const st = K.stage.get(id);
+                if (!st || (st.el.localName === 'mask') !== isMask || st.g.querySelector('text, image, foreignObject'))
+                    return null;
+                seen = seen.concat(id);
+                const P = into ? gradAfter(into, K.placeOf(el)) : K.placeOf(el),
+                    boxed = (a, d) => ((st.el.getAttribute(a) || d) === 'objectBoundingBox'),
+                    B = el.getBBox(),
+                    inBox = [B.width, 0, 0, B.height, B.x, B.y];
+                let T = boxed(isMask ? 'maskContentUnits' : 'clipPathUnits', 'userSpaceOnUse') ? gradAfter(P, inBox) : P;
+                const own = !isMask && st.el.transform && st.el.transform.baseVal.consolidate();
+                if (own)
+                    T = gradAfter(T, [own.matrix.a, own.matrix.b, own.matrix.c, own.matrix.d, own.matrix.e, own.matrix.f]);
+                T = gradAfter(T, back); // (a thing on the stage stands in the root's units)
+                if (!isMask) {
+                    const C = clipAreas(st, T, seen),
+                        on = svgRefOf(st.el.getAttribute('clip-path') || st.el.style.clipPath), // a clip that is clipped itself
+                        A = on && !seen.includes(on) && C.length ? areasOf(el, on, false, into, seen) : null;
+                    return !A ? C : A.length ? [{ rings: ringsMeet(C[0].rings, A[0].rings) || [], v: 1 }].filter(a => a.rings.length) : [];
+                }
+                // a mask has a frame, outside which nothing shows
+                const units = boxed('maskUnits', 'objectBoundingBox'),
+                    F = ['x', 'y', 'width', 'height'].map((k, i) => {
+                        const s = (st.el.getAttribute(k) || ['-10%', '-10%', '120%', '120%'][i]).trim(),
+                            v = parseFloat(s);
+                        return units ? (/%$/.test(s) ? v / 100 : v) : st.el[k].baseVal.value;
+                    }),
+                    Q = units ? gradAfter(P, inBox) : P,
+                    frame = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => {
+                        const x = F[0] + i * F[2],
+                            y = F[1] + j * F[3];
+                        return { x: Q[0] * x + Q[2] * y + Q[4], y: Q[1] * x + Q[3] * y + Q[5], c: false };
+                    });
+                return maskAreas(st, T, seen).map(a => ({ v: a.v, rings: ringsMeet(a.rings, [frame]) })).filter(a => a.rings);
+            };
+            const cutsOf = el => { // its own, and those of every group it is in
+                if (!el || !el.getBBox || el.contains(K.host))
+                    return [];
+                if (!known.has(el)) {
+                    const cs = getComputedStyle(el),
+                        clip = svgRefOf(cs.clipPath),
+                        mask = svgRefOf(cs.maskImage) || svgRefOf(cs.mask) || svgRefOf(el.getAttribute('mask'));
+                    known.set(el, [clip && areasOf(el, clip, false), mask && areasOf(el, mask, true)].filter(Boolean).concat(cutsOf(el.parentNode)));
+                }
+                return known.get(el);
+            };
+            // is a point inside the rings, or within d of being?
+            const holds = (R, p, d) => {
+                const { y } = ringsEdges(R, 1, 0);
+                return [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].some(([i, j]) => bandsRound(y, p.x + i, p.y + j) % 2 !== 0);
+            };
+            // what a set of rings comes to under the cuts: its parts, each with how much it shows by
+            const under = (R, cuts) => cuts.reduce((parts, areas) => parts.flatMap(p => areas.map(a => ({ rings: ringsMeet(p.rings, a.rings), v: p.v * a.v })).filter(a => a.rings)), [{ rings: R, v: 1 }]);
+            const outlined = R => ringsToRegions(orientRings(R)).map(g => {
+                const of = r => { // (as the page keeps a combined shape's ring, its arrays plain)
+                        const o = finishBooleanRing(r, fine);
+                        return o && { x: Array.from(o.x), y: Array.from(o.y), smooth: o.smooth, ctrl: o.ctrl || null };
+                    },
+                    ring = of(g.outer);
+                return ring && { ring, holes: g.holes.map(of).filter(Boolean) };
+            }).filter(Boolean);
+            // a path whose rings cross, or lie one in another turned the same way: the shapes it fills, or null when its rings say it themselves
+            const untangled = (rings, dense, rule, apart) => {
+                const tangled = rings.length > 1 && ringsTangled(dense, rule, apart);
+                if (!tangled && (rule === 'evenodd' || !dense.some(r => ringsKnotted([r])))) // (a star drawn in one crossing stroke is solid, where the editor would show holes)
+                    return null;
+                const R = rings.map(r => ringPoints(r.x, r.y, null, r.smooth, r.ctrl).pts),
+                    W = ringsWound(R, rule),
+                    holed = W && !tangled && ringsWound(R, 'evenodd');
+                return W && (tangled || holed && ringsArea(W) > 1.002 * ringsArea(holed)) ? outlined(W) : null;
+            };
+            const page = K.page && [{ rings: [K.page], v: 1 }],
+                offPage = pts => page && pts.some(p => p.x < K.page[0].x - 0.004 * K.size || p.x > K.page[2].x + 0.004 * K.size || p.y < K.page[0].y - 0.004 * K.size || p.y > K.page[2].y + 0.004 * K.size);
+            const cut = (sh, own, lined) => {
+                const by = (o, v) => Math.abs(v - 1) < 1e-6 ? o : Math.round(1e4 * o * v) / 1e4, // (a white is 255 parts of 255, and not quite 1)
+                    seen = (p, v) => p && Object.assign(fillCopy(p), { opacity: by(p.opacity != null ? p.opacity : 1, v) }),
+                    all = [sh.ring, ...sh.holes],
+                    line = sh.line && sh.line.w > 0 ? sh.line : null,
+                    whole = (P, R) => P.length === 1 && P[0].rings === R;
+                if (!own.length && !offPage(sh.ring.x.map((x, i) => ({ x, y: sh.ring.y[i] }))) && !(sh.ring.ctrl || []).some(c => c && offPage([{ x: c[0], y: c[1] }, { x: c[2], y: c[3] }])))
+                    return [sh];
+                const runs = runsOf(sh.open ? [] : all, sh.open ? all : []),
+                    cuts = runs.some(q => offPage(q.pts)) ? own.concat([page]) : own;
+                if (!cuts.length)
+                    return [sh];
+                const R = sh.open ? null : all.map(r => ringPoints(r.x, r.y, null, r.smooth, r.ctrl).pts),
+                    F = sh.fill && R ? under(R, cuts) : [];
+                let L = null, // the line's parts, or how much the whole of it shows by
+                    lv = 0;
+                if (line) {
+                    const b = ringsBox(runs.map(q => q.pts)),
+                        far = line.px ? 0 : line.w / 2 * (line.join === 'miter' && sh.ring.x.length > 2 || line.cap === 'square' ? 1.5 : 1),
+                        box = [{ x: b[0] - far, y: b[1] - far }, { x: b[2] + far, y: b[1] - far }, { x: b[2] + far, y: b[3] + far }, { x: b[0] - far, y: b[3] + far }],
+                        round = [box], // nothing of the clip's edge near it: all in or all out
+                        quick = b[2] - b[0] + far > 0 && b[3] - b[1] + far > 0 ? cuts.map(areas => areas.map(a => ringsCross(a.rings, ringsBox(round)) ? null : ringsContain(b[0], b[1], a.rings) ? a.v : 0)) : [[null]];
+                    if (quick.every(q => !q.includes(null)))
+                        lv = quick.reduce((v, q) => v * q.reduce((s, x) => s + x, 0), 1);
+                    else if (line.px)
+                        lv = runs.some(q => q.pts.some(p => cuts.every(areas => areas.some(a => ringsContain(p.x, p.y, a.rings))))) ? 1 : 0;
+                    else {
+                        const band = lineBand(runs, line),
+                            P = band.length ? under(band, cuts) : [];
+                        // (a hairline that loses no more than the ends of its width, as a chart's do at its frame, is still a line)
+                        if (P.length === 1 && (P[0].rings === band || line.w < 0.004 * K.size && ringsArea(P[0].rings) > 0.97 * ringsArea(band) && runs.every(q => q.pts.every(p => cuts.every(areas => areas.some(a => holds(a.rings, p, line.w / 2)))))))
+                            lv = P[0].v;
+                        else
+                            L = P;
+                    }
+                }
+                if (!L && (!line || lv > 0) && (!sh.fill || whole(F, R)))
+                    return line || sh.fill ? [Object.assign({}, sh, { fill: sh.fill && seen(sh.fill, F[0].v) }, line ? { line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) } : null)] : [];
+                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, line: null, name: sh.name, bare: !!sh.stroke })));
+                const out = !sh.fill ? [] : whole(F, R) ? [Object.assign({}, sh, { fill: seen(sh.fill, F[0].v), stroke: null, line: null, bare: true })] : shapes(F, sh.fill);
+                if (L)
+                    out.push(...shapes(L, Object.assign(fillCopy(lined && lined.grad ? lined : { color: sh.stroke }), { opacity: line.opacity })));
+                else if (line && lv > 0)
+                    out.push(Object.assign({}, sh, { fill: null, line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) }));
+                return out;
+            };
+            return { of: cutsOf, cut, untangled };
+        }
+        const SVG_DRAWN = 'path, rect, circle, ellipse, polygon, polyline, line';
         // (lines: its lines are read too, so what is only a line, two points and nothing between them, is one, whatever fill the
         // file leaves on it; a <line> has black unless told otherwise, and was dropped for it)
-        function parseSvgExact(svgText, lines) {
+        // paged: the file was opened or pasted, so what it draws past its page's edge is cut (a scene keeps it: a thing may wait
+        // there to come in)
+        function parseSvgExact(svgText, lines, paged) {
             const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
             const root = doc.documentElement;
             if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror'))
@@ -28843,21 +29493,20 @@
             try {
                 if (typeof SVGPathElement.prototype.getPathData !== 'function')
                     return null;
+                const stage = svgCutStage(svg); // CLIPS AND MASKS
                 expandUseReferences(svg); // REUSED SHAPES: every copy is a shape of its own (svg-import.js)
                 // where an element stands. getCTM stops at the nearest <svg>, so one inside another is told by the screen,
                 // against a mark that stands in the outer one's own units
                 const mark = svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g')),
-                    placeOf = el => el.nearestViewportElement === svg || !el.nearestViewportElement ? el.getCTM()
-                        : mark.getCTM().multiply(mark.getScreenCTM().inverse()).multiply(el.getScreenCTM());
+                    placeOf = el => {
+                        const m = el === svg ? mark.getCTM() : el.nearestViewportElement === svg || !el.nearestViewportElement ? el.getCTM()
+                            : mark.getCTM().multiply(mark.getScreenCTM().inverse()).multiply(el.getScreenCTM());
+                        return m ? [m.a, m.b, m.c, m.d, m.e, m.f] : [1, 0, 0, 1, 0, 0];
+                    };
                 const shapes = [];
-                for (const el of svg.querySelectorAll('path, rect, circle, ellipse, polygon, polyline, line')) {
-                    if (el.closest('defs, symbol, clipPath, mask, pattern, marker'))
-                        continue;
+                // what an element is painted with: its fill (true for one that is no colour), its line's colour, and its line
+                const paintsOf = (el, M) => {
                     const cs = getComputedStyle(el);
-                    if (cs.visibility !== 'visible' || isShut(el))
-                        continue;
-                    const ctm = placeOf(el);
-                    const M = ctm ? [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] : [1, 0, 0, 1, 0, 0];
                     const num = (v, d) => isFinite(parseFloat(v)) ? parseFloat(v) : d,
                         over = veilOf(el.parentNode),
                         paintOf = (v, o) => { // a colour, or a GRADIENT; true for what is painted with neither (a pattern): an inside, and no colour
@@ -28872,11 +29521,14 @@
                         },
                         filled = paintOf(cs.fill, Math.max(0, Math.min(1, num(cs.opacity, 1) * over * num(cs.fillOpacity, 1)))),
                         lined = paintOf(cs.stroke, 1), // (a line is one colour here: a gradient's middle one)
-                        fill = filled && filled !== true ? filled : null,
                         stroke = lined && lined !== true ? lined.color : null,
-                        painted = !!filled;
-                    if (!painted && !lined)
-                        continue;
+                        line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])), stroke); // A LINE AS ITS FILE DRAWS IT
+                    if (line)
+                        line.opacity *= over * (/^url\(/.test(cs.stroke) ? lined.opacity : 1);
+                    return { fill: filled && filled !== true ? filled : null, stroke, line, painted: !!filled, lined };
+                };
+                // its outlines, carried by M: closed rings and open runs (painted: what is open is shut; pair: but two points with nothing between are a line)
+                const outlinesOf = (el, M, painted, pair) => {
                     const T = (x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
                     const pd = el.getPathData({
                         normalize: true
@@ -28930,7 +29582,7 @@
                     const rings = [],
                         opens = [];
                     for (const sb of subs) {
-                        const closed = (sb.closed || painted) && !(lines && stroke && sb.x.length === 2 && !sb.c[0]);
+                        const closed = (sb.closed || painted) && !(pair && sb.x.length === 2 && !sb.c[0]);
                         let n = sb.x.length;
                         if (n < 2)
                             continue;
@@ -29007,6 +29659,31 @@
                         };
                         (closed ? rings : opens).push(o);
                     }
+                    return { rings, opens };
+                };
+                const root = placeOf(svg),
+                    vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number),
+                    wh = ['width', 'height'].map(k => /%$/.test(svg.getAttribute(k) || '%') ? 0 : parseFloat(svg.getAttribute(k)) || 0),
+                    page = vb.length === 4 && vb[2] > 0 && vb[3] > 0 ? vb : wh[0] > 0 && wh[1] > 0 ? [0, 0, ...wh] : null, // (a file may give none)
+                    k = Math.sqrt(Math.abs(root[0] * root[3] - root[1] * root[2])),
+                    cutter = svgCutter({ svg, host, stage, placeOf, root, outlinesOf, paintsOf, hidden: el => getComputedStyle(el).visibility !== 'visible' || isShut(el),
+                        size: (page ? Math.max(page[2], page[3]) : 1000) * k,
+                        page: paged && page && getComputedStyle(svg).overflow !== 'visible' && [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => {
+                            const x = page[0] + i * page[2], y = page[1] + j * page[3];
+                            return { x: root[0] * x + root[2] * y + root[4], y: root[1] * x + root[3] * y + root[5], c: false };
+                        }) });
+                for (const el of svg.querySelectorAll(SVG_DRAWN)) {
+                    if (el.closest('defs, symbol, clipPath, mask, pattern, marker, [data-svg-cut]'))
+                        continue;
+                    if (getComputedStyle(el).visibility !== 'visible' || isShut(el))
+                        continue;
+                    const M = placeOf(el),
+                        { fill, stroke, line, painted, lined } = paintsOf(el, M);
+                    if (!painted && !lined)
+                        continue;
+                    const cuts = cutter.of(el),
+                        put = sh => shapes.push(...cutter.cut(sh, cuts, lined)),
+                        { rings, opens } = outlinesOf(el, M, painted, lines && stroke);
                     // a filled element's rings nested by containment: inside an even number of
                     // the others an outline, inside an odd number a hole of the one round it
                     const dense = rings.map(r => {
@@ -29026,9 +29703,6 @@
                                 if (parent[i] < 0 || area[j] < area[parent[i]])
                                     parent[i] = j;
                             }
-                    const line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])), stroke); // A LINE AS ITS FILE DRAWS IT
-                    if (line)
-                        line.opacity *= over * (/^url\(/.test(cs.stroke) ? lined.opacity : 1);
                     const name = (el.getAttribute('data-use-id') || el.getAttribute('id') || (el.querySelector('title') && el.querySelector('title').textContent) || '').trim() || null;
                     const style = {
                         fill,
@@ -29036,18 +29710,22 @@
                         line,
                         name
                     };
+                    const plain = fill && !stroke && cutter.untangled(rings, dense, getComputedStyle(el).fillRule, fill.opacity < 1 ? null : { depth });
+                    if (plain)
+                        for (const o of plain)
+                            put(Object.assign(o, { open: false }, style));
                     rings.forEach((r, i) => {
-                        if (depth[i] % 2)
+                        if (depth[i] % 2 || plain)
                             return;
                         const holes = rings.filter((_, j) => depth[j] % 2 && parent[j] === i);
-                        shapes.push(Object.assign({
+                        put(Object.assign({
                             ring: r,
                             holes,
                             open: false
                         }, style));
                     });
                     for (const l of opens)
-                        shapes.push(Object.assign({
+                        put(Object.assign({
                             ring: l,
                             holes: [],
                             open: true
@@ -29082,8 +29760,8 @@
                 W.shift();
             console.warn('scene: ' + msg);
         }
-        function loadSvgExact(svgText, name, append, lines) {
-            const ex = parseSvgExact(svgText, lines);
+        function loadSvgExact(svgText, name, append, lines, paged) {
+            const ex = parseSvgExact(svgText, lines, paged);
             if (ex && lines) // what is only a line of no width is not drawn at all
                 ex.shapes = ex.shapes.filter(sh => sh.fill || !sh.line || sh.line.w > 0);
             if (!ex || !ex.shapes.length)
@@ -29128,7 +29806,7 @@
                 };
                 if (lines)
                     lineFromSvg(sp, sh.line, sc);
-                if (crowded && sh.fill && !sh.stroke) // no outline of the editor's own (NO DEFAULT OUTLINE ON A HELD FILLED SHAPE)
+                if (sh.bare || crowded && sh.fill && !sh.stroke) // no outline of the editor's own (NO DEFAULT OUTLINE ON A HELD FILLED SHAPE)
                     sp.lineWidth = 0;
                 const R = mx(sh.ring.x, sh.ring.y);
                 makeLazy(sp, R.x, R.y, 0, null, {
@@ -29205,9 +29883,10 @@
         // for a file the user opened, unless said otherwise.
         function loadSvg(svgText, name, append, asExact, lines) {
             closeMenu();
-            if (lines === undefined)
+            const paged = lines === undefined;
+            if (paged)
                 lines = !!asExact;
-            if (asExact && state.svgExact && loadSvgExact(svgText, name, append, lines))
+            if (asExact && state.svgExact && loadSvgExact(svgText, name, append, lines, paged))
                 return; // SVG AS EXACT SHAPES
             if (!append)
                 resetSheetView();
