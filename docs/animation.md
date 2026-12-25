@@ -500,6 +500,14 @@ strength or style of its own.
 Of 51 files (flags, plots, an equation), 38 had gold in the SVG saved from them and none has; their pictures were 1.87% off the
 files' own on average and are 1.43%.
 
+## Opening a file saves it
+
+25 Dec 2026 (Tom: "fix the autosave next"). The autosave follows the undo history: each step pushed asks for one, and so do a click, a
+touch and the wheel. Opening a file starts the history again (`resetHistory`) and pushes nothing, so the drawing was saved only by
+the next click or touch, and a reload before one brought back what had been there before it. `resetHistory` asks for a save now. The shape
+a new page starts with is still not saved until something is done with it, nor is the one "new scene" brings, which clears the save last.
+So a file just opened is the user's drawing to a link too, which asks before it takes its place; it used to take it without a word.
+
 ## Clips and masks
 
 25 Dec 2026 (Tom: "yes", to working on them next). A file can hide part of what it draws: a clip shows only what is inside a

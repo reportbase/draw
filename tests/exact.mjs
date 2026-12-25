@@ -373,6 +373,47 @@ T.current = 'clips and masks';
   await cp.close();
 }
 
+/* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
+   before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
+   saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
+T.current = 'opening a file saves it';
+{
+  const ap = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  ap.on('pageerror', e => failures.push(`[opening a file saves it] ${e.message}`));
+  await ap.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    const up = async () => { await ap.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await ap.waitForFunction(() => window.__box, null, { timeout: 60000 }); };
+    const kept = () => ap.evaluate(() => { const s = JSON.parse(localStorage.getItem('tangent.scene.v1') || 'null'); return s && s.subpaths.map(q => q.fill && q.fill.c).join(); });
+    const saves = async (what, want) => { await ap.waitForTimeout(1500); const got = await kept(); if (got !== want) throw new Error(`${what}: ${got} is saved, not ${want}`); };
+    const svg = c => ({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H50V50H10Z" fill="${c}"/></svg>`) });
+    const shown = () => ap.evaluate(() => window.__box.tvfScene().items.map(i => i.fill && i.fill.color).join());
+    await ap.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await up();
+    await saves('a new page', null);
+    await ap.setInputFiles('#fLoad', svg('#cc0000'));
+    await saves('a file', '#cc0000');
+    const [dl] = await Promise.all([ap.waitForEvent('download', { timeout: 30000 }), ap.evaluate(() => document.getElementById('bSaveTvf').click())]), tvf = await readFile(await dl.path());
+    await ap.setInputFiles('#fLoad', svg('#00cc00'));
+    await saves('a second in its place', '#00cc00');
+    await ap.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: tvf });
+    await saves('a .tvf', '#cc0000');
+    await ap.setInputFiles('#fLoad', svg('#0000cc'));
+    await ap.waitForFunction(() => window.__box.tvfScene().items[0].fill.color === '#0000cc', null, { timeout: 10000 });
+    await ap.reload({ waitUntil: 'load' });
+    await up();
+    if (await shown() !== '#0000cc') throw new Error('one opened a moment before the reload came back as ' + await shown());
+    await ap.evaluate(() => document.getElementById('bNewScene').click());
+    await ap.waitForSelector('#confirmScrim.open', { timeout: 5000 });
+    await ap.evaluate(() => document.getElementById('confirmYes').click());
+    await saves('a new scene', null);
+  } catch (e){
+    failures.push(`[opening a file saves it] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} opening a file saves it`);
+  await ap.close();
+}
+
 /* THE EDITOR'S OWN OUTLINE (25 Dec 2026, Tom: "yes, fix the gold outline next"). The gold line round a filled shape that nobody
    gave a line is there to work by, and it went out in every export. It stays on the page and in nothing else: not in the svg,
    the picture or the .tvfs. On the dark ground a black shape has nothing else to be seen by, so it keeps it in a picture with

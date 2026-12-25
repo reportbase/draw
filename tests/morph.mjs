@@ -577,7 +577,7 @@ T.current = 'strokes';
   sp.on('pageerror', e => failures.push(`[strokes] ${e.message}`));
   await sp.route(/fonts\.g/, r => r.abort());
   const before = failures.length, say = v => JSON.stringify(v).slice(0, 400);
-  const ready = async () => { await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await sp.waitForTimeout(700); };
+  const ready = async () => { await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await sp.waitForTimeout(700); if (await sp.evaluate(() => { const on = !!document.querySelector('#confirmScrim.open'); if (on) document.getElementById('confirmYes').click(); return on; })) await sp.waitForTimeout(700); }; // (a link asks before it takes the place of the drawing the page kept)
   const go = async href => { await sp.goto('about:blank'); await sp.goto(href, { waitUntil: 'load' }); await ready(); };
   const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'strokes', play: false, loop: 2, exact: true }, d)))).toString('base64url');
   // the lines as the .tvfs has them, each width a share of the first line's length (or in px)
@@ -659,7 +659,7 @@ T.current = 'dashes';
   dp.on('pageerror', e => failures.push(`[dashes] ${e.message}`));
   await dp.route(/fonts\.g/, r => r.abort());
   const before = failures.length, say = v => JSON.stringify(v).slice(0, 500);
-  const ready = async () => { await dp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await dp.waitForTimeout(700); };
+  const ready = async () => { await dp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await dp.waitForTimeout(700); if (await dp.evaluate(() => { const on = !!document.querySelector('#confirmScrim.open'); if (on) document.getElementById('confirmYes').click(); return on; })) await dp.waitForTimeout(700); }; // (a link asks before it takes the place of the drawing the page kept)
   const go = async href => { await dp.goto('about:blank'); await dp.goto(href, { waitUntil: 'load' }); await ready(); };
   const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'dashes', play: false, loop: 2, exact: true, strokes: true }, d)))).toString('base64url');
   // each line's dashes as the .tvfs has them, in the file's units (its first line is 360 long)
