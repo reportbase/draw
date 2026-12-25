@@ -92,7 +92,7 @@
                 morphTimelineChanged();
             });
             $('btPreview').addEventListener('click', () => {
-                const d = morphTvfScene();
+                const d = morphTvfScene(true);
                 try {
                     localStorage.setItem('tvf-explainer-preview', JSON.stringify(d));
                 } catch (_) {

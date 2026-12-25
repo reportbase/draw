@@ -1145,14 +1145,14 @@
                 };
                 const hex = c => '#' + [c.r, c.g, c.b].map(v => _srgb(Math.max(0, Math.min(1, v))).toString(16).padStart(2, '0')).join('');
                 // the shape as the editor draws it: its fill while fills are shown, and its outline whenever its
-                // width is above 0, in its own colour or the editor's gold (a shape drawn here with no colour of its
-                // own has the gold outline; written without it, a black maple opened as a black blob on the dark page)
+                // width is above 0, in its own colour or the editor's gold (that only where a shape has nothing else to be seen by on
+                // the dark page the link opens on: a black maple was a black blob there; THE EDITOR'S OWN OUTLINE)
                 const defs = gradDefs(M); // GRADIENTS
                 const styleOf = (sp, fill, open) => {
                     const F = !open && state.showFills !== false && fill && fill.color ? 'fill="' + (fill.grad ? defs.url(fill.grad) : fill.color) + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
-                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp ? lineWidthOf(sp) : 0;
+                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !(state.showFills !== false && lineLeftOut(sp, open, true)) ? lineWidthOf(sp) : 0;
                     return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true) + (page ? '' : ' vector-effect="non-scaling-stroke"') : '');
                 };
                 const els = items.map((it, i) => {

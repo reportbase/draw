@@ -5240,7 +5240,7 @@
                 px = page ? pagePx() : 1,
                 own = src.map(sp => {
                     const w = linePageW(sp) != null ? linePageW(sp) : lineWidthOf(sp) / px;
-                    if (!(w > 0))
+                    if (!(w > 0) || lineGuide(sp)) // (the editor's own outline is no line to blend from)
                         return null;
                     const L = lineStyleOf(sp),
                         d = L.dash ? dashPattern(L.dash, w) : null;
