@@ -338,7 +338,8 @@ file draws it (A LINE AS ITS FILE DRAWS IT in `draw.html`):
 - **Read** from the browser's own computed style (`svgLineOf`), so a width on a group, in a stylesheet or under a transform
   is right; `vector-effect="non-scaling-stroke"` is a width in pixels. Only a file the user opens or pastes: the shapes the
   editor brings, and what the AI draws, are as they were. A shape with a fill and no stroke still gets the editor's outline.
-- **Written** in the SVGs, a `.tvf` (`#meta width`, `cap`, `join`, `strokeOpacity`), a `.tvfs` (papers/tvf.md §2.10) and a
+- **Written** in the SVGs, a `.tvf` (`#meta width`, `cap`, `join`, `strokeOpacity`; for a shape held as leaves too, since later
+  the same day: `tvfPaintInfo` reads them and `tvfLineSet` gives them to the shape), a `.tvfs` (papers/tvf.md §2.10) and a
   scene link. A link that has them says `strokes: true`; one without it opens as it did, every line 2 pixels wide. What
   frames a drawing for a file leaves room for half its widest line (`lineOut`).
 - **Lines that blend** (`run.pens`, `morphPensOf`). Each key of a morph has its own line, and its width, colour and strength

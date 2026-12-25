@@ -706,7 +706,10 @@ would refuse (fewer corners than the table asks for).
 **Tags.** Coordinates are in the leaves' own frame and units, so a reader that
 moves or scales the leaves moves the structure with the same map. Numbers are
 written with 10 significant digits (radii 8). Lists use spaces, `, ` between
-edges, and ` | ` between holes.
+edges, and ` | ` between holes. The tags of the line (`dash` to `join`) may stand on any
+curve document, with structure or with leaves alone, and are then in the leaves' units. The
+drawing tool wrote them only beside structure until 25 December 2026, so a line's width was lost when its
+shape was saved as leaves.
 
 | Tag | Value |
 |---|---|
@@ -1065,7 +1068,8 @@ read back, the curve e²ᵘ is held to 20 dB wrapped, 63 mirrored and 155 by the
 
 ### 2.12 A fill, and a gradient
 
-A curve document may say what fills it: `fill`, a colour, and `fillOpacity`, 0 to 1
+A curve document may say the colour of its line, `stroke` (the rest of the line is in §2.9's
+table), and what fills it: `fill`, a colour, and `fillOpacity`, 0 to 1
 (1 without it). Since 25 December 2026 it may say how the colour changes across the
 shape, in one line beside them:
 

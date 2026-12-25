@@ -329,7 +329,8 @@ T.current = 'shapes used again';
 
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
-   is still there, and the drawing wears it. A colour that is not one is left out. */
+   is still there, and the drawing wears it. A colour that is not one is left out. So is its line, whichever way it is held: its
+   width, dashes, ends, corners and strength, which one held as leaves lost. */
 T.current = 'names and colours';
 {
   const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -340,23 +341,27 @@ T.current = 'names and colours';
     await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
     await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
     const says = ['#meta fill:#cc3322\n#meta fillOpacity:0.500\n#meta stroke:#113355\n#meta name:red box\n#meta note:the one on the left\n', '#meta fill:#22aa66\n#meta fillOpacity:1.000\n#meta name:green\n', '#meta stroke:#8844cc\n#meta name:a line\n'];
+    const pens = ['#meta width:4px\n', '#meta dash:3 1.5\n#meta dashoffset:0.5\n#meta width:0.06\n#meta cap:butt\n#meta join:miter 8\n#meta strokeOpacity:0.400\n', '#meta width:0.05\n#meta cap:square\n'];
     const rows = (x, y) => '0 ' + Array.from({ length: 16 }, (_, k) => x(k).toFixed(4)).join(' ') + '\n0 ' + Array.from({ length: 16 }, (_, k) => y(k).toFixed(4)).join(' ') + '\n';
     const c = k => Math.cos((k + .5) * Math.PI / 8), s = k => Math.sin((k + .5) * Math.PI / 8);
-    const text = 'TVF 16 1 2\n' + says[0] + '#meta exact:polygon\n#meta corners:-1 -0.5 -0.2 -0.5 -0.2 0.5 -1 0.5\n' + rows(k => k < 8 ? -1 : -.2, k => k % 2 - .5)
-      + '\nTVF 16 1 2\n' + says[1] + rows(k => .5 + .3 * c(k), k => .3 * s(k)) + '\nTVF 16 1 2\n' + says[2] + '#meta exact:line\n#meta corners:-1 0.8 1 0.9\n' + rows(k => k < 8 ? -1 : 1, k => k < 8 ? .8 : .9)
-      + '\nTVF 16 1 2\n#meta fill:red" onload="x\n#meta stroke:<b>\n' + rows(k => .5 + .1 * c(k), k => -.6 + .1 * s(k));
+    const text = 'TVF 16 1 2\n' + says[0] + pens[0] + '#meta exact:polygon\n#meta corners:-1 -0.5 -0.2 -0.5 -0.2 0.5 -1 0.5\n' + rows(k => k < 8 ? -1 : -.2, k => k % 2 - .5)
+      + '\nTVF 16 1 2\n' + says[1] + pens[1] + rows(k => .5 + .3 * c(k), k => .3 * s(k)) + '\nTVF 16 1 2\n' + says[2] + pens[2] + '#meta exact:line\n#meta corners:-1 0.8 1 0.9\n' + rows(k => k < 8 ? -1 : 1, k => k < 8 ? .8 : .9)
+      + '\nTVF 16 1 2\n#meta fill:red" onload="x\n#meta stroke:<b>\n#meta width:Infinitypx\n#meta strokeOpacity:2\n#meta cap:"x\n#meta dash:a b\n' + rows(k => .5 + .1 * c(k), k => -.6 + .1 * s(k));
     await sp.setInputFiles('#fLoadTvf', { name: 'named.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await sp.waitForTimeout(800);
     const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bSaveTvf').click())]);
-    const got = (await readFile(await dl.path(), 'utf8')).split(/^(?=TVF )/m).map(b => (b.match(/#meta (fill|fillOpacity|stroke|name|note):.*\n/g) || []).join(''));
+    const back = (await readFile(await dl.path(), 'utf8')).split(/^(?=TVF )/m), of = re => back.map(b => (b.match(re) || []).join('')), got = of(/#meta (fill|fillOpacity|stroke|name|note):.*\n/g), line = of(/#meta (dash|dashoffset|width|cap|join|strokeOpacity):.*\n/g);
     if (JSON.stringify(got) !== JSON.stringify([...says, ''])) throw new Error('opened and saved again: ' + JSON.stringify(got));
+    if (JSON.stringify(line) !== JSON.stringify([...pens, '']) || !back[1].startsWith('TVF 16 ')) throw new Error('their lines, opened and saved again: ' + JSON.stringify(line));
     const [ex] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bExportSvg').click())]);
     const svg = await readFile(await ex.path(), 'utf8');
     if (!/#cc3322/.test(svg) || !/#22aa66/.test(svg) || !/#8844cc/.test(svg) || /onload/.test(svg)) throw new Error('the drawing does not wear the file\'s colours');
+    const W = [...svg.matchAll(/<path [^>]*>/g)].map(m => (/ stroke-width="([^"]*)"/.exec(m[0]) || [])[1] + (/stroke-dasharray/.test(m[0]) ? ' dashed' : '') + (/stroke-opacity="0?\.4/.test(m[0]) ? ' faint' : ''));
+    if (W[0] !== '4' || !/^\d[\d.]* dashed faint$/.test(W[1]) || Math.abs(parseFloat(W[1]) / parseFloat(W[2]) - 1.2) > 0.01) throw new Error('the drawing does not wear the file\'s lines: ' + W);
   } catch (e){
     failures.push(`[names and colours] ${e.message.split('\n')[0]}`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an opened .tvf keeps its names and colours`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an opened .tvf keeps its names, colours and lines`);
   await sp.close();
 }
 
