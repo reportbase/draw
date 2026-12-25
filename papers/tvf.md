@@ -14,6 +14,8 @@
 
 *Revised 24 December 2026, again: the claims about photographs, run on 24 real ones for the first time (§7, "Measured on photographs"). Two held: rows come back exactly, and 30 to 35 dB at the recommended leaf count. Two did not and are withdrawn: looking as good as JPEG at quality 85 to 90, and 1.3 to 1.5 times PNG's size. The gap to Lanczos was not found: the two are level. For photographs §7 now recommends one level, not two. The format is unchanged.*
 
+*Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
+
 This is the tight specification. It supersedes the v22.x working document,
 which accreted iteration logs, extrapolations later withdrawn, and
 interpretive material across dozens of dated revisions. What remains here is
@@ -53,8 +55,8 @@ tighter is more breadth, not depth. TVF also holds **depth**, the levels:
 every octave of a reader's reading held by a whole sweep of its own, the same
 sweep again with its own home, corner and far wall. It does so with no new
 syntax: one ordinary document per sweep, addressed by a `#meta` tag and
-concatenated (§2.8). Where this document says "depth d", "depth-nested" or
-"multi-depth" of a leaf count (§1.1, §1.3, §2.4, §2.7, §9 and the appendix),
+concatenated (§2.8). Where this document says "depth d" or
+"multi-depth" of a leaf count (§1.1, §1.3, §2.7, §9 and the appendix),
 it means doublings of breadth, not depth. In §5.6, "depth" is the distance
 from the viewer.
 
@@ -274,9 +276,20 @@ of Tangent Bridge §2.2. For 2D: row by row, top to bottom. For 3D: outer
 dimension first (frames, then rows, then columns).
 
 This is the only ordering — no progressive, importance-sorted, or plugin
-orderings. Canonical order is depth-nested: the first 2^{d+1} coefficients are
-the depth-d representation of the same signal at lower resolution, so
-progressive rendering comes free from reconstructing prefix subsets.
+orderings. The first part of a file is therefore a piece of the signal, not a
+preview of it: half a row's coefficients are its left half, and an image's first
+rows are its top. A lower resolution is worked out from the whole row, in one of
+two ways:
+
+- **Re-read the row at N/2 leaves** (§5.1, coarsen). Exact for whatever N/2
+  leaves can hold. Finer detail has to be taken off first, or it comes back as
+  false detail.
+- **Take the mean of each neighbouring pair.** No kernel is needed, because the
+  point midway between the two leaves is itself a leaf of the N/2 row. Close,
+  not exact: it softens the finest detail the N/2 row can hold.
+
+What a reader can have early is less precision, not less resolution: a cascade's
+level 0, read alone, is the whole signal at that level's floor (§2.3).
 
 ### 2.5 Concatenability
 
@@ -1323,7 +1336,8 @@ are withdrawn:
 - **Binary format** (v19's 64-byte header / "production binary mode"). TVF is
   text; compactness is gzip/zstd at transport.
 - **Multiple progressive orderings** (v19's four modes). Only canonical
-  positional order remains; progressive rendering comes from prefix subsets.
+  positional order remains; a lower resolution is worked out from the whole row
+  (§2.4).
 - **Consumer-marketing positioning** ("audiophile format for eyes," "infinite
   zoom on 2035 displays"). TVF is interchange, not consumer delivery.
 - **"5–20× gzip" and "TVF.gz beats FLAC by 32%"** — extrapolations validated
