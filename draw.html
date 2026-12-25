@@ -60543,6 +60543,7 @@
             console.log('[TVF LOAD] files:', files.map(f => f.name), append ? '(append)' : '');
             const subpaths = [];
             const sources = [];
+            const isColour = c => typeof c === 'string' && /^[\w#(),.% -]+$/.test(c);
             let editedElsewhere = 0;
             for (const file of files) {
                 let text;
@@ -60577,8 +60578,15 @@
                         source: 'tvf',
                         fromTvf: true,
                         dirty: false,
-                        gname: sp.gname || null,
-                        note: sp.note || null,
+                        // WHAT THE FILE SAYS OF THE SHAPE beside its leaves (25 Dec 2026): its colours were dropped
+                        // here and its name where it is installed, below, so an opened file kept neither, and
+                        // saving it again lost them from the file. Pasting the same text always kept both.
+                        // The name is cleaned as an opened SVG's is, and a colour has to look like one: it is
+                        // written as it stands into an exported SVG.
+                        fill: sp.fill && isColour(sp.fill.color) ? sp.fill : null,
+                        stroke: isColour(sp.stroke) ? sp.stroke : null,
+                        gname: cleanGroupName(sp.gname) || null,
+                        note: cleanNote(sp.note) || null,
                     });
                 }
                 sources.push(file.name);
@@ -60613,6 +60621,8 @@
                         dirty: false,
                         fill: sp.fill || null,
                         stroke: sp.stroke || null,
+                        gname: sp.gname || null,
+                        note: sp.note || null,
                     });
                     if (sp._ex)
                         tvfMakeExact(state.subpaths[state.subpaths.length - 1], sp._ex, sp._readX, sp._readY);
@@ -60688,6 +60698,8 @@
                 dirty: false,
                 fill: sp.fill || null,
                 stroke: sp.stroke || null,
+                gname: sp.gname || null,
+                note: sp.note || null,
             }));
             state.N = firstN;
             subpaths.forEach((sp, i) => {
