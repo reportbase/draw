@@ -779,8 +779,13 @@
                     const doc = new DOMParser().parseFromString(svgs[k].text, 'image/svg+xml'), root = doc.documentElement;
                     if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror'))
                         return { error: svgs[k].name + ' is not an svg the page can read' };
-                    if (root.querySelector('use, image, foreignObject'))
-                        return { error: svgs[k].name + ' has a <use>, an <image> or a <foreignObject>, which a beat cannot morph: turn them into paths first' };
+                    if (root.querySelector('image, foreignObject'))
+                        return { error: svgs[k].name + ' has an <image> or a <foreignObject>, which a beat cannot morph: turn them into paths first' };
+                    try {
+                        expandUseReferences(root); // each copy is a shape of its own, with its own partner (svg-import.js)
+                    } catch (e) {
+                        return { error: svgs[k].name + ': ' + e.message };
+                    }
                     const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
                     const box = vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0 ? vb
                         : [0, 0, parseFloat(root.getAttribute('width')) || 1000, parseFloat(root.getAttribute('height')) || 1000];
@@ -795,7 +800,8 @@
                         if (el.closest(SKIP))
                             continue;
                         const t = el.querySelector('title');
-                        const name = (el.getAttribute('id') || (t && t.textContent) || '').trim().replace(/\|/g, '/');
+                        const name = (el.getAttribute('data-use-id') || el.getAttribute('id') || (t && t.textContent) || '').trim().replace(/\|/g, '/');
+                        el.removeAttribute('data-use-id');
                         el.setAttribute('id', 'tvfb|' + k + '|' + (j++) + '|' + name);
                     }
                     for (const el of root.querySelectorAll('text'))

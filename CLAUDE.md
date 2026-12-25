@@ -37,7 +37,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   it declares its names (and `REF_SAMPLES`, which the editor reads too) as globals, and reads
   `tvf` from the library when called. The exact importer (`parseSvgExact`, `loadSvgExact`) is
   the editor's own and stays in the page; it takes a file of any number of shapes (25 Dec 2026, Tom: "Work on the
-  150-shape limit next"; `docs/animation.md`, Big drawings), and leaves one with a `<use>` to the older importer. `npm test` fails if `draw.html` grows its own copy. Both importers put the
+  150-shape limit next"; `docs/animation.md`, Big drawings), and draws every copy a `<use>` asks for as a shape of its own
+  (`expandUseReferences`, in this file, for both importers and 3d's copy; Shapes used again, there). `npm test` fails if `draw.html` grows its own copy. Both importers put the
   file's elements in the page to measure them, so `svgInert` first takes out its scripts, handlers and HTML (25 Dec 2026):
   an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its

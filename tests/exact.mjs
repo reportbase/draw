@@ -208,6 +208,52 @@ T.current = 'a big drawing';
   await sp.close();
 }
 
+/* SHAPES USED AGAIN (25 Dec 2026, Tom: "yes, work on reused shapes next"). A <use> draws a shape once more, and a file with
+   one opened as leaves, its copies without the colours the <use> gave them. Each copy is an exact shape of its own now: its
+   own name and colours, a copy inside a copy, a symbol fitted to its size, one that points at itself or stands in a clip
+   drawing nothing; with it a page inside the page, the see-through of a group, the current colour (black, not the
+   editor's own) and the empty foreignObject Illustrator writes. The older reader gives the copies the same colours, and
+   a file that asks for billions of copies is refused with the drawing left as it was. */
+T.current = 'shapes used again';
+{
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[shapes used again] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const page = s => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100">${s}</svg>`;
+    const load = async s => { await sp.setInputFiles('#fLoad', { name: 'used.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(page(s)) }); await sp.waitForTimeout(1000); };
+    const saved = async () => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bSaveTvf').click())]); return blocksOf(await readFile(await dl.path(), 'utf8')); };
+    const tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-';
+    await load('<defs><path id="m" d="M0 0H10V10H0Z"/><g id="pair"><use href="#m"/><use href="#m" x="20" fill="#0000ff"/></g>'
+      + '<symbol id="s" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M0 0H10V10H0Z"/></symbol><clipPath id="c"><use href="#m"/></clipPath></defs>'
+      + '<use id="one" href="#m" x="10" y="20" style="fill:#ff0000"/><use xlink:href="#pair" y="50" fill="#00ff00" opacity=".5"/><use href="#s" x="100" width="50" height="60"/>'
+      + '<svg x="160" width="40" height="40" viewBox="0 0 4 4"><path d="M0 0H4V4H0Z" fill="#ffff00"/></svg><g id="loop"><use href="#loop"/></g><use href="#gone"/><foreignObject width="1" height="1"/>');
+    const B = await saved(), box = b => { const v = tag(b, 'corners').split(' ').map(Number), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.max(...Y), Math.max(...X) - Math.min(...X)]; };
+    const u = box(B[0])[2] / 10, at = B.map(b => { const [x, y, w] = box(b), o = box(B[0]); return [Math.round((x - o[0]) / u) + 10, Math.round((o[1] - y) / u) + 20, Math.round(w / u)].join(' '); });
+    const said = B.map((b, i) => [at[i], tag(b, 'name'), tag(b, 'fill'), +tag(b, 'fillOpacity') || '-', tag(b, 'stroke')].join(' '));
+    const want = ['10 20 10 one #ff0000 1 -', '0 50 10 m #00ff00 0.5 -', '20 50 10 m #0000ff 0.5 -', '100 5 50 - - - #000000', '160 0 40 - #ffff00 1 -'];
+    if (said.join('|') !== want.join('|')) throw new Error('the copies: ' + JSON.stringify(said));
+    const flip = on => sp.evaluate(on => { const t = document.getElementById('tSvgExact'); t.checked = on; t.dispatchEvent(new Event('change')); }, on);
+    await flip(false);
+    await load('<defs><path id="m" d="M0 0H10V10H0Z"/></defs><use href="#m" fill="#ff0000"/><use href="#m" x="20" style="fill:#00ff00"/>');
+    await flip(true);
+    const old = await saved();
+    if (old.map(b => tag(b, 'fill')).join() !== '#ff0000,#00ff00') throw new Error('read the older way: ' + old.map(b => tag(b, 'fill')).join());
+    let bomb = '<g id="l0"><path d="M0 0H9V9Z"/></g>';
+    for (let i = 1; i < 11; i++) bomb += `<g id="l${i}">${`<use href="#l${i - 1}" x="1"/>`.repeat(10)}</g>`;
+    await load(bomb);
+    await sp.waitForFunction(() => /too many copies/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+    if ((await saved()).length !== 2) throw new Error('a file refused for its copies changed the drawing');
+  } catch (e){
+    failures.push(`[shapes used again] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} shapes used again are shapes of their own`);
+  await sp.close();
+}
+
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
    is still there, and the drawing wears it. A colour that is not one is left out. */

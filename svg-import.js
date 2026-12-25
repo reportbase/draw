@@ -33,8 +33,8 @@ const REF_SAMPLES = 768;
         //   1. Mount the loaded SVG offscreen so the browser's geometry APIs
         //      (getTotalLength, getPointAtLength, getCTM) become available.
         //
-        //   2. Expand <use> references in place by deep-cloning the target
-        //      element and applying the use's own x/y/transform. SVGs from
+        //   2. Expand <use> references in place, each a copy of its target
+        //      with the use's own place and paint. SVGs from
         //      icon sets, font glyphs, and many illustration tools put shapes
         //      in <defs> and instantiate them via <use> — without expansion
         //      these are invisible to querySelectorAll('path,...').
@@ -108,87 +108,112 @@ const REF_SAMPLES = 768;
             return false;
         }
 
-        // Expand <use href="#id"> elements in the tree by replacing each with
-        // a deep-cloned copy of its referenced target, wrapped in a <g> that
-        // carries the use's transform (so its position/scaling apply).
-        //
-        // Iterates until no new <use> appears, in case the referenced content
-        // itself contains nested <use> elements. Bounded by a depth counter
-        // to defend against cyclic references (which are invalid but possible).
+        // EVERY COPY A FILE DRAWS (25 Dec 2026, Tom: "yes, work on reused shapes next"). A <use href="#id"> draws what it
+        // points at once more, where it stands, and a shape is read where it is drawn. So each <use> that draws is replaced,
+        // in the tree given, by a <g> with a copy of its target in it, and a <use> in the copy the same way.
+        //   What the <use> says of itself goes on the <g>: its transform, and its fill, line, class and style, which the
+        //     copy inherits as it does in the browser. (Until that day they were dropped, and with them the colour of
+        //     every marker in a chart, which is often written nowhere else.)
+        //   A <symbol> or an <svg> has a page of its own (viewBox), fitted into the width and height the <use> gives.
+        //   A copy keeps its ids, for a stylesheet that colours by them, and has the <use>'s own beside them where the
+        //     two are one shape (data-use-id): that is the name of this copy.
+        //   Targets are read from the file as it came, never from a tree half filled. A <use> that points at itself, at
+        //     nothing here or outside the file draws nothing, and one in a <defs>, a clip or a mask is left alone.
+        // A file of a few lines can ask for billions of copies, each level using the last ten times over: past
+        // USE_COPIES_MAX elements it is refused, by an error, before the page is made to build them.
+        const USE_COPIES_MAX = 200000;
+        const USE_HANDS_ON = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-opacity', 'stroke-width', 'stroke-linecap',
+            'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'color', 'visibility', 'opacity', 'display'];
+
         function expandUseReferences(svgRoot) {
-            const SVG_NS = 'http://www.w3.org/2000/svg';
-            const MAX_PASSES = 8; // generous; real depth is rarely > 2
-            for (let pass = 0; pass < MAX_PASSES; pass++) {
-                const uses = svgRoot.querySelectorAll('use');
-                if (uses.length === 0)
+            const live = [...svgRoot.querySelectorAll('use')];
+            if (live.every(isInsideNonRenderingContainer))
+                return;
+            const make = () => document.createElementNS('http://www.w3.org/2000/svg', 'g'),
+                file = svgRoot.cloneNode(true),
+                asked = [...file.querySelectorAll('use')],
+                byId = new Map();
+            for (const el of file.querySelectorAll('[id]'))
+                if (!byId.has(el.id))
+                    byId.set(el.id, el);
+            const page = svgRoot.viewBox && svgRoot.viewBox.baseVal && svgRoot.viewBox.baseVal.width > 0 ? svgRoot.viewBox.baseVal
+                : { width: useLength(svgRoot, 'width', 0), height: useLength(svgRoot, 'height', 0) };
+            const usesOf = el => [...(el.localName === 'use' ? [el] : []), ...el.querySelectorAll('use')];
+            const saying = (g, el, but) => { // what an element says of itself, but for its place
+                for (const a of el.attributes)
+                    if (!but.test(a.localName))
+                        g.setAttributeNS(a.namespaceURI, a.name, a.value);
+            };
+            // a stylesheet's rule for every `use`, or every `g`, would miss the <g> or find it: there, what the <use> came to
+            // is written on it
+            const named = [...svgRoot.querySelectorAll('style')].some(s => /(^|[\s,>+~}])(use|g)(?![\w-])/.test(s.textContent));
+            let made = 0;
+            const fill = (use, from, inside) => { // (from: the same <use> in the file as it came)
+                const ref = (use.getAttribute('href') || use.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || use.getAttribute('xlink:href') || '').trim(),
+                    target = ref[0] === '#' ? byId.get(ref.slice(1)) : null;
+                if (!target || inside.includes(target) || target.contains(from) || isInsideNonRenderingContainer(use))
                     return;
-                let didExpand = false;
-                for (const use of uses) {
-                    // Resolve href (SVG 2 'href' or legacy xlink:href)
-                    let href = use.getAttribute('href');
-                    if (!href)
-                        href = use.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-                    if (!href)
-                        href = use.getAttribute('xlink:href');
-                    if (!href || href[0] !== '#')
-                        continue; // external refs not supported
-                    const id = href.slice(1);
-                    // Look up the target. querySelector with [id="..."] is more reliable
-                    // than getElementById on cloned subtrees that aren't in document scope.
-                    const target = svgRoot.querySelector('[id="' + cssEscapeId(id) + '"]');
-                    if (!target || target === use)
-                        continue;
-                    // Build the replacement: a <g> with the use's transform + position,
-                    // containing a clone of the target element.
-                    const g = document.createElementNS(SVG_NS, 'g');
-                    // Apply x/y as a translate (combined with any existing transform).
-                    const x = parseFloat(use.getAttribute('x') || '0') || 0;
-                    const y = parseFloat(use.getAttribute('y') || '0') || 0;
-                    const useTransform = use.getAttribute('transform') || '';
-                    const transforms = [];
-                    if (useTransform)
-                        transforms.push(useTransform);
-                    if (x !== 0 || y !== 0)
-                        transforms.push(`translate(${x} ${y})`);
-                    if (transforms.length)
-                        g.setAttribute('transform', transforms.join(' '));
-                    // Clone the target. If target is a <symbol> or <svg>, copy its
-                    // children into the wrapper rather than the element itself (the
-                    // wrapper plays the symbol's role). Strip ids from clones so the
-                    // tree doesn't end up with multiple elements sharing an id.
-                    const targetTag = target.nodeName.toLowerCase();
-                    function stripIds(node) {
-                        if (node.nodeType !== 1)
-                            return;
-                        if (node.removeAttribute)
-                            node.removeAttribute('id');
-                        if (node.children)
-                            for (const c of node.children)
-                                stripIds(c);
-                    }
-                    if (targetTag === 'symbol' || targetTag === 'svg') {
-                        for (const c of target.children) {
-                            const clone = c.cloneNode(true);
-                            stripIds(clone);
-                            g.appendChild(clone);
-                        }
-                    } else {
-                        const clone = target.cloneNode(true);
-                        stripIds(clone);
-                        g.appendChild(clone);
-                    }
-                    use.parentNode.replaceChild(g, use);
-                    didExpand = true;
+                made += 1 + target.getElementsByTagName('*').length;
+                if (made > USE_COPIES_MAX)
+                    throw new Error('too many copies: its <use> elements draw more than ' + USE_COPIES_MAX.toLocaleString('en') + ' elements');
+                const g = make(), copy = target.cloneNode(true), inner = usesOf(copy);
+                saying(g, use, /^(x|y|width|height|href)$/);
+                if (named) {
+                    const cs = getComputedStyle(use);
+                    for (const k of USE_HANDS_ON)
+                        if (cs.getPropertyValue(k))
+                            g.style.setProperty(k, cs.getPropertyValue(k));
                 }
-                if (!didExpand)
-                    return;
+                for (const c of [...use.children])
+                    if (/^(title|desc)$/.test(c.localName))
+                        g.appendChild(c);
+                const x = useLength(use, 'x', page.width), y = useLength(use, 'y', page.height);
+                let at = x || y ? `translate(${x} ${y})` : '', what = copy;
+                if (/^(symbol|svg)$/.test(target.localName)) {
+                    const side = (k, all) => use.hasAttribute(k) ? useLength(use, k, all) : target.hasAttribute(k) ? useLength(target, k, all) : all;
+                    at += viewBoxFit(target, side('width', page.width), side('height', page.height));
+                    what = make();
+                    saying(what, target, /^(x|y|width|height|viewBox|preserveAspectRatio)$/);
+                    what.append(...copy.childNodes);
+                } else if (!copy.firstElementChild && (use.id || use.hasAttribute('data-use-id'))) // (a <use> of a <use> hands it on)
+                    copy.setAttribute('data-use-id', use.getAttribute('data-use-id') || use.id);
+                let into = g;
+                if (at) {
+                    into = g.appendChild(make());
+                    into.setAttribute('transform', at);
+                }
+                into.appendChild(what);
+                use.replaceWith(g);
+                usesOf(target).forEach((u, i) => fill(inner[i], u, [...inside, target]));
+            };
+            live.forEach((u, i) => fill(u, asked[i], []));
+        }
+
+        // A length an element gives, in the page's units; a percentage is of `all`.
+        function useLength(el, k, all) {
+            const v = (el.getAttribute(k) || '').trim();
+            if (!v || /^[-+.\de]+(px)?$/i.test(v))
+                return parseFloat(v) || 0;
+            if (/%$/.test(v))
+                return all * (parseFloat(v) || 0) / 100;
+            try {
+                return el[k].baseVal.value;
+            } catch (_) {
+                return parseFloat(v) || 0;
             }
         }
 
-        // Minimal CSS.escape replacement for IDs containing odd characters.
-        // We only use it for selector construction, never for setting IDs.
-        function cssEscapeId(id) {
-            return id.replace(/['"\\\]\[\(\)]/g, '\\$&');
+        // The transform that fits an element's viewBox into w by h, as its preserveAspectRatio says.
+        function viewBoxFit(el, w, h) {
+            const b = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+            if (!(b.length === 4 && b.every(isFinite) && b[2] > 0 && b[3] > 0 && w > 0 && h > 0))
+                return '';
+            const how = el.getAttribute('preserveAspectRatio') || 'xMidYMid meet',
+                k = [w / b[2], h / b[3]];
+            if (!/none/.test(how))
+                k[0] = k[1] = (/slice/.test(how) ? Math.max : Math.min)(...k);
+            const lie = (min, max, spare) => min.test(how) || /none/.test(how) ? 0 : max.test(how) ? spare : spare / 2;
+            return ` translate(${lie(/xMin/, /xMax/, w - k[0] * b[2])} ${lie(/YMin/, /YMax/, h - k[1] * b[3])}) scale(${k[0]} ${k[1]}) translate(${-b[0]} ${-b[1]})`;
         }
 
         // ────────────────────────────────────────────────────────────────────
@@ -744,13 +769,11 @@ const REF_SAMPLES = 768;
             // (correctly) filtered out by the "not rendered" check below. Without
             // expansion, the parser sees no geometry at all on use-heavy SVGs.
             //
-            // We resolve each <use> by finding the target element, deep-cloning
-            // it, applying the use's own x/y/transform, and replacing the <use>
-            // with the clone. Doing this on the cloned tree (not the original)
-            // means we can mutate freely.
-            expandUseReferences(tmpSvg);
-
+            // Each <use> is replaced by a copy of its target (EVERY COPY A FILE DRAWS).
+            // Doing this on the cloned tree (not the original) means we can mutate freely.
             try {
+                expandUseReferences(tmpSvg);
+
                 // Collect all traceable subpaths from all visible elements.
                 // Each entry: { x: Float64Array, y: Float64Array, length: number,
                 //               source: string (tag for status), closed: boolean }
