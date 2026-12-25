@@ -12,6 +12,7 @@
 //   the rest of the bundle (to FORMAT)     gallery/gallery.html     the shape pages
 //   the tile code                          gallery/gallery.html     the shape pages
 //   the .tvf reader (READER_BLOCKS)        gallery/gallery.html     every page that reads a .tvf
+//   a cornered shape's leaves (LEAVES_OF)  tvf-reader.js            the same pages
 //   the animated examples                  gallery/animated.html    gallery/embedded.html
 //   the depth code and WLS_K               draw.html                inspect, depth, standpoint
 //   each page's "N of M" and next link      gallery/index.html       every gallery page, the cards' numbers
@@ -47,7 +48,9 @@ const EX_OPEN = '// >>> copied from animated.html, unchanged: EXAMPLES\n';
 const EX_CLOSE = '// <<< end of EXAMPLES';
 // a page's reader of curve files: how one curve's rows are read, and the reader the bundle ends with. The chart pages
 // carry the bundle too, less of it than the shape pages, so these two are copied by themselves.
-const READER_BLOCKS = ['function curveRows(', 'function fromTVF('];
+const READER_BLOCKS = ['function curveRows(', 'function cornerRows(', 'function fromTVF('];
+// and tvfLeavesOf, the editor's reader's own, with the comment over it, at the margin and above curveRows
+const LEAVES_OF = 'function tvfLeavesOf(', LEAVES_FROM = '// A SHAPE SAVED WITHOUT ITS LEAVES';
 const DEPTH_PAGES = ['inspect.html', 'depth.html', 'standpoint.html'];
 const DEPTH_BLOCKS = ['const DEPTH = (function() {', ...['fmtSig', 'rungOfRow', 'depthToTVF', 'depthFromTVF', 'depthLearnedFacing',
     'depthEnterWhereNeeded', 'wlsSlopeRow', 'wlsSolve', 'depthEnterFlat', 'depthEnterFlatWalls'].map(f => 'function ' + f + '(')];
@@ -105,17 +108,31 @@ export async function sync({ write = true } = {}) {
 
     // the reader of curve files, with the comment over each function, onto every page that has one
     for (const start of READER_BLOCKS) {
-        const doc = s => { const i = s.indexOf(start); return i < 0 ? null : [s.lastIndexOf('/**', i), s.indexOf('\n}\n', i) + 2]; };   // each stands at the margin, and so does its last brace
+        const doc = (s, f = start) => { const i = s.indexOf(f); return i < 0 ? null : [s.lastIndexOf('/**', i), s.indexOf('\n}\n', i) + 2]; };   // each stands at the margin, and so does its last brace
         const a = doc(src);
         if (!a) { problems.push('gallery/gallery.html has no ' + start); continue; }
         const want = src.slice(a[0], a[1]);
         for (const g of [...pages, 'inspect.html']) {
             const p = join(G, g), s = await read(p), b = doc(s);
             if (b && s.slice(b[0], b[1]) !== want) put(p, s.slice(0, b[0]) + want + s.slice(b[1]), 'the .tvf reader');
-            // a page whose reader is from before curveRows: it goes in above
-            else if (!b && start === READER_BLOCKS[0] && s.includes(READER_BLOCKS[1])) {
-                const at = s.lastIndexOf('/**', s.indexOf(READER_BLOCKS[1]));
-                put(p, s.slice(0, at) + want + '\n\n' + s.slice(at), 'the .tvf reader');
+            // a page whose reader is from before one of these: it goes in above the next, or below curveRows
+            else if (!b && start !== READER_BLOCKS[2] && READER_BLOCKS.some(f => s.includes(f))) {
+                const next = s.indexOf(READER_BLOCKS[2]), at = next < 0 ? doc(s, READER_BLOCKS[0])[1] + 1 : s.lastIndexOf('/**', next);
+                put(p, s.slice(0, at) + (next < 0 ? '\n' + want + '\n' : want + '\n\n') + s.slice(at), 'the .tvf reader');
+            }
+        }
+    }
+    {
+        const R = await read(join(ROOT, 'tvf-reader.js')), i = R.indexOf('        ' + LEAVES_FROM), j = R.indexOf('\n        }\n', R.indexOf(LEAVES_OF));
+        if (i < 0 || j < i) problems.push('tvf-reader.js has no ' + LEAVES_OF);
+        else {
+            const want = R.slice(i, j + 10).replace(/^ {8}/gm, '');
+            for (const g of [...pages, 'inspect.html']) {
+                const p = join(G, g), s = await read(p), at = s.indexOf(READER_BLOCKS[0]);
+                if (at < 0) continue;
+                const a = s.indexOf('\n' + LEAVES_FROM) + 1, b = a ? s.indexOf('\n}\n', s.indexOf(LEAVES_OF, a)) + 2 : 0;
+                if (!a) { const top = s.lastIndexOf('/**', at); put(p, s.slice(0, top) + want + '\n\n' + s.slice(top), 'a cornered shape\'s leaves'); }
+                else if (s.slice(a, b) !== want) put(p, s.slice(0, a) + want + s.slice(b), 'a cornered shape\'s leaves');
             }
         }
     }

@@ -83,7 +83,8 @@ const TVF_ROWS = (function () {
         if (m) meta[m[1]] = m[2];
       }
       const ends = known(meta.ends || 'wrap'), L = +((/(?:^|,)\s*L=(\d+)/.exec(meta.cascade || '') || [])[1] || 1);
-      if (!N || !H || !C || !L || H % L) throw new Error(`${H} rows do not make stacks of ${L} levels`);
+      if (!N) throw new Error('a drawn shape saved by its corners, with no rows (papers/tvf.md §2.9); tvf-reader.js reads it');
+      if (!H || !C || !L || H % L) throw new Error(`${H} rows do not make stacks of ${L} levels`);
       for (let r = 0; r < H; r++) for (let c = 0; c < C; c++) {
         if (!next()) throw new Error(`the file ends early, at row ${r} channel ${c}`);
         rows.push(lines[i++].split(/\s+/).map(Number));                // the first number is the row's band (§2.2)

@@ -25,7 +25,7 @@ const load = async (...names) => {                 // several, as a page loads t
   return ctx.module.exports;
 };
 const CORE = await load('tvf-core.js'), t = CORE.tvf;
-const { parseTvfText } = await load('tvf-reader.js');
+const { parseTvfText, tvfLeavesOf } = await load('tvf-reader.js');
 
 const failures = [];
 function step(name, fn){
@@ -200,6 +200,39 @@ step('a miscounted .tvf file: rows that agree are believed over the header, and 
   want(/expected 2 .* got 3/.test(rows('TVF 2 2 1\n0 1 2\n0 4 5 6\n')) && /expected 2 .* got 3/.test(rows('TVF 2 1 1\n0 1 2 3\n')) && /expected 3 .* got 2/.test(rows('TVF 3 2 1\n500 1 2\n600 4 5\n')), 'signal rows that do not');
 });
 
+// A SHAPE SAVED WITHOUT ITS LEAVES (papers/tvf.md §2.9, 25 Dec 2026): a header of 0, and the shape by its corners. Its
+// leaves are worked out from them, and have to lie on the shape. Circles say so without a second way of drawing one.
+const bare = (tags, name = 'x') => `TVF 0 1 2\n#meta name:${name}\n${tags.map(l => '#meta ' + l + '\n').join('')}`;
+step('a shape saved by its corners alone gets its leaves from them, on the shape', () => {
+  const read = (...tags) => parseTvfText(bare(tags)).subpaths[0], round = n => 'corners:' + Array.from({ length: n }, (_, k) => Math.cos(TAU * k / n) + ' ' + Math.sin(TAU * k / n)).join(' ');
+  const off = s => Math.max(...Array.from(s.leafX, (x, i) => Math.abs(Math.hypot(x, s.leafY[i]) - 1)));
+  const sq = read('exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'leafcount:8', 'fill:#cc3322');
+  want(Array.from(sq.leafX, (x, i) => x + ',' + sq.leafY[i]).join(' ') === '0,0 0.5,0 1,0 1,0.5 1,1 0.5,1 0,1 0,0.5', 'a square: ' + Array.from(sq.leafX).join() + ' | ' + Array.from(sq.leafY).join());
+  want(sq.gname === 'x' && sq.fill.color === '#cc3322', 'its name and colour');
+  want(read('exact:polygon', 'corners:0 0 1 0 1 1').leafX.length === 256 && read('exact:polygon', 'corners:0 0 1 0 1 1', 'leafcount:1e12').leafX.length === 256, 'with no count, or a count no drawing has, 256');
+  const S8 = off(read('exact:polygon', round(8), 'smooth:0 1 2 3 4 5 6 7')), k = 4 / 3 * (Math.SQRT2 - 1);
+  want(S8 < 2e-5, 'eight smooth corners on a circle: ' + S8);
+  const C4 = off(read('exact:polygon', 'corners:1 0 0 1 -1 0 0 -1', `curves:0 1 ${k} ${k} 1, 1 ${-k} 1 -1 ${k}, 2 -1 ${-k} ${-k} -1, 3 ${k} -1 1 ${-k}`));
+  want(C4 < 6e-4, 'four curved edges: ' + C4);
+  const R4 = off(read('exact:polygon', 'corners:1 1 -1 1 -1 -1 1 -1', 'radii:1 1 1 1'));
+  want(R4 < 6e-4, 'a square with its corners rounded all the way: ' + R4);
+  const cap = read('exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:9 0 0 0', 'leafcount:4000');   // no further than half way along an edge
+  want(Math.min(...Array.from(cap.leafX, (x, i) => Math.hypot(x - .5, cap.leafY[i] - .5) + (x < .5 && cap.leafY[i] < .5 ? 0 : 9))) > .4995, 'a radius larger than the edge has room for');
+  // an open line's leaves sit where a chord row's do, out along it and back
+  const line = read('exact:line', 'corners:0 0 1 0 1 3', 'leafcount:64'), at = Array.from(line.leafX, (x, i) => x + line.leafY[i]);
+  want(at.every((v, i) => Math.abs(v - at[63 - i]) < 1e-12), 'the way back is not the way out');
+  want(at.slice(0, 32).every((v, i) => { const s = Math.tan((2 * i + 1) * Math.PI / 128); return Math.abs(v - 4 * s * s / (1 + s * s)) < 1e-9; }), 'a line\'s places: ' + at.slice(0, 4));
+  want(read('exact:line', 'corners:0 0 1 0', 'leafcount:7').leafX.length === 7, 'an odd count');
+  const dot = read('exact:line', 'corners:2 3 2 3'); want(dot.leafX.every(x => x === 2) && dot.leafY.every(y => y === 3), 'a line of no length');
+  // it stands among shapes with rows, and what cannot be read is refused, saying why
+  const mixed = parseTvfText('TVF 3 1 2\n0 1 2 3\n0 4 5 6\n\n# --- next subpath ---\n' + bare(['exact:polygon', 'corners:0 0 1 0 1 1', 'leafcount:3'], 'b') + '\n\n# --- next subpath ---\nTVF 3 1 2\n0 7 8 9\n0 1 1 1\n').subpaths;
+  want(mixed.length === 3 && mixed[1].gname === 'b' && Array.from(mixed[2].leafX).join() === '7,8,9', 'among others: ' + mixed.map(s => Array.from(s.leafX).join()).join(' '));
+  const why = text => { try { parseTvfText(text); return ''; } catch (e) { return e.message; } };
+  for (const tags of [[], ['exact:polygon'], ['exact:polygon', 'corners:0 0 1 1'], ['exact:polygon', 'corners:0 0 1'], ['exact:polygon', 'corners:0 0 1 x 1 1'], ['corners:0 0 1 0 1 1'], ['exact:line', 'corners:0 0']]) want(/no corners to make a shape from/.test(why(bare(tags))), 'refuses ' + tags.join(' ') + ': ' + why(bare(tags)));
+  want(/rows follow/.test(why(bare(['exact:polygon', 'corners:0 0 1 0 1 1']) + '\n0 1 2 3\n0 1 2 3\n')), 'rows under a header of 0');
+  want(/bad dimensions/.test(why('TVF 0 2 2\n')) && /bad dimensions/.test(why('TVF 1 1 2\n0 1\n0 1\n')), 'other headers with nothing to read');
+});
+
 // The gallery's pages open from disk as one file, so they read a .tvf with small readers of their own: fromTVF on the
 // shape pages, parseTvf in levels and the inspector, over one curveRows (npm run sync keeps the copies). Until 25 Dec
 // 2026 each cut a row that was longer than the header said, without a word. They are held here to the editor's reader.
@@ -208,7 +241,7 @@ const pageReader = async (page, ...names) => {
   for (const f of names) { const i = src.indexOf('\nfunction ' + f + '('); if (i < 0) throw new Error(`gallery/${page} has no ${f}`); vm.runInNewContext(src.slice(i, src.indexOf('\n}\n', i) + 2), vm.isContext(ctx) ? ctx : vm.createContext(ctx)); }
   return ctx;
 };
-const G1 = await pageReader('gallery.html', 'curveRows', 'fromTVF'), G2 = await pageReader('levels.html', 'curveRows', 'parseTvf'), G3 = await pageReader('inspect.html', 'curveRows', 'parseTvf', 'depthFromTVF');
+const G1 = await pageReader('gallery.html', 'tvfLeavesOf', 'curveRows', 'cornerRows', 'fromTVF'), G2 = await pageReader('levels.html', 'tvfLeavesOf', 'curveRows', 'cornerRows', 'parseTvf'), G3 = await pageReader('inspect.html', 'tvfLeavesOf', 'curveRows', 'cornerRows', 'parseTvf', 'depthFromTVF');
 step('the gallery reads a .tvf as the editor does, right or miscounted, and refuses what it refuses', () => {
   const show = L => L.map(s => Array.from(s[0]).join() + '|' + Array.from(s[1]).join()).join(' ');
   const of = f => { try { return show(f()); } catch (e) { return 'refused: ' + e.message.replace(/^(block|curve) \d+: /, ''); } };
@@ -216,7 +249,9 @@ step('the gallery reads a .tvf as the editor does, right or miscounted, and refu
     'a right file': 'TVF 4 1 2\n#meta name:a\n' + x + y, 'more than the header says': 'TVF 3 1 2\n' + x + y, 'fewer': 'TVF 6 1 2\n' + x + y,
     'x longer than y': 'TVF 4 1 2\n' + x + '9 5 6 7\n', 'y longer, both past the header': 'TVF 3 1 2\n' + x + '9 5 6 7 8 9\n', 'no bands': 'TVF 4 1 2\n500 600 700 800\n10 20 30 40\n',
     'a word': 'TVF 4 1 2\n' + x + '9 5 x 7 8\n', 'a note after': 'TVF 4 1 2\n9 1 2 3 4 # x\n9 5 6 7 8 # y\n', 'mirror': 'TVF 4 1 2\n#meta ends:mirror\n' + x + y, 'chord, miscounted': 'TVF 5 1 2\n#meta ends:chord\n' + x + y,
-    'two curves, each its own count': 'TVF 4 1 2\n#meta ends:chord\n' + x + y + '\n# --- next subpath ---\nTVF 9 1 2\n0 1 2 3\n0 4 5 6\n', 'a bundle': 'TVF 9 2 2\n0 1 2 3\n0 4 5 6\n' + x + y };
+    'two curves, each its own count': 'TVF 4 1 2\n#meta ends:chord\n' + x + y + '\n# --- next subpath ---\nTVF 9 1 2\n0 1 2 3\n0 4 5 6\n', 'a bundle': 'TVF 9 2 2\n0 1 2 3\n0 4 5 6\n' + x + y,
+    'corners alone': bare(['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:0.3 0 0 0.2', 'leafcount:12']), 'a line, then rows': bare(['exact:line', 'corners:0 0 1 0 2 5', 'smooth:1']) + '\n\n# --- next subpath ---\nTVF 4 1 2\n' + x + y,
+    'no corners': bare([]), 'no corners, then a shape': bare([]) + '\n# --- next subpath ---\nTVF 4 1 2\n' + x + y, 'rows under a header of 0': bare(['exact:line', 'corners:0 0 1 0']) + '\n' + x + y };
   for (const [what, text] of Object.entries(files)) {
     const ed = of(() => parseTvfText(text).subpaths.map(s => [s.leafX, s.leafY]));
     for (const [who, got] of [['the paste box', of(() => G1.fromTVF(text).map(s => [s.x, s.y]))], ['levels', of(() => G2.parseTvf(text).curves.map(s => [s.x, s.y]))], ['the inspector', of(() => G3.parseTvf(text).curves.map(s => [s.x, s.y]))]])
@@ -227,6 +262,7 @@ step('the gallery reads a .tvf as the editor does, right or miscounted, and refu
     want(/unknown ends/.test(no('TVF 4 1 2\n#meta ends:<b>\n' + x + y)) && !/</.test(no('TVF 4 1 2\n#meta ends:<b>\n' + x + y)), who + ' on unknown ends: ' + no('TVF 4 1 2\n#meta ends:<b>\n' + x + y));
     want(no('TVF 4 2 2\n' + x + y + x) !== '', who + ' took a file that ends early');
   }
+  want(G2.parseTvf(bare(['exact:line', 'corners:0 0 1 0'], 'a name')).name === 'a name' && G3.parseTvf(bare(['exact:line', 'corners:0 0 1 0'], 'a name')).name === 'a name', 'its name');
   // a depth file's row is alone, and has only its header to agree with
   const depth = row => { try { G3.depthFromTVF('TVF 4 1 1\n#meta type:depth\n#meta address:@\n' + row); return ''; } catch (e) { return e.message; } };
   want(/expected 4 .* got 5/.test(depth('0 1 2 3 4 5\n')) && /expected 4 .* got 3/.test(depth('0 1 2 3\n')), 'a depth row of the wrong length: ' + depth('0 1 2 3 4 5\n'));
