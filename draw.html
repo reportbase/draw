@@ -18389,7 +18389,7 @@
             if (b.name === 'bt-dash') {
                 const sp0 = state.subpaths[selectedIndices().find(i => state.subpaths[i] && state.subpaths[i]._lazy && state.subpaths[i]._lazy.exact)];
                 const d = lineStyleOf(sp0).dash;
-                c.setLineDash(d === 'dash' ? [3, 2.2] : d === 'dot' ? [0.1, 2.6] : []);
+                c.setLineDash(d === 'dash' ? [3, 2.2] : d === 'dot' ? [0.1, 2.6] : d ? [3, 2, 0.1, 2] : []);
                 c.beginPath();
                 c.moveTo(-6.5, 0);
                 c.lineTo(6.5, 0);
@@ -19539,7 +19539,9 @@
         // the corner's arc (the arc's points, and the corner and the next point for arcTo), 'C'
         // a curved edge. A closed outline with no smooth corner starts at the middle of its last
         // edge (so corner 0 can be rounded); with one, at its first smooth corner (never rounded).
-        function exactSegs(X, Y, R, open, S, C) {
+        // (first: the closed outline starts at its first corner, or where that one's arc ends, as an SVG's own does, and as its
+        // dashes are counted from)
+        function exactSegs(X, Y, R, open, S, C, first) {
             const n = X.length,
                 sm = k => !!(S && S[k]);
             const prev = k => (open && k === 0) ? -1 : (k - 1 + n) % n,
@@ -19599,7 +19601,10 @@
                 for (let b = 1; b < n; b++)
                     arrive(b - 1, b);
             } else {
-                if (S)
+                const g0 = first && arcAt(0);
+                if (first)
+                    s0 = 0;
+                if (S && s0 < 0)
                     for (let k = 0; k < n; k++)
                         if (S[k]) {
                             s0 = k;
@@ -19622,8 +19627,8 @@
                         arrive((b - 1 + n) % n, b);
                 } else {
                     start = {
-                        x: X[s0],
-                        y: Y[s0]
+                        x: g0 ? g0.t2x : X[s0],
+                        y: g0 ? g0.t2y : Y[s0]
                     };
                     for (let q = 1; q <= n; q++) {
                         const b = (s0 + q) % n;
@@ -19639,7 +19644,7 @@
         }
         // An exact outline onto a path (Path2D or a context).
         function traceExact(path, X, Y, R, open, S, C) {
-            const E = exactSegs(X, Y, R, open, S, C);
+            const E = exactSegs(X, Y, R, open, S, C, true);
             path.moveTo(E.start.x, E.start.y);
             for (const g of E.segs) {
                 if (g.type === 'L')
@@ -19654,8 +19659,8 @@
         }
         // The same outline as points, each arc sampled every 7.5° or finer and each curved edge
         // in sixteen steps: what the leaves are made from when such a shape turns into leaves.
-        function exactDense(X, Y, R, open, S, C) {
-            const E = exactSegs(X, Y, R, open, S, C);
+        function exactDense(X, Y, R, open, S, C, first) {
+            const E = exactSegs(X, Y, R, open, S, C, first);
             const ox = [E.start.x],
                 oy = [E.start.y];
             let cx = E.start.x,
@@ -19707,7 +19712,7 @@
         // corners as they are when nothing is rounded or smooth; else an arc command (A) at a
         // rounded corner, its sweep the corner's turn (clockwise on screen when the cross
         // product of its two edges is positive), and a cubic (C) along a curved edge.
-        function exactSvgD(X, Y, R, open, S, C) {
+        function exactSvgD(X, Y, R, open, S, C, first) {
             const n = X.length,
                 f = v => v.toFixed(2);
             if (n < 2)
@@ -19718,7 +19723,7 @@
                     d += (k ? 'L' : 'M') + f(X[k]) + ' ' + f(Y[k]) + ' ';
                 return d + (open ? '' : 'Z');
             }
-            const E = exactSegs(X, Y, R, open, S, C);
+            const E = exactSegs(X, Y, R, open, S, C, first);
             d = 'M' + f(E.start.x) + ' ' + f(E.start.y) + ' ';
             for (const g of E.segs) {
                 if (g.type === 'L')
@@ -21208,12 +21213,18 @@
         //   join   its corners, 'miter' or 'bevel' (without one, round), and miter, how far a sharp corner may reach
         //          before it is cut off, in widths (without one, 4)
         // A shape's lineWidth is still a width in screen pixels, and wins over w: whatever sets one has set the line.
+        //
+        // A FILE'S OWN DASHES (25 Dec 2026, Tom: "Work on dashes next"). dash may also be a list, dash and gap by turns, as a
+        // file's stroke-dasharray is, and dashAt how far into it the line starts. Both are in line widths, as the editor's
+        // own dashes are sized, so they hold at any zoom, through a resize and under the width slider.
         function lineStyleOf(sp) {
             const L = sp && sp.lineStyle,
                 o = {
-                    dash: L && (L.dash === 'dash' || L.dash === 'dot') ? L.dash : null,
+                    dash: L && L.dash ? (L.dash === 'dash' || L.dash === 'dot' ? L.dash : dashList(L.dash)) : null,
                     arrows: L && L.arrows >= 1 && L.arrows <= 4 ? L.arrows : 0 // 4: a measure line (exactMeasure)
                 };
+            if (Array.isArray(o.dash) && L.dashAt && isFinite(L.dashAt))
+                o.dashAt = +L.dashAt;
             if (L && (L.cap === 'butt' || L.cap === 'square'))
                 o.cap = L.cap;
             if (L && (L.join === 'miter' || L.join === 'bevel'))
@@ -21270,21 +21281,36 @@
                 return Math.max(most, big * (run.pens ? Math.max(...run.pens.map(p => p.w)) : sp.lineWidth === 0 ? 0 : sp.lineStyle.w) / 2);
             }, 0);
         }
-        // the ends and corners a shape's line is drawn with, given to a canvas
-        function linePen(c, sp) {
-            const L = sp && sp.lineStyle;
-            c.lineCap = L && L.cap || 'round';
+        // the ends and corners a shape's line is drawn with, given to a canvas; and its dashes when its width is given, in
+        // the canvas's units, and then linePenOff once it is drawn
+        function linePen(c, sp, w) {
+            const L = sp && sp.lineStyle,
+                D = w > 0 && L && L.dash ? dashPattern(L.dash, w) : [];
+            c.lineCap = L && !(D.length && L.dash === 'dot') && L.cap || 'round'; // (dots are round)
             c.lineJoin = L && L.join || 'round';
             if (L && L.join === 'miter')
                 c.miterLimit = L.miter || 4; // an SVG's own limit (a canvas starts at 10)
+            if (D.length) {
+                c.setLineDash(D);
+                c.lineDashOffset = (L.dashAt || 0) * w;
+            }
+        }
+        function linePenOff(c, sp) {
+            if (sp && sp.lineStyle && sp.lineStyle.dash) {
+                c.setLineDash([]);
+                c.lineDashOffset = 0;
+            }
         }
         // and in an SVG: the line's attributes, its width given in the file's units. `ends`: the line has ends to be seen
         function lineSvg(sp, width, ends) {
             const L = lineStyleOf(sp),
-                so = strokeOpacityOf(sp);
+                so = strokeOpacityOf(sp),
+                D = L.dash && width > 0 ? dashPattern(L.dash, width) : [],
+                cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
             return `stroke="${sp.stroke || STROKE_DEFAULT}" stroke-width="${width}"` + (so < 1 ? ` stroke-opacity="${so}"` : '')
-            + (ends && L.cap !== 'butt' ? ` stroke-linecap="${L.cap || 'round'}"` : '')
-            + (L.join !== 'miter' ? ` stroke-linejoin="${L.join || 'round'}"` : L.miter ? ` stroke-miterlimit="${L.miter}"` : '');
+            + ((ends || D.length) && cap !== 'butt' ? ` stroke-linecap="${cap}"` : '')
+            + (L.join !== 'miter' ? ` stroke-linejoin="${L.join || 'round'}"` : L.miter ? ` stroke-miterlimit="${L.miter}"` : '')
+            + (D.length ? ` stroke-dasharray="${dashSay(D)}"` + (L.dashAt ? ` stroke-dashoffset="${+(L.dashAt * width).toFixed(3)}"` : '') : '');
         }
         // a shape's width in the units of a file that has `scale` of them to one of the page's: the page's own scaled, a
         // screen width as it is
@@ -21298,11 +21324,11 @@
             const m = /^rgba\(.*,\s*([\d.]+)\)$/.exec(cs.stroke.trim());
             if (!svgColorOf(cs.stroke))
                 return null;
-            let w = parseFloat(cs.strokeWidth);
-            if (/%$/.test(cs.strokeWidth)) { // of the box's diagonal over root 2
-                const vb = el.ownerSVGElement && el.ownerSVGElement.viewBox.baseVal;
-                w *= (vb && vb.width ? Math.hypot(vb.width, vb.height) / Math.SQRT2 : 1000) / 100;
-            }
+            const len = s => { // a length; a percentage is of the box's diagonal over root 2
+                const vb = /%$/.test(s) && el.ownerSVGElement && el.ownerSVGElement.viewBox.baseVal;
+                return parseFloat(s) * (/%$/.test(s) ? (vb && vb.width ? Math.hypot(vb.width, vb.height) / Math.SQRT2 : 1000) / 100 : 1);
+            };
+            let w = len(cs.strokeWidth);
             if (!isFinite(w))
                 w = 1;
             const px = cs.vectorEffect === 'non-scaling-stroke',
@@ -21314,6 +21340,26 @@
                 o.join = cs.strokeLinejoin === 'bevel' ? 'bevel' : 'miter';
             if (o.join === 'miter' && parseFloat(cs.strokeMiterlimit) >= 1 && parseFloat(cs.strokeMiterlimit) !== 4)
                 o.miter = parseFloat(cs.strokeMiterlimit);
+            const D = w > 0 && cs.strokeDasharray && cs.strokeDasharray !== 'none' ? dashList(cs.strokeDasharray.split(/[\s,]+/).map(len)) : null;
+            if (D) { // A FILE'S OWN DASHES, in widths
+                const all = D.reduce((a, b) => a + b, 0),
+                    long = el.getTotalLength ? el.getTotalLength() : 0,
+                    told = parseFloat(el.getAttribute('pathLength')), // the length the file says its line has, which its dashes are in
+                    u = told > 0 && long > 0 ? long / told : 1;
+                let at = (len(cs.strokeDashoffset) || 0) % all,
+                    i = 0;
+                if (at < 0)
+                    at += all;
+                let left = at;
+                while (left >= D[i] && i < D.length - 1)
+                    left -= D[i++];
+                // a line that is all one dash or all one gap is a file that draws itself on: its line is whole
+                if (px || !(long > 0) || (D[i] - left) * u < 0.995 * long) {
+                    o.dash = D.map(v => v * u / w);
+                    if (at)
+                        o.dashAt = at * u / w;
+                }
+            }
             return o;
         }
         // that line given to a shape, the file's units scaled by k into the page's
@@ -21322,7 +21368,7 @@
                 return;
             const w = l.w * (l.px ? 1 : k);
             sp.lineWidth = !(w > 0) ? 0 : l.px ? w : null;
-            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: { cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w } }));
+            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign(dashNamed(l), { cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w }) }));
             if (l.opacity < 1)
                 sp.strokeOpacity = +l.opacity.toFixed(4);
         }
@@ -21347,8 +21393,15 @@
                 expandUseReferences(svg);
                 let id = 0;
                 for (const el of svg.querySelectorAll('path,polygon,polyline,rect,circle,ellipse,line')) {
-                    const m = el.getCTM();
-                    out[++id] = svgLineOf(el, getComputedStyle(el), m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1);
+                    const m = el.getCTM(),
+                        o = out[++id] = svgLineOf(el, getComputedStyle(el), m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1);
+                    if (o && o.dash && !/z\s*$/i.test(el.getAttribute('d') || '')) { // this way reads an open line shut, and its
+                        const a = el.getPointAtLength(0), // dashes would run back over themselves
+                            long = el.getTotalLength(),
+                            b = el.getPointAtLength(long);
+                        if (Math.hypot(a.x - b.x, a.y - b.y) > long * 1e-3)
+                            o.dash = o.dashAt = null;
+                    }
                 }
             } catch (_) {
                 return [];
@@ -21364,7 +21417,24 @@
                 return [4 * w, 3 * w];
             if (dash === 'dot')
                 return [0.001 * w, 2 * w];
-            return [];
+            return (dashList(dash) || []).map(v => v * w);
+        }
+        // a list of dashes and gaps as it is kept: as many gaps as dashes (an odd list is gone through twice, as a browser goes
+        // through it), or null when it is no such list or leaves no gap
+        function dashList(v) {
+            if (!Array.isArray(v) || !v.length || v.length > 64 || !v.every(q => q >= 0 && isFinite(q)))
+                return null;
+            const D = v.length % 2 ? v.concat(v) : v;
+            return D.some((q, i) => i % 2 && q > 1e-6) ? D : null;
+        }
+        function dashSay(D) {
+            return D.map(v => +v.toFixed(3)).join(' ');
+        }
+        // a line's dashes in widths, by name when they are the editor's own
+        function dashNamed(l) {
+            const D = l.dash,
+                is = (a, b) => D.length === 2 && !l.dashAt && Math.abs(D[0] - a) < 0.02 && Math.abs(D[1] - b) < 0.02;
+            return !D ? { dash: null } : is(4, 3) ? { dash: 'dash' } : is(0, 2) && !l.cap ? { dash: 'dot' } : { dash: D, dashAt: l.dashAt };
         }
         // The arrowheads of an exact line, each three points (tip, left, right), in the units
         // of X and Y: a head len long, pointing along the line where it ends (the curve's own
@@ -21493,13 +21563,34 @@
             for (const sp of sel) {
                 const L = lineStyleOf(sp);
                 L.dash = d;
+                delete L.dashAt;
                 sp.lineStyle = lineStyleMade(L);
                 sp._lazyP2d = null;
+                morphPenSet(sp, { dash: d });
             }
             pushHistory();
             scheduleSave();
             drawAll();
             flashStatus('line: ' + (d || 'solid'));
+        }
+        // the ends (what 'cap') or the corners ('join') of every line selected, set to v, or to round without one
+        function setLineEnds(what, v) {
+            const sel = selectedIndices().map(i => state.subpaths[i]).filter(Boolean);
+            if (!sel.length)
+                return;
+            for (const sp of sel) {
+                const L = lineStyleOf(sp);
+                delete L[what];
+                if (what === 'join')
+                    delete L.miter;
+                if (v)
+                    L[what] = v;
+                sp.lineStyle = lineStyleMade(L);
+            }
+            pushHistory();
+            scheduleSave();
+            drawAll();
+            flashStatus((what === 'cap' ? 'ends: ' : 'corners: ') + ({ butt: 'flat', square: 'square', miter: 'sharp', bevel: 'cut' }[v] || 'round'));
         }
         function stepLineStyle(what) {
             const sel = selectedIndices().map(i => state.subpaths[i]).filter(sp => sp && sp._lazy && sp._lazy.exact && (what === 'dash' || sp._lazy.open));
@@ -21515,9 +21606,11 @@
             : (cur.arrows + 1) % 4;
             for (const sp of sel) {
                 const L = lineStyleOf(sp);
-                if (what === 'dash')
-                    L.dash = next;
-                else
+                if (what === 'dash') {
+                    L.dash = next || null;
+                    delete L.dashAt;
+                    morphPenSet(sp, { dash: L.dash });
+                } else
                     L.arrows = next;
                 sp.lineStyle = lineStyleMade(L);
                 sp._lazyP2d = null;
@@ -28320,13 +28413,16 @@
                 return null;
             return '#' + p.slice(0, 3).map(q => Math.max(0, Math.min(255, Math.round(q))).toString(16).padStart(2, '0')).join('');
         }
-        function parseSvgExact(svgText) {
+        // (lines: its lines are read too, so what is only a line, two points and nothing between them, is one, whatever fill the
+        // file leaves on it; a <line> has black unless told otherwise, and was dropped for it)
+        function parseSvgExact(svgText, lines) {
             const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
             const root = doc.documentElement;
             if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror'))
                 return null;
-            if (root.querySelector('use, image, text, foreignObject'))
-                return null; // the old importer expands these, or they have no outline to read
+            if (root.querySelector(lines ? 'use, foreignObject' : 'use, image, text, foreignObject'))
+                return null; // the old importer expands these, or they have no outline to read (words and pictures, which it
+                             // leaves out too: a chart with its lines read is read here, or they would come out shut)
             const host = document.createElement('div');
             host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden;';
             const svg = document.importNode(svgInert(root), true); // no scripts or handlers (svg-import.js)
@@ -28400,9 +28496,9 @@
                         }
                     }
                     const rings = [],
-                        lines = [];
+                        opens = [];
                     for (const sb of subs) {
-                        const closed = sb.closed || !!fill;
+                        const closed = (sb.closed || !!fill) && !(lines && stroke && sb.x.length === 2 && !sb.c[0]);
                         let n = sb.x.length;
                         if (n < 2)
                             continue;
@@ -28465,7 +28561,7 @@
                             ctrl: hasCtrl(C) ? C : null,
                             smooth: Sm.some(Boolean) ? Sm : null
                         };
-                        (closed ? rings : lines).push(o);
+                        (closed ? rings : opens).push(o);
                     }
                     // a filled element's rings nested by containment: inside an even number of
                     // the others an outline, inside an odd number a hole of the one round it
@@ -28507,7 +28603,7 @@
                             open: false
                         }, style));
                     });
-                    for (const l of lines)
+                    for (const l of opens)
                         shapes.push(Object.assign({
                             ring: l,
                             holes: [],
@@ -28544,7 +28640,7 @@
             console.warn('scene: ' + msg);
         }
         function loadSvgExact(svgText, name, append, lines) {
-            const ex = parseSvgExact(svgText);
+            const ex = parseSvgExact(svgText, lines);
             if (ex && lines) // what is only a line of no width is not drawn at all
                 ex.shapes = ex.shapes.filter(sh => sh.fill || !sh.line || sh.line.w > 0);
             if (ex && ex.shapes.length >= LAZY_MIN_SHAPES)
@@ -39973,16 +40069,9 @@
                             ctx.globalAlpha = _fd * Math.min(1, spSO);
                             // LINE STYLE: dashes, and arrowheads on an exact line
                             const LS = lz.exact ? lineStyleOf(sp) : null;
-                            if (LS && LS.dash) {
-                                ctx.setLineDash(dashPattern(LS.dash, spLW / _worldA));
-                                if (LS.dash === 'dot')
-                                    ctx.lineCap = 'round';
-                            }
+                            linePen(ctx, sp, spLW / _worldA);
                             ctx.stroke(p2);
-                            if (LS && LS.dash) {
-                                ctx.setLineDash([]);
-                                ctx.lineCap = 'butt';
-                            }
+                            linePenOff(ctx, sp);
                             if (LS && LS.arrows === 4 && lz.open) { // A MEASURE LINE's ticks
                                 const mm = exactMeasure(lz.rx, lz.ry, Math.max(6, 2.5 * spLW) / _worldA);
                                 if (mm) {
@@ -40315,6 +40404,7 @@
                     }
                     if (spLW > 0) {
                         ctx.lineWidth = spLW / _worldA;
+                        linePen(ctx, sp, spLW / _worldA);
                         const spSO = (sp.strokeOpacity != null) ? sp.strokeOpacity : 1;
                         if (spSO >= 1)
                             ctx.stroke(p2);
@@ -40324,6 +40414,7 @@
                             ctx.stroke(p2);
                             ctx.globalAlpha = _a1;
                         }
+                        linePenOff(ctx, sp);
                     }
                     if (state.editMode)
                         deferredCircles.push({
@@ -40451,6 +40542,7 @@
                 // fill-only shape is still visibly selectable.
                 if (spLW > 0) {
                     ctx.lineWidth = spLW;
+                    linePen(ctx, sp, spLW);
                     // …and the outline's own alpha, which is a separate number from the fill's.
                     const spSO = (sp.strokeOpacity != null) ? sp.strokeOpacity : 1;
                     if (spSO >= 1)
@@ -40461,6 +40553,7 @@
                         ctx.stroke();
                         ctx.globalAlpha = a;
                     }
+                    linePenOff(ctx, sp);
                 }
 
                 // Gibbs-ringing highlight: overstroke the contaminated boundary arcs in red.
@@ -47463,7 +47556,7 @@
               MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm, morphClipIO, MORPH_CLIP_PRESETS,
               morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor, morphDrawFill, morphCameraOk,
               morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk, morphBeatSpans, morphStopBefore,
-              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphPensTold, morphPenPage,
+              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
               morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
               MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig, morphSpringXform, morphLookTurn,
               morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop, morphSetParent, morphSetPath,
@@ -54100,9 +54193,10 @@
                         Y2 = Float64Array.from(lz2.y, y => half - (y - oy) * scale);
                     // CURVE EDGES: their control points carried into the file's coordinates
                     const svgM = [scale, 0, 0, -scale, half - ox * scale, half + oy * scale];
-                    let d2 = exactSvgD(X2, Y2, R0 ? R0.map(r => r * scale) : null, lz2.open, lz2.smooth, ctrlMapped(lzCtrlBaked(lz2), svgM));
+                    const dashed = !!lineStyleOf(sp2).dash;
+                    let d2 = exactSvgD(X2, Y2, R0 ? R0.map(r => r * scale) : null, lz2.open, lz2.smooth, ctrlMapped(lzCtrlBaked(lz2), svgM), dashed);
                     for (const hl of lzHolesBaked(lz2) || []) // HOLES: more rings of the same path, filled even-odd
-                        d2 += ' ' + exactSvgD(Float64Array.from(hl.x, x => half + (x - ox) * scale), Float64Array.from(hl.y, y => half - (y - oy) * scale), null, false, hl.smooth, ctrlMapped(hl.ctrl, svgM));
+                        d2 += ' ' + exactSvgD(Float64Array.from(hl.x, x => half + (x - ox) * scale), Float64Array.from(hl.y, y => half - (y - oy) * scale), null, false, hl.smooth, ctrlMapped(hl.ctrl, svgM), dashed);
                     return d2;
                 }
                 if (pts.length < 4)
@@ -54200,15 +54294,11 @@
                     // the page draws them.
                     const sw = lineFileW(sp, scale);
                     const so = strokeOpacityOf(sp);
-                    // LINE STYLE: an exact shape's dashes as stroke-dasharray, an exact line's
+                    // LINE STYLE: a shape's dashes as stroke-dasharray (lineSvg), an exact line's
                     // arrowheads as filled triangles beside it, sized by the line as on screen
                     const LS = (sp._lazy && sp._lazy.exact) ? lineStyleOf(sp) : null;
-                    const dashAttr = (LS && LS.dash && sw > 0)
-                    ? ` stroke-dasharray="${dashPattern(LS.dash, sw).map(v => +v.toFixed(3)).join(' ')}"`
-                    : '';
-                    const penOf = LS && LS.dash === 'dot' && LS.cap ? { stroke: sp.stroke, strokeOpacity: sp.strokeOpacity, lineStyle: Object.assign({}, LS, { cap: null }) } : sp; // dots are round
                     const strokeAttr = sw > 0
-                    ? lineSvg(penOf, sw, !!(LS && (LS.dash || sp._lazy.open))) + dashAttr
+                    ? lineSvg(sp, sw, !!(LS && sp._lazy.open))
                     : 'stroke="none"';
                     paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} ${strokeAttr} fill-rule="evenodd"/>`));
                     if (LS && LS.arrows === 4 && sp._lazy.open && sw > 0) { // A MEASURE LINE: its ticks and its length
@@ -54618,7 +54708,7 @@
             if (staticRings.length) {
                 const mapPt = p => ({ x: hx + (p.x - ox) * scale, y: hy - (p.y - oy) * scale });
                 const bits = statics.map((sp, i) => {
-                    const d = sp._lazy ? exactPathD(sp._lazy, mapPt, DP) : ringToPathD(mapRing(staticRings[i]), DP);
+                    const d = sp._lazy ? exactPathD(sp._lazy, mapPt, DP, !!lineStyleOf(sp).dash) : ringToPathD(mapRing(staticRings[i]), DP);
                     if (!d)
                         return '';
                     const title = sp.gname ? `<title>${xmlEsc(sp.gname)}</title>` : '';
@@ -54686,7 +54776,9 @@
             // a run's shape as the loop starts: its line is its first key's there (LINES THAT BLEND), as wide as its motion
             // has it, and has ends to be seen when it is a line or is being drawn on
             const wkOf = (run, t) => morphPenPage(run.sp) ? morphWkAt(run, t) : 1,
-                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }), run.open || morphDrawFactor(run, 0) !== undefined, !!run.pens);
+                dashed = run => run.pens ? !!run.pens[0].d : !!lineStyleOf(run.sp).dash,
+                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens);
+            let masks = 0;
             // a run's animated shape, its animations begun at `begin` (a trail's lag), in `style`
             function shapeMarkup(run, ri, begin, style, inner) {
                 const anim = (attr, vals) => `<animate attributeName="${attr}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${vals}"/>`;
@@ -54700,7 +54792,8 @@
                     io = morphClipIO(run.clip),
                     fadeAnim = io || morphShuts(run) // DRAWINGS OF SEVERAL PIECES: one shut to a point is out of sight
                     ? `<animate attributeName="opacity" calcMode="${io && io.i !== 'fade' && io.o !== 'fade' ? 'discrete' : 'linear'}" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${showTs.map(t => +morphShowFactor(run, t).toFixed(3)).join(';')}"/>` : '';
-                // LINES THAT BLEND: the line's colour, strength and width, each on that schedule where it changes
+                // LINES THAT BLEND: the line's colour, strength, width and dashes, each on that schedule where it changes
+                let widthAnim = '';
                 const penAnim = (() => {
                     const pens = run.pens ? showTs.map(t => morphPenAt(run, t)) : null,
                         wks = morphPenPage(run.sp) ? showTs.map(t => morphWkAt(run, t)) : null,
@@ -54708,15 +54801,23 @@
                         ws = pens || wks ? showTs.map((t, i) => +((pens ? pens[i].w : run.sp.lineStyle.w) * k * (wks ? wks[i] : 1)).toFixed(3)) : [],
                         cs = pens ? pens.map(morphPenHex) : [],
                         as = pens && !begin ? pens.map(p => +p.a.toFixed(3)) : [], // (a trail's strength is its own)
+                        LS = lineStyleOf(run.sp),
+                        ks = i => k * (wks ? wks[i] : 1),
+                        ds = !dashed(run) || !ws.length ? [] : ws.map((w, i) => dashSay(pens ? pens[i].d.map(v => v * ks(i)) : dashPattern(LS.dash, w))),
+                        os = !ds.length ? [] : ws.map((w, i) => +(pens ? pens[i].o * ks(i) : (LS.dashAt || 0) * w).toFixed(3)),
                         moves = v => v.some(q => q !== v[0]);
                     if (!(pens ? pens.some(p => p.w > 0) : lineWidthOf(run.sp) > 0))
                         return '';
-                    return (moves(cs) ? anim('stroke', cs.join(';')) : '') + (moves(as) ? anim('stroke-opacity', as.join(';')) : '') + (moves(ws) ? anim('stroke-width', ws.join(';')) : '');
+                    widthAnim = moves(ws) ? anim('stroke-width', ws.join(';')) : '';
+                    return (moves(cs) ? anim('stroke', cs.join(';')) : '') + (moves(as) ? anim('stroke-opacity', as.join(';')) : '') + widthAnim
+                        + (moves(ds) ? anim('stroke-dasharray', ds.join(';')) : '') + (moves(os) ? anim('stroke-dashoffset', os.join(';')) : '');
                 })();
                 // DRAWING A LINE ON: the outline as a dash as long as the share drawn (pathLength 1), the fill
                 // coming in at the end, and an outline the shape has not got of its own drawn in its fill's
                 // colour and going as the fill comes, as the editor draws it
-                let drawAnim = '';
+                let drawAnim = '',
+                    drawFill = '',
+                    behind = false;
                 const rings = morphCubicRings(run); // HOLES THAT MORPH: each a subpath of its own, under this rule
                 if (rings)
                     style += ' fill-rule="evenodd"';
@@ -54731,13 +54832,27 @@
                         hasLine = sw > 0 && (!!sp.stroke || !fillCol);
                     drawAnim = anim('stroke-dashoffset', fs.map(f => +(1 - f).toFixed(4)).join(';'));
                     if (fillCol)
-                        drawAnim += anim('fill-opacity', fs.map((f, i) => +((clears ? fillsAt[i].opacity : fillA) * morphDrawFill(f)).toFixed(3)).join(';'));
+                        drawFill = anim('fill-opacity', fs.map((f, i) => +((clears ? fillsAt[i].opacity : fillA) * morphDrawFill(f)).toFixed(3)).join(';'));
+                    behind = hasLine && dashed(run);
                     if (!hasLine) {
                         style = style.replace(/ ?stroke="[^"]*"( stroke-[a-z]+="[^"]*")*/, '') + ` stroke="${fillCol || '#d4a052'}" stroke-width="${Math.max(1.5, state.lineWidth || 2)}" stroke-linecap="round" stroke-linejoin="round"`;
-                        drawAnim += anim('stroke-opacity', fs.map(f => +(1 - morphDrawFill(f)).toFixed(3)).join(';'));
+                        drawFill += anim('stroke-opacity', fs.map(f => +(1 - morphDrawFill(f)).toFixed(3)).join(';'));
                     }
-                    style += ' pathLength="1" stroke-dasharray="1 1"';
+                    if (!behind)
+                        style += ' pathLength="1" stroke-dasharray="1 1"';
                 }
+                // the path, given what it is and how that changes. A dashed line drawn on is dashed already, so it is seen
+                // through a mask, the line itself drawn on solid; and its fill is a path of its own, which the mask is not on
+                const pathOf = (d, shapeAnim) => {
+                    if (!behind)
+                        return `<path d="${d}" ${style}>${inner || ''}${shapeAnim}${fillAnim}${penAnim}${fadeAnim}${drawAnim}${drawFill}</path>`;
+                    const id = 'drawn' + (++masks),
+                        noFill = style.replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"');
+                    return `<g>${inner || ''}${fadeAnim}` + (drawFill ? `<path d="${d}" ${style.replace(/ stroke(-[a-z]+)?="[^"]*"/g, '')}>${shapeAnim}${fillAnim}${drawFill}</path>` : '')
+                    + `<mask id="${id}" maskUnits="userSpaceOnUse" x="${-VB}" y="${-VB}" width="${3 * VB}" height="${3 * VB}"><path d="${d}" `
+                    + noFill.replace(/ stroke="[^"]*"/, ' stroke="#fff"').replace(/ stroke-(opacity|dasharray|dashoffset)="[^"]*"/g, '') + ` pathLength="1" stroke-dasharray="1 1">${shapeAnim}${widthAnim}${drawAnim}</path></mask>`
+                    + `<path d="${d}" ${noFill} mask="url(#${id})">${shapeAnim}${penAnim}</path></g>`;
+                };
                 if (G) {
                     const pd = S => run.exact ? cubicsToPathD(S, DP, run.open, rings) : ringToPathD(S, DP),
                         d = pd(G.shapes[0]),
@@ -54745,12 +54860,12 @@
                     const tr = (type, vals, add) => `<animateTransform attributeName="transform" type="${type}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}${add ? ' additive="sum"' : ''} values="${vals}"/>`;
                     return `<g>${tr('translate', G.at.map(c => f1(c.x) + ' ' + f1(c.y)).join(';'))}`
                     + `${G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3) ? tr('rotate', G.deg.map(v => +v.toFixed(2)).join(';'), true) : ''}`
-                    + `<path d="${d}" ${style}>${inner || ''}${shapeAnim}${fillAnim}${penAnim}${fadeAnim}${drawAnim}</path></g>`;
+                    + pathOf(d, shapeAnim) + '</g>';
                 }
                 const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open, rings) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
                 if (ds.length < 2)
                     return '';
-                return `<path d="${ds[0]}" ${style}>${inner || ''}${anim('d', ds.join(';'))}${fillAnim}${penAnim}${fadeAnim}${drawAnim}</path>`;
+                return pathOf(ds[0], anim('d', ds.join(';')));
             }
             const lagBegin = back => ` begin="${(-(dur - back * (bounce ? dur / 2 : dur))).toFixed(3)}s"`;
             const trails = [];
@@ -55118,8 +55233,10 @@
                         lines.push(`#meta holesmooth:${E.holes.map(h => h.smooth ? Array.from(h.smooth).map((v, k) => v ? k : -1).filter(k => k >= 0).join(' ') : '').join(' | ')}`);
                 }
                 const LS = lineStyleOf(subpath); // LINE STYLE
-                if (LS.dash)
-                    lines.push(`#meta dash:${LS.dash}`);
+                if (LS.dash) // by name, or a file's own, in line widths
+                    lines.push(`#meta dash:${Array.isArray(LS.dash) ? LS.dash.map(v => fmtSig(v, 6)).join(' ') : LS.dash}`);
+                if (LS.dashAt)
+                    lines.push(`#meta dashoffset:${fmtSig(LS.dashAt, 6)}`);
                 if (LS.arrows)
                     lines.push(`#meta arrows:${['', 'end', 'both', 'start', 'measure'][LS.arrows]}`);
                 // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
@@ -55558,6 +55675,10 @@
         // …and its stroke (14 Nov 2026, Tom: "1 2", the second the line tool: the ends and the stroke in one tool's
         // strip): null solid, 'dash' dashed, 'dot' dotted (lineStyleOf's dash)
         let dashCfg = null;
+        // …and its ends and corners (25 Dec 2026, Tom: "Work on dashes next"): null round, else lineStyleOf's cap and join
+        let capCfg = null,
+            joinCfg = null;
+        const lineCfg = arrows => lineStyleMade(lineStyleOf({ lineStyle: { dash: dashCfg, arrows, cap: capCfg, join: joinCfg } }));
         // …and how it is drawn (14 Nov 2026, Tom: "1 2 3 5", the third "fold Straight lines into Line"): false, a drag
         // from end to end; true, a PATH, clicked corner by corner, which is the line pen (lineMode) armed from the line
         // tool's strip instead of from a button of its own. The pen's button left the top bar; a path closed on its
@@ -55977,14 +56098,14 @@
                 ctx.save();
                 ctx.strokeStyle = '#ffd479';
                 ctx.lineWidth = 2;
-                ctx.lineCap = 'round';
-                ctx.lineJoin = 'round';
-                ctx.setLineDash(dashPattern(dashCfg, 2));
+                linePen(ctx, { lineStyle: lineCfg(0) }, 2);
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);
                 ctx.lineTo(b.x, b.y);
                 ctx.stroke();
                 ctx.setLineDash([]);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
                 ctx.beginPath();
                 const ux = (b.x - a.x) / L,
                     uy = (b.y - a.y) / L,
@@ -56035,8 +56156,8 @@
                 const wpts = [a, b].map(p => pxToWorld(p.x, p.y, rr.width, rr.height));
                 loadExactShape(wpts, state.subpaths.length > 0, true);
                 const k = state.subpaths.length - 1, sp = state.subpaths[k];
-                if (sp && (arrowCfg || dashCfg)) {
-                    sp.lineStyle = { dash: dashCfg, arrows: arrowCfg }; // a line drawn here, so the editor's own otherwise
+                if (sp && lineCfg(arrowCfg)) {
+                    sp.lineStyle = lineCfg(arrowCfg); // a line drawn here, so the editor's own otherwise
                     sp._lazyP2d = null;
                 }
                 pushHistory();
@@ -56179,8 +56300,8 @@
                 if (window.__strip && window.__strip.mode === 'arrows') {
                     const sp = state.subpaths[state.subpaths.length - 1],
                         ar = isOpen ? arrowCfg : 0;
-                    if (sp && (ar || dashCfg)) {
-                        sp.lineStyle = { dash: dashCfg, arrows: ar };
+                    if (sp && lineCfg(ar)) {
+                        sp.lineStyle = lineCfg(ar);
                         sp._lazyP2d = null;
                         scheduleSave();
                     }
@@ -58885,6 +59006,22 @@
                                 + ' aria-hidden="true"><path d="M10 28h36"' + da + '/></svg>';
                             host.appendChild(b);
                         }
+                        // how it ends and how it turns (25 Dec 2026, Tom: "Work on dashes next"): the line drawn thick, and thin
+                        // inside it where it runs, so the ends say what they add
+                        const PENS = [['cap', '', 'Round ends', 'round'], ['cap', 'butt', 'Flat ends', 'butt'], ['cap', 'square', 'Square ends', 'square'],
+                            ['join', '', 'Round corners', 'round'], ['join', 'miter', 'Sharp corners', 'miter'], ['join', 'bevel', 'Cut corners', 'bevel']];
+                        for (const [what, v, name, css] of PENS) {
+                            const b = document.createElement('button'),
+                                d = what === 'cap' ? 'M15 28h26' : 'M13 41L28 19L43 41';
+                            b.type = 'button';
+                            b.className = 'icon-btn strip-tile';
+                            b.dataset[what] = v;
+                            b.setAttribute('aria-label', name);
+                            b.innerHTML = '<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-line' + what + '="' + css + '"' + (what === 'join' ? ' stroke-miterlimit="9"' : '')
+                                + ' aria-hidden="true"><path d="' + d + '" stroke-width="15" opacity="0.45"/><path d="' + d + '" stroke-width="1.8"/>'
+                                + (what === 'cap' ? '<circle cx="15" cy="28" r="2.6" fill="currentColor" stroke="none"/><circle cx="41" cy="28" r="2.6" fill="currentColor" stroke="none"/>' : '') + '</svg>';
+                            host.appendChild(b);
+                        }
                         for (let n = 0; n < 5; n++) {
                             const b = document.createElement('button');
                             b.type = 'button';
@@ -58916,12 +59053,24 @@
                                 setLineDash(dashCfg); // and what was selected when the tool was opened
                             return;
                         }
+                        for (const what of ['cap', 'join'])
+                            if (b.dataset[what] != null) { // its ends, its corners
+                                if (what === 'cap')
+                                    capCfg = b.dataset.cap || null;
+                                else
+                                    joinCfg = b.dataset.join || null;
+                                if (lineRestyles())
+                                    setLineEnds(what, b.dataset[what] || null);
+                                return;
+                            }
                         arrowCfg = +b.dataset.arrows; // the next line drawn
                         if (lineRestyles())
                             setLineArrows(arrowCfg); // and a line selected when the tool was opened
                     },
                     on: b => b.dataset.how ? (linePath ? 'path' : 'drag') === b.dataset.how
-                        : b.dataset.dash ? (dashCfg || 'solid') === b.dataset.dash : arrowCfg === +b.dataset.arrows },
+                        : b.dataset.dash ? (dashCfg || 'solid') === b.dataset.dash
+                        : b.dataset.cap != null ? (capCfg || '') === b.dataset.cap
+                        : b.dataset.join != null ? (joinCfg || '') === b.dataset.join : arrowCfg === +b.dataset.arrows },
                 build: { btn: 'bBuild',
                     build: host => {
                         for (const f of (__buildPanel && __buildPanel.families ? __buildPanel.families() : [])) {
@@ -60699,7 +60848,7 @@
                             start: 3,
                             measure: 4
                         })[meta.arrows] || 0;
-                        const da = (meta.dash === 'dash' || meta.dash === 'dot') ? meta.dash : null;
+                        const da = (meta.dash === 'dash' || meta.dash === 'dot') ? meta.dash : meta.dash ? meta.dash.trim().split(/\s+/).map(Number) : null;
                         // HOLES: rings of corners, " | " between, and their smooth corners
                         let holes = null;
                         if (!open && meta.holes) {
@@ -60767,6 +60916,7 @@
                             strokeOpacity: meta.strokeOpacity != null && +meta.strokeOpacity >= 0 && +meta.strokeOpacity < 1 ? +meta.strokeOpacity : null,
                             lineStyle: lineStyleMade(lineStyleOf({ lineStyle: {
                                 dash: da,
+                                dashAt: +meta.dashoffset,
                                 arrows: ar,
                                 w: /px$/.test(meta.width || '') ? 0 : +meta.width,
                                 cap: meta.cap,
@@ -63856,9 +64006,12 @@
                 strokeOf = (sp, open) => {
                     const L = lineStyleOf(sp),
                         page = sp.lineWidth == null && L.w > 0,
-                        w = page ? L.w : lineWidthOf(sp);
+                        w = page ? L.w : lineWidthOf(sp),
+                        D = w > 0 && L.dash ? dashPattern(L.dash, w) : [],
+                        cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
                     return w > 0 ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: strokeOpacityOf(sp) },
-                        page ? { widthUnit: 'page' } : {}, open && L.cap !== 'butt' ? { cap: L.cap || 'round' } : {},
+                        page ? { widthUnit: 'page' } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
+                        D.length ? { dash: D.map(v => +v.toPrecision(7)) } : {}, D.length && L.dashAt ? { dashOffset: +(L.dashAt * w).toPrecision(7) } : {},
                         L.join ? { join: L.join } : {}, L.miter ? { miter: L.miter } : {}) : { stroke: null, width: 0 };
                 },
                 n9 = a => Array.from(a, v => +(+v).toPrecision(9)),
@@ -63899,7 +64052,7 @@
                     lag: +r.lag || 0,
                     fx: r.fx && r.fx.kind ? { kind: r.fx.kind, amount: +r.fx.amount } : null,
                     own
-                }, r.sp ? strokeOf(r.pens ? morphPenned(r, 0) : r.sp, r.open) : {});
+                }, r.sp ? strokeOf(r.pens ? morphPenned(r, 0) : r.sp, r.open || !!(r.pens && r.pens[0].d)) : {});
             });
             const P = morphLive.path;
             return {
@@ -63944,7 +64097,7 @@
                 straight: !!r.straight, // STRAIGHT FROM KEY TO KEY
                 trail: r.trail ? { kind: r.trail.kind || '', len: r.trail.len != null ? +r.trail.len : 0.5 } : null,
                 cols: r.cols ? r.cols.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7) })) : null,
-                pens: r.pens ? r.pens.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7) })) : undefined, // LINES THAT BLEND
+                pens: r.pens ? r.pens.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined })) : undefined, // LINES THAT BLEND
                 path: P ? {
                     x: _f32b64(P.src.x),
                     y: _f32b64(P.src.y),
@@ -63976,7 +64129,9 @@
             run.straight = !!o.straight; // STRAIGHT FROM KEY TO KEY
             run.trail = o.trail ? { kind: MORPH_TRAILS.includes(o.trail.kind) ? o.trail.kind : '', len: +o.trail.len } : null;
             run.cols = Array.isArray(o.cols) && o.cols.length === run.keys.length ? o.cols.map(c => ({ r: +c.r, g: +c.g, b: +c.b, a: +c.a })) : null;
-            run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0) })) : null; // LINES THAT BLEND
+            run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0), d: Array.isArray(c.d) ? c.d.map(v => Math.max(0, +v || 0)) : null, o: +c.o || 0 })) : null; // LINES THAT BLEND
+            if (run.pens && !run.pens.every(p => p.d && p.d.length && p.d.length % 2 === 0 && p.d.length === run.pens[0].d.length))
+                run.pens.forEach(p => { p.d = null; });
             if (o.path) {
                 try {
                     const px = _b64f32(o.path.x),

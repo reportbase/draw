@@ -1442,6 +1442,12 @@
                 },
                 pens = morphPensOf(src), // LINES THAT BLEND
                 page = src.some(sp => linePageW(sp) != null);
+            // dashes of no length are nothing but their ends, so a key with those says what the ends are
+            const dots = src.find(sp => lineWidthOf(sp) > 0 && dashPattern(lineStyleOf(sp).dash, 1).some((v, i) => i % 2 === 0 && v < 0.01));
+            if (pens && dots) {
+                const L = lineStyleOf(dots);
+                look.lineStyle = lineStyleMade(Object.assign(lineStyleOf(look), { cap: L.dash === 'dot' ? undefined : L.cap }));
+            }
             if (pens && page !== morphPenPage(look)) // the unit the widths blend in (every pose sets its own)
                 look.lineStyle = lineStyleMade(Object.assign(lineStyleOf(look), { w: page ? Math.max(...pens.map(p => p.w)) : 0 }));
             return {
@@ -2357,8 +2363,8 @@
             K.c = cs;
         }
         // the drawn outline as points, and its centre (by length along it)
-        function exactDenseOf(K) {
-            return exactDense(K.x, K.y, hasRound(K.r) ? K.r : null, false, null, hasCtrl(K.c) ? K.c : null);
+        function exactDenseOf(K, first) {
+            return exactDense(K.x, K.y, hasRound(K.r) ? K.r : null, false, null, hasCtrl(K.c) ? K.c : null, first);
         }
         function exactCentre(K) {
             const D = exactDenseOf(K),
@@ -3711,7 +3717,7 @@
         }
         // an exact shape's outline (and its holes) as svg path data, through mp (world to the file's
         // units): lines, its curve edges' cubics, and each rounded corner's arc as its cubic
-        function exactPathD(lz, mp, dp) {
+        function exactPathD(lz, mp, dp, first) {
             const q = Math.pow(10, dp),
                 f = v => Math.round(v * q) / q,
                 P = (x, y) => {
@@ -3721,7 +3727,7 @@
             const ring = (X, Y, R, open, S, C) => {
                 if (X.length < (open ? 2 : 3))
                     return '';
-                const E = exactSegs(X, Y, R, open, S, C);
+                const E = exactSegs(X, Y, R, open, S, C, first);
                 let d = 'M' + P(E.start.x, E.start.y);
                 for (const g of E.segs) {
                     if (g.type === 'L')
@@ -3774,17 +3780,17 @@
             return d;
         }
         // a run's drawn outline at time u, as points (an exact pose's, or the leaves' curve)
-        function morphHoleRingsAt(run, P) { // a pose's holes, as points
-            return (morphHolesAt(run, P) || []).map(h => exactDense(h.x, h.y, null, false, null, h.ctrl));
+        function morphHoleRingsAt(run, P, first) { // a pose's holes, as points
+            return (morphHolesAt(run, P) || []).map(h => exactDense(h.x, h.y, null, false, null, h.ctrl, first));
         }
-        function morphOutlineAt(run, u) {
+        function morphOutlineAt(run, u, first) { // (first: from its first corner, where a dashed line's dashes start)
             if (run.exact && run.open) { // a line, not a ring
                 const K = morphPoseExact(run, u);
                 return exactDense(K.x, K.y, hasRound(K.r) ? K.r : null, true, null, hasCtrl(K.c) ? K.c : null);
             }
             if (run.exact) {
                 const P = morphPoseExact(run, u);
-                return Object.assign(exactDenseOf(P), { holes: morphHoleRingsAt(run, P) });
+                return Object.assign(exactDenseOf(P, first), { holes: morphHoleRingsAt(run, P, first) });
             }
             const sp = morphTargetOf(run);
             if (!sp)
@@ -3801,7 +3807,7 @@
         // so the end of the window is the shape exactly as it is drawn whole. An arrow's heads come with
         // the last of its line.
         function drawShapeDrawingOn(sp, run, f, fd, w, h) {
-            const O = morphOutlineAt(run, morphLive.t);
+            const O = morphOutlineAt(run, morphLive.t, !!(run.pens ? run.pens[0].d : lineStyleOf(sp).dash));
             if (!O || O.x.length < 2)
                 return;
             const open = !!run.open,
@@ -3840,7 +3846,7 @@
                 ctx.globalAlpha = a;
                 ctx.strokeStyle = col;
                 ctx.lineWidth = lw;
-                linePen(ctx, hasLine ? sp : null);
+                linePen(ctx, hasLine ? sp : null, lw);
                 ctx.beginPath();
                 for (const P of rings) { // each from its own start, as the svg's dash does it
                     ctx.moveTo(P[0].x, P[0].y);
@@ -5038,7 +5044,10 @@
         // and the fill have; or it is null when the keys' lines are all alike, and then the live shape's own is used. A key
         // with no line has a width of 0 and the nearest key's colour, so the line thins away. The widths are the page's
         // when any key's is, and then the live shape's lineStyle.w says so (morphPenPage); else screen pixels. The ends and
-        // the corners do not blend: they are the first key's.
+        // the corners do not blend: they are the first key's (morphRunOf).
+        // Its dashes too (d, dash and gap by turns, and o, how far into them the line starts; 25 Dec 2026, Tom: "Work on dashes
+        // next"), in the widths' unit, or null when no key has any. Every key's list is made as long as the others' by
+        // going through it again. A solid line among dashed ones has the nearest one's with the gaps shut, so gaps open in it.
         function morphPensOf(src) {
             if (src.length < 2)
                 return null;
@@ -5046,16 +5055,36 @@
                 px = page ? pagePx() : 1,
                 own = src.map(sp => {
                     const w = linePageW(sp) != null ? linePageW(sp) : lineWidthOf(sp) / px;
-                    return w > 0 ? Object.assign({ w }, morphColOf({ color: sp.stroke || STROKE_DEFAULT, opacity: strokeOpacityOf(sp) })) : null;
+                    if (!(w > 0))
+                        return null;
+                    const L = lineStyleOf(sp),
+                        d = L.dash ? dashPattern(L.dash, w) : null;
+                    return Object.assign({ w, d, o: d ? (L.dashAt || 0) * w : 0 }, morphColOf({ color: sp.stroke || STROKE_DEFAULT, opacity: strokeOpacityOf(sp) }));
                 }),
                 near = k => own.reduce((b, c, i) => c && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1);
             if (near(0) < 0 || own.some(c => c && c.r == null)) // (a colour that is not a plain one is not blended, as with fills)
                 return null;
-            return morphPensTold(own.map((c, k) => c || Object.assign({}, own[near(k)], { w: 0 })));
+            return morphPensTold(morphDashesTogether(own.map((c, k) => c || Object.assign({}, own[near(k)], { w: 0 }))));
+        }
+        // the keys' dashes made lists of one length, a solid line's from the nearest dashed one
+        function morphDashesTogether(pens) {
+            const has = pens.map(p => p.d);
+            if (!has.some(Boolean))
+                return pens;
+            const gcd = (a, b) => b ? gcd(b, a % b) : a,
+                n = has.reduce((m, d) => d ? m * d.length / gcd(m, d.length) : m, 2),
+                near = k => has.reduce((b, d, i) => d && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1);
+            return pens.map((p, k) => {
+                const from = pens[near(n > 128 ? 0 : k)], // (lists that only meet past any use: the first one's for all)
+                    d = Array.from({ length: n > 128 ? from.d.length : n }, (_, i) => from.d[i % from.d.length]);
+                return Object.assign({}, p, { o: from.o, d: p.d ? d : d.map((v, i) => i % 2 ? 0 : v + d[i + 1]) });
+            });
         }
         // the list, or null when every key's is the same
         function morphPensTold(pens) {
-            return pens.every(p => ['r', 'g', 'b', 'a', 'w'].every(q => Math.abs(p[q] - pens[0][q]) < 1e-9)) ? null : pens;
+            const same = (a, b) => Math.abs(a - b) < 1e-9;
+            return pens.every(p => ['r', 'g', 'b', 'a', 'w', 'o'].every(q => same(p[q] || 0, pens[0][q] || 0))
+                && (p.d || []).every((v, i) => same(v, pens[0].d[i]))) ? null : pens;
         }
         function morphPenPage(sp) {
             return !!(sp && sp.lineStyle && sp.lineStyle.w > 0);
@@ -5063,13 +5092,19 @@
         // the line at t, in run.pens' terms
         function morphPenAt(run, t) {
             const w = morphWeightsOf(morphRunT(run, t), run.keys.length, run),
-                P = { r: 0, g: 0, b: 0, a: 0, w: 0 };
+                P = { r: 0, g: 0, b: 0, a: 0, w: 0, o: 0 };
             run.pens.forEach((p, k) => {
                 for (const q in P)
-                    P[q] += w[k] * p[q];
+                    P[q] += w[k] * (p[q] || 0);
             });
             P.a = Math.max(0, Math.min(1, P.a));
             P.w = P.w > 1e-9 ? P.w : 0; // (an eased blend can pass its keys, below nothing)
+            P.d = run.pens[0].d ? run.pens[0].d.map((_, i) => run.pens.reduce((s, p, k) => s + w[k] * p.d[i], 0)) : null;
+            for (let i = 0; P.d && i < P.d.length; i += 2) { // (and a dash or a gap past nothing comes out of the other, so the two stay as long)
+                const both = Math.max(0, P.d[i] + P.d[i + 1]);
+                P.d[i] = Math.max(0, Math.min(both, P.d[i]));
+                P.d[i + 1] = both - P.d[i];
+            }
             return P;
         }
         function morphPenHex(P) {
@@ -5079,12 +5114,11 @@
         function morphPenGive(sp, P) {
             sp.stroke = morphPenHex(P);
             sp.strokeOpacity = P.a < 1 ? P.a : null;
-            if (morphPenPage(sp)) {
-                sp.lineWidth = P.w > 0 ? null : 0;
-                if (P.w > 0)
-                    sp.lineStyle = Object.assign({}, sp.lineStyle, { w: P.w });
-            } else
-                sp.lineWidth = P.w;
+            const page = morphPenPage(sp);
+            sp.lineWidth = !page ? P.w : P.w > 0 ? null : 0;
+            if (P.w > 0 && (page || P.d))
+                sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign({}, sp.lineStyle, page ? { w: P.w } : {},
+                    P.d ? { dash: P.d.map(v => v / P.w), dashAt: P.o / P.w } : {}) }));
         }
         // the live shape's look with its line as it is at t (or as given), for whatever writes it out
         function morphPenned(run, t, P) {
@@ -5099,8 +5133,23 @@
             const run = morphRuns.find(r => r.sp === sp && r.pens);
             if (!run)
                 return;
-            const c = o.color ? morphColOf({ color: o.color }) : null;
-            run.pens = morphPensTold(run.pens.map(p => Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {})));
+            const c = o.color ? morphColOf({ color: o.color }) : null,
+                most = Math.max(...run.pens.map(p => p.w));
+            run.pens = morphPensTold(run.pens.map(p => {
+                const q = Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {});
+                if (o.w > 0 && p.d) { // the dashes are sized by the line
+                    const k = o.w / (p.w || most);
+                    q.d = p.d.map(v => v * k);
+                    q.o = p.o * k;
+                }
+                if (o.dash !== undefined) {
+                    q.d = o.dash ? dashPattern(o.dash, p.w || most) : null;
+                    q.o = 0;
+                }
+                return q;
+            }));
+            if (o.dash === 'dot' && sp.lineStyle && sp.lineStyle.cap) // dots are round
+                sp.lineStyle = Object.assign({}, sp.lineStyle, { cap: null });
         }
         // how much a run's motion has it scaled at t (a pop, a bubble), its parents' too: a line as wide as the page says
         // is scaled with it, as in any player
@@ -5643,7 +5692,8 @@
                 const fillCol = state.showFills && sp.fill && sp.fill.color ? sp.fill.color : null,
                     fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                     lineCol = sp.stroke || (fillCol ? null : 'rgba(212,160,82,1)'),
-                    lw = lineWidthOf(sp, pagePx(w, h));
+                    lw = lineWidthOf(sp, pagePx(w, h)),
+                    dashed = !!(run.pens ? run.pens[0].d : lineStyleOf(sp).dash);
                 linePen(ctx, kind === 'echoes' ? sp : null);
                 if (kind === 'echoes') {
                     for (let k = MORPH_ECHOES; k >= 1; k--) {
@@ -5651,7 +5701,7 @@
                         if (u == null)
                             continue;
                         const fu = morphShowFactor(run, u), // A CLIP SEEN ONLY WHEN IT PLAYS: an echo as seen then
-                            g = morphOutlineAt(run, u), // an exact morph's echoes keep their corners
+                            g = morphOutlineAt(run, u, dashed), // an exact morph's echoes keep their corners
                             a = 0.6 * (1 - k / (MORPH_ECHOES + 1)) * (fu == null ? 1 : fu);
                         if (!g)
                             continue;
@@ -5677,9 +5727,12 @@
                         if (lineCol && (Q ? Q.w : lw) > 0) {
                             ctx.globalAlpha = a;
                             ctx.strokeStyle = Q ? morphPenHex(Q) : lineCol;
+                            const lk = Q ? morphPenned(run, u, Q) : sp;
                             ctx.lineWidth = Q ? Q.w * (morphPenPage(sp) ? pagePx(w, h) * morphWkAt(run, u) : 1) : lw;
+                            linePen(ctx, lk, ctx.lineWidth);
                             if (ctx.lineWidth > 0)
                                 ctx.stroke();
+                            linePenOff(ctx, lk);
                         }
                     }
                 } else {
@@ -5769,7 +5822,7 @@
             morphClipOk, MORPH_SHOWS, MORPH_FADE, MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm,
             morphClipIO, MORPH_CLIP_PRESETS, morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor,
             morphDrawFill, morphCameraOk, morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk,
-            morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphPensTold, morphPenPage,
+            morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
             morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen,
             morphApplyPath, morphBareCentre, MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig,
             morphSpringXform, morphLookTurn, morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop,

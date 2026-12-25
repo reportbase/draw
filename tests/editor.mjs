@@ -1496,13 +1496,17 @@ T.current = 'the shape and line tools in the strip';
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Solid"]');
     // the line tool: the stroke beside the ends; dashed and both ends, drawn
     const l0 = await tp.evaluate(() => [...document.querySelectorAll('.add-strip [data-mode="arrows"] .strip-tile')].map(t => t.getAttribute('aria-label')).join());
-    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
+    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Dashed"]');
+    await tp.click('.add-strip [data-mode="arrows"] [aria-label="Flat ends"]'); // (its own ends and corners, round without them)
+    await tp.click('.add-strip [data-mode="arrows"] [aria-label="Sharp corners"]');
     await tp.mouse.move(300, 550); await tp.mouse.down(); await tp.mouse.move(700, 600, { steps: 6 }); await tp.mouse.up();
     await tp.waitForTimeout(300);
     const [dl] = await Promise.all([tp.waitForEvent('download', { timeout: 30000 }), tp.evaluate(() => document.getElementById('bExportSvg').click())]);
     const svg = await readFile(await dl.path(), 'utf8');
     if (await tp.evaluate(() => window.__box.count()) !== n0 + 4 || !/stroke-dasharray="/.test(svg)) throw new Error('the dashed line did not come out dashed');
+    const pens = [...svg.matchAll(/<path[^>]* stroke="#[^>]*>/g)].map(m => [/stroke-dasharray/, /stroke-linecap/, /stroke-linejoin="round"/].map(q => q.test(m[0]) ? 1 : 0).join('')).slice(-2);
+    if (pens.join() !== '111,100') throw new Error('the dotted path, and the dashed line with flat ends and sharp corners: ' + pens);
   } catch (e) {
     failures.push(`[tools in the strip] ${e.message.split('\n')[0]}`);
   }

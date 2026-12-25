@@ -344,10 +344,11 @@ function traceExactPose(ctx, V, P, open) {
 // line it has not got of its own going as the fill comes
 function drawOn(ctx, V, run, P, f, fade, fill) {
     const open = !!run.open,
-        sp = run.sp;
+        sp = run.sp,
+        dashed = !!(run.pens ? run.pens[0].d : sp.dash);
     let X, Y;
     if (run.exact) {
-        const D = exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, open, null, hasCtrl(P.c) ? P.c : null);
+        const D = exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, open, null, hasCtrl(P.c) ? P.c : null, dashed);
         X = D.x;
         Y = D.y;
     } else {
@@ -359,7 +360,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
         X = C.x;
         Y = C.y;
     }
-    const rings = [{ x: X, y: Y }, ...(run.exact ? morphHoleRingsAt(run, P) : [])].map(R => { // the outline, then each hole
+    const rings = [{ x: X, y: Y }, ...(run.exact ? morphHoleRingsAt(run, P, dashed) : [])].map(R => { // the outline, then each hole
         const pts = Array.from(R.x, (x, i) => ({ x: V.px(x), y: V.py(R.y[i]) }));
         if (!open)
             pts.push(pts[0]);
@@ -389,7 +390,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
     if (a > 0 && L > 0 && lw > 0) {
         ctx.strokeStyle = rgba({ color: col, opacity: 1 }, a) || col;
         ctx.lineWidth = lw;
-        setPen(ctx, sp);
+        setPen(ctx, sp, hasLine ? line : null);
         if (!hasLine || !sp.capped) // a file that says nothing of its ends has round ones here, as it always had
             ctx.lineCap = 'round';
         ctx.beginPath();
@@ -419,7 +420,7 @@ function traceHoled(ctx, V, run, P) {
         traceRing(ctx, V, { x: h.x, y: h.y, r: null, smooth: null, ctrl: h.ctrl }, false);
 }
 function traceRing(ctx, V, q, open) {
-    const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl);
+    const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl, true);
     ctx.moveTo(V.px(D.x[0]), V.py(D.y[0]));
     for (let i = 1; i < D.x.length; i++)
         ctx.lineTo(V.px(D.x[i]), V.py(D.y[i]));
@@ -433,26 +434,44 @@ function penOf(m) {
         cap: m.cap === 'round' || m.cap === 'square' ? m.cap : 'butt',
         capped: m.cap != null,
         join: m.join === 'miter' || m.join === 'bevel' ? m.join : 'round',
-        miter: +m.miter >= 1 ? +m.miter : 4
+        miter: +m.miter >= 1 ? +m.miter : 4,
+        dash: Array.isArray(m.dash) && m.dash.length && m.dash.every(v => v >= 0 && isFinite(v)) ? m.dash.map(Number) : null, // in the width's unit
+        dashAt: num(m.dashOffset, 0)
     };
 }
-function setPen(ctx, sp) {
+function setPen(ctx, sp, line) {
     ctx.lineCap = sp.cap;
     ctx.lineJoin = sp.join;
     ctx.miterLimit = sp.miter;
+    const d = line && line.dash;
+    if (d && d.some((v, i) => (i % 2 || d.length % 2) && v > 1e-6)) { // (dashes with no gap between them are a line)
+        ctx.setLineDash(d);
+        ctx.lineDashOffset = line.dashAt || 0;
+    }
+}
+function penOff(ctx, line) {
+    if (line && line.dash) {
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+    }
 }
 // a morph's line at t: its width on the canvas, colour, strength; its keys' where they differ (LINES THAT BLEND); as wide
 // as its pose is sized when its width is in the page's units
 function lineOf(run, t, V, P) {
     const Q = run.pens ? morphPenAt(run, t) : null,
-        w = Q ? Q.w : run.sp.lineWidth;
+        w = Q ? Q.w : run.sp.lineWidth,
+        k = w > 0 && run.sp.page ? V.k * (P.wk || 1) * morphWkAt(run, t) : 1,
+        d = Q ? Q.d : run.sp.dash;
     return {
         stroke: Q ? morphPenHex(Q) : run.sp.stroke,
         opacity: Q ? Q.a : run.sp.strokeOpacity,
-        width: w > 0 && run.sp.page ? w * V.k * (P.wk || 1) * morphWkAt(run, t) : w
+        width: w * k,
+        dash: d ? d.map(v => v * k) : null,
+        dashAt: (Q ? Q.o : run.sp.dashAt) * k
     };
 }
-function paint(ctx, fill, stroke, width, strokeOpacity, fade, open, sp) {
+function paint(ctx, fill, line, fade, open, sp) {
+    const { stroke, width, opacity: strokeOpacity } = line;
     const f = !open && rgba(fill, fade);
     if (f) {
         ctx.fillStyle = f;
@@ -461,8 +480,9 @@ function paint(ctx, fill, stroke, width, strokeOpacity, fade, open, sp) {
     if (stroke && width > 0) {
         ctx.strokeStyle = rgba({ color: stroke, opacity: strokeOpacity }, fade) || stroke;
         ctx.lineWidth = width;
-        setPen(ctx, sp);
+        setPen(ctx, sp, line);
         ctx.stroke();
+        penOff(ctx, line);
     }
 }
 // TRAILS, as the editor's drawMorphTrails: under every shape, echoes the pose at seven earlier moments
@@ -507,8 +527,9 @@ function drawTrails(ctx, S, V, t) {
                     ctx.globalAlpha = a;
                     ctx.strokeStyle = L.stroke || lineCol;
                     ctx.lineWidth = L.width;
-                    setPen(ctx, sp);
+                    setPen(ctx, sp, L);
                     ctx.stroke();
+                    penOff(ctx, L);
                 }
             }
         } else {
@@ -565,7 +586,7 @@ function drawStill(ctx, V, st) {
         if (!P) {
             P = new Path2D();
             const ring = (q, open) => {
-                const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl);
+                const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl, true);
                 P.moveTo(D.x[0], D.y[0]);
                 for (let i = 1; i < D.x.length; i++)
                     P.lineTo(D.x[i], D.y[i]);
@@ -610,9 +631,12 @@ function drawStill(ctx, V, st) {
     }
     if (st.stroke && st.width > 0) {
         ctx.strokeStyle = rgba({ color: st.stroke, opacity: st.strokeOpacity }, 1) || st.stroke;
-        ctx.lineWidth = st.page ? st.width : st.width / V.k; // a width in the page's units scales with the drawing
-        setPen(ctx, st);
+        const k = st.page ? 1 : 1 / V.k, // a width in the page's units scales with the drawing
+            line = { dash: st.dash && st.dash.map(v => v * k), dashAt: st.dashAt * k };
+        ctx.lineWidth = st.width * k;
+        setPen(ctx, st, line);
         ctx.stroke(P);
+        penOff(ctx, line);
     }
     ctx.restore();
 }
@@ -661,7 +685,7 @@ function drawScene(ctx, S, t, w, h, lit) {
         else
             traceLeaves(ctx, V, P.x, P.y);
         const line = lineOf(run, t, V, P);
-        paint(ctx, fill, line.stroke, line.width, line.opacity, fade, run.open, run.sp);
+        paint(ctx, fill, line, fade, run.open, run.sp);
     }
     if (rings.length) {
         ctx.save();

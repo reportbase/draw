@@ -2080,6 +2080,15 @@ const GLYPH_WORDS = {"SUNSET":["M49.6 70.1L61.6 71.2L69.0 74.1L74.3 79.6L77.1 86
     svg: svg(240, 240, ground + ink('M60 76H180') + ink('M60 120H180') + ink('M60 164H180') + ink('M72 72L168 168', '#ff9d8a', 18) + ink('M168 72L72 168', '#ff9d8a', 18) + ink('M58 126L100 168L184 78', '#7fe0a8', 24)),
     scene: Object.assign({ loop: 6, morphs: [{ keys: [to(1, 3), to(4, 2), [6]], straight: true }] }, key)
   });
+  // 17. DASHES (25 Dec 2026, Tom: "Work on dashes next"): the svg's own, twelve to the ring at every key, so it closes the whole way
+  const ring = (dash, col, w) => ink('M58 98a62 62 0 1 0 124 0a62 62 0 1 0 -124 0Z', col, w).replace('/>', (dash ? ` pathLength="12" stroke-dasharray="${dash}"` : '') + '/>'),
+    bar = (dash, col, w) => ink('M37 206H203', col, w).replace('/>', (dash ? ` stroke-dasharray="${dash}"` : '') + '/>');
+  SHOWPIECES.push({
+    id: 'dashes', name: 'solid, dashed, dotted', section: 'drawings', tags: ['lines', 'dashes', 'spin'],
+    note: 'One ring and one line, each solid, then dashed, then dotted. The dashes are the svg\'s own. A solid line on its way to a dashed one is dashes with no gap between them, so the gaps open in it; then the dashes shorten to nothing but their round ends, which are the dots. The ring has twelve all the way and turns a quarter each loop, so it closes without a seam.',
+    svg: svg(240, 240, ground + ring('', '#ffd166', 14) + ring('0.3 0.7', '#ff9d8a', 14) + ring('0 1', '#7fe0a8', 20) + bar('', '#ffd166', 14) + bar('14 24', '#ff9d8a', 14) + bar('0 41.4', '#7fe0a8', 20)),
+    scene: Object.assign({ loop: 7, morphs: [{ keys: [1, 2, 3], spin: 0.25 }, { keys: [4, 5, 6] }] }, key)
+  });
 }
 EXAMPLES.push(...SHOWPIECES);
 
@@ -2094,7 +2103,7 @@ const SECTIONS = [
     note: 'Motion the editor computes rather than keys: a bounce, a fall that settles, a swing, a spring, a roll, a throw, a sway and a pop, each with gravity\'s or a spring\'s own timing. Each is one shape drawn where it rests and one motion; a follower riding it moves with it. Nothing else is set by hand.' },
   { id: 'more', title: 'chains, contact and emitters', ids: ['one-after', 'onto', 'snow', 'confetti'],
     note: 'Motions one after another (a chain, each step from where the last ended), motions set onto other shapes (a table, a shelf, a wall), and one shape made many times over with its own phase and a little variation (emit), which is how rain, snow and confetti are drawn: one drop, one flake, one scrap.' },
-  { id: 'drawings', title: 'drawings of several pieces', ids: ['weather', 'word-length', 'line-icons', 'line-button'],
+  { id: 'drawings', title: 'drawings of several pieces', ids: ['weather', 'word-length', 'line-icons', 'line-button', 'dashes'],
     note: 'A key can be a whole drawing: a list of shapes, each going to the shape nearest its place and size in the next drawing, and one with no partner opening from a point or shutting to one. In the editor, select two groups and press the live button. The pieces move as one: a spin, a path or a motion is the drawing\'s.' },
   { id: 'text', title: 'vector text', ids: ['word-morph', 'word-holes', 'word-draw', 'word-pop'],
     note: 'Text as shapes: a word is its letters\' outlines, so it can be drawn on, popped in or morphed like anything else. SVG text in a scene is traced when the scene opens, so no font is needed to play it; a letter\'s holes morph with it, and one the other letter lacks opens from a point or shuts to one.' },

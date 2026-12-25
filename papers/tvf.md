@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a fourteenth time: a line's own dashes. `dash` may be a list of lengths, with `dashoffset` (§2.9), and a scene's still or morph may have `dash` and `dashOffset`, with a list for each key where the keys' lines differ (§2.10). All are optional, and a file without them means what it did.*
+
 *Revised 25 December 2026, a thirteenth time: lines as they are drawn. A shape's structure may give its line's width, ends, corners and strength (§2.9), and a scene's still or morph its ends and corners, with a line for each key where they differ (§2.10). All are optional, and a file without them means what it did.*
 
 *Revised 25 December 2026, a twelfth time: a morph may be marked as a piece of the drawing its parent leads (§2.10, `piece`), and a morph's key may be shut to a point ("Drawings of several pieces"). The version is unchanged, and a file without them means what it did.*
@@ -673,7 +675,8 @@ edges, and ` | ` between holes.
 | `holes` | Rings of corners, a vertical bar between rings, each at least 3 corners. Polygons only. |
 | `holesmooth` | Smooth corners per hole, a vertical bar between holes, in the holes' order. |
 | `holecurves` | Curve edges per hole, in the form of `curves`, a vertical bar between holes. |
-| `dash`, `arrows` | Line style: `dash` or `dot`; `end`, `start` or `both`. |
+| `dash`, `arrows` | Line style: `dash`, `dot`, or lengths, dash and gap by turns, in widths of the line (`3 1.5`), measured along it from its start, a closed one's first corner, and gone through again to its end; `end`, `start` or `both`. |
+| `dashoffset` | How far into its dashes the line starts, in widths of the line. |
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`); its strength, 0 to 1. |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafsum` | The leaves' check, below. Required of writers from 24 October 2026. |
@@ -788,8 +791,12 @@ or null, `width` (the line's width in screen pixels, 0 for none) and
 `strokeOpacity`. Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
 `"round"` or `"square"`; flat, `"butt"`, without it), `join`, its corners (`"round"`,
 `"bevel"` or `"miter"`; round without it), and `miter`, how far a sharp corner may
-reach before it is cut off, in widths (4 without it). A reader that knows none of
-these draws the same line with flat ends and round corners.
+reach before it is cut off, in widths (4 without it). `dash` is the lengths of its
+dashes and gaps by turns, as many of one as of the other, in the unit of `width`,
+measured along the line from its start (a closed one's first corner) and gone
+through again to its end, and `dashOffset` how far into them it starts (0 without
+it). A reader that knows none of these draws the same line solid, with flat ends
+and round corners.
 
 **Morphs.** Each morph has:
 
@@ -830,7 +837,7 @@ Where the keys' colours differ they blend in linear light.
 | `look`, `lookRef` | a morph it keeps turning to face, from the way it faced at `lookRef` |
 | `trail` | `{kind, len}`: echoes of earlier poses, or a ribbon along its centre's way |
 | `cols` | each key's colour in linear light, `{r, g, b, a}`, when they differ |
-| `pens` | each key's line, when they differ: its colour in linear light and its width, `{r, g, b, a, w}`, `w` in the unit of the morph's `width`; blended as `cols` are, and a width in page units scaled with the size `motion` gives the pose |
+| `pens` | each key's line, when they differ: its colour in linear light and its width, `{r, g, b, a, w}`, `w` in the unit of the morph's `width`; blended as `cols` are, and a width in page units scaled with the size `motion` gives the pose. When any key's line is dashed, every key has `d`, its `dash` (all of one length; a solid line's has gaps of 0), and `o`, its `dashOffset`, in the same unit and blended the same way |
 
 The motions are the drawing tool's (`morphMotionXform`): a motion is an
 affine map of the pose, applied after its path and spin and before its parent.

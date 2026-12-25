@@ -285,7 +285,7 @@ function drawingAt(L, f, note) {
                 if (s.ty === 'st' || s.ty === 'gs') {
                     style.stroke = style.rgb;
                     style.w = +value(s.w, f, 1) || 0;
-                    style.pen = penOf(s);
+                    style.pen = penOf(s, f, style.w);
                 } else
                     style.fill = style.rgb;
                 const paths = [];
@@ -327,10 +327,18 @@ function drawingAt(L, f, note) {
         }
     }
     // a stroke's ends and corners (`lc`, `lj`, `ml`), as a scene has them (papers/tvf.md §2.10)
-    function penOf(s) {
+    function penOf(s, f, w) {
         const cap = { 2: 'round', 3: 'square' }[s.lc],
             join = { 1: 'miter', 3: 'bevel' }[s.lj];
-        return Object.assign({}, cap ? { cap } : {}, join ? { join } : {}, join === 'miter' && s.ml >= 1 && s.ml !== 4 ? { miter: +s.ml } : {});
+        // its dashes (`d`: dashes `d` and gaps `g` by turns, and how far in it starts, `o`), in line widths until the line has
+        // its width (dashOut)
+        const D = Array.isArray(s.d) && w > 0 ? s.d.filter(q => q && q.v && q.n !== 'o').map(q => (+value(q.v, f, 0) || 0) / w) : [],
+            at = D.length ? s.d.find(q => q && q.v && q.n === 'o') : null,
+            dash = D.length % 2 ? D.concat(D) : D;
+        if (D.length && s.d.some(q => q && q.v && isKeyed(q.v)))
+            note('dashes keyed over time');
+        return Object.assign({}, cap ? { cap } : {}, join ? { join } : {}, join === 'miter' && s.ml >= 1 && s.ml !== 4 ? { miter: +s.ml } : {},
+            dash.every(v => v >= 0) && dash.some((v, i) => i % 2 && v > 0) ? { dash, dashOffset: at ? (+value(at.v, f, 0) || 0) / w : 0 } : {});
     }
     function emit(key, p, M, style, round) {
         const n = p.v.length,
@@ -640,10 +648,11 @@ function toScene(L, opts) {
                     strokeOpacity: o0.stroke ? r3(o0.a) : 1,
                     widthUnit: 'page' // a Lottie stroke's width is in the composition's units, so it scales with the drawing
                 }, o0.stroke ? o0.pen : {});
+            const dashOut = st => st.dash ? Object.assign(st, { dash: st.dash.map(v => r3(v * st.width)) }, st.dashOffset ? { dashOffset: r3(st.dashOffset * st.width) } : { dashOffset: undefined }) : st;
             const keyOf = q => ({ x: q.o.x.map(r2), y: q.o.y.map(r2), r: q.o.r.map(r2), c: q.o.c.map(e => e ? e.map(r2) : null) });
             if (whole && staticRun(R, tol, ctol)) { // drawn the whole time and never changing: a still
                 const k = keyOf(R[0]);
-                items.push(Object.assign({ exact: { x: k.x, y: k.y, r: k.r.some(v => v > 0) ? k.r : null, smooth: null, ctrl: k.c.some(Boolean) ? k.c : null, holes: [] }, open: T.open }, style, o0.fill ? {} : { fill: null }));
+                items.push(Object.assign({ exact: { x: k.x, y: k.y, r: k.r.some(v => v > 0) ? k.r : null, smooth: null, ctrl: k.c.some(Boolean) ? k.c : null, holes: [] }, open: T.open }, dashOut(style), o0.fill ? {} : { fill: null }));
                 stills++;
                 continue;
             }
@@ -724,7 +733,7 @@ function toScene(L, opts) {
                         style.fill = { color: hexOf(R[ref].o.fill), opacity: r3(R[ref].o.a) };
                     style.width = o0.stroke ? r3(R[ref].o.w) : 0;
                     items.push({ morph: morphs.length });
-                    morphs.push(Object.assign({ exact: true, open: T.open, holes: null, keys: [key], inPlace: true, lag: 0, fx: null, own, xform }, style));
+                    morphs.push(Object.assign({ exact: true, open: T.open, holes: null, keys: [key], inPlace: true, lag: 0, fx: null, own, xform }, dashOut(style)));
                     keysAll += 1;
                     xkeys += xform.t.length;
                     xforms++;
@@ -767,7 +776,7 @@ function toScene(L, opts) {
             if (cols.some(c => c.some((v, d) => Math.abs(v - cols[0][d]) > ctol)))
                 own.cols = cols.map(c => ({ r: r3(c[0]), g: r3(c[1]), b: r3(c[2]), a: r3(c[3]) }));
             items.push({ morph: morphs.length });
-            morphs.push(Object.assign({ exact: true, open: T.open, holes: null, keys, inPlace: true, lag: 0, fx: null, own }, style));
+            morphs.push(Object.assign({ exact: true, open: T.open, holes: null, keys, inPlace: true, lag: 0, fx: null, own }, dashOut(style)));
             keysAll += keys.length;
         }
     }
