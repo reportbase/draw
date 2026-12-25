@@ -1,0 +1,94 @@
+RUN 1, 25 December 2026 (parts 1 to 5 as committed in 6e29b94, before the run; part 6 was added after it, and the whole printed again with the judge's
+answers to part 5 kept. Only the times in part 4 came out different, by a little). What it is worth is in the script's header.
+tools/measure-blending.mjs, seed 1. flubber 0.4.2, gsap 3.15.1, @mdi/svg 7.4.47, @material-symbols/svg-700 0.51.0, @twemoji/svg 15.0.0, @iconify-json/noto 1.2.10, @iconify-json/fluent-emoji-flat 1.2.6. Outlines that could be used: 136 smooth, 3119 with corners. 60 pairs of each.
+
+1. ONE DRAWING, CHANGED (stretched, leaned, turned, moved). How far the halfway outline is from the true one, as a share of its size.
+  the same commands
+    smooth                        blended   median  9 in 10 within   within 2%
+      SVG, by the browser            100%    0.00%         0.00%          100%
+      flubber                        100%    0.95%         2.59%           75%
+      GSAP MorphSVG                  100%    0.00%         0.00%           95%
+      TVF, 128 leaves                100%    0.89%         2.44%           78%
+      TVF with its corners           100%    0.01%         0.05%           97%
+    with corners                  blended   median  9 in 10 within   within 2%
+      SVG, by the browser            100%    0.00%         0.00%          100%
+      flubber                        100%    3.23%         7.42%           32%
+      GSAP MorphSVG                  100%    0.00%         3.77%           87%
+      TVF, 128 leaves                100%    2.79%         6.82%           33%
+      TVF with its corners           100%    0.00%         0.06%           90%
+  saved again by another program: another start, some edges cut in two, half of them the other way round
+    smooth                        blended   median  9 in 10 within   within 2%
+      SVG, by the browser              3%        —             —            0%
+      flubber                        100%    0.98%         2.60%           80%
+      GSAP MorphSVG                  100%    4.31%        10.11%           23%
+      TVF, 128 leaves                100%    0.88%         2.60%           80%
+      TVF with its corners           100%    2.61%         7.59%           28%
+    with corners                  blended   median  9 in 10 within   within 2%
+      SVG, by the browser              5%        —             —            0%
+      flubber                        100%    3.06%         6.78%           32%
+      GSAP MorphSVG                  100%    7.75%        15.79%           12%
+      TVF, 128 leaves                100%    3.13%         6.41%           35%
+      TVF with its corners           100%    4.69%        10.79%           20%
+
+2. TWO DIFFERENT DRAWINGS
+  smooth (60)                     blended   over itself   worst   thinnest   sharp turn   off at the ends
+    SVG, by the browser                0%
+    flubber                          100%            0%      1%       101%          60%             0.18%
+    GSAP MorphSVG                    100%           12%     37%       100%          73%             0.06%
+    TVF, 128 leaves                  100%            0%      1%       101%          27%             0.07%
+    TVF with its corners             100%            8%      7%        99%          65%             0.78%
+      over itself, leaves less flubber: 0 points (95%: 0 to 0)
+      over itself, leaves less gsap: -12 points (95%: -20 to -5)
+      over itself, exact less flubber: 8 points (95%: 2 to 17)
+      over itself, exact less gsap: -3 points (95%: -12 to 5)
+  with corners (60)               blended   over itself   worst   thinnest   sharp turn   off at the ends
+    SVG, by the browser                0%
+    flubber                          100%           20%     32%       100%            —             0.75%
+    GSAP MorphSVG                    100%           32%     54%        94%            —             0.09%
+    TVF, 128 leaves                  100%           18%     31%       100%            —             0.71%
+    TVF with its corners             100%           40%     54%        96%            —             0.53%
+      over itself, leaves less flubber: -2 points (95%: -5 to 0)
+      over itself, leaves less gsap: -13 points (95%: -23 to -3)
+      over itself, exact less flubber: 20 points (95%: 8 to 32)
+      over itself, exact less gsap: 8 points (95%: 0 to 17)
+  (over itself: pairs with more than 1% of the area covered twice or inside out at some time between; thinnest: the least area on the way, against the ends' evened out, median; sharp turn: smooth pairs that turn more than 60° within 1% of the outline at some time between, where neither end turns 45°; off at the ends: how far the first and last frame are from the drawings, median)
+  64 leaves, off from the drawing, median: smooth 0.09%, with corners 1.19%
+  128 leaves, off from the drawing, median: smooth 0.03%, with corners 0.56%
+  256 leaves, off from the drawing, median: smooth 0.01%, with corners 0.27%
+  512 leaves, off from the drawing, median: smooth 0.01%, with corners 0.13%
+
+3. THREE DRAWINGS IN EQUAL PARTS, reached in two orders: how far apart the two results are, as a share of the size, median (smooth | with corners)
+    flubber                       2.28% | 5.83%
+    GSAP MorphSVG                 10.35% | 14.23%
+    TVF, 128 leaves               0.00% | 0.00%
+
+4. WHAT IT COSTS, on this machine: milliseconds to set a morph up, and for each frame to its path text (the leaves drawn as 256 points)
+    flubber                          69.33    0.046
+    GSAP MorphSVG                     0.36    0.018
+    TVF, 128 leaves                   0.13    0.243
+    TVF with its corners              1.03    0.030
+  code to send, gzipped: flubber 18.6 kB, GSAP 37.6 kB
+  one drawing as text, smooth, median characters: SVG path 429.5, TVF 1747.5
+  one drawing as text, with corners, median characters: SVG path 554.5, TVF 1737.5
+
+5. SIDE BY SIDE: how often the TVF morph was called the better one, both ways round (40 pairs of each; 640 calls, 0 with no answer, $9.03; the top row chosen 48%)
+    smooth        TVF, 128 leaves        against flubber         99% (95%: 96 to 100)
+    smooth        TVF, 128 leaves        against GSAP MorphSVG   88% (95%: 78 to 96)
+    smooth        TVF with its corners   against flubber         23% (95%: 11 to 35)
+    smooth        TVF with its corners   against GSAP MorphSVG   48% (95%: 33 to 63)
+    with corners  TVF, 128 leaves        against flubber         75% (95%: 61 to 88)
+    with corners  TVF, 128 leaves        against GSAP MorphSVG   73% (95%: 60 to 84)
+    with corners  TVF with its corners   against flubber         41% (95%: 28 to 56)
+    with corners  TVF with its corners   against GSAP MorphSVG   53% (95%: 39 to 66)
+    all           TVF, 128 leaves        against flubber         87% (95%: 79 to 94)
+    all           TVF, 128 leaves        against GSAP MorphSVG   80% (95%: 72 to 88)
+    all           TVF with its corners   against flubber         32% (95%: 23 to 42)
+    all           TVF with its corners   against GSAP MorphSVG   50% (95%: 40 to 60)
+
+6. LOOKED AT AFTER THE RUN, on the same pairs, to see what was behind it. Not predicted.
+  a. TVF leaves blended as they lie in the two files, not lined up first (smooth | with corners)
+       two different drawings, over itself: 63% | 85%; one drawing saved again, halfway outline off by, median: 28.3% | 36.8%
+  b. flubber with its points at most 3 apart, not 10: smooth pairs with a sharp turn on the way 42%
+     and side by side, how often the leaves were called better than it: smooth 63% (95%: 53 to 74), with corners 34% (95%: 21 to 48), all 48% (95%: 39 to 57)
+  c. the two ends of a TVF morph, lined up and written as SVG paths of 960 points, played by the browser alone: farthest its halfway frame is from TVF's own, all 120 pairs: 0.003%
+  d. pairs whose outline jumps by more than 0.5% of its size in the first or the last millionth of the way: GSAP MorphSVG 0 of 120, the farthest 0.3%; TVF with its corners 65 of 120, the farthest 10.5%
