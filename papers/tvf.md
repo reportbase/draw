@@ -12,6 +12,8 @@
 
 *Revised 24 December 2026: two things this document listed as open were measured on 3 November 2026, in the wander repository (`reportbase/wander`, `plans/amx-plan.md` and `plans/txt-plan.md`), and are entered here. Recorded audio, against FLAC and Opus (§7). A shape's leaves as text, counted in tokens against SVG (§6). §9 is brought up to date with both. The format is unchanged.*
 
+*Revised 24 December 2026, again: the claims about photographs, run on 24 real ones for the first time (§7, "Measured on photographs"). Two held: rows come back exactly, and 30 to 35 dB at the recommended leaf count. Two did not and are withdrawn: looking as good as JPEG at quality 85 to 90, and 1.3 to 1.5 times PNG's size. The gap to Lanczos was not found: the two are level. For photographs §7 now recommends one level, not two. The format is unchanged.*
+
 This is the tight specification. It supersedes the v22.x working document,
 which accreted iteration logs, extrapolations later withdrawn, and
 interpretive material across dozens of dated revisions. What remains here is
@@ -100,7 +102,10 @@ consistent with, and now bracketed by, those bounds.
 presentation is on S¹, which superficially suggests circular content.
 Photographs are not circular — the leftmost and rightmost pixels of a row have
 no a-priori relationship. Yet TVF round-trips photograph rows exactly at the W
-pixel positions (PSNR ≈ ∞ verified at N = 16…256 on real photographs). The
+pixel positions (every 8-bit value back unchanged on 24 real photographs, at
+N = 16…256 and at the whole row of 512 or 768; §7). With a leaf on every pixel
+this is R1 and nothing more: the leaves are the pixels, and any kernel that is 1
+at its own leaf and 0 at the others, Lanczos included, does the same. The
 chord/arc identity is not a property of circles; it is a property of bounded
 observation. Whatever the source — circle, photograph, signal, manifold — the
 projection has the identity, and TVF stores its discrete expression. The
@@ -162,10 +167,11 @@ The operating envelope is content-dependent. This is scope, not apology.
 - **Smooth content (analytic, C^∞, Lipschitz):** the native domain. +40 to
   +60 dB over Lanczos at equal coefficient budget; archival fidelity (90+ dB)
   reachable with the cascade.
-- **Real photographs:** competitive, not decisive. 0–2 dB gap to Lanczos
-  (kernel's global support vs Lanczos's hard cutoff); perceptual parity with
-  JPEG q85–q90; ~1.3–1.5× PNG size gzipped (the cost of source-form over
-  delivery-form storage).
+- **Real photographs:** as good as ordinary resampling, and large as a file.
+  Level with Lanczos at the same number of coefficients (ahead by about 0.1 dB,
+  too little to see). Exact, it is 1.65 to 2.15× PNG's size as gzipped text. At half
+  as many leaves as pixels it looks like JPEG at quality 65 to 80 and is still
+  about the PNG's size (0.94 to 1.38×). Measured in §7.
 - **Discontinuities (BV, hard edges, transients):** bounded error per R3, but
   ω_F does not decay and the bound is the Gibbs floor. Multi-depth reduces
   overshoot to ~1% but does not remove it. For pixel-exact text or sharp
@@ -1010,7 +1016,7 @@ encoding caps 30–50 dB below these and is the wrong setting above mid-quality.
 | Smooth oscillatory (instruments, voice) | 67–76 dB | 128–256, 2–3 | Yes — mid/high |
 | Smooth scientific / sensor / curves | +40–60 dB over Lanczos | 64–128, 2 | Yes — native |
 | Lipschitz / Hölder | 50–72 dB (kernel floor) | 256, 3 | Yes — mid |
-| Photographs, natural scenes | 30–35 dB (segmented) | 128, 2 + segmentation | Yes, with segmentation |
+| Photographs, natural scenes | 26–39 dB, median 33 (segmented) | 128 to 160 in 256 pixels, 1 + segmentation | As text only: PNG is exact and smaller (below) |
 | Audio with sharp transients | 19–25 dB plateau | segmented | Marginal |
 | Images with text / UI | −2 to −6 dB vs PNG | — | No (use PNG) |
 | Near-Nyquist / chirp | −40 to −50 dB | — | No (FFT-based) |
@@ -1061,6 +1067,48 @@ FLAC codes samples.
 
 The tie with FLAC at the transparent point was not met by this encoder as text. It
 is not the cascade, so it does not settle what the cascade does.
+
+**Measured on photographs (24 December 2026).** Earlier versions gave figures for
+"real photographs" with no file or setting recorded. These are new runs, on the 24
+photographs of the Kodak Lossless True Color Image Suite (768 × 512, 24 bits, from
+film scans). `tools/measure-photos.py` holds the method, with what was expected
+written before the run, and `tools/measure-photos.txt` what it printed. Every
+channel of every row is one signal. Figures are medians, lowest to highest in
+brackets.
+
+| What earlier versions said | What the photographs gave | |
+|---|---|---|
+| Rows come back exactly at the pixels | Every 8-bit value, and 3 digits are enough. True of any interpolating kernel (§1.1) | held |
+| 0 to 2 dB behind Lanczos | Level: ahead by 0.03 to 0.14 dB in the median, at 1/2, 1/4 and 1/8 of the pixels | no gap found |
+| 30 to 35 dB at N = 128, L = 2, segmented | 33.4 dB (26.0 to 39.1); 15 of 24 inside the range | held in the median |
+| Looks as good as JPEG at quality 85 to 90 | JPEG 65 by one measure, 77 by the other, at that setting | withdrawn |
+| 1.3 to 1.5× PNG, gzipped | Exact: 2.15× (1.91 to 2.51) in 8 digits, 1.65× (1.45 to 1.86) at its shortest. At N = 128, L = 2: 3.36× (2.54 to 3.88) | withdrawn |
+
+A segment here is 256 pixels, two for every leaf (§4.1's M = 2N). JPEG is matched by
+SSIMULACRA2 and by SSIM, in steps of 5; no people were asked.
+
+- **The second level buys nothing here.** It adds 0.01 dB and makes the text 2.4
+  times as long. What is missing at 128 leaves is detail finer than the leaves, and a
+  cascade level adds precision, not detail. For a photograph the numbers belong in
+  more leaves.
+- **Cutting a row into segments leaves a line at each cut,** since each segment's
+  right end is made to meet its left. Holding each segment with its mirror image
+  (§3's chord projection) removes it: the match rises from JPEG 65 to 75 by
+  SSIMULACRA2, and from 77 to 82 by SSIM, at the same leaf count. The format has no
+  tag for a mirrored row.
+- **JPEG 85 is reached at five leaves for every eight pixels,** mirrored, one
+  level: JPEG 85 by SSIMULACRA2, 92 by SSIM. As text that is 1.69× PNG in 8 digits
+  and 1.16× as 8-bit whole numbers, for a picture PNG holds exactly.
+- **Packed, a photograph's leaves are an ordinary image file.** With a leaf on every
+  pixel the leaves are the pixels, and packing them as a lossless image is writing
+  the PNG. With fewer leaves it is a smaller picture saved without loss: at five
+  eighths, 0.48× PNG and 3.7× JPEG 85, against 1.16× PNG as text. So packing
+  saves more than half there, and ends where image files already are.
+
+On photographs, then, TVF keeps what it is for: it is text, and its rows enlarge 2 to
+8 times as well as Lanczos enlarges them. It saves no bytes over the image file that
+does the same job: PNG when exact, and JPEG when not, wherever JPEG up to quality 95
+could match its looks. This is one set of photographs, all from film scans.
 
 ---
 
@@ -1246,16 +1294,23 @@ inner wall).
 - **Not done:** the cascade on recorded audio (the runs were single-level); a
   listening test; shapes with their corners carried as structure (§2.9).
 
+**Photographs, 24 December 2026:**
+- **Measured:** 24 real photographs, against Lanczos, JPEG and PNG (§7).
+- **Result:** exact at the pixels, and level with Lanczos. Larger than PNG as text
+  when exact, and short of JPEG 85 at the leaf count recommended until now.
+- **Not done:** photographs straight from a modern camera; people's judgement of the
+  pictures; a tag for mirrored rows.
+
 **Partially validated:** forward transform on *real* (non-synthetic) sensor
-output (recorded audio done, §7; other sensors not); multi-depth segmented encoder (30–33 dB on landscapes, tuning open);
+output (recorded audio and photographs done, §7; other sensors not); multi-depth segmented encoder (30–33 dB on landscapes, tuning open);
 AI training on TVF (structurally enabled, not measured); domain-specific meta
 conventions.
 
-**Open:** real captured-data round-trip on photos (synthetic only so far; audio
-is measured, §7); regularization above 5% noise; production GPU shaders; the full 16-bit
+**Open:** regularization above 5% noise; production GPU shaders; the full 16-bit
 N×L cascade sweep; a shorter text form for the rows (what the present one costs is
 measured, §6; none shorter has been tried); whether a packed form belongs beside
-the text (§2.7 has none; on audio it would save more than half, §7); benchmark of the log-magnitude/band-byte kernel arithmetic against
+the text (§2.7 has none; it would save more than half on audio and on photographs,
+where the packed form is an image file that already exists, §7); benchmark of the log-magnitude/band-byte kernel arithmetic against
 the trig path (OI-10's implementation gate — no speed claim until run).
 
 ---
@@ -1275,6 +1330,9 @@ are withdrawn:
   only by ear. Remeasured: TVF.gz *ties* FLAC at the transparent point, ~2×
   at bit-exact. Withdrawn. (§7 has the runs of November 2026, where a simpler
   encoder's text did not tie.)
+- **Photographs at "perceptual parity with JPEG q85–q90" and "~1.3–1.5× PNG size
+  gzipped"** — no run was recorded, and 24 real photographs did not give them (§7).
+  Withdrawn 24 December 2026.
 - **Diagnostic triad as predictive** — stress testing showed jump ratio,
   kernel residual, and depth adequacy are correlative, not predictive.
 - **0.0895 Gibbs constant** — the Fourier value; the K_N kernel's is 0.1411
