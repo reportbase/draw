@@ -496,6 +496,10 @@ strength or style of its own.
   were set, or that new shapes were set to have (a pen wider than 2). A shape drawn here still has the gold outline on the page.
 - A morph from a shape with only the editor's outline to one with a line of its own starts from no line, and the line grows in.
 - The autosave gave each shape the page's finer pen as a width of its own, which made the outline a line; it does not now.
+- **A `.tvf` keeps to it too** (the same day, Tom: "tighten the TVF format next"; `papers/tvf.md` §2.12): a filled shape whose file says
+  nothing of a line has none, so the file no longer says `width:0px` of each, and one opened, added or pasted is given none here
+  (`fileLinesOnly`). A line that shows in the editor's gold because its width or dashes were set is written with that colour,
+  and one drawn with the page's own pen with that pen's width when it is not 2.
 
 Of 51 files (flags, plots, an equation), 38 had gold in the SVG saved from them and none has; their pictures were 1.87% off the
 files' own on average and are 1.43%.
