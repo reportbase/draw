@@ -1076,7 +1076,7 @@ Because a TVF file is a band byte and a coefficient array — the discrete coord
 - **They do better than GSAP's MorphSVG** as it comes, on both kinds.
 - **Several drawings mix to one answer.** Three outlines in equal parts come to the same shape in whatever order they are mixed. The libraries take two at a time, and mixed in two orders they came out 2 to 6% (flubber) and 10 to 14% (GSAP) of the size apart.
 - **A morph needs no code to play.** Two outlines read as TVF, lined up, and written out as SVG paths with the same number of points are blended by the browser alone, and its frames are TVF's to 0.003% of the size. The same leaves are 3 to 4 times as long as text as the drawing's own path.
-- **Corners kept as structure (§2.9) blend less well so far.** The drawing tool's own morph of such shapes was called worse than flubber's (32%) and level with GSAP's (50%), and it has a fault: in 65 of the 120 pairs the outline jumps as the morph starts or stops, by up to a tenth of its size.
+- **Corners kept as structure (§2.9) blend less well so far.** The drawing tool's own morph of such shapes was called worse than flubber's (better 37% of the time) and level with GSAP's (56%). The test found a fault in it, since mended: in 65 of the 120 pairs the outline jumped as the morph started or stopped, by up to a tenth of its size. The figures here are from after.
 
 Limits: stills side by side, not motion; one language model as the judge; the libraries as they come, but for the one setting; one outline at a time, without holes; and smooth outlines, which suit TVF best, are rare in these sets, 136 usable against 3,119 with corners.
 
@@ -1685,8 +1685,7 @@ inner wall).
 - **Result:** the browser alone blends none of them. The leaves, lined up first, do
   better than MorphSVG and as well as flubber, and mix several drawings to one answer in any
   order. Not lined up they are no good.
-- **Not done:** a person's judgement; a morph seen moving; outlines with holes; the
-  jump in the drawing tool's morph of shapes with corners (§5.1).
+- **Not done:** a person's judgement; a morph seen moving; outlines with holes.
 
 **Photographs, 24 December 2026:**
 - **Measured:** 24 real photographs, against Lanczos, JPEG and PNG (§7).

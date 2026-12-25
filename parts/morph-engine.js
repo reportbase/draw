@@ -2129,7 +2129,10 @@
         // still draws the straight line), so the blended handles grow from nothing as the morph
         // leaves the square: the corner opens like a rounding getting bigger. Then the two blended
         // handles are put in line, each keeping its length, which only straightens what the blend
-        // left a little bent. A corner sharp in some key with a curved edge at an angle is a real
+        // left a little bent. The line is the one from handle to handle, so each has a say by its
+        // length (25 Dec 2026, Tom: "fix the jump"): given the same say, a handle of almost no
+        // length (a straight side's, in a key where it runs smoothly into a curve) turned a whole
+        // one the moment the morph began, and the outline jumped by up to a tenth of its size. A corner sharp in some key with a curved edge at an angle is a real
         // corner, and blends as it did.
         function exactTangents(Q, j) {
             const n = Q.x.length,
@@ -2245,8 +2248,8 @@
                     lo = Math.hypot(ox, oy);
                 if (li < 1e-12 || lo < 1e-12)
                     continue;
-                let dx = ox / lo - ix / li,
-                    dy = oy / lo - iy / li;
+                let dx = ox - ix, // each handle's say is its length: one just grown from nothing turns nothing
+                    dy = oy - iy;
                 const ld = Math.hypot(dx, dy);
                 if (ld < 1e-12)
                     continue;

@@ -835,8 +835,8 @@ function morphPoseExact(run, t, bare) {
             lo = Math.hypot(ox, oy);
         if (li < 1e-12 || lo < 1e-12)
             continue;
-        let dx = ox / lo - ix / li,
-            dy = oy / lo - iy / li;
+        let dx = ox - ix, // each handle's say is its length: one just grown from nothing turns nothing
+            dy = oy - iy;
         const ld = Math.hypot(dx, dy);
         if (ld < 1e-12)
             continue;
