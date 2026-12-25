@@ -39,9 +39,14 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   the editor's own and stays in the page. `npm test` fails if `draw.html` grows its own copy.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
-  runs under Node too (it exports `parseTvfText`). What the editor does with the curves
+  runs under Node too (it exports `parseTvfText`). A row tagged `#meta ends:mirror` or `chord` (an open curve,
+  `papers/tvf.md` §2.11) comes out as itself and its mirror image, 2N leaves (25 Dec 2026). What the editor does with the curves
   (`tvfFitToWorld`, the exact corners a file carries) stays in the page. `npm test` fails if
   `draw.html` grows its own copy.
+- `tvf-rows.js`: **rows that are signals** (25 Dec 2026, Tom: "add the tag"): the reference for the `ends` tag of
+  `papers/tvf.md` §2.11. It writes and reads rows of any number of channels, with cascade levels, and reads one at any
+  place along it, in slopes. It uses the library's kernel (load it after `tvf-core.js`); no page loads it yet, and
+  `npm test` (unit) checks it.
 - `parts/`: **blocks of the editor's own script** (12 Nov 2026), each cut out line for line: `ai-panel.js`
   (the AI popover, `apiCall`, the prompts and `ANIM_MORPH_FIELDS`, `animApply`), `shapes-panel.js`,
   `bucket-picker.js`, `scene-link.js` (`openScene`, `applySceneMorphs`, `sceneOfEditor`), `timeline.js` (the
@@ -537,7 +542,7 @@ compatibly.
 
   | Part | What it checks |
   | --- | --- |
-  | `unit` | `tvf-core.js` and `tvf-reader.js` in Node, no browser, under a second (`npm run test:unit`): the kernel, reconstruction, Fejér, resampling, the shapes, what a `.tvf` is |
+  | `unit` | `tvf-core.js`, `tvf-reader.js` and `tvf-rows.js` in Node, no browser, under a second (`npm run test:unit`): the kernel, reconstruction, Fejér, resampling, the shapes, what a `.tvf` is |
   | `editor` | the editor's walk (load, drags, a stroke and a line, every enabled toolbar button), a crowded import, the panel |
   | `exact` | exact shapes: SVG kept exact, smooth corners saved, exact shapes edited and combined |
   | `morph` | the live morph: timeline, recording, paths, trails, corners, the examples, a morph's settings, undo, animate with AI |
