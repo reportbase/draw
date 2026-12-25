@@ -376,8 +376,8 @@ standardized.
 No binary mode (compression is a transport concern — gzip/zstd the text). No
 progressive-ordering modes. No nested *syntax*, references, or schema: depth
 is nested, but the nesting lives in `#meta address` tags on flat documents
-(§2.8), not in the grammar; a drawn shape's corners and holes live in `#meta`
-tags (§2.9). No native "resolution" field — the breadth d (the
+(§2.8), not in the grammar; a drawn shape's corners and holes, and the gradient
+that fills it, live in `#meta` tags (§2.9, §2.12). No native "resolution" field — the breadth d (the
 leaf count's doublings) is the only resolution parameter.
 
 ### 2.8 Depth
@@ -832,7 +832,9 @@ Writers use the string for leaves and paths, arrays for exact corners.
 
 A still has `fill: {color: "#rrggbb", opacity}` or null, `stroke` (a colour)
 or null, `width` (the line's width in screen pixels, 0 for none) and
-`strokeOpacity`. Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
+`strokeOpacity`. A gradient is beside the colour, as text, `fill.gradient` (§2.12), and the
+colour and opacity are then its middle ones, for a reader that does not know it.
+Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
 `"round"` or `"square"`; flat, `"butt"`, without it), `join`, its corners (`"round"`,
 `"bevel"` or `"miter"`; round without it), and `miter`, how far a sharp corner may
 reach before it is cut off, in widths (4 without it). `dash` is the lengths of its
@@ -881,6 +883,7 @@ Where the keys' colours differ they blend in linear light.
 | `look`, `lookRef` | a morph it keeps turning to face, from the way it faced at `lookRef` |
 | `trail` | `{kind, len}`: echoes of earlier poses, or a ribbon along its centre's way |
 | `cols` | each key's colour in linear light, `{r, g, b, a}`, when they differ |
+| `grads` | each key's gradient as text (§2.12), or null for a key of one colour, when any has one. `cols` is then written too, each a middle colour, for a reader that does not know `grads`. They are blended as §2.12 says |
 | `pens` | each key's line, when they differ: its colour in linear light and its width, `{r, g, b, a, w}`, `w` in the unit of the morph's `width`; blended as `cols` are, and a width in page units scaled with the size `motion` gives the pose. When any key's line is dashed, every key has `d`, its `dash` (all of one length; a solid line's has gaps of 0), and `o`, its `dashOffset`, in the same unit and blended the same way |
 
 The motions are the drawing tool's (`morphMotionXform`): a motion is an
@@ -1059,6 +1062,51 @@ cascade levels. `tvf-reader.js`, the drawing tool's reader of curve files, honou
 gallery's pages where they open a file.
 The unit test checks both. Written as text, one row of 128 leaves in 8 digits, and
 read back, the curve e²ᵘ is held to 20 dB wrapped, 63 mirrored and 155 by the chord.
+
+### 2.12 A fill, and a gradient
+
+A curve document may say what fills it: `fill`, a colour, and `fillOpacity`, 0 to 1
+(1 without it). Since 25 December 2026 it may say how the colour changes across the
+shape, in one line beside them:
+
+```
+#meta fill:#ff8000
+#meta gradient:linear 0 0 1 0 | 0 #ff0000, 1 #ffff00
+```
+
+| Form | What it is |
+|---|---|
+| `linear x1 y1 x2 y2` | from the first point to the second, its bands square to the way between them |
+| `radial cx cy r` | from the middle of a circle to its rim |
+| `radial cx cy rx ry turn` | the same on an oval: its two half widths, and its turn in degrees, from x towards y |
+| `… focus fx fy` | after either radial form: where its first colour stands, when that is not the middle |
+
+After the bar come the stops, at least two and up to 512, with commas between: how far
+along (0 to 1, in order), a colour as `#rrggbb`, and its opacity when that is not 1.
+- **Places** are in the units and the frame of the corners, or of the leaves, so whatever moves
+  the shape moves them by the same map.
+- **Between two stops** the red, green, blue and opacity as written are mixed evenly, as SVG
+  mixes them. Before the first stop is the first colour, and past the last the last.
+- **Two stops at one place** are a sharp edge.
+- **The opacity is all in the stops.** `fillOpacity` does not multiply them.
+- **Nothing repeats.** A gradient that does in its source is written out, turn by turn.
+- **`fill` and `fillOpacity` stand for it** in a reader that does not know the tag: its middle
+  colour. A reader that cannot read the line takes them too.
+
+It holds what an SVG's linear and radial gradients draw. One whose first colour starts on a
+circle and not at a point (`fr`) is written from the point that circle would have come from, its first
+stop where the circle is. One that repeats so often that it would need more than 512 stops
+is written as its middle colour. There is no tag for a pattern, or for a line drawn with a gradient.
+
+**Between the keys of a morph** (§2.10, `own.grads`) a gradient is carried by its shape. Each
+key's is moved by the affine map that best takes that key's corners to the pose's, and
+the moved gradients are mixed in the keys' shares: where they lie, and stop by stop, in linear light.
+Keys with different numbers of stops are first given each other's. A key of one colour lends that colour to its neighbour's
+gradient. A linear one and a radial one have no shape between them, so each goes to the
+middle colour and the other comes out of it.
+
+**Measured.** 75 icons with gradients, from two public sets, opened in the drawing tool and saved as SVG: 0.17%
+of the picture differs on average and 0.86% at most, along edges. Before, with no fill in their place, it was 35.75%.
 
 ---
 

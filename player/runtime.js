@@ -78,7 +78,7 @@ function loadScene(d) {
             exact,
             open: exact && !!m.open, // DRAWING A LINE ON: a line
             curved: exact ? morphExactCurved(keys) : undefined,
-            sp: Object.assign({ fill: m.fill || null, stroke: m.stroke || null, lineWidth: num(m.width, 0), strokeOpacity: num(m.strokeOpacity, 1), page: m.widthUnit === 'page' }, penOf(m)),
+            sp: Object.assign({ fill: fillIn(m.fill), stroke: m.stroke || null, lineWidth: num(m.width, 0), strokeOpacity: num(m.strokeOpacity, 1), page: m.widthUnit === 'page' }, penOf(m)),
             inPlace: m.inPlace !== false,
             lag: exact ? 0 : Math.max(0, Math.min(MORPH_LAG_MAX, num(m.lag, 0))),
             spec: null,
@@ -112,7 +112,7 @@ function loadScene(d) {
                 S.items.push({ run: S.runs[it.morph] });
             continue;
         }
-        const st = { fill: it.fill || null, stroke: it.stroke || null, width: num(it.width, 0), strokeOpacity: num(it.strokeOpacity, 1), open: !!it.open, page: it.widthUnit === 'page' };
+        const st = { fill: fillIn(it.fill), stroke: it.stroke || null, width: num(it.width, 0), strokeOpacity: num(it.strokeOpacity, 1), open: !!it.open, page: it.widthUnit === 'page' };
         Object.assign(st, penOf(it));
         if (it.exact) {
             const ring = q => ({ x: arrOf(q.x), y: arrOf(q.y), r: q.r ? arrOf(q.r) : null, smooth: q.smooth || null, ctrl: q.ctrl ? q.ctrl.map(e => Array.isArray(e) && e.length === 4 ? e.map(Number) : null) : null });
@@ -236,15 +236,17 @@ function mapPose(P, at, k) {
         [X[i], Y[i]] = at(P.x[i], P.y[i]);
     return Object.assign({}, P, { x: X, y: Y });
 }
-// a morph's fill at t: its keys' colours, its transform's, or the one it was given
-function fillOf(run, t) {
+// a fill as a scene holds it: a colour, an opacity and, for a GRADIENT, its line of text (papers/tvf.md §2.12)
+const fillIn = f => f && f.gradient ? fillFrom(f.color, f.opacity, f.gradient) : f || null;
+// a morph's fill at t, in its pose then: its keys' colours or gradients, its transform's colour, or the one it was given
+function fillOf(run, t, P) {
     if (run.xform && run.xform.c) {
         const L = xformAt(run.xform, morphRunT(run, t)).col,
             cl = v => Math.max(0, Math.min(1, v)),
             hx = v => { v = cl(v); return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)).toString(16).padStart(2, '0'); };
         return { color: '#' + hx(L[0]) + hx(L[1]) + hx(L[2]), opacity: cl(L[3]) };
     }
-    return run.cols ? morphColourAt(run, t) : run.sp.fill;
+    return run.cols ? morphFillAt(run, t, P) : run.sp.fill;
 }
 function posesAt(S, t) {
     use(S);
@@ -300,6 +302,23 @@ function rgba(fill, fade) {
         return fill.color;
     const v = parseInt(m[1], 16);
     return 'rgba(' + (v >> 16) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + a.toFixed(4) + ')';
+}
+// the path on the canvas (or `path`, in the page's units) filled, faded: with one colour, or a GRADIENT, which lies on the page
+function pour(ctx, V, fill, fade, path) {
+    if (!fill || !fill.color)
+        return;
+    if (fill.grad) {
+        const a = ctx.globalAlpha;
+        ctx.globalAlpha = a * fill.opacity * fade;
+        gradPour(ctx, fill.grad, path ? fill.grad.m : gradAfter([V.k, 0, 0, -V.k, V.px(0), V.py(0)], fill.grad.m), path);
+        ctx.globalAlpha = a;
+        return;
+    }
+    ctx.fillStyle = rgba(fill, fade);
+    if (path)
+        ctx.fill(path, 'evenodd');
+    else
+        ctx.fill('evenodd');
 }
 // the curve through leaves X, Y sampled at about M points: by the FFT (§21.1 of the format's companion) when
 // the leaf count is a power of two, which every drawing tool shape's is, with M rounded up to one too; else by the
@@ -383,8 +402,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
             pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
             ctx.closePath();
         }
-        ctx.fillStyle = rgba(fillCol, fade * ff);
-        ctx.fill('evenodd');
+        pour(ctx, V, fillCol, fade * ff);
     }
     const a = fade * (line.opacity != null ? line.opacity : 1) * (hasLine ? 1 : 1 - ff);
     if (a > 0 && L > 0 && lw > 0) {
@@ -470,13 +488,10 @@ function lineOf(run, t, V, P) {
         dashAt: (Q ? Q.o : run.sp.dashAt) * k
     };
 }
-function paint(ctx, fill, line, fade, open, sp) {
+function paint(ctx, V, fill, line, fade, open, sp) {
     const { stroke, width, opacity: strokeOpacity } = line;
-    const f = !open && rgba(fill, fade);
-    if (f) {
-        ctx.fillStyle = f;
-        ctx.fill('evenodd');
-    }
+    if (!open)
+        pour(ctx, V, fill, fade);
     if (stroke && width > 0) {
         ctx.strokeStyle = rgba({ color: stroke, opacity: strokeOpacity }, fade) || stroke;
         ctx.lineWidth = width;
@@ -517,10 +532,8 @@ function drawTrails(ctx, S, V, t) {
                 else
                     traceLeaves(ctx, V, P.x, P.y);
                 if (fillCol) {
-                    const C = run.cols || (run.xform && run.xform.c) ? fillOf(run, u) : null;
-                    ctx.globalAlpha = a * (C ? C.opacity : fillA);
-                    ctx.fillStyle = C ? C.color : fillCol;
-                    ctx.fill('evenodd');
+                    ctx.globalAlpha = a;
+                    pour(ctx, V, run.cols || (run.xform && run.xform.c) ? fillOf(run, u, P) : { color: fillCol, opacity: fillA }, 1);
                 }
                 const L = lineOf(run, u, V, P);
                 if (lineCol && L.width > 0) {
@@ -624,11 +637,8 @@ function drawStill(ctx, V, st) {
     }
     ctx.save();
     ctx.transform(V.k, 0, 0, -V.k, V.px(0), V.py(0));
-    const f = !st.open && rgba(st.fill, 1);
-    if (f) {
-        ctx.fillStyle = f;
-        ctx.fill(P, 'evenodd');
-    }
+    if (!st.open)
+        pour(ctx, V, st.fill, 1, P);
     if (st.stroke && st.width > 0) {
         ctx.strokeStyle = rgba({ color: st.stroke, opacity: st.strokeOpacity }, 1) || st.stroke;
         const k = st.page ? 1 : 1 / V.k, // a width in the page's units scales with the drawing
@@ -672,7 +682,7 @@ function drawScene(ctx, S, t, w, h, lit) {
         if (!(fade > 0))
             continue;
         const P = poseOf(run, t),
-            fill = fillOf(run, t),
+            fill = fillOf(run, t, P),
             f = morphDrawFactor(run, t);
         if (on)
             rings.push([run, P]);
@@ -685,7 +695,7 @@ function drawScene(ctx, S, t, w, h, lit) {
         else
             traceLeaves(ctx, V, P.x, P.y);
         const line = lineOf(run, t, V, P);
-        paint(ctx, fill, line, fade, run.open, run.sp);
+        paint(ctx, V, fill, line, fade, run.open, run.sp);
     }
     if (rings.length) {
         ctx.save();

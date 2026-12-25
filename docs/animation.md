@@ -414,7 +414,7 @@ What came with it, since files go by the exact reader now that did not:
 - **Arrange** leaves shapes exact, in a drawing of any size: the captions it writes asked every shape for its leaves (an exact
   shape's caption gives its corners now).
 
-Not done: a gradient is not kept; a drawing too large for the browser's storage
+(A gradient is kept since later that day: Gradients, below.) Not done: a drawing too large for the browser's storage
 (about 4.4 million characters, somewhere past the world map) is still not saved between visits, and says so.
 
 ## Shapes used again
@@ -444,6 +444,38 @@ what has been written since: a second file refused within a second and a half of
 
 Not done: each copy is a shape of its own, saved in full, so a `.tvf` does not say that two shapes are one. A clip and a mask are
 not applied, and what a file draws past the edge of its page is kept.
+
+## Gradients
+
+25 Dec 2026 (Tom: "Work on gradients next"). A shape that a file fills with a gradient came in with no fill: of 75 icons with
+gradients from two public sets, 35.75% of the picture was wrong. Its gradient is kept now, and 0.17% is (0.86 at the worst, along
+edges). It goes everywhere the shape goes: the page, moves and turns, copies, undo, the autosave, the `.tvf`, the SVG, a morph,
+the scene link, the `.tvfs` and the player.
+
+**What it is** (GRADIENTS in `draw.html`, by `selectionFillColor`). `sp.fill` is a colour and an opacity as ever, with
+`grad` beside them: linear or radial, the map that lays it on the page, and its stops. The colour is the gradient's middle one, so
+whatever knows only colours still has one, and a colour chosen by hand makes the fill plain. `grad` is never changed in place;
+a fill is copied with `fillCopy(fill, map)`, never by hand, or the gradient is lost. `lazyXform` and `xformMotionStructs`, which
+every move goes through, move it. As text it is one line (`gradText`, `gradFrom`; `papers/tvf.md` §2.12).
+
+**What is read** (`svgGradOf`): its box or its page, percentages, `gradientTransform`, stops taken from another gradient, styles, a focus,
+repeats and reflections (written out as more stops), a stop's own opacity, a group that leans, and the colour a file gives
+for a gradient that is missing.
+
+**A morph** (GRADIENTS THAT MORPH, `parts/morph-engine.js`; `run.grads`, one a key, null for a key of one colour). At a time each key's gradient is carried to
+the pose by the affine map that best takes its corners there (`morphFrameOf`), and the carried ones are mixed: where they lie, and
+stop by stop. A linear one is turned end for end where that is the shorter way. A key of one colour lends it to its neighbour's gradient. A linear one becomes a radial one
+through the middle colour, which is the one moment both are the same. The player runs the same code (`npm run player`). The animated SVG moves
+the gradient's own points and colours; a run that has both kinds is in it twice, seen by turns.
+
+**An explainer's files** are put in one drawing, and an editor numbers its gradients from 1 in every file, so each
+file's are given names of their own first (`explainerGradients`).
+
+Not done: a line drawn with a gradient is its middle colour; a pattern is no fill; there is no control that makes a
+gradient or edits one; and Lottie's are still left out (`docs/player.md`). The reader for crowded or odd files
+(`svg-import.js`) still gives none.
+
+Tests: "gradients" in `tests/exact.mjs`, "gradients that morph" in `tests/morph.mjs`.
 
 ## The animation's bar and strip
 

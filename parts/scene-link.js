@@ -544,6 +544,10 @@
                                     const cs = r.cols;
                                     r.cols = list.map(i => cs[uniq.indexOf(i)]);
                                 }
+                                if (r.grads) { // GRADIENTS THAT MORPH
+                                    const gs = r.grads;
+                                    r.grads = list.map(i => gs[uniq.indexOf(i)]);
+                                }
                                 if (r.pens) { // LINES THAT BLEND
                                     const ps = r.pens;
                                     r.pens = list.map(i => ps[uniq.indexOf(i)]);
@@ -766,6 +770,29 @@
                 const base = String(file).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').replace(/^[\d\s._-]+/, '').replace(/[_-]+/g, ' ').trim();
                 return base ? base[0].toUpperCase() + base.slice(1) : String(file);
             }
+            // GRADIENTS (25 Dec 2026): the files stand in one drawing, and two of them may each have a gradient of the same id
+            // (an editor numbers them from 1 in every file it saves); each file's get names of their own
+            function explainerGradients(root, own) {
+                const ids = new Set([...root.querySelectorAll('linearGradient[id], radialGradient[id]')].map(g => g.id));
+                if (!ids.size)
+                    return;
+                const told = s => s.replace(/url\(\s*(["']?)#([^"')]+)\1\s*\)/g, (all, q, id) => ids.has(id.trim()) ? 'url(#' + own + id.trim() + ')' : all);
+                for (const el of [root, ...root.querySelectorAll('*')]) {
+                    if (ids.has(el.id) && /Gradient$/.test(el.nodeName))
+                        el.id = own + el.id;
+                    if (/Gradient$/.test(el.nodeName))
+                        for (const a of ['href', 'xlink:href']) {
+                            const h = (el.getAttribute(a) || '').trim();
+                            if (h[0] === '#' && ids.has(h.slice(1)))
+                                el.setAttribute(a, '#' + own + h.slice(1));
+                        }
+                    for (const a of ['fill', 'stroke', 'style'])
+                        if (el.hasAttribute(a))
+                            el.setAttribute(a, told(el.getAttribute(a)));
+                    if (el.nodeName.toLowerCase() === 'style')
+                        el.textContent = told(el.textContent);
+                }
+            }
             function explainerCompile(files, opts) {
                 const stem = n => String(n).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toLowerCase();
                 const svgs = files.filter(f => /\.svg$/i.test(f.name)).sort((a, b) => natural(a.name, b.name));
@@ -786,6 +813,7 @@
                     } catch (e) {
                         return { error: svgs[k].name + ': ' + e.message };
                     }
+                    explainerGradients(root, 'tvfb' + k + '-');
                     const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
                     const box = vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0 ? vb
                         : [0, 0, parseFloat(root.getAttribute('width')) || 1000, parseFloat(root.getAttribute('height')) || 1000];
@@ -1118,8 +1146,9 @@
                 // the shape as the editor draws it: its fill while fills are shown, and its outline whenever its
                 // width is above 0, in its own colour or the editor's gold (a shape drawn here with no colour of its
                 // own has the gold outline; written without it, a black maple opened as a black blob on the dark page)
+                const defs = gradDefs(M); // GRADIENTS
                 const styleOf = (sp, fill, open) => {
-                    const F = !open && state.showFills !== false && fill && fill.color ? 'fill="' + fill.color + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
+                    const F = !open && state.showFills !== false && fill && fill.color ? 'fill="' + (fill.grad ? defs.url(fill.grad) : fill.color) + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
                         sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp ? lineWidthOf(sp) : 0;
@@ -1139,7 +1168,7 @@
                                 : it.exact ? [K, ...(K.h || []).filter(h => h.o > 0)] // a shut hole is not written: it is found again when the link is opened
                                 .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, run.open, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M), !!(run.pens ? run.pens[0].d : run.sp && lineStyleOf(run.sp).dash))).join(' ') : fitD(outs[i]);
                         const C = run.cols && run.cols[it.k],
-                            fill = C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill;
+                            fill = run.grads && run.grads[it.k] || (C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill);
                         return '<path d="' + d + '" ' + styleOf(run.pens ? morphPenned(run, 0, run.pens[it.k]) : run.sp, fill, !!run.open) + ' fill-rule="evenodd"/>';
                     }
                     // a path the morphs ride: a line, so it is written open whatever it came from
@@ -1213,7 +1242,7 @@
                 const d = {
                     v: 1,
                     name,
-                    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + els.join('') + '</svg>',
+                    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + defs.text('').replace(/\n */g, '') + els.join('') + '</svg>',
                     exact: runs.every(r => r.exact),
                     strokes: true,
                     corners: state.morphCorners !== false,

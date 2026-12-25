@@ -254,7 +254,7 @@ another's: the same words in the next file take its place with a cut at the half
 menu's **compile an explainer…** hands it the files chosen, and **preview the explainer** presses the beats panel's
 preview. `tools/compile-explainer.mjs` does the same in headless Chromium for a folder and writes the `.tvfs` the
 tvfs button would. A `<use>` is a shape of its own there too, by its own id (25 Dec 2026; it was refused). Not done: `.tvf` files as beats, `<image>` (refused, with the file named), `<style>`
-sheets that name the same class differently in two files, and gradients (the editor reads flat paint). The smoke test
+sheets that name the same class differently in two files. (Gradients are kept since 25 Dec 2026, each file's own.) The smoke test
 (motion) compiles three files given out of order and reads the result in the page.
 GATHERED A CHOICE AT A TIME (the same day, Tom, having tried it on the published page: "It only loads a single svg
 file"). The chooser was `multiple` and gave several on a desktop; a phone's gives one file to a tap, several only to a
