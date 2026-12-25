@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a fifth time: the format gains one tag, `#meta ends:`, which says what lies past the ends of a row (§2.11): the row's other end, as ever, or its mirror image, with the leaves evenly placed (`mirror`) or gathered towards the ends (`chord`). Recordings, photographs and open curves had each asked for it (§7). A file without the tag means what it always did.*
+
 *Revised 25 December 2026, a fourth time: what TVF gains on smooth curves (§1.3, §7, "Measured on smooth curves"). "+40 to +60 dB over Lanczos" was said of all smooth content. As the format places its leaves it is so only where a curve's end meets its start, and there by 26 to 38 dB on two levels and 65 to 77 on three. An open curve needs its leaves placed by the chord projection (§3), which the format has no tag for. The format is unchanged.*
 
 *Revised 25 December 2026, a third time: the claims about recorded sound, run on 24 recordings (§7, "Measured on instruments, voices and struck sounds"). 67 to 76 dB at the recommended setting was not met and is withdrawn, and so are the tie with FLAC and being smaller than 16-bit samples. Recorded sound comes back exactly with a leaf on every sample, and that is now the setting §7 gives. And §1.2 no longer lists training AI and having AI write TVF among the things TVF is good at: they are open. The format is unchanged.*
@@ -327,7 +329,7 @@ the single-document parse.
 ### 2.6 Standard meta tags
 
 `cascade:N=…,L=…,arctan=…` (reconstruction parameters), `range`, `type`,
-`sample-rate`, `source`, `tags`. Validated by encoder/decoder roundtrip.
+`sample-rate`, `source`, `tags`, `ends` (what lies past a row's ends, §2.11). Validated by encoder/decoder roundtrip.
 Application-specific conventions (medical, geospatial) are not yet
 standardized.
 
@@ -882,6 +884,55 @@ expressions, 3D layers) it leaves out and names.
 guides, handles), frames, fonts (text in a scene is shapes: §2.10 is
 font-free), and any interactivity beyond stops, states, rules and touch.
 
+### 2.11 The ends of a row
+
+A row is read round a circle, so what lies past its end is its start. That suits
+an outline. Where a row's end does not meet its start, the reader is handed a jump,
+and the error it leaves is most of what was lost on recorded instruments and open
+curves (§7). The tag says what lies past the ends instead:
+
+```
+#meta ends:chord
+```
+
+| Value | Where leaf k of N sits, as a share of the row | Past the ends | For |
+|---|---|---|---|
+| `wrap` | (k + ½)/N | the row's other end | outlines, and anything that repeats. A row with no tag is this |
+| `mirror` | (k + ½)/N | the row's mirror image | samples already taken at even steps: sound, photographs |
+| `chord` | s²/(1 + s²), with s = tan((2k + 1)π/4N) | the row's mirror image | open curves that can be read where the writer likes |
+
+**Reading one.** Write the row's N values, then the same values backwards. Those 2N
+values are an ordinary row, and the kernel of §3 reads it. The slope to read at, for
+a place u from 0 to 1 along the row, is
+- `mirror`: s = tan(πu/2);
+- `chord`: s = √(u/(1 − u)). A place on a chord row is a share, s²/(1 + s²), so the
+  reader needs a square root and no angle.
+
+**What holds.**
+- The tag speaks for every row of its document, each row by itself. Cascade levels
+  (§2.3) sit on the same leaves and add as before.
+- A row still has N leaves in the file. Mirroring costs the reader twice the sums,
+  and the file nothing.
+- Two rows can be added or blended leaf by leaf (§5.1) when they have the same N and
+  the same ends. To refine or coarsen a tagged row, do it to the 2N values and keep
+  the first half.
+- On a chord row, §5.2's energy counts the ends more than the middle, because the
+  leaves are closer together there.
+- An open drawn curve (`TVF N 1 2`) may carry the tag, with `closed:false`. Its 2N
+  values trace the curve out and back over itself. A document with structure (§2.9)
+  does not carry it: an open line there has its own tag, `exact:line`.
+- A value that is none of the three is refused.
+
+**A reader that does not know the tag** ignores it, as the format allows, and reads the
+row as wrapped. Every leaf's value is still right. Between them a mirrored row goes wrong near
+its ends, and a chord row all along if it is a signal, since its leaves are taken to
+be evenly spaced. An open drawn curve comes out joined end to start, with ripples.
+
+**Built.** `tvf-rows.js` writes and reads rows with the tag, any number of channels and
+cascade levels. `tvf-reader.js`, the drawing tool's reader of curve files, honours it.
+The unit test checks both. Written as text, one row of 128 leaves in 8 digits, and
+read back, the curve e²ᵘ is held to 20 dB wrapped, 63 mirrored and 155 by the chord.
+
 ---
 
 ## 3. Kernel and reconstruction
@@ -1115,7 +1166,7 @@ precision does, and one level is enough (below).
 | Content type | TVF (cascade) | Recommended (N, L) | Use TVF? |
 |---|---|---|---|
 | Smooth, the end meeting the start (outlines, peaks on a flat ground) | 84–88 dB @L=2, 119–135 dB @L=3 | 128, 2–3 | Yes — native, archival |
-| Smooth, open (steps, growth, drift) | leaves placed by the chord (§3): 81–94 dB @L=2, 125–137 dB @L=3. As the format is written: 18–43 dB | 128, 2–3, by the chord | Yes, but no tag says so (below) |
+| Smooth, open (steps, growth, drift) | leaves placed by the chord (§3): 81–94 dB @L=2, 125–137 dB @L=3. As the format is written: 18–43 dB | 128, 2–3, by the chord | Yes, with `ends:chord` (§2.11) |
 | Instruments and voices, recorded | exact; at half the leaves, mirrored, instruments 43–62 dB, voices 20–28 | a leaf on every sample, 1 level, 5 digits | As text only: FLAC is exact and smaller (below) |
 | Kinks and cusps (Lipschitz, Hölder) | 65–69 dB on a kink, 42–46 on a cusp, about level with Lanczos; open and as the format is written, 32–35 | 256, 3 | Mid |
 | Photographs, natural scenes | 26–39 dB, median 33 (segmented) | 128 to 160 in 256 pixels, 1 + segmentation | As text only: PNG is exact and smaller (below) |
@@ -1143,9 +1194,9 @@ rounded at all. dB over Lanczos-3, lowest and highest:
   curve that is a jump, and no level removes it.
 - **The chord projection takes the jump away.** The curve is held with its mirror
   image, with the leaves gathered towards the ends. On all 11 smooth curves it is
-  ahead of Lanczos at every setting tried. The format has no tag that says a row's
-  leaves are placed so, and a reader not told would draw it wrong. The curve also has
-  to be known at those places, which samples at even steps do not give.
+  ahead of Lanczos at every setting tried. A row held so
+  carries `ends:chord` (§2.11). The curve has to be known at those places, which
+  samples at even steps do not give.
 - **It is a classical gain.** Where the end meets the start this is interpolation by
   Fourier's series, and by the chord it is Chebyshev's (§3). What TVF adds is the
   text. Against a cubic spline, a better rival than Lanczos, three levels at N = 128
@@ -1196,8 +1247,8 @@ next three put a leaf on every sample.
   on most of them: 95% of it lies within 8 samples of a cut. Nobody was asked to
   listen, but an error there is a click at every cut.
 - **Held with its mirror image, a frame has no jump.** Instruments go from 32 to
-  54 dB at the same leaf count. The photographs said the same. The format has no tag
-  for a mirrored row.
+  54 dB at the same leaf count. The photographs said the same. Such a row
+  carries `ends:mirror` (§2.11).
 - **Voices and most struck sounds are lost for another reason.** What is missing is
   above a quarter of the sampling rate, where half as many leaves as samples cannot
   reach, and no level adds it. As the format is written, the second and third levels
@@ -1273,7 +1324,7 @@ SSIMULACRA2 and by SSIM, in steps of 5; no people were asked.
   right end is made to meet its left. Holding each segment with its mirror image
   (§3's chord projection, with the leaves left evenly spaced) removes it: the match
   rises from JPEG 65 to 75 by SSIMULACRA2, and from 77 to 82 by SSIM, at the same
-  leaf count. The format has no tag for a mirrored row.
+  leaf count. Such a row carries `ends:mirror` (§2.11).
 - **JPEG 85 is reached at five leaves for every eight pixels,** mirrored, one
   level: JPEG 85 by SSIMULACRA2, 92 by SSIM. As text that is 1.69× PNG in 8 digits
   and 1.16× as 8-bit whole numbers, for a picture PNG holds exactly.
@@ -1469,8 +1520,9 @@ inner wall).
 - **Result:** well ahead of Lanczos where a curve's end meets its start, and on open
   curves when the leaves are placed by the chord projection. Behind it on open curves
   as the format is written.
-- **Not done:** a tag for how a row's ends are held (wrapped, mirrored or by the
-  chord), which photographs and recorded sound want too; curves from instruments.
+- **Built since, the same day:** the tag for how a row's ends are held (§2.11), which
+  photographs and recorded sound asked for too.
+- **Not done:** curves from instruments.
 
 **Recorded audio and text length, 3 November 2026:**
 - **Measured:** four recorded clips against FLAC, two of them against Opus (§7);
@@ -1486,8 +1538,7 @@ inner wall).
   §7 recommended, against FLAC, raw samples and a resampler (§7).
 - **Result:** exact with a leaf on every sample. The recommended settings gave 27 to
   30 dB, not 67 to 76, and are withdrawn. As text, 2.4 times FLAC.
-- **Not done:** a listening test; whole pieces of music with the cascade; a tag for
-  mirrored rows.
+- **Not done:** a listening test; whole pieces of music with the cascade.
 
 **Reasoning over shapes as text, 25 December 2026:**
 - **Measured:** three sizes of one maker's language model, asked about 96 new shapes
@@ -1503,7 +1554,7 @@ inner wall).
 - **Result:** exact at the pixels, and level with Lanczos. Larger than PNG as text
   when exact, and short of JPEG 85 at the leaf count recommended until now.
 - **Not done:** photographs straight from a modern camera; people's judgement of the
-  pictures; a tag for mirrored rows.
+  pictures.
 
 **Partially validated:** forward transform on *real* (non-synthetic) sensor
 output (recorded audio and photographs done, §7; other sensors not); multi-depth segmented encoder (30–33 dB on landscapes, tuning open);

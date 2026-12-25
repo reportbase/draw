@@ -1,6 +1,6 @@
-// Smoke test, part "unit": the two library files that read nothing of a page, run in Node with no browser:
+// Smoke test, part "unit": the library files that read nothing of a page, run in Node with no browser:
 // tvf-core.js (the kernel, the leaf layout, reconstruction, the spectral routines, the shapes) and
-// tvf-reader.js (parseTvfText). About a second.
+// tvf-reader.js (parseTvfText), and tvf-rows.js (rows that are signals). About a second.
 //
 //   node tests/unit.mjs              this part alone
 //   npm test                         every part, by tests/smoke.mjs
@@ -17,10 +17,10 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const load = async name => {
+const load = async (...names) => {                 // several, as a page loads them: each sees the ones before it
   const ctx = { module: { exports: {} } };
   vm.createContext(ctx);
-  vm.runInContext(await readFile(ROOT + name, 'utf8'), ctx, { filename: name });
+  for (const name of names) vm.runInContext(await readFile(ROOT + name, 'utf8'), ctx, { filename: name });
   return ctx.module.exports;
 };
 const CORE = await load('tvf-core.js'), t = CORE.tvf;
@@ -124,6 +124,46 @@ step('a .tvf file: one curve, its meta, and several curves in one file', () => {
   // the legacy bundle: TVF N S 2 is S curves, each row's x then its y
   const old = parseTvfText('TVF 3 2 2\n0 1 2 3\n0 4 5 6\n1 7 8 9\n1 1 1 1\n');
   want(old.subpaths.length === 2 && Array.from(old.subpaths[0].leafY).join() === '4,5,6' && Array.from(old.subpaths[1].leafX).join() === '7,8,9', 'a legacy bundle read as ' + JSON.stringify(old).slice(0, 200));
+});
+
+step('an open curve (#meta ends:mirror or chord) is read as the row and its mirror image', () => {
+  const file = tag => 'TVF 3 1 2\n' + tag + '0 1 2 3\n0 4 5 6\n';
+  for (const e of ['mirror', 'chord']) {
+    const s = parseTvfText(file(`#meta ends:${e}\n`)).subpaths[0];
+    want(Array.from(s.leafX).join() === '1,2,3,3,2,1' && Array.from(s.leafY).join() === '4,5,6,6,5,4', e + ': ' + Array.from(s.leafX).join());
+  }
+  want(Array.from(parseTvfText(file('#meta ends:wrap\n')).subpaths[0].leafX).join() === '1,2,3', 'wrap is what a row is with no tag');
+  let why = ''; try { parseTvfText(file('#meta ends:open\n')); } catch (e) { why = e.message; }
+  want(/unknown ends "open"/.test(why), 'a value that is not one of the three: ' + why);
+});
+
+// tvf-rows.js (25 Dec 2026): rows that are signals rather than curves, and the tag for their ends (papers/tvf.md §2.11).
+const { TVF_ROWS: ROWS } = await load('tvf-core.js', 'tvf-rows.js');
+step('signal rows: a row passes through its leaves and keeps a constant, whatever its ends', () => {
+  for (const ends of ROWS.ENDS) for (const N of [4, 16, 128]) {
+    const row = leaves(N), u = ROWS.places(N, ends);
+    want(worst(u, (v, k) => ROWS.at(row, ends, v) - row[k]) < 1e-9, `${ends} N=${N}: a leaf is missed`);
+    const flat = new Float64Array(N).fill(7);
+    want([0, 0.001, 0.3, 0.5, 0.977, 1].every(v => Math.abs(ROWS.at(flat, ends, v) - 7) < 1e-10), `${ends} N=${N}: a constant is not kept`);
+  }
+});
+step('signal rows: written as text and read back, an open curve is held by the chord, less by the mirror, not by wrapping', () => {
+  const N = 128, M = 2048, dB = (f, ends) => {
+    const r = ROWS.read(ROWS.write([[Array.from(ROWS.places(N, ends), f)]], { ends }))[0];
+    want(r.ends === ends && r.N === N, 'read back as ' + r.ends + ' ' + r.N);
+    const got = ROWS.sample(r.signals[0][0], ends, M), y = Array.from({ length: M }, (_, i) => f((i + .5) / M)), m = y.reduce((a, b) => a + b) / M;
+    return 10 * Math.log10(y.reduce((a, v) => a + (v - m) ** 2, 0) / y.reduce((a, v, i) => a + (v - got[i]) ** 2, 0));
+  };
+  // the figures tools/measure-smooth.py gives for growth, exp(2u): 20 and 63 (the chord's there are capped by its 8-bit levels)
+  const f = u => Math.exp(2 * u), w = dB(f, 'wrap'), m = dB(f, 'mirror'), c = dB(f, 'chord');
+  want(Math.round(w) === 20 && Math.round(m) === 63 && c > 130, `growth: wrap ${w}, mirror ${m}, chord ${c}`);
+  want(dB(u => Math.sin(TAU * u), 'wrap') > 130, 'a curve whose end meets its start needs no tag');
+});
+step('signal rows: rows, channels and cascade levels are read in the format\'s order, and a wrong file is refused', () => {
+  const r = ROWS.read('TVF 2 4 2\n#meta cascade:N=2,L=2,arctan=8\n' + [[1, 2], [3, 4], [.1, .2], [.3, .4], [5, 6], [7, 8], [0, 0], [0, 1]].map(v => '0 ' + v.join(' ')).join('\n') + '\nTVF 2 1 1\n0 9 9\n');
+  want(r.length === 2 && r[0].signals.length === 2 && r[0].signals[0].map(c => Array.from(c).join()).join('|') === '1.1,2.2|3.3,4.4' && r[0].signals[1].map(c => Array.from(c).join()).join('|') === '5,6|7,9' && r[1].ends === 'wrap', JSON.stringify(r));
+  const why = t => { try { ROWS.read(t); return ''; } catch (e) { return e.message; } };
+  want(/not a TVF file/.test(why('hello')) && /ends/.test(why('TVF 2 1 1\n#meta ends:up\n0 1 2\n')) && /expected 2/.test(why('TVF 2 1 1\n0 1\n')) && /ends early/.test(why('TVF 2 2 1\n0 1 2\n')), 'refusals');
 });
 
 step('what is not a curve file is refused, and says why', () => {
