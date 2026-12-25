@@ -351,7 +351,7 @@ Checked on four icons and three drawings of every end, corner and unit: the SVG,
 again differ from the browser's picture of the file by 0.5 to 2% of its ink, the edges' smoothing. The gallery's 46 other
 examples are drawn on the page as they were; in their files, and in those of the flows, a line now ends round, as the page
 draws it (`garden`, `explainer` and `bridge` have some). A Lottie file's strokes keep their ends and corners too. Not done: a file
-with a `<use>`, or with 150 shapes or more, is read the older way, which closes its open lines.
+with a `<use>` is read the older way, which closes its open lines (so was one with 150 shapes or more, until Big drawings, below).
 
 ## Dashes
 
@@ -381,6 +381,40 @@ again have every dash where the browser's picture of the file has it, and so has
 drawn as short straight pieces, 0.1 to 0.4% shorter than the curve, so towards the end of a long one its dashes sit that much further on. The gallery's other
 examples are as they were, on the page and in their files. Not done: in a file read the older way an open line is left solid; a
 Lottie file's dashes that change over time are read at one moment; an arrowhead is still not in a `.tvfs` or a link.
+
+## Big drawings
+
+25 Dec 2026 (Tom: "Work on the 150-shape limit next"). An SVG of 150 shapes or more opened as leaves: it could not be edited by
+its corners or saved by them, and its open lines were closed. The number was the leaves' own (CONVERT ON TOUCH in `draw.html`: a search for
+each shape's leaf count, 4 ms a shape), and an exact shape has no such search. There is no number now (HOWEVER MANY SHAPES, over
+`parseSvgExact`). Measured in the page's busy time and in what is saved, main against this, each pair at the same moment:
+
+| | the coat of arms of Mexico, 780 shapes | a world map, 2,318 shapes |
+| --- | --- | --- |
+| opening | 1,280 → 526 ms | 1,606 → 1,216 ms |
+| dragging one shape, 20 steps | 712 → under 50 | 997 → 1,051 |
+| dragging all, 10 steps | 2,361 → 1,023 | 5,256 → 2,767 |
+| one frame | 35 → 17 | 62 → 43 |
+| the autosave | 1,574 → 706 KB | 3,672 → 2,689 KB |
+| the `.tvf` | 5,924 KB in 1,328 ms → 838 in 38 | 16,536 KB in 3,370 ms → 3,094 in 102 |
+
+What came with it, since files go by the exact reader now that did not:
+- **No gold outline** on a shape that has only a fill, in a file of `LAZY_MIN_SHAPES` or more, as such files were drawn before:
+  its line has no width (`lineWidth` 0), so the SVG saved has none either. The finer pen of a crowded file (`crowdPen`) is
+  kept too. A smaller file's shapes still get the editor's outline.
+- **What a file hides stays hidden.** A layer put away (`display: none` on a group) came in as shapes, since only the element's own
+  style was asked; so did what is `visibility: hidden`. A colour that is part see-through (`rgba`) keeps that. A shape filled by a
+  gradient, which has no one colour, was left out if it had no line; it is kept, with no fill, as the older importer keeps it.
+- **A curve that closes on its own start** is cut at its middle and is two corners. As one it was lost by an undo and by a reload.
+- **The strip's pictures** follow a shape's curved edges and round corners, and leave a line open.
+- **A `.tvf` of leaves whose shapes have different numbers of them opens.** It was refused ("inconsistent N across files"), and
+  every drawing of leaves is like that once its shapes have settled on their own counts, so the editor could not open its own file.
+- **The autosave** writes a curve's points to nine figures, beside corners kept to seven, where it wrote them all.
+- **Arrange** leaves shapes exact, in a drawing of any size: the captions it writes asked every shape for its leaves (an exact
+  shape's caption gives its corners now).
+
+Not done: a file with a `<use>` still opens the older way; a gradient is not kept; a drawing too large for the browser's storage
+(about 4.4 million characters, somewhere past the world map) is still not saved between visits, and says so.
 
 ## The animation's bar and strip
 
