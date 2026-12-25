@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, again: whether a shape is easier for a language model to reason about as leaves than as SVG, asked of models for the first time (§6, "What a model makes of it"). It is not. The format is unchanged.*
+
 This is the tight specification. It supersedes the v22.x working document,
 which accreted iteration logs, extrapolations later withdrawn, and
 interpretive material across dozens of dated revisions. What remains here is
@@ -978,9 +980,12 @@ The exact operations of §5.1 are exact for in-band content; above the bandwidth
 
 **What AI sees:** the coefficients as text — readable, reasonable-about,
 emittable. **What AI can do:** read, edit, and generate TVF directly; a
-multi-modal model sees one coefficient format across modalities. **What AI
-cannot do without further training:** interpret the coefficients as perceptual
-content (that requires learning the cascade representation). **Contamination
+multi-modal model sees one coefficient format across modalities. A shape's
+leaves are places on its outline, and models with no training in TVF answer
+questions about them and edit them (measured below). **What AI cannot do without
+further training:** interpret the coefficients of a sound or a picture as
+perceptual content (that requires learning the cascade representation; not
+measured). **Contamination
 note:** training on codec-delivered media injects JPEG/MP3 artifacts; TVF's
 value as a training format is that it carries the cascade representation
 without them. Empirical training results are not yet measured — this is
@@ -1013,8 +1018,68 @@ broken when it moved by more than 5% of its size:
 
 So as text for a model, leaves suit smooth outlines. For outlines with corners a
 path is several times shorter. The leaves were written alone: corners carried
-beside them (§2.9) were not measured. No model was trained or asked to write
-either form.
+beside them (§2.9) were not measured. No model was asked anything in that test.
+
+**What a model makes of it, measured (25 December 2026).** Language models were
+given shapes as text alone and asked questions with known answers: how wide the
+shape is, where its highest point is, how many parts stick out, and whether each
+of two spots is inside it. The shapes were new, made for the test, with 3 to 8
+parts, half of them smooth and half with corners. Each was written four ways, to
+the same accuracy (0.5% of its size, whole numbers). Two of the ways are leaves:
+as TVF writes them, all the x's and then all the y's, and with each x beside its
+y. The models were Claude models of three sizes, with no tools. The script, its
+predictions and its output are `tools/measure-reasoning.mjs` and `.txt`.
+
+Answering straight off, with no working (48 shapes, right answers over the five
+questions):
+
+| Written as | Middle model: smooth, with corners | Largest model: smooth, with corners |
+|---|---|---|
+| TVF | 68%, 54% | 93%, 85% |
+| Leaves, each x beside its y | 67%, 69% | 93%, 91% |
+| SVG path | 79%, 81% | 98%, 97% |
+| Plain list of points | 74%, 73% | 98%, 93% |
+
+The path was ahead of TVF by 19 points with the middle model (95% interval 13 to
+25) and by 8 with the largest (5 to 12), and ahead of the leaves in pairs by 12
+and by 5. With the largest model nearly all of the gap is in counting the parts
+that stick out; with the middle one it is in every question but the width. The
+width is what TVF did best at: on smooth shapes both models had it right every
+time, all the x's standing in one row.
+
+With room to work it out (24 shapes), the middle model was right 98 to 100% of
+the time on every form, and what differs is how much it had to write to get there
+(tokens, median):
+
+| Written as | Smallest model: smooth, with corners | Middle model: smooth, with corners |
+|---|---|---|
+| TVF | 3,971, 6,122 | 841, 1,439 |
+| Leaves, each x beside its y | 2,784, 2,482 | 554, 573 |
+| SVG path | 5,477, 2,018 | 1,250, 595 |
+| Plain list of points | 2,591, 2,093 | 571, 589 |
+
+The smallest model was right 85% of the time on TVF, 93% on the leaves in pairs,
+97% on the path and 93% on the list.
+
+Asked to write the shape again a fifth wider, the middle model got 23 of 24 right
+as TVF, 21 as pairs, and all 24 as a path and as a list.
+
+- **TVF is not easier for a model to reason about than SVG.** Straight off it is
+  harder, on smooth shapes and on shapes with corners. With working, a smooth
+  shape takes less writing as leaves than as a path, and one with corners takes
+  more than twice as much.
+- **What helps on smooth shapes is not TVF's own.** A plain list of points takes
+  as little working as the leaves in pairs, and straight off it did better.
+- **To show leaves to a model, put each x beside its y.** They are the same
+  numbers and the file need not change. The working fell by 38% and by 50% with
+  the two models, and the smallest model got more right.
+
+Limits: one maker's models; one closed outline at a time; the corners not carried
+as structure (§2.9). SVG paths are common in what models are trained on and TVF
+is not, which may be part of the path's lead; no model was trained on TVF for
+this. A first try at the straight-off questions is in the output too and is not
+used: told not to think, the models did so anyway in 230 of 384 calls, more on
+some forms than on others.
 
 ---
 
@@ -1306,6 +1371,15 @@ inner wall).
   smooth outlines and the longer one, by about four times, where there are corners.
 - **Not done:** the cascade on recorded audio (the runs were single-level); a
   listening test; shapes with their corners carried as structure (§2.9).
+
+**Reasoning over shapes as text, 25 December 2026:**
+- **Measured:** three sizes of one maker's language model, asked about 96 new shapes
+  written as TVF, as leaves in pairs, as an SVG path and as a list of points (§6).
+- **Result:** no advantage for TVF over SVG. Straight off, the path is ahead. With
+  working, all forms come out right with the middle model, and leaves with each x
+  beside its y take about as little writing as a plain list of points.
+- **Not done:** other makers' models; a model trained on TVF; sounds and pictures;
+  shapes with their corners carried as structure (§2.9).
 
 **Photographs, 24 December 2026:**
 - **Measured:** 24 real photographs, against Lanczos, JPEG and PNG (§7).
