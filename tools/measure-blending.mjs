@@ -97,6 +97,12 @@
 //   under 1, and a frame costs what it did.
 //   WHAT COUNTS as better: the judge's 95% range in k, with corners, all above 50%; the fall in i more than chance; and
 //   nothing in j worse than it was.
+//   WHAT HAPPENED. It is better by that rule. i mostly held: 40% to 15%, not 10%, and 8% to 2%; it is under flubber's 20%,
+//   but by no more than chance can make. j held (0.32% and 0.36%; 0.00%; no jump over 0.2%). k and l were too low: better
+//   than the morph before it 88% of the time with corners and 89% smooth; than flubber as it comes 81% and 80%; than flubber
+//   at 3 apart 66% and 55%, where only the first is more than chance can make; than GSAP 86% and 93%. m held (3.6 ms; a
+//   frame costs about what it did, set beside flubber's, the machine being half as fast this time).
+//   Not asked: the corners' morph against the leaves, side by side.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';

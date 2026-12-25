@@ -265,6 +265,41 @@ T.current = 'corners and timing';
   await mp.close();
 }
 
+/* WHICH CORNER GOES TO WHICH (25 Dec 2026, Tom: "yes" to better morphs for shapes with corners). A flag, and the same flag
+   made wider and moved, saved the way another program might: another first corner, the other way round, two sides cut in
+   two. Every corner must go to its own, so the second flag's corners are the first's, wider and moved, one for one. */
+T.current = 'pairing';
+{
+  const pp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  pp.on('pageerror', e => failures.push(`[pairing] ${e.message}`));
+  await pp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await pp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await pp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const flag = [[20, 20], [110, 30], [90, 50], [105, 75], [32, 70], [32, 110], [20, 110]], wide = 1.4, there = ([x, y]) => [150 + wide * x, y + 5];
+    let two = flag.map(there); two.splice(1, 0, [(two[0][0] + two[1][0]) / 2, (two[0][1] + two[1][1]) / 2]); two.splice(6, 0, [two[5][0], two[5][1] + 10]);
+    two = [...two.slice(4), ...two.slice(0, 4)].reverse();
+    const text = P => P.map(q => q.join(',')).join(' ');
+    await pp.setInputFiles('#fLoad', { name: 'flags.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 130"><polygon points="${text(flag)}" fill="#48c"/><polygon points="${text(two)}" fill="#c84"/></svg>`) });
+    await pp.waitForTimeout(1200);
+    await pp.keyboard.press('ControlOrMeta+a'); await pp.waitForTimeout(300);
+    await pp.evaluate(() => document.getElementById('bMorphLive').click()); await pp.waitForTimeout(300);
+    const at = t => pp.evaluate(t => { const r = document.getElementById('morphT'); r.value = Math.round(t * 1000); r.dispatchEvent(new Event('input')); return window.__box.morph(); }, t);
+    const a = await at(0), b = await at(1);
+    if (!a || !a.exact) throw new Error('the two flags did not morph as exact shapes');
+    if (a.leaves.length !== 9) throw new Error('the flags have ' + a.leaves.length + ' corners between them, not their seven and the two cut sides');
+    const mean = v => v.reduce((x, y) => x + y) / v.length, size = Math.max(...a.leaves) - Math.min(...a.leaves), A = [a.leaves, a.leavesY], B = [b.leaves, b.leavesY];
+    // (where a cut side's extra corner falls on the other flag is found to about a 128th of the way round)
+    const off = Math.max(...[wide, 1].map((k, q) => Math.max(...A[q].map((v, j) => Math.abs(B[q][j] - mean(B[q]) - k * (v - mean(A[q]))))))) / size;
+    if (off > 0.05) throw new Error('a corner of the flag went to another place on it, ' + (100 * off).toFixed(0) + '% of its size away');
+  } catch (e) {
+    failures.push(`[pairing] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} each corner of a drawing goes to its own in another copy of it`);
+  await pp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about

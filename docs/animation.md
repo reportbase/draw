@@ -183,8 +183,11 @@ when the SVG export changes what it writes, or visitors keep old pictures. **liv
 itself: `draw.html?embed=1#scene=…` (THE EMBED in `draw.html`) shows the canvas alone, draws none of the editor's
 own marks, and never reads or writes the saved scene (it shares it with every editor tab: a tile must never
 replace someone's drawing). One tile plays at a time. Exact morphs between keys whose corners differ (MORPHS THAT KEEP THEIR CORNERS) bake roundings into arc edges
-when any key has curve edges, try twice the corners when that matches much better (a square to a circle drawn from
-0°), and keep a corner smooth in every pose where any key has it smooth (SMOOTH WHERE ANY KEY IS SMOOTH).
+when any key has curve edges, are matched along their outlines before any corner is given (WHICH CORNER GOES TO WHICH,
+25 Dec 2026, Tom: "yes" to better morphs for shapes with corners; `exactMatch`, `exactPaired`: each key with the one before
+it, by where each place is and which way the line heads there; two shapes that are each their own mirror image keep their
+halves alike; an edge is split only opposite another key's corner; measured in `tools/measure-blending.txt`, run 3; until
+then the longest edges were split, and corners paired by counting round), and keep a corner smooth in every pose where any key has it smooth (SMOOTH WHERE ANY KEY IS SMOOTH).
 The page's **showpieces** (clockwork, orrery, murmuration, garden, kite, lava lamp, ripple, metamorphosis, pendulum wave)
 come first, then the **sequences** (a house builds itself, a seed: morphs that play once, in turn, seen from when they
 play), the **explainers** (a square drawn on, a camera to its corner, a stop after each beat; how leaves become a
