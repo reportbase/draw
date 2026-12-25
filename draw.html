@@ -65968,6 +65968,15 @@
                 scheduleSave();
                 return r;
             };
+            // OPENING A FILE IS ONE TOO (25 Dec 2026, Tom: "fix the autosave next"). It starts the history again and pushes nothing, so
+            // it was saved only by the next click or touch: a reload before one brought back what was there before it. The page's own
+            // first shape is loaded above, before this, and is not saved until something is done with it.
+            const _origReset = resetHistory;
+            resetHistory = function() {
+                const r = _origReset.apply(this, arguments);
+                scheduleSave();
+                return r;
+            };
         }
         // Camera moves are not history entries — pan and zoom would flood undo — but losing
         // where you were looking is still losing work, so they save on their own.
@@ -66118,11 +66127,6 @@
                         if (!go)
                             return;
                     }
-                    if (_saveTimer) {
-                        clearTimeout(_saveTimer);
-                        _saveTimer = null;
-                    }
-                    clearSavedScene();
                     if (state.editMode)
                         exitEditMode();
                     state.selected.clear();
@@ -66135,6 +66139,11 @@
                     else
                         setN(512);
                     syncRung();
+                    if (_saveTimer) { // after the load, which asks for a save: nothing on this page is the user's yet
+                        clearTimeout(_saveTimer);
+                        _saveTimer = null;
+                    }
+                    clearSavedScene();
                     closeMenu();
                     flashStatus('new scene — the saved session was discarded');
                 });

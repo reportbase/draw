@@ -1985,7 +1985,8 @@ T.current = 'a spoiled session still opens';
     await rp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
     await rp.waitForFunction(() => window.__strip && window.__box, null, { timeout: 15000 });
     await rp.setInputFiles('#fLoad', { name: 'three.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(three) });
-    await rp.waitForTimeout(800); await rp.keyboard.press('Control+a'); await rp.keyboard.press('ArrowRight');      // an edit is what is saved
+    await rp.waitForTimeout(800); await rp.keyboard.press('Control+a'); await rp.keyboard.press('ArrowRight');
+    await rp.waitForTimeout(1200);                                                                               // the edit is saved too, so nothing is waiting to be
     await rp.waitForFunction(() => { try { const d = JSON.parse(localStorage.getItem('tangent.scene.v1')); return d && d.subpaths.length === 3; } catch (_) { return false; } }, null, { timeout: 15000 });
     const spoil = await rp.evaluate(() => { const d = JSON.parse(localStorage.getItem('tangent.scene.v1')), a = d.subpaths[1], b = d.subpaths[2];
       for (const k of ['x', 'y', 'rx', 'ry']) delete a[k];                                            // a shape with nothing in it
