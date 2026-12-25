@@ -1,0 +1,65 @@
+tools/measure-smooth.py: dB, higher is closer
+
+The end meets the start; N = 64, L = 2
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+three waves              88       51       90 |       54       94 |      292
+round bump               87       84       88 |       54      107 |      291
+narrow bump              85       80       61 |       52       73 |       98
+gaussian peak            91       91       88 |       52       94 |      286
+two peaks                81       81       54 |       50       68 |       83
+  over Lanczos: wrapped +32 to +38; mirrored -2 to +38; chord +5 to +36
+
+The end meets the start; N = 128, L = 2
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+three waves              88       61       88 |       59      119 |      285
+round bump               86       86       87 |       60      131 |      284
+narrow bump              84       83       85 |       56      100 |      198
+gaussian peak            88       88       89 |       57      119 |      284
+two peaks                86       86       86 |       54       96 |      119
+  over Lanczos: wrapped +26 to +33; mirrored +2 to +33; chord +27 to +32
+
+The end meets the start; N = 128, L = 3
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+three waves             135       61      135 |       59      119 |      285
+round bump              128       95      133 |       60      131 |      284
+narrow bump             131       90      125 |       56      100 |      198
+gaussian peak           134      134      135 |       57      119 |      284
+two peaks               119      132      109 |       54       96 |      119
+  over Lanczos: wrapped +65 to +77; mirrored +2 to +78; chord +55 to +78
+
+Open: the end does not meet the start; N = 64, L = 2
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+tanh step                20       94       94 |       62      123 |       20
+growth                   17       54       83 |       53      149 |       17
+fading wave              35       33       86 |       32       61 |       35
+saturation               15       45       82 |       44       92 |       15
+slow drift               15       54       82 |       52      131 |       15
+peak on a slope          24       66       86 |       53       95 |       24
+  over Lanczos: wrapped -41 to +3; mirrored +1 to +32; chord +30 to +53
+
+Open: the end does not meet the start; N = 128, L = 2
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+tanh step                23       94       94 |       67      147 |       23
+growth                   20       63       84 |       61      176 |       20
+fading wave              43       42       86 |       41       90 |       43
+saturation               18       54       82 |       53      117 |       18
+slow drift               18       63       83 |       61      157 |       18
+peak on a slope          27       75       81 |       58      120 |       27
+  over Lanczos: wrapped -44 to +1; mirrored +1 to +27; chord +22 to +45
+
+Open: the end does not meet the start; N = 128, L = 3
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+tanh step                23      113      137 |       67      147 |       23
+growth                   20       63      126 |       61      176 |       20
+fading wave              43       42      129 |       41       90 |       43
+saturation               18       54      125 |       53      117 |       18
+slow drift               18       63      126 |       61      157 |       18
+peak on a slope          27       75      128 |       58      120 |       27
+  over Lanczos: wrapped -44 to +1; mirrored +1 to +45; chord +65 to +88
+
+With a kink or a cusp; N = 256, L = 3
+                    wrapped mirrored    chord |  Lanczos   spline | wrapped, not rounded
+triangle, closed         68       68       65 |       65       67 |       68
+kink, open               32       69       66 |       66       75 |       32
+cusp, open               35       46       42 |       48       48 |       35
+  over Lanczos: wrapped -35 to +3; mirrored -2 to +3; chord -6 to +0

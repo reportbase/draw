@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a fourth time: what TVF gains on smooth curves (§1.3, §7, "Measured on smooth curves"). "+40 to +60 dB over Lanczos" was said of all smooth content. As the format places its leaves it is so only where a curve's end meets its start, and there by 26 to 38 dB on two levels and 65 to 77 on three. An open curve needs its leaves placed by the chord projection (§3), which the format has no tag for. The format is unchanged.*
+
 *Revised 25 December 2026, a third time: the claims about recorded sound, run on 24 recordings (§7, "Measured on instruments, voices and struck sounds"). 67 to 76 dB at the recommended setting was not met and is withdrawn, and so are the tie with FLAC and being smaller than 16-bit samples. Recorded sound comes back exactly with a leaf on every sample, and that is now the setting §7 gives. And §1.2 no longer lists training AI and having AI write TVF among the things TVF is good at: they are open. The format is unchanged.*
 
 *Revised 25 December 2026, again: whether a shape is easier for a language model to reason about as leaves than as SVG, asked of models for the first time (§6, "What a model makes of it"). It is not. The format is unchanged.*
@@ -178,9 +180,13 @@ tools (`head`, `awk '{print $1}'` for the band column, `grep` for a scale).
 
 The operating envelope is content-dependent. This is scope, not apology.
 
-- **Smooth content (analytic, C^∞, Lipschitz):** the native domain. +40 to
-  +60 dB over Lanczos at equal coefficient budget; archival fidelity (90+ dB)
-  reachable with the cascade.
+- **Smooth content (analytic, C^∞):** the native domain, on one condition: the
+  curve's end meets its start, as an outline's does, or its leaves are placed by the
+  chord projection (§3). Then +22 to +53 dB over Lanczos at equal coefficient count
+  on two levels, and +65 to +88 on three, with archival fidelity (90+ dB) reached.
+  Without it, an open curve is held to 15 to 43 dB, as far as 44 dB behind Lanczos.
+  Measured in §7.
+- **Kinks and cusps (Lipschitz, Hölder):** level with Lanczos, on the same condition.
 - **Real photographs:** as good as ordinary resampling, and large as a file.
   Level with Lanczos at the same number of coefficients (ahead by about 0.1 dB,
   too little to see). Exact, it is 1.65 to 2.15× PNG's size as gzipped text. At half
@@ -919,7 +925,8 @@ exact-arithmetic oracle possible.
 Chebyshev coefficients; the arcsine node clustering is exactly the Chebyshev
 distribution — algebraically, the chord is the first cosine character Re ζ,
 and the Chebyshev nodes are the closure torsion's shadow. TVF and Chebyshev
-interpolation are the same object read in two charts.
+interpolation are the same object read in two charts. This is also how a curve whose
+end does not meet its start is held without a jump (§7, "Measured on smooth curves").
 
 ---
 
@@ -945,7 +952,9 @@ Per-level residual reduction ~40–45 dB (8-bit arctan), verified across L = 1�
 until the kernel-reconstruction floor or machine epsilon. Archival fidelity
 (90+ dB) reached on smooth peaked content at N = 128, L = 3. This corrects the
 early "single-level caps at 45–80 dB" conclusion: with the cascade engaged,
-TVF reaches 90–124 dB on smooth content.
+TVF passes 90 dB on smooth content, where a curve's end meets its start or its
+leaves are placed by the chord projection (109 to 137 dB in §7's runs). An open curve
+as the format is written stops at its end's jump, whatever the level.
 
 ---
 
@@ -1105,15 +1114,49 @@ precision does, and one level is enough (below).
 
 | Content type | TVF (cascade) | Recommended (N, L) | Use TVF? |
 |---|---|---|---|
-| Smooth peaked (Gaussian-like) | 89 dB @L=3 / 124 dB on tanh-step | 128, 3 | Yes — archival |
+| Smooth, the end meeting the start (outlines, peaks on a flat ground) | 84–88 dB @L=2, 119–135 dB @L=3 | 128, 2–3 | Yes — native, archival |
+| Smooth, open (steps, growth, drift) | leaves placed by the chord (§3): 81–94 dB @L=2, 125–137 dB @L=3. As the format is written: 18–43 dB | 128, 2–3, by the chord | Yes, but no tag says so (below) |
 | Instruments and voices, recorded | exact; at half the leaves, mirrored, instruments 43–62 dB, voices 20–28 | a leaf on every sample, 1 level, 5 digits | As text only: FLAC is exact and smaller (below) |
-| Smooth scientific / sensor / curves | +40–60 dB over Lanczos | 64–128, 2 | Yes — native |
-| Lipschitz / Hölder | 50–72 dB (kernel floor) | 256, 3 | Yes — mid |
+| Kinks and cusps (Lipschitz, Hölder) | 65–69 dB on a kink, 42–46 on a cusp, about level with Lanczos; open and as the format is written, 32–35 | 256, 3 | Mid |
 | Photographs, natural scenes | 26–39 dB, median 33 (segmented) | 128 to 160 in 256 pixels, 1 + segmentation | As text only: PNG is exact and smaller (below) |
 | Struck sounds, sharp transients, recorded | exact; at half the leaves 2–32 dB, median 23 | a leaf on every sample, 1 level, 5 digits | As text only, the same |
 | Images with text / UI | −2 to −6 dB vs PNG | — | No (use PNG) |
 | Near-Nyquist / chirp | −40 to −50 dB | — | No (FFT-based) |
 | Noisy (>5%) | degrades | regularize first | Conditional |
+
+**Measured on smooth curves (25 December 2026).** Earlier versions gave +40 to
++60 dB over Lanczos on smooth content, with no curve or setting recorded. These are
+new runs, on 14 curves given by formulas. `tools/measure-smooth.py` holds the method
+and `tools/measure-smooth.txt` what it printed. Every way of drawing has the same
+number of values. TVF's are kept in its 8-bit arctan levels, and the others' are not
+rounded at all. dB over Lanczos-3, lowest and highest:
+
+| Curves | Leaves placed | N = 64, L = 2 | N = 128, L = 2 | N = 128, L = 3 |
+|---|---|---|---|---|
+| End meets start (5) | as the format is written | +32 to +38 | +26 to +33 | +65 to +77 |
+| Open (6) | as the format is written | −41 to +3 | −44 to +1 | −44 to +1 |
+| Open (6) | evenly, with the mirror image | +1 to +32 | +1 to +27 | +1 to +45 |
+| Open (6) | by the chord projection (§3) | +30 to +53 | +22 to +45 | +65 to +88 |
+
+- **What decides it is the ends.** The format's leaves go evenly round a circle, so a
+  row's end is made to meet its start. On an outline it does. On a step or a rising
+  curve that is a jump, and no level removes it.
+- **The chord projection takes the jump away.** The curve is held with its mirror
+  image, with the leaves gathered towards the ends. On all 11 smooth curves it is
+  ahead of Lanczos at every setting tried. The format has no tag that says a row's
+  leaves are placed so, and a reader not told would draw it wrong. The curve also has
+  to be known at those places, which samples at even steps do not give.
+- **It is a classical gain.** Where the end meets the start this is interpolation by
+  Fourier's series, and by the chord it is Chebyshev's (§3). What TVF adds is the
+  text. Against a cubic spline, a better rival than Lanczos, three levels at N = 128
+  are ahead on 4 of the 5 closed curves and 3 of the 6 open ones (by the chord). Two
+  levels stop at 80 to 95 dB, and with them the spline is ahead on all 11 at N = 128
+  and on 8 of 11 at N = 64.
+- **At a kink nobody gains.** TVF, Lanczos and the spline are within 10 dB of each
+  other, once an open row's ends are seen to.
+
+These are formulas. Nothing measured by an instrument was tried here; recordings and
+photographs are below.
 
 **Storage.** One signal at archival fidelity (N=128, L=3) is ~700–1300 bytes
 gzipped. On recorded sound, exact, TVF gzipped is 1.3 times the 16-bit samples
@@ -1228,9 +1271,9 @@ SSIMULACRA2 and by SSIM, in steps of 5; no people were asked.
   more leaves.
 - **Cutting a row into segments leaves a line at each cut,** since each segment's
   right end is made to meet its left. Holding each segment with its mirror image
-  (§3's chord projection) removes it: the match rises from JPEG 65 to 75 by
-  SSIMULACRA2, and from 77 to 82 by SSIM, at the same leaf count. The format has no
-  tag for a mirrored row.
+  (§3's chord projection, with the leaves left evenly spaced) removes it: the match
+  rises from JPEG 65 to 75 by SSIMULACRA2, and from 77 to 82 by SSIM, at the same
+  leaf count. The format has no tag for a mirrored row.
 - **JPEG 85 is reached at five leaves for every eight pixels,** mirrored, one
   level: JPEG 85 by SSIMULACRA2, 92 by SSIM. As text that is 1.69× PNG in 8 digits
   and 1.16× as 8-bit whole numbers, for a picture PNG holds exactly.
@@ -1421,6 +1464,14 @@ inner wall).
 - **Not done:** a reader other than the tool's own engine. The motions are
   specified by the tool's code, not yet in this document.
 
+**Smooth curves, 25 December 2026:**
+- **Measured:** 14 curves given by formulas, against Lanczos and a cubic spline (§7).
+- **Result:** well ahead of Lanczos where a curve's end meets its start, and on open
+  curves when the leaves are placed by the chord projection. Behind it on open curves
+  as the format is written.
+- **Not done:** a tag for how a row's ends are held (wrapped, mirrored or by the
+  chord), which photographs and recorded sound want too; curves from instruments.
+
 **Recorded audio and text length, 3 November 2026:**
 - **Measured:** four recorded clips against FLAC, two of them against Opus (§7);
   73 outlines in tokens against SVG paths, and what a slip does to each (§6).
@@ -1463,7 +1514,7 @@ conventions.
 N×L cascade sweep; a shorter text form for the rows (what the present one costs is
 measured, §6; none shorter has been tried); whether a packed form belongs beside
 the text (§2.7 has none; it would save more than half on audio and on photographs,
-where the packed form is an image file that already exists, §7); benchmark of the log-magnitude/band-byte kernel arithmetic against
+where the packed form is an image or a sound file that already exists, §7); benchmark of the log-magnitude/band-byte kernel arithmetic against
 the trig path (OI-10's implementation gate — no speed claim until run).
 
 ---
@@ -1487,6 +1538,9 @@ are withdrawn:
 - **"67–76 dB" on instruments and voice at N = 128 to 256, and "19–25 dB" on sharp
   transients** — no run was recorded, and 24 recordings did not give them (§7).
   Withdrawn 25 December 2026.
+- **"+40 to +60 dB over Lanczos" on all smooth content** — true of no setting as
+  said, and as the format is written an open curve can be 44 dB behind (§7).
+  Withdrawn 25 December 2026.
 - **"The one media format where AI generation is structurally first-class"** — SVG is
   text that models write too (§1.2, §6). Withdrawn 25 December 2026.
 - **Photographs at "perceptual parity with JPEG q85–q90" and "~1.3–1.5× PNG size
@@ -1497,5 +1551,5 @@ are withdrawn:
 - **0.0895 Gibbs constant** — the Fourier value; the K_N kernel's is 0.1411
   (measured).
 - **"Single-level caps the format at 45–80 dB"** — false with the cascade
-  engaged (90–124 dB on smooth content).
+  engaged, on smooth curves whose ends are seen to (§7).
 - **"No metadata tags"** — reversed; `#meta` is a format-level concern.
