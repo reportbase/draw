@@ -544,6 +544,10 @@
                                     const cs = r.cols;
                                     r.cols = list.map(i => cs[uniq.indexOf(i)]);
                                 }
+                                if (r.pens) { // LINES THAT BLEND
+                                    const ps = r.pens;
+                                    r.pens = list.map(i => ps[uniq.indexOf(i)]);
+                                }
                                 if (r.exact)
                                     r.curved = morphExactCurved(r.keys);
                                 r.spec = null;
@@ -692,7 +696,10 @@
                 const PL = scenePlotOut(d.svg), // A SHAPE FROM A FORMULA: plots drawn by their programs
                     T = sceneTextOut(PL.svg); // TEXT IN A SCENE: labels as shapes
                 try {
-                    loadSvg(T.svg, name, false, true);
+                    // `strokes`: its lines are as the svg draws them, their widths, ends and corners (A LINE AS ITS FILE
+                    // DRAWS IT). Asked for, so a link made before there was such a thing opens as it always did, every
+                    // line the editor's own width.
+                    loadSvg(T.svg, name, false, true, d.strokes === true);
                 } finally {
                     state.svgExact = keepExact;
                 }
@@ -1107,10 +1114,10 @@
                 // own has the gold outline; written without it, a black maple opened as a black blob on the dark page)
                 const styleOf = (sp, fill, open) => {
                     const F = !open && state.showFills !== false && fill && fill.color ? 'fill="' + fill.color + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
-                    const sw = sp ? lineWidthOf(sp) : 0,
-                        so = sp ? strokeOpacityOf(sp) : 1;
-                    const S = sp && sw > 0 ? ' stroke="' + (sp.stroke || STROKE_DEFAULT) + '" stroke-width="' + sw + '"' + (so < 1 ? ' stroke-opacity="' + so + '"' : '') : '';
-                    return F + S;
+                    // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
+                    const page = sp && linePageW(sp) != null,
+                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp ? lineWidthOf(sp) : 0;
+                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true) + (page ? '' : ' vector-effect="non-scaling-stroke"') : '');
                 };
                 const els = items.map((it, i) => {
                     if (it.sp) {
@@ -1127,7 +1134,7 @@
                                 .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, run.open, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M))).join(' ') : fitD(outs[i]);
                         const C = run.cols && run.cols[it.k],
                             fill = C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill;
-                        return '<path d="' + d + '" ' + styleOf(run.sp, fill, !!run.open) + ' fill-rule="evenodd"/>';
+                        return '<path d="' + d + '" ' + styleOf(run.pens ? morphPenned(run, 0, run.pens[it.k]) : run.sp, fill, !!run.open) + ' fill-rule="evenodd"/>';
                     }
                     // a path the morphs ride: a line, so it is written open whatever it came from
                     const O = outs[i];
@@ -1202,6 +1209,7 @@
                     name,
                     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + els.join('') + '</svg>',
                     exact: runs.every(r => r.exact),
+                    strokes: true,
                     corners: state.morphCorners !== false,
                     morphs,
                     loop: r4(1 / morphLive.speed),
@@ -1400,6 +1408,11 @@
                         }
                 if (!isFinite(x0))
                     return;
+                const lo = lineOut(state.subpaths); // the lines' own widths
+                x0 -= lo;
+                x1 += lo;
+                y0 -= lo;
+                y1 += lo;
                 const hR = state.hRun || 1,
                     bw = Math.max(1e-9, (x1 - x0) / hR),
                     bh = Math.max(1e-9, (y1 - y0) / hR);

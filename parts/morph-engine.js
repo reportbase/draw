@@ -780,6 +780,7 @@
                 morphWriteExact(run, sp, morphPoseExact(run, morphLive.t));
                 if (run.cols)
                     sp.fill = morphColourAt(run, morphLive.t); // COLOUR THAT MORPHS
+                morphWritePen(run, sp); // LINES THAT BLEND
                 sp._fade = morphShowFactor(run, morphLive.t); // A MORPH THAT PLAYS ONCE: out of sight, or fading
                 sp._draw = morphDrawFactor(run, morphLive.t); // DRAWING A LINE ON
                 sp._drawRun = run;
@@ -792,6 +793,7 @@
             morphNoteWritten(run, sp);
             if (run.cols)
                 sp.fill = morphColourAt(run, morphLive.t); // COLOUR THAT MORPHS
+            morphWritePen(run, sp); // LINES THAT BLEND
             sp._fade = morphShowFactor(run, morphLive.t); // A MORPH THAT PLAYS ONCE: out of sight, or fading
             sp._draw = morphDrawFactor(run, morphLive.t); // DRAWING A LINE ON
             sp._drawRun = run;
@@ -1021,7 +1023,8 @@
                 // a new key where you stand; every other key keeps its time
                 const T = morphKeyTimes(run).slice();
                 let pos = T.filter(v => v < u).length;
-                const C = run.cols ? morphColOf(morphColourAt(run, t)) : null;
+                const C = run.cols ? morphColOf(morphColourAt(run, t)) : null,
+                    Q = run.pens ? morphPenAt(run, t) : null;
                 if (K === 2) { // a ramp becomes a loop of three, its end just before the loop comes round
                     T[1] = Math.min(T[1], 0.999);
                     pos = 1;
@@ -1030,6 +1033,8 @@
                 run.keys.splice(pos, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(pos, 0, C);
+                if (run.pens)
+                    run.pens.splice(pos, 0, Q);
                 if (run.eases)
                     run.eases = K === 2 ? new Array(3).fill(run.eases[0]) : (run.eases.splice(pos, 0, run.eases[(pos - 1 + K) % K]), run.eases);
                 run.times = morphTimesOk(T, K + 1) ? T : null;
@@ -1071,6 +1076,7 @@
                     delete r.sp._fade; // A MORPH THAT PLAYS ONCE: a shape left behind is drawn whole
                     delete r.sp._draw; // DRAWING A LINE ON: and whole
                     delete r.sp._drawRun;
+                    delete r.sp._wk; // LINES THAT BLEND: its motion's size
                 }
                 const i = morphRuns.indexOf(r);
                 if (i >= 0)
@@ -1123,10 +1129,14 @@
                         source: 'draw',
                         dirty: false,
                         stroke: sp.stroke || null,
+                        strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
+                        lineStyle: sp.lineStyle || null,
                         lineWidth: sp.lineWidth,
                         fill: sp.fill ? Object.assign({}, sp.fill) : null,
                         gname: label || null
                     };
+                if (sp._wk > 0)
+                    lineStyleScale(clone, sp._wk); // as wide as it is here
                 makeLazy(clone, P.x, P.y, 0, null, { exact: true, round: hasRound(P.r) ? P.r : null, ctrl: hasCtrl(P.c) ? P.c : null, holes: morphHolesAt(run, P) });
                 return clone;
             }
@@ -1142,6 +1152,8 @@
                 source: 'draw',
                 dirty: false,
                 stroke: sp.stroke || null,
+                strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
+                lineStyle: sp.lineStyle && sp._wk > 0 && sp.lineStyle.w > 0 ? Object.assign({}, sp.lineStyle, { w: sp.lineStyle.w * sp._wk }) : sp.lineStyle || null,
                 lineWidth: sp.lineWidth,
                 fill: sp.fill ? Object.assign({}, sp.fill) : null,
                 gname: label || null
@@ -1424,19 +1436,23 @@
                     dirty: false,
                     stroke: src[0].stroke || null,
                     lineWidth: src[0].lineWidth,
+                    strokeOpacity: src[0].strokeOpacity,
+                    lineStyle: src[0].lineStyle || null, // an arrow keeps its heads
                     fill: fills[0] || null
-                };
+                },
+                pens = morphPensOf(src), // LINES THAT BLEND
+                page = src.some(sp => linePageW(sp) != null);
+            if (pens && page !== morphPenPage(look)) // the unit the widths blend in (every pose sets its own)
+                look.lineStyle = lineStyleMade(Object.assign(lineStyleOf(look), { w: page ? Math.max(...pens.map(p => p.w)) : 0 }));
             return {
                 keys,
                 exact: o.exact, // MORPHS THAT KEEP THEIR CORNERS
                 open: o.open, // DRAWING A LINE ON: a line
                 curved: o.exact ? morphExactCurved(keys) : null,
                 cols: morphColsOf(fills), // COLOUR THAT MORPHS
+                pens,
                 // an exact morph's live shape is an exact shape, made again every frame (morphWriteExact)
-                sp: o.exact ? Object.assign(look, {
-                    strokeOpacity: src[0].strokeOpacity,
-                    lineStyle: src[0].lineStyle || null // an arrow keeps its heads
-                }) : Object.assign(look, {
+                sp: o.exact ? look : Object.assign(look, {
                     refX: new Float64Array(N),
                     refY: new Float64Array(N),
                     leafX: new Float64Array(N),
@@ -3803,8 +3819,8 @@
             const fillCol = state.showFills && !open && sp.fill && sp.fill.color ? sp.fill.color : null,
                 fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                 ff = morphDrawFill(f),
-                own = sp.lineWidth == null ? state.lineWidth : sp.lineWidth,
-                hasLine = own > 0 && (!!sp.stroke || !fillCol),
+                own = lineWidthOf(sp, pagePx(w, h)),
+                hasLine = (run.pens ? run.pens.some(p => p.w > 0) : own > 0) && (!!sp.stroke || !fillCol),
                 lw = hasLine ? own : Math.max(1.5, state.lineWidth || 2),
                 col = (hasLine && sp.stroke) || fillCol || sp.stroke || 'rgba(212,160,82,1)',
                 so = sp.strokeOpacity != null ? sp.strokeOpacity : 1;
@@ -3820,12 +3836,11 @@
                 ctx.fill('evenodd');
             }
             const a = fd * so * (hasLine ? 1 : 1 - ff);
-            if (a > 0 && L > 0) {
+            if (a > 0 && L > 0 && lw > 0) {
                 ctx.globalAlpha = a;
                 ctx.strokeStyle = col;
                 ctx.lineWidth = lw;
-                ctx.lineJoin = 'round';
-                ctx.lineCap = 'round';
+                linePen(ctx, hasLine ? sp : null);
                 ctx.beginPath();
                 for (const P of rings) { // each from its own start, as the svg's dash does it
                     ctx.moveTo(P[0].x, P[0].y);
@@ -4144,7 +4159,10 @@
             const lz = sp._lazy;
             if (!lz) {
                 const at = cloneSubpathsWith([state.subpaths.indexOf(sp)], (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]]);
-                return at.length ? state.subpaths.splice(at[0], 1)[0] : null;
+                const made = at.length ? state.subpaths.splice(at[0], 1)[0] : null;
+                if (made)
+                    lineStyleScale(made, Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2])));
+                return made;
             }
             const c = {
                 refLength: 0,
@@ -5014,6 +5032,100 @@
                 hx = v => _srgb(cl(v)).toString(16).padStart(2, '0');
             return { color: '#' + hx(r) + hx(g) + hx(b), opacity: cl(a) };
         }
+        // ── LINES THAT BLEND (25 Dec 2026, Tom: "Work on strokes next") ──────────────────────────────
+        // A morph's line was its first shape's all the way: a thin red one going to a thick blue one stayed thin and red.
+        // run.pens holds each key's line as linear {r, g, b}, an opacity a and a width w, blended with the weights the pose
+        // and the fill have; or it is null when the keys' lines are all alike, and then the live shape's own is used. A key
+        // with no line has a width of 0 and the nearest key's colour, so the line thins away. The widths are the page's
+        // when any key's is, and then the live shape's lineStyle.w says so (morphPenPage); else screen pixels. The ends and
+        // the corners do not blend: they are the first key's.
+        function morphPensOf(src) {
+            if (src.length < 2)
+                return null;
+            const page = src.some(sp => linePageW(sp) != null),
+                px = page ? pagePx() : 1,
+                own = src.map(sp => {
+                    const w = linePageW(sp) != null ? linePageW(sp) : lineWidthOf(sp) / px;
+                    return w > 0 ? Object.assign({ w }, morphColOf({ color: sp.stroke || STROKE_DEFAULT, opacity: strokeOpacityOf(sp) })) : null;
+                }),
+                near = k => own.reduce((b, c, i) => c && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1);
+            if (near(0) < 0 || own.some(c => c && c.r == null)) // (a colour that is not a plain one is not blended, as with fills)
+                return null;
+            return morphPensTold(own.map((c, k) => c || Object.assign({}, own[near(k)], { w: 0 })));
+        }
+        // the list, or null when every key's is the same
+        function morphPensTold(pens) {
+            return pens.every(p => ['r', 'g', 'b', 'a', 'w'].every(q => Math.abs(p[q] - pens[0][q]) < 1e-9)) ? null : pens;
+        }
+        function morphPenPage(sp) {
+            return !!(sp && sp.lineStyle && sp.lineStyle.w > 0);
+        }
+        // the line at t, in run.pens' terms
+        function morphPenAt(run, t) {
+            const w = morphWeightsOf(morphRunT(run, t), run.keys.length, run),
+                P = { r: 0, g: 0, b: 0, a: 0, w: 0 };
+            run.pens.forEach((p, k) => {
+                for (const q in P)
+                    P[q] += w[k] * p[q];
+            });
+            P.a = Math.max(0, Math.min(1, P.a));
+            P.w = P.w > 1e-9 ? P.w : 0; // (an eased blend can pass its keys, below nothing)
+            return P;
+        }
+        function morphPenHex(P) {
+            return '#' + [P.r, P.g, P.b].map(v => _srgb(Math.max(0, Math.min(1, v))).toString(16).padStart(2, '0')).join('');
+        }
+        // a line given to a shape, in the unit the shape has
+        function morphPenGive(sp, P) {
+            sp.stroke = morphPenHex(P);
+            sp.strokeOpacity = P.a < 1 ? P.a : null;
+            if (morphPenPage(sp)) {
+                sp.lineWidth = P.w > 0 ? null : 0;
+                if (P.w > 0)
+                    sp.lineStyle = Object.assign({}, sp.lineStyle, { w: P.w });
+            } else
+                sp.lineWidth = P.w;
+        }
+        // the live shape's look with its line as it is at t (or as given), for whatever writes it out
+        function morphPenned(run, t, P) {
+            const sp = run.sp,
+                o = { fill: sp.fill, stroke: sp.stroke, strokeOpacity: sp.strokeOpacity, lineWidth: sp.lineWidth, lineStyle: sp.lineStyle };
+            if (run.pens)
+                morphPenGive(o, P || morphPenAt(run, t));
+            return o;
+        }
+        // the line of a live morph's shape set by hand: every key's then, in whatever was set
+        function morphPenSet(sp, o) {
+            const run = morphRuns.find(r => r.sp === sp && r.pens);
+            if (!run)
+                return;
+            const c = o.color ? morphColOf({ color: o.color }) : null;
+            run.pens = morphPensTold(run.pens.map(p => Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {})));
+        }
+        // how much a run's motion has it scaled at t (a pop, a bubble), its parents' too: a line as wide as the page says
+        // is scaled with it, as in any player
+        function morphWkAt(run, t) {
+            const size = (r, u) => {
+                const M = r.motion ? morphMotionXform(r, u) : null;
+                return M ? Math.abs(M.det) : 1;
+            };
+            let k = size(run, t);
+            for (let r = run, n = 0; r.parent && n < 8; r = r.parent, n++) {
+                k *= size(r.parent, t);
+                if (r.parentAt != null)
+                    k /= Math.max(1e-9, size(r.parent, r.parentAt));
+            }
+            return Math.sqrt(k);
+        }
+        // and the live shape given its line for the moment
+        function morphWritePen(run, sp) {
+            if (run.pens)
+                morphPenGive(sp, morphPenAt(run, morphLive.t));
+            if (morphPenPage(sp))
+                sp._wk = morphWkAt(run, morphLive.t);
+            else if (sp._wk != null)
+                delete sp._wk;
+        }
         function morphApplyPath(run, X, Y, t) {
             const N = X.length;
             let cx = 0,
@@ -5531,7 +5643,8 @@
                 const fillCol = state.showFills && sp.fill && sp.fill.color ? sp.fill.color : null,
                     fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                     lineCol = sp.stroke || (fillCol ? null : 'rgba(212,160,82,1)'),
-                    lw = sp.lineWidth != null ? sp.lineWidth : state.lineWidth;
+                    lw = lineWidthOf(sp, pagePx(w, h));
+                linePen(ctx, kind === 'echoes' ? sp : null);
                 if (kind === 'echoes') {
                     for (let k = MORPH_ECHOES; k >= 1; k--) {
                         const u = morphTrailTime(run, t, span * k / MORPH_ECHOES);
@@ -5551,19 +5664,22 @@
                                 else
                                     ctx.moveTo(q.x, q.y);
                             }
-                            ctx.closePath();
+                            if (!run.open) // (a line's echo is a line)
+                                ctx.closePath();
                         }
-                        if (fillCol) {
+                        if (fillCol && !run.open) {
                             const C = run.cols ? morphColourAt(run, u) : null; // the colour it had then
                             ctx.globalAlpha = a * (C ? C.opacity : fillA);
                             ctx.fillStyle = C ? C.color : fillCol;
                             ctx.fill('evenodd');
                         }
-                        if (lineCol && lw > 0) {
+                        const Q = run.pens ? morphPenAt(run, u) : null; // and the line
+                        if (lineCol && (Q ? Q.w : lw) > 0) {
                             ctx.globalAlpha = a;
-                            ctx.strokeStyle = lineCol;
-                            ctx.lineWidth = lw;
-                            ctx.stroke();
+                            ctx.strokeStyle = Q ? morphPenHex(Q) : lineCol;
+                            ctx.lineWidth = Q ? Q.w * (morphPenPage(sp) ? pagePx(w, h) * morphWkAt(run, u) : 1) : lw;
+                            if (ctx.lineWidth > 0)
+                                ctx.stroke();
                         }
                     }
                 } else {
@@ -5653,7 +5769,8 @@
             morphClipOk, MORPH_SHOWS, MORPH_FADE, MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm,
             morphClipIO, MORPH_CLIP_PRESETS, morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor,
             morphDrawFill, morphCameraOk, morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk,
-            morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt,
+            morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphPensTold, morphPenPage,
+            morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen,
             morphApplyPath, morphBareCentre, MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig,
             morphSpringXform, morphLookTurn, morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop,
             morphSetParent, morphSetPath, morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions,

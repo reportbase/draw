@@ -563,7 +563,7 @@
   },
   "line-button": {
    "name": "menu, close, done",
-   "note": "Three bars, two, and one line with a bend. Two of the bars cross and the third shuts to a point; then one arm of the cross bends into the tick and the other shuts.",
+   "note": "Three bars, two, and one line with a bend. Two of the bars cross and the third shuts to a point; then one arm of the cross bends into the tick and the other shuts. Each mark has a colour and a width of its own, and the lines go from one to the next with the shapes.",
    "tags": [
     "drawings",
     "lines",
@@ -575,7 +575,7 @@
   "clockwork": 14752,
   "orrery": 143314,
   "murmuration": 30846,
-  "garden": 114169,
+  "garden": 114239,
   "kite": 13103,
   "lava": 97343,
   "ripple": 64984,
@@ -609,16 +609,16 @@
   "grow": 22481,
   "boil": 6096,
   "lag": 17194,
-  "explainer": 3609,
+  "explainer": 3623,
   "leaves": 39482,
-  "bridge": 224882,
+  "bridge": 224994,
   "word-morph": 17765,
   "word-draw": 12456,
   "word-pop": 5412,
   "word-holes": 40380,
   "weather": 26937,
   "word-length": 28862,
-  "line-icons": 5872,
-  "line-button": 2247
+  "line-icons": 5932,
+  "line-button": 2720
  }
 }

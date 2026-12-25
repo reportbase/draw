@@ -143,8 +143,9 @@ at r = ½ on the sphere, one curve in the plane (peak 3) carried to three (harmo
 9 times the uniform); two wireframe books given quarter turns about the upright and toward you in the two orders,
 seven poses each, ending 120° apart; an arrow carried round the octant's loop as straight as the sphere allows,
 thirteen poses, home turned 90°; a flat wall where the turn and the walker are one curve, a ball where they part
-(0.482 against 0.359 within 45°), and the wedge's corners and near-field third. A scene keeps no stroke widths (every
-morph's line is 2), so a curve that another lies on is drawn as a pale filled area under it, not a wider line.
+(0.482 against 0.359 within 45°), and the wedge's corners and near-field third. A scene kept no stroke widths then (every
+morph's line was 2; since 25 Dec 2026 one that says `strokes: true` keeps them), so a curve that another lies on is drawn as
+a pale filled area under it, not a wider line.
 `?x=parties` is THREE PARTIES (7 Nov 2026, Tom: "proceed"; wander's essay 5), six beats over six panels: home's three
 edges h, v, v₂ seen from outside and the octant of the sphere a direction crosses, carried point by point (each over
 its sum) into the flat triangle h + v + v₂ = 1; the triangle face on, the triple corner at its centre and a true point

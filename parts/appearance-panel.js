@@ -107,8 +107,10 @@
                     sc = selectionStrokeColor();
                 const fa = selectionFillAlpha(),
                     la = selectionStrokeAlpha();
-                if (wIn && !dragging)
+                if (wIn && !dragging) {
+                    wIn.max = String(lw.max); // (wider over a line whose width is the drawing's own)
                     wIn.value = String(lw.value);
+                }
                 if (wVal) {
                     wVal.textContent = lw.mixed ? 'mixed' : lw.value.toFixed(2);
                     wVal.classList.toggle('mixed', !!lw.mixed);
