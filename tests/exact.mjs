@@ -136,17 +136,75 @@ T.current = 'open curves saved';
     await load(old(even));
     const [c] = blocks(await save());
     if (c.ends || c.n !== 64 || !c.closed) throw new Error('a line pulled open is still saved as open: ' + JSON.stringify([c.n, c.ends, c.closed]));
-    // One curve that closes on its own start is a single corner, which no reader makes a shape of: it keeps its leaves,
-    // and they follow the curve (until 25 Dec 2026 they were all at the corner, and the shape was gone on opening).
+    // One curve that closes on its own start is a single corner, which no reader makes a shape of: it is opened as two,
+    // cut at its middle (until 25 Dec 2026 its leaves were all at the corner, and the shape was gone on opening).
     await sp.setInputFiles('#fLoad', { name: 'loop.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#48c" d="M50 90 C-20 10 120 10 50 90 Z"/><path fill="#c84" d="M5 5H20V20H5Z"/></svg>') });
     await sp.waitForTimeout(1200);
     const loop = await save(), [L, Q] = parseTvfText(loop).subpaths.map(s => [s.leafX, s.leafY].map(v => Math.max(...v) - Math.min(...v)));
-    if (blocks(loop).map(b => b.n).join() !== '64,0' || Math.abs(L[0] / Q[0] - 40.4 / 15) > 0.1 || Math.abs(L[1] / Q[1] - 60 / 15) > 0.1) // 64, as the drawing before it
+    if (blocks(loop).map(b => b.n).join() !== '0,0' || Math.abs(L[0] / Q[0] - 40.4 / 15) > 0.1 || Math.abs(L[1] / Q[1] - 60 / 15) > 0.1)
       throw new Error('a loop of one curve: ' + JSON.stringify([blocks(loop).map(b => b.n), L, Q]));
   } catch (e){
     failures.push(`[open curves saved] ${e.message.split('\n')[0]}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an open curve is saved with its tag`);
+  await sp.close();
+}
+
+/* A BIG DRAWING OPENS EXACT TOO (25 Dec 2026, Tom: "Work on the 150-shape limit next"). Past 150 shapes a file used to
+   open as leaves. One of 204: all of them exact, what the file hides left out, what a gradient fills kept as its outline,
+   a colour's own see-through kept, no outline of the editor's own on a shape that has only a fill; a loop of one curve
+   comes through an undo; the autosave gives the same drawing back, and so does the .tvf. Then a file of leaves whose
+   shapes have different numbers of them, which was refused. */
+T.current = 'a big drawing';
+{
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[a big drawing] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const get = async id => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*\n/g, ''));
+    const open = async text => { await sp.setInputFiles('#fLoadTvf', { name: 'big.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await sp.waitForTimeout(800); };
+    const petal = (x, y) => `<path fill="#48c" d="M${x} ${y} C${x + 8} ${y - 8} ${x + 16} ${y + 8} ${x + 16} ${y + 16} L${x} ${y + 16} Z"/>`;
+    await sp.setInputFiles('#fLoad', { name: 'big.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><style>.off{display:none}</style>'
+      + '<defs><linearGradient id="g"><stop stop-color="red"/></linearGradient></defs><g class="off"><rect width="400" height="260"/></g><rect width="400" height="260" visibility="hidden"/>'
+      + '<path fill="#c84" d="M50 255 C10 205 90 205 50 255 Z"/><rect x="100" y="220" width="30" height="30" fill="rgba(0,0,255,.4)"/><rect x="150" y="220" width="30" height="30" fill="url(#g)"/>'
+      + '<path fill="none" stroke="#0a0" stroke-width="3" d="M200 250 L300 220"/>' + Array.from({ length: 200 }, (_, i) => petal(5 + 20 * (i % 20), 10 + 20 * Math.floor(i / 20))).join('') + '</svg>') });
+    await sp.waitForTimeout(1500);
+    const now = await save(), B = blocksOf(now), svg = await get('bExportSvg'), P = svg.match(/<path [^>]*>/g) || [];
+    if (B.length !== 204 || B.some(b => !b.startsWith('TVF 0 1 2') || b.split('\n').some(isRow))) throw new Error(`of 204 shapes, ${B.length} were saved, ${B.filter(b => b.startsWith('TVF 0 ')).length} by their corners`);
+    if (!/#meta fillOpacity:0?\.40*\b/.test(B[1]) || /#meta fill:/.test(B[2])) throw new Error('a see-through colour and a gradient: ' + JSON.stringify([B[1], B[2]].map(b => b.match(/#meta fill.*/g))));
+    if (P.length !== 204 || P.filter(p => /fill="#48c"|fill="#4488cc"/.test(p) && /stroke="none"/.test(p)).length !== 200 || !/stroke="#00aa00"/.test(P[3])) throw new Error('the picture: ' + P.length + ' paths, ' + P[3] + ' ' + P[4]);
+    await sp.evaluate(() => window.__box.select([0]));
+    await sp.keyboard.press(',');
+    await sp.waitForTimeout(200);
+    if ((await save()) === now) throw new Error('the loop was not turned');
+    await sp.keyboard.press('ControlOrMeta+z');
+    await sp.waitForTimeout(200);
+    if ((await save()) !== now) throw new Error('an undo did not give the drawing back');
+    await sp.waitForFunction(() => ((localStorage.getItem('tangent.scene.v1') || '').match(/"lz":[23]/g) || []).length === 204, null, { timeout: 15000 });
+    await sp.reload({ waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    await sp.waitForTimeout(800);
+    // the autosave keeps corners to seven figures, and a reload writes the page's own pen on the one shape with no line
+    const near = (a, b) => { const [A, C] = [a, b].map(q => q.split(/[\s:,]+/)); return A.length === C.length && A.every((w, i) => w === C[i] || Math.abs(w - C[i]) < 1e-6); };
+    if (!near((await save()).replace('#meta width:0.6px\n', ''), now)) throw new Error('a reload did not give the drawing back');
+    await open(now);
+    if ((await save()) !== now) throw new Error('the .tvf did not give the drawing back');
+    await sp.evaluate(() => document.getElementById('bArrange').click()); // onto a grid, each with its caption
+    await sp.waitForTimeout(300);
+    const kept = await sp.evaluate(() => (window.__box.select(window.__box.held().map((_, i) => i)), window.__box.shapes()).filter(s => s && s.exact).length);
+    if (kept !== 204) throw new Error(`arranged on a grid, ${kept} of 204 shapes were still exact`);
+    const ring = (n, r) => { const a = Array.from({ length: n }, (_, k) => (k + 0.5) * 2 * Math.PI / n), row = f => '0 ' + a.map(t => (r * f(t)).toFixed(6)).join(' '); return `TVF ${n} 1 2\n#meta closed:true\n${row(Math.cos)}\n${row(Math.sin)}\n`; };
+    await open([ring(64, 0.8), ring(256, 0.5), 'TVF 0 1 2\n#meta exact:polygon\n#meta corners:0 0 0.2 0 0.2 0.2\n#meta leafcount:128\n'].join('\n# --- next subpath ---\n'));
+    const mixed = blocksOf(await save()).map(b => +b.split(' ')[1]).join();
+    if (mixed !== '64,256,0') throw new Error('shapes with 64 leaves, 256 and corners alone came back as ' + mixed);
+  } catch (e){
+    failures.push(`[a big drawing] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a big drawing opens, is saved and comes back exact`);
   await sp.close();
 }
 

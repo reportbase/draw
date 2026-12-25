@@ -12366,7 +12366,8 @@
             const mode = state.tagMode;
             if (!mode || mode === 'off')
                 return null;
-            const n = sp.leafX ? sp.leafX.length : 0;
+            const n = sp._lazy && (mode === 'order' || mode === 'size') ? 1 // these two ask for no leaves
+                : sp.leafX ? sp.leafX.length : 0;
             if (!n)
                 return null;
             const hR = state.hRun || 1;
@@ -12445,37 +12446,24 @@
             const place = [];
             for (let spi = 0; spi < state.subpaths.length; spi++) {
                 const sp = state.subpaths[spi];
-                if (!sp || (!sp.tag && !auto) || !sp.leafX || !sp.leafX.length)
+                // _lazy first: asking a held or exact shape for its leaves would convert it, only to say its name
+                if (!sp || (!sp.tag && !auto) || !(sp._lazy || (sp.leafX && sp.leafX.length)))
                     continue;
                 if (sp.gid != null && !sp.groupLead)
                     continue; // one caption per group, on its leader
-                let a = Infinity,
-                    b = -Infinity,
-                    c = Infinity,
-                    d = -Infinity;
                 const members = (sp.gid != null) ? membersOfGroup(sp.gid) : null;
                 // A group is selected as a unit and boxed as a unit, so ANY member being in the
                 // selection hides the one caption the group has — testing only the leader would
                 // leave the label under the box whenever you picked a different member.
                 if (sel.has(spi) || (members && members.some(i => sel.has(i))))
                     continue;
-                const walk = members ? members.map(i => state.subpaths[i]) : [sp];
-                for (const q of walk) {
-                    if (!q || !q.leafX)
-                        continue;
-                    for (let k = 0; k < q.leafX.length; k++) {
-                        if (q.leafX[k] < a)
-                            a = q.leafX[k];
-                        if (q.leafX[k] > b)
-                            b = q.leafX[k];
-                        if (q.leafY[k] < c)
-                            c = q.leafY[k];
-                        if (q.leafY[k] > d)
-                            d = q.leafY[k];
-                    }
-                }
-                if (!isFinite(a))
+                const bx = boxOfIndices(members || [spi]);
+                if (!bx)
                     continue;
+                const a = bx.minx,
+                    b = bx.maxx,
+                    c = bx.miny,
+                    d = bx.maxy;
                 const p0 = worldToPx((a + b) / 2, c, w, h);
                 if (p0.x < -200 || p0.x > w + 200 || p0.y < -80 || p0.y > h + 80)
                     continue; // off screen
@@ -13776,7 +13764,8 @@
                 const t = u.lead.note;
                 return t ? (t.length > 34 ? t.slice(0, 33) + '…' : t) : null;
             },
-            leaves: u => u.n + ' leaves',
+            // an exact shape has corners, and asking for its leaves would make it into them (25 Dec 2026)
+            leaves: u => u.lead._lazy && u.lead._lazy.exact ? u.lead._lazy.x.length + ' corners' : u.n + ' leaves',
             rung: u => 'rung ' + Math.round(Math.log2(u.n)),
             size: u => ((u.box.maxx - u.box.minx) / (state.hRun || 1)).toFixed(3) + ' × '
             + ((u.box.maxy - u.box.miny) / (state.hRun || 1)).toFixed(3),
@@ -13826,7 +13815,9 @@
                     box: u.box,
                     lead,
                     lead_i,
-                    n: lead.leafX.length
+                    get n() { // asked for only by the keys that are about leaves
+                        return lead.leafX.length;
+                    }
                 };
                 const lines = [];
                 for (const k of keys) {
@@ -28400,8 +28391,15 @@
         // edge's own cubic (CURVE EDGES), each element's transforms applied to both; a filled
         // element's rings nested by containment, the inner ones holes (HOLES); its fill and line
         // colours carried. Fitted to the page as the import fits it. A file with images, text or
-        // <use>, or as crowded as LAZY_MIN_SHAPES, goes the old way (held, convertible), and so
-        // does anything this reader cannot read. Returns true when it loaded the file.
+        // <use> goes the old way (held if it is crowded, convertible), and so does anything this
+        // reader cannot read. Returns true when it loaded the file.
+        //
+        // HOWEVER MANY SHAPES (25 Dec 2026, Tom: "Work on the 150-shape limit next"). Until then a file of
+        // LAZY_MIN_SHAPES or more went the old way too, and could not be edited by its corners or saved by them. The
+        // number was the leaves' (CONVERT ON TOUCH), who cost a search a shape; an exact shape costs its corners.
+        // Measured on 239, 261, 2,318 and 8,000 shapes, opening, choosing, dragging, saving and exporting take the
+        // page less time exact than held in nearly every step, so there is no number now. What a crowded file is given
+        // stays: a finer pen (crowdPen), and no outline of the editor's own round a shape that has only a fill.
         function svgColorOf(v) {
             if (!v || v === 'none' || v === 'transparent')
                 return null;
@@ -28424,8 +28422,16 @@
                 return null; // the old importer expands these, or they have no outline to read (words and pictures, which it
                              // leaves out too: a chart with its lines read is read here, or they would come out shut)
             const host = document.createElement('div');
-            host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden;';
+            host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;pointer-events:none;'; // (visible, so that what the file hides can be told)
             const svg = document.importNode(svgInert(root), true); // no scripts or handlers (svg-import.js)
+            const shut = new Map(), // a hidden layer hides what is in it, and only the layer's own style says so
+                isShut = el => {
+                    if (!el || el === host)
+                        return false;
+                    if (!shut.has(el))
+                        shut.set(el, getComputedStyle(el).display === 'none' || isShut(el.parentNode));
+                    return shut.get(el);
+                };
             host.appendChild(svg);
             document.body.appendChild(host);
             try {
@@ -28436,13 +28442,16 @@
                     if (el.closest('defs, symbol, clipPath, mask, pattern, marker'))
                         continue;
                     const cs = getComputedStyle(el);
-                    if (cs.display === 'none')
+                    if (cs.visibility !== 'visible' || isShut(el))
                         continue;
                     const fill = svgColorOf(cs.fill),
-                        stroke = svgColorOf(cs.stroke);
-                    if (!fill && !stroke)
+                        stroke = svgColorOf(cs.stroke),
+                        painted = !!fill || /^url\(/.test(cs.fill); // a gradient or a pattern: no one colour, but an inside
+                    if (!painted && !stroke && !/^url\(/.test(cs.stroke))
                         continue;
-                    const op = (parseFloat(cs.opacity) || 1) * (cs.fillOpacity === '' ? 1 : (parseFloat(cs.fillOpacity) || 0));
+                    const num = (v, d) => isFinite(parseFloat(v)) ? parseFloat(v) : d,
+                        alpha = /^rgba\(/.test(cs.fill) ? num(cs.fill.split(',')[3], 1) : 1; // what a colour lets through is its own
+                    const op = num(cs.opacity, 1) * num(cs.fillOpacity, 1) * alpha;
                     const ctm = el.getCTM && el.getCTM();
                     const M = ctm ? [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] : [1, 0, 0, 1, 0, 0];
                     const T = (x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
@@ -28498,7 +28507,7 @@
                     const rings = [],
                         opens = [];
                     for (const sb of subs) {
-                        const closed = (sb.closed || !!fill) && !(lines && stroke && sb.x.length === 2 && !sb.c[0]);
+                        const closed = (sb.closed || painted) && !(lines && stroke && sb.x.length === 2 && !sb.c[0]);
                         let n = sb.x.length;
                         if (n < 2)
                             continue;
@@ -28523,6 +28532,18 @@
                             }
                             if (sb.x.length < 3 && !sb.c.some(Boolean))
                                 continue;
+                            // one curve back to its own start: cut at its middle, so that it is two corners, as every
+                            // reader of a shape's corners asks (undo, the autosave and a .tvf each lost it)
+                            if (sb.x.length === 1) {
+                                const c = sb.c[0], P = [[sb.x[0], sb.y[0]], [c[0], c[1]], [c[2], c[3]], [sb.x[0], sb.y[0]]],
+                                    mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+                                    A = [mid(P[0], P[1]), mid(P[1], P[2]), mid(P[2], P[3])],
+                                    B = [mid(A[0], A[1]), mid(A[1], A[2])],
+                                    q = mid(B[0], B[1]);
+                                sb.x.push(q[0]);
+                                sb.y.push(q[1]);
+                                sb.c = [[...A[0], ...B[0]], [...B[1], ...A[2]]];
+                            }
                         } else
                             sb.c.push(null);
                         const X = [],
@@ -28577,7 +28598,7 @@
                         parent = rings.map(() => -1);
                     for (let i = 0; i < rings.length; i++)
                         for (let j = 0; j < rings.length; j++)
-                            if (i !== j && fill && area[j] > area[i] && ringContains(dense[i][0].x, dense[i][0].y, dense[j])) {
+                            if (i !== j && painted && area[j] > area[i] && ringContains(dense[i][0].x, dense[i][0].y, dense[j])) {
                                 depth[i]++;
                                 if (parent[i] < 0 || area[j] < area[parent[i]])
                                     parent[i] = j;
@@ -28626,8 +28647,8 @@
         // A SCENE'S QUIET FALLBACKS, SAID ALOUD (29 Oct 2026, Tom: "proceed per your suggestions", after making three
         // explainers): a scene that asks for something the editor will not do falls back without a word, and each of these
         // cost a round of looking at frames to find. Now each is said once in the console and kept in
-        // window.__sceneWarnings (the newest 50) for the tests and for whoever is writing a scene by hand: a drawing
-        // past LAZY_MIN_SHAPES opening as leaves, not exact; a clip whose last key's time comes before the window's end
+        // window.__sceneWarnings (the newest 50) for the tests and for whoever is writing a scene by hand: a clip
+        // whose last key's time comes before the window's end
         // (the keys are laid from the first to the last across the window, so the last pose is stretched to its end);
         // times or eases dropped as not well formed.
         function sceneWarn(msg) {
@@ -28643,10 +28664,9 @@
             const ex = parseSvgExact(svgText, lines);
             if (ex && lines) // what is only a line of no width is not drawn at all
                 ex.shapes = ex.shapes.filter(sh => sh.fill || !sh.line || sh.line.w > 0);
-            if (ex && ex.shapes.length >= LAZY_MIN_SHAPES)
-                sceneWarn(`${ex.shapes.length} shapes (a label's letters each count) is past ${LAZY_MIN_SHAPES}: the drawing opens as leaves, not exact`);
-            if (!ex || !ex.shapes.length || ex.shapes.length >= LAZY_MIN_SHAPES)
+            if (!ex || !ex.shapes.length)
                 return false;
+            const crowded = ex.shapes.length >= LAZY_MIN_SHAPES;
             if (!append)
                 resetSheetView();
             // fitted as the import fits a file (fitSubpathsToWorld): centred, its larger half 0.9,
@@ -28686,6 +28706,8 @@
                 };
                 if (lines)
                     lineFromSvg(sp, sh.line, sc);
+                if (crowded && sh.fill && !sh.stroke) // no outline of the editor's own (NO DEFAULT OUTLINE ON A HELD FILLED SHAPE)
+                    sp.lineWidth = 0;
                 const R = mx(sh.ring.x, sh.ring.y);
                 makeLazy(sp, R.x, R.y, 0, null, {
                     exact: true,
@@ -28720,6 +28742,8 @@
                 multiSubpath: newSubs.length > 1,
                 subpathCount: newSubs.length,
             };
+            if (crowded)
+                crowdPen();
             layoutFilesOnGrid(); // each file's shapes in its own grid cell, as the import does
             state.view.zoom = 1;
             state.view.panX = 0;
@@ -28729,6 +28753,29 @@
             resetHistory();
             flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn');
             return true;
+        }
+        // ── A CROWDED FILE GETS A FINER PEN ──────────────────────────────────────
+        // The default width is 2, which is right for the handful of shapes you draw here
+        // and wrong for what an illustrator exports. A file with hundreds of layers is
+        // hundreds of outlines a few px apart, and a 2px stroke on each one closes those
+        // gaps: the detail the artwork is made of fills in solid, and the more the file
+        // has to say the less of it survives the import.
+        //
+        // So the pen is chosen from the shape count. Only state.lineWidth moves: a shape
+        // whose line the file gave a width keeps that width (A LINE AS ITS FILE DRAWS IT),
+        // and one drag of the slider still overrides the lot.
+        function crowdPen() {
+            const n = state.subpaths.length;
+            const pen = n >= 400 ? 0.4
+            : n >= 150 ? 0.6
+            : n >= 60 ? 0.8
+            : n >= 25 ? 1
+            : LINE_WIDTH_DEFAULT;
+            if (pen !== state.lineWidth) {
+                state.lineWidth = pen;
+                if (typeof syncLineWidth === 'function')
+                    syncLineWidth();
+            }
         }
         // asExact: the call is a file the user opened or pasted (SVG AS EXACT SHAPES). The presets,
         // the AI's drawings and the startup maple stay leaves: they are there to be sculpted.
@@ -28840,29 +28887,7 @@
                 multiSubpath: poly.multiSubpath,
                 subpathCount: poly.subpathCount,
             };
-            // ── A CROWDED FILE GETS A FINER PEN ──────────────────────────────────────
-            // The default width is 2, which is right for the handful of shapes you draw here
-            // and wrong for what an illustrator exports. A file with hundreds of layers is
-            // hundreds of outlines a few px apart, and a 2px stroke on each one closes those
-            // gaps: the detail the artwork is made of fills in solid, and the more the file
-            // has to say the less of it survives the import.
-            //
-            // So the pen is chosen from the shape count. Only state.lineWidth moves: a shape
-            // whose line the file gave a width keeps that width (A LINE AS ITS FILE DRAWS IT),
-            // and one drag of the slider still overrides the lot.
-            {
-                const n = state.subpaths.length;
-                const pen = n >= 400 ? 0.4
-                : n >= 150 ? 0.6
-                : n >= 60 ? 0.8
-                : n >= 25 ? 1
-                : LINE_WIDTH_DEFAULT;
-                if (pen !== state.lineWidth) {
-                    state.lineWidth = pen;
-                    if (typeof syncLineWidth === 'function')
-                        syncLineWidth();
-                }
-            }
+            crowdPen();
             layoutFilesOnGrid(); // pack each file's shapes into its own grid cell
             // A crowded file is held as it arrived and converted shape by shape when touched
             // (CONVERT ON TOUCH). A compound's contours fill as one even-odd run built from their
@@ -29074,6 +29099,10 @@
         // its band-limited reconstruction, so its corners are the file's. Converting it (select
         // it, or use a tool that reads its leaves) gives it the reconstruction, exactly as a
         // load used to. Small files (fewer than LAZY_MIN_SHAPES) load as they always did.
+        //
+        // Since 24 Oct 2026 an opened SVG comes in by its corners (SVG AS EXACT SHAPES), and since 25 Dec one of any
+        // number of shapes; what is still held is a crowded file that reader leaves to the import: one with a <use>, or
+        // opened with exact shapes switched off.
         const LAZY_MIN_SHAPES = 150;
         const LAZY_KEYS = ['leafX', 'leafY', 'refX', 'refY'];
         // Test hook: how many shapes were held, how many converted, and (with trace on) which
@@ -32142,10 +32171,11 @@
             for (const s of parts) {
                 // An unconverted shape is pictured from its imported outline (CONVERT ON TOUCH):
                 // a thumbnail scrolling past is not a reason to convert it.
-                const lz = s._lazy;
-                const M = lz ? lz.x.length : ceilPow2(Math.min(cap, Math.max(64, s.leafX.length * 2)));
-                const px = lz ? lz.x : reconstruct1D(s.leafX, M),
-                    py = lz ? lz.y : reconstruct1D(s.leafY, M);
+                const lz = s._lazy,
+                    O = lz && lzOutlinePts(lz); // its curved edges and round corners as they run, not corner to corner
+                const M = O ? O.x.length : ceilPow2(Math.min(cap, Math.max(64, s.leafX.length * 2)));
+                const px = O ? O.x : reconstruct1D(s.leafX, M),
+                    py = O ? O.y : reconstruct1D(s.leafY, M);
                 for (let i = 0; i < M; i++) {
                     if (px[i] < minX)
                         minX = px[i];
@@ -32159,14 +32189,17 @@
                 traces.push({
                     px,
                     py,
-                    M
+                    M,
+                    open: !!(lz && lz.open) // a line is not closed
                 });
-                for (const hl of lz ? lzHolesBaked(lz) || [] : []) // HOLES: inside the outline, so the box holds
+                for (const hl of lz ? lzHolesBaked(lz) || [] : []) { // HOLES: inside the outline, so the box holds
+                    const H = exactDense(hl.x, hl.y, null, false, hl.smooth, hl.ctrl);
                     traces.push({
-                        px: hl.x,
-                        py: hl.y,
-                        M: hl.x.length
+                        px: H.x,
+                        py: H.y,
+                        M: H.x.length
                     });
+                }
             }
             if (!isFinite(minX) || !isFinite(minY))
                 return;
@@ -32200,7 +32233,7 @@
             c.beginPath();
             for (const t of traces) {
                 const {px, py, M} = t;
-                for (let i = 0; i <= M; i++) {
+                for (let i = 0; i <= M - (t.open ? 1 : 0); i++) {
                     const j = i % M;
                     const X = tx(px[j]),
                         Y = ty(py[j]);
@@ -61085,15 +61118,11 @@
                 return;
             }
 
-            const firstN = subpaths[0].leafX.length;
-            for (const sp of subpaths) {
-                if (sp.leafX.length !== firstN) {
-                    $('status').innerHTML = '<span style="color:var(--red)">'
-                    + 'inconsistent N across files: ' + subpaths.map(s => s.leafX.length).join(', ')
-                    + ' (resample at one N first, or load one file at a time)</span>';
-                    return;
-                }
-            }
+            // THE COUNT A NEW SHAPE GETS is the file's, where its shapes agree on one. Where they do not it is left
+            // as it was: a drawing's shapes each settle on a count of their own (applyAutoRung), and a file of them,
+            // saved by this editor, was refused here until 25 Dec 2026 ("inconsistent N across files").
+            const firstN = subpaths[0].leafX.length,
+                oneN = subpaths.every(sp => sp.leafX.length === firstN);
 
             // TVF coordinates are already in world space — they were fitted on the
             // original SVG load and saved at world-space scale. Refitting them on
@@ -61143,7 +61172,8 @@
                 gname: sp.gname || null,
                 note: sp.note || null,
             }));
-            state.N = firstN;
+            if (oneN)
+                state.N = firstN;
             subpaths.forEach((sp, i) => {
                 if (sp._ex)
                     tvfMakeExact(state.subpaths[i], sp._ex, sp._readX, sp._readY);
@@ -63463,6 +63493,8 @@
         function spSaveable(sp) {
             return !!(sp && (sp._lazy || (sp.leafX && sp.leafX.length >= 2)));
         }
+        // curve edges' own points to nine figures, half as long to write: the corners they stand between are kept to seven
+        const ctrlShort = C => C ? C.map(c => c && Array.from(c, v => +v.toPrecision(9))) : null;
         // one shape as the autosave holds it
         function spSave(sp, dropRefs) {
             return ({
@@ -63476,9 +63508,9 @@
                     x: _f32b64(h.x),
                     y: _f32b64(h.y),
                     s: h.smooth ? Array.from(h.smooth) : null,
-                    c: h.ctrl || null
+                    c: ctrlShort(h.ctrl)
                 })) : null,
-                cc: sp._lazy && sp._lazy.exact && sp._lazy.ctrl ? lzCtrlBaked(sp._lazy) : null, // CURVE EDGES, in rx's units
+                cc: sp._lazy && sp._lazy.exact && sp._lazy.ctrl ? ctrlShort(lzCtrlBaked(sp._lazy)) : null, // CURVE EDGES, in rx's units
                 x: sp._lazy ? '' : _f32b64(sp.leafX),
                 y: sp._lazy ? '' : _f32b64(sp.leafY),
                 rx: sp._lazy ? _f32b64(sp._lazy.x) : dropRefs ? '' : _f32b64(sp.refX),

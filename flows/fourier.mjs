@@ -28,7 +28,7 @@ export default function (TVF_FLOW) {
   const term = F.shape('term', NS.map(n => { const k = 2 * n - 1; return curve(x => 0.55 * 4 / Math.PI * Math.sin(k * x) / k, LOW, TEAL, 2.5); }));      // (at 0.55 of the sum's scale: the first harmonic is taller than the wave, and ran off the paper)
   const count = NS.map((n, i) => F.shape('n' + n, draw.text(X1 - 150, 52, n === 1 ? '1 sine' : n + ' sines', INK, 26)));
   // (a line under the harmonic naming it, 'adding sin(5x) / 5', was six more labels: every letter of a label is a shape, and
-  // with them the scene was 164 shapes, past the 150 at which the editor opens it as leaves, and 911 KB. The words say it.)
+  // with them the scene was 164 shapes, past the 150 at which the editor opened a scene as leaves until 25 Dec 2026, and 911 KB. The words say it.)
 
   // THE OVERSHOOT, measured: how far the sum's highest point stands above the wave's top, as a share of the jump (from −1
   // to 1, so 2), for each n. Gibbs's number, about 8.95%, is what it settles to.

@@ -38,8 +38,8 @@ painting them the same and another painting them otherwise, the fingers carried 
 landing as the Cauchy (the half-Cauchy plotted from its formula beside it, half the landings below the corner), the
 camera out to the last landing fifteen lengths up (median 1, mean 2.55 and climbing 0.44 a doubling), and payloads
 arriving at the landings as bars and changing while no landing moves; its paper pill links the essay on GitHub. A
-scene opens exact only under 150 shapes, its labels' glyphs counted (`LAZY_MIN_SHAPES` in `loadSvgExact`): past
-it every outline comes in as leaves and the `.tvfs` grows fivefold. `?x=turned` is ONE LENGTH TURNED (essay 2, five
+scene opened exact only under 150 shapes, its labels' glyphs counted: past
+it every outline came in as leaves and the `.tvfs` grew fivefold (until 25 Dec 2026; there is no such number now). `?x=turned` is ONE LENGTH TURNED (essay 2, five
 beats: an arm raised through a quarter turn, its tip riding the arc with echoes; lowered with its shares h and v and
 v/h from ∞ through 1 to 0, the corner; the camera across to a chord, rays from both ends meeting on its circle and the
 radius at twice the angle; back, the arc unrolled beside the arm, π/2 × 2/π = 1) and `?x=reading` READING AND
@@ -54,9 +54,9 @@ at the window's end where the pose is to hold); a morph that must hold between k
 kernel over all its keys overshoots past a repeated key. A clip also holds its first pose before its window: a thing
 that should not be seen until it starts needs an `in`. A SCENE'S QUIET FALLBACKS, SAID ALOUD (29 Oct 2026, Tom:
 "proceed per your suggestions"): the editor now says these in the console and keeps them in `window.__sceneWarnings`
-(`sceneWarn`, beside `loadSvgExact`): a drawing past `LAZY_MIN_SHAPES` opening as leaves, a clip whose last key's time
-is under 0.98, and times or eases dropped as not well formed; the AI's scene vocabulary (`ANIM_MORPH_FIELDS`, the clip
-line) says to give the last key again; the smoke test checks all three and that a well-made scene says nothing. The
+(`sceneWarn`, beside `loadSvgExact`): a clip whose last key's time
+is under 0.98, and times or eases dropped as not well formed (and, until 25 Dec 2026, a drawing of 150 shapes opening as leaves); the AI's scene vocabulary (`ANIM_MORPH_FIELDS`, the clip
+line) says to give the last key again; the smoke test checks them and that a well-made scene says nothing. The
 Bridge's keyed clips end on a key at 0.99 since (they ended at 0.93 and 0.98, so its leaves arrived late).
 `?x=nearfar` is NEAR AND FAR (essay 4: sixty-four fence posts on the number line, then the reader's lay at H = 8, in
 proportion to the corner and a doubling to the same room past it, the in-place lay squeezing the far field between H

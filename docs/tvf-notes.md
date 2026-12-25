@@ -61,7 +61,8 @@ through it, and the sorting flow (`docs/explainers.md`, "A scene composed in cod
     taken); at 14 bars 130 kept, 85 KB, exact; at 16 bars 165 kept, and the editor says "165 shapes ... is past 150:
     the drawing opens as leaves, not exact" and the file is 1,622 KB. That is 19 times the 14-bar file, not the
     fivefold `CLAUDE.md` gives for a scene past the limit, since each of these shapes is four corners exact and
-    hundreds of leaves otherwise. Compiling took about 3 s at every size.
+    hundreds of leaves otherwise. Compiling took about 3 s at every size. (25 Dec 2026: the 150 is gone. A scene opens exact
+    at any number of shapes.)
 
 15. **A label's letters are shapes.** The Fourier flow with a line of words under its harmonic at each of six
     steps was 164 shapes, opened as leaves, 911 KB; without those six labels it is exact and 216 KB. Words that

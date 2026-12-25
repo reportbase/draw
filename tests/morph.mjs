@@ -959,8 +959,9 @@ T.current = 'morph settings';
    key dragged on the strip's track moves, a stretch clicked takes the next ease, and all of it comes
    back from a reload and survives an added key. Then the animated gallery plays a tile in place, in
    the editor's embed, which leaves the drawing saved in the editor alone; one tile at a time. */
-/* A SCENE'S QUIET FALLBACKS, SAID ALOUD (29 Oct 2026): a clip whose last key ends before its window, eases of the
-   wrong count and a drawing past LAZY_MIN_SHAPES each leave a line in window.__sceneWarnings; a well-made scene none. */
+/* A SCENE'S QUIET FALLBACKS, SAID ALOUD (29 Oct 2026): a clip whose last key ends before its window and eases of the
+   wrong count each leave a line in window.__sceneWarnings; a well-made scene none. A scene of 160 shapes opens exact as
+   any other does (until 25 Dec 2026 it opened as leaves, and said so). */
 T.current = "a scene's warnings";
 {
   const zlib = await import('node:zlib');
@@ -985,8 +986,9 @@ T.current = "a scene's warnings";
     if (good.length) failures.push(`[scene warnings] a well-made scene warned: ${JSON.stringify(good)}`);
     const many = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">${Array.from({ length: 160 }, (_, i) => sq((i % 16) * 25, Math.floor(i / 16) * 25, 'red')).join('')}</svg>`;
     const big = await warnsOf({ name: 'big', svg: many, morphs: [[0]] });
-    if (!big.some(w => /160 shapes/.test(w))) failures.push(`[scene warnings] 160 shapes: ${JSON.stringify(big)}`);
-    console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a scene's warnings (an early clip, eases of the wrong count, 160 shapes; none for a well-made one)`);
+    const kinds = await wp.evaluate(() => (window.__box.select(window.__box.held().map((_, i) => i)), window.__box.shapes()).map(s => !!(s && s.exact)));
+    if (big.length || kinds.length !== 160 || !kinds.every(Boolean)) failures.push(`[scene warnings] 160 shapes: ${JSON.stringify(big)}, ${kinds.filter(Boolean).length} of ${kinds.length} exact`);
+    console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a scene's warnings (an early clip, eases of the wrong count; none for a well-made one, nor for 160 shapes, all exact)`);
   } catch (e) {
     failures.push(`[scene warnings] ${e.message.split('\n')[0]}`);
   }

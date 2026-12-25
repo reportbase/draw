@@ -6,7 +6,7 @@
 //
 // A bar is one shape, drawn at the row's first place and moved (19 Nov 2026: the library's `move`, the editor's slide).
 // It was a pose for every place, ten bars a hundred shapes written and seventy-two kept, and sixteen bars were past the
-// 150 at which the editor opens a scene as leaves (1,622 KB). Now a scene of n bars is n + 4 shapes.
+// 150 at which the editor opened a scene as leaves then (1,622 KB). Now a scene of n bars is n + 4 shapes.
 //
 //   npm run flow -- flows/sort.mjs
 export default function (TVF_FLOW, opts = {}) {
