@@ -184,7 +184,7 @@ function edgeCtrl(X, Y, S, open, a, b, C) {
         c2y
     };
 }
-function exactSegs(X, Y, R, open, S, C) {
+function exactSegs(X, Y, R, open, S, C, first) {
     const n = X.length,
         sm = k => !!(S && S[k]);
     const prev = k => (open && k === 0) ? -1 : (k - 1 + n) % n,
@@ -244,7 +244,10 @@ function exactSegs(X, Y, R, open, S, C) {
         for (let b = 1; b < n; b++)
             arrive(b - 1, b);
     } else {
-        if (S)
+        const g0 = first && arcAt(0);
+        if (first)
+            s0 = 0;
+        if (S && s0 < 0)
             for (let k = 0; k < n; k++)
                 if (S[k]) {
                     s0 = k;
@@ -267,8 +270,8 @@ function exactSegs(X, Y, R, open, S, C) {
                 arrive((b - 1 + n) % n, b);
         } else {
             start = {
-                x: X[s0],
-                y: Y[s0]
+                x: g0 ? g0.t2x : X[s0],
+                y: g0 ? g0.t2y : Y[s0]
             };
             for (let q = 1; q <= n; q++) {
                 const b = (s0 + q) % n;
@@ -282,8 +285,8 @@ function exactSegs(X, Y, R, open, S, C) {
         s0: open ? 0 : s0 // the corner the closed outline starts at, or -1 (an edge's middle)
     };
 }
-function exactDense(X, Y, R, open, S, C) {
-    const E = exactSegs(X, Y, R, open, S, C);
+function exactDense(X, Y, R, open, S, C, first) {
+    const E = exactSegs(X, Y, R, open, S, C, first);
     const ox = [E.start.x],
         oy = [E.start.y];
     let cx = E.start.x,
@@ -724,8 +727,8 @@ function exactKeyCopy(P) {
         K.h = P.h.map(exactKeyCopy);
     return K;
 }
-function exactDenseOf(K) {
-    return exactDense(K.x, K.y, hasRound(K.r) ? K.r : null, false, null, hasCtrl(K.c) ? K.c : null);
+function exactDenseOf(K, first) {
+    return exactDense(K.x, K.y, hasRound(K.r) ? K.r : null, false, null, hasCtrl(K.c) ? K.c : null, first);
 }
 function exactCentre(K) {
     const D = exactDenseOf(K),
@@ -1025,8 +1028,8 @@ function morphExactCubics(P, open) {
     }
     return pts;
 }
-function morphHoleRingsAt(run, P) { // a pose's holes, as points
-    return (morphHolesAt(run, P) || []).map(h => exactDense(h.x, h.y, null, false, null, h.ctrl));
+function morphHoleRingsAt(run, P, first) { // a pose's holes, as points
+    return (morphHolesAt(run, P) || []).map(h => exactDense(h.x, h.y, null, false, null, h.ctrl, first));
 }
 const MORPH_PATH_M = 512;
 function morphPathBuild(px, py, closed) {
@@ -1729,13 +1732,19 @@ function morphColourAt(run, t) {
 }
 function morphPenAt(run, t) {
     const w = morphWeightsOf(morphRunT(run, t), run.keys.length, run),
-        P = { r: 0, g: 0, b: 0, a: 0, w: 0 };
+        P = { r: 0, g: 0, b: 0, a: 0, w: 0, o: 0 };
     run.pens.forEach((p, k) => {
         for (const q in P)
-            P[q] += w[k] * p[q];
+            P[q] += w[k] * (p[q] || 0);
     });
     P.a = Math.max(0, Math.min(1, P.a));
     P.w = P.w > 1e-9 ? P.w : 0; // (an eased blend can pass its keys, below nothing)
+    P.d = run.pens[0].d ? run.pens[0].d.map((_, i) => run.pens.reduce((s, p, k) => s + w[k] * p.d[i], 0)) : null;
+    for (let i = 0; P.d && i < P.d.length; i += 2) { // (and a dash or a gap past nothing comes out of the other, so the two stay as long)
+        const both = Math.max(0, P.d[i] + P.d[i + 1]);
+        P.d[i] = Math.max(0, Math.min(both, P.d[i]));
+        P.d[i + 1] = both - P.d[i];
+    }
     return P;
 }
 function morphPenHex(P) {
@@ -2085,7 +2094,9 @@ function morphRestoreOwn(run, o) {
     run.straight = !!o.straight; // STRAIGHT FROM KEY TO KEY
     run.trail = o.trail ? { kind: MORPH_TRAILS.includes(o.trail.kind) ? o.trail.kind : '', len: +o.trail.len } : null;
     run.cols = Array.isArray(o.cols) && o.cols.length === run.keys.length ? o.cols.map(c => ({ r: +c.r, g: +c.g, b: +c.b, a: +c.a })) : null;
-    run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0) })) : null; // LINES THAT BLEND
+    run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0), d: Array.isArray(c.d) ? c.d.map(v => Math.max(0, +v || 0)) : null, o: +c.o || 0 })) : null; // LINES THAT BLEND
+    if (run.pens && !run.pens.every(p => p.d && p.d.length && p.d.length % 2 === 0 && p.d.length === run.pens[0].d.length))
+        run.pens.forEach(p => { p.d = null; });
     if (o.path) {
         try {
             const px = _b64f32(o.path.x),
@@ -2448,10 +2459,11 @@ function traceExactPose(ctx, V, P, open) {
 // line it has not got of its own going as the fill comes
 function drawOn(ctx, V, run, P, f, fade, fill) {
     const open = !!run.open,
-        sp = run.sp;
+        sp = run.sp,
+        dashed = !!(run.pens ? run.pens[0].d : sp.dash);
     let X, Y;
     if (run.exact) {
-        const D = exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, open, null, hasCtrl(P.c) ? P.c : null);
+        const D = exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, open, null, hasCtrl(P.c) ? P.c : null, dashed);
         X = D.x;
         Y = D.y;
     } else {
@@ -2463,7 +2475,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
         X = C.x;
         Y = C.y;
     }
-    const rings = [{ x: X, y: Y }, ...(run.exact ? morphHoleRingsAt(run, P) : [])].map(R => { // the outline, then each hole
+    const rings = [{ x: X, y: Y }, ...(run.exact ? morphHoleRingsAt(run, P, dashed) : [])].map(R => { // the outline, then each hole
         const pts = Array.from(R.x, (x, i) => ({ x: V.px(x), y: V.py(R.y[i]) }));
         if (!open)
             pts.push(pts[0]);
@@ -2493,7 +2505,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
     if (a > 0 && L > 0 && lw > 0) {
         ctx.strokeStyle = rgba({ color: col, opacity: 1 }, a) || col;
         ctx.lineWidth = lw;
-        setPen(ctx, sp);
+        setPen(ctx, sp, hasLine ? line : null);
         if (!hasLine || !sp.capped) // a file that says nothing of its ends has round ones here, as it always had
             ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2523,7 +2535,7 @@ function traceHoled(ctx, V, run, P) {
         traceRing(ctx, V, { x: h.x, y: h.y, r: null, smooth: null, ctrl: h.ctrl }, false);
 }
 function traceRing(ctx, V, q, open) {
-    const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl);
+    const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl, true);
     ctx.moveTo(V.px(D.x[0]), V.py(D.y[0]));
     for (let i = 1; i < D.x.length; i++)
         ctx.lineTo(V.px(D.x[i]), V.py(D.y[i]));
@@ -2537,26 +2549,44 @@ function penOf(m) {
         cap: m.cap === 'round' || m.cap === 'square' ? m.cap : 'butt',
         capped: m.cap != null,
         join: m.join === 'miter' || m.join === 'bevel' ? m.join : 'round',
-        miter: +m.miter >= 1 ? +m.miter : 4
+        miter: +m.miter >= 1 ? +m.miter : 4,
+        dash: Array.isArray(m.dash) && m.dash.length && m.dash.every(v => v >= 0 && isFinite(v)) ? m.dash.map(Number) : null, // in the width's unit
+        dashAt: num(m.dashOffset, 0)
     };
 }
-function setPen(ctx, sp) {
+function setPen(ctx, sp, line) {
     ctx.lineCap = sp.cap;
     ctx.lineJoin = sp.join;
     ctx.miterLimit = sp.miter;
+    const d = line && line.dash;
+    if (d && d.some((v, i) => (i % 2 || d.length % 2) && v > 1e-6)) { // (dashes with no gap between them are a line)
+        ctx.setLineDash(d);
+        ctx.lineDashOffset = line.dashAt || 0;
+    }
+}
+function penOff(ctx, line) {
+    if (line && line.dash) {
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+    }
 }
 // a morph's line at t: its width on the canvas, colour, strength; its keys' where they differ (LINES THAT BLEND); as wide
 // as its pose is sized when its width is in the page's units
 function lineOf(run, t, V, P) {
     const Q = run.pens ? morphPenAt(run, t) : null,
-        w = Q ? Q.w : run.sp.lineWidth;
+        w = Q ? Q.w : run.sp.lineWidth,
+        k = w > 0 && run.sp.page ? V.k * (P.wk || 1) * morphWkAt(run, t) : 1,
+        d = Q ? Q.d : run.sp.dash;
     return {
         stroke: Q ? morphPenHex(Q) : run.sp.stroke,
         opacity: Q ? Q.a : run.sp.strokeOpacity,
-        width: w > 0 && run.sp.page ? w * V.k * (P.wk || 1) * morphWkAt(run, t) : w
+        width: w * k,
+        dash: d ? d.map(v => v * k) : null,
+        dashAt: (Q ? Q.o : run.sp.dashAt) * k
     };
 }
-function paint(ctx, fill, stroke, width, strokeOpacity, fade, open, sp) {
+function paint(ctx, fill, line, fade, open, sp) {
+    const { stroke, width, opacity: strokeOpacity } = line;
     const f = !open && rgba(fill, fade);
     if (f) {
         ctx.fillStyle = f;
@@ -2565,8 +2595,9 @@ function paint(ctx, fill, stroke, width, strokeOpacity, fade, open, sp) {
     if (stroke && width > 0) {
         ctx.strokeStyle = rgba({ color: stroke, opacity: strokeOpacity }, fade) || stroke;
         ctx.lineWidth = width;
-        setPen(ctx, sp);
+        setPen(ctx, sp, line);
         ctx.stroke();
+        penOff(ctx, line);
     }
 }
 // TRAILS, as the editor's drawMorphTrails: under every shape, echoes the pose at seven earlier moments
@@ -2611,8 +2642,9 @@ function drawTrails(ctx, S, V, t) {
                     ctx.globalAlpha = a;
                     ctx.strokeStyle = L.stroke || lineCol;
                     ctx.lineWidth = L.width;
-                    setPen(ctx, sp);
+                    setPen(ctx, sp, L);
                     ctx.stroke();
+                    penOff(ctx, L);
                 }
             }
         } else {
@@ -2669,7 +2701,7 @@ function drawStill(ctx, V, st) {
         if (!P) {
             P = new Path2D();
             const ring = (q, open) => {
-                const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl);
+                const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl, true);
                 P.moveTo(D.x[0], D.y[0]);
                 for (let i = 1; i < D.x.length; i++)
                     P.lineTo(D.x[i], D.y[i]);
@@ -2714,9 +2746,12 @@ function drawStill(ctx, V, st) {
     }
     if (st.stroke && st.width > 0) {
         ctx.strokeStyle = rgba({ color: st.stroke, opacity: st.strokeOpacity }, 1) || st.stroke;
-        ctx.lineWidth = st.page ? st.width : st.width / V.k; // a width in the page's units scales with the drawing
-        setPen(ctx, st);
+        const k = st.page ? 1 : 1 / V.k, // a width in the page's units scales with the drawing
+            line = { dash: st.dash && st.dash.map(v => v * k), dashAt: st.dashAt * k };
+        ctx.lineWidth = st.width * k;
+        setPen(ctx, st, line);
         ctx.stroke(P);
+        penOff(ctx, line);
     }
     ctx.restore();
 }
@@ -2765,7 +2800,7 @@ function drawScene(ctx, S, t, w, h, lit) {
         else
             traceLeaves(ctx, V, P.x, P.y);
         const line = lineOf(run, t, V, P);
-        paint(ctx, fill, line.stroke, line.width, line.opacity, fade, run.open, run.sp);
+        paint(ctx, fill, line, fade, run.open, run.sp);
     }
     if (rings.length) {
         ctx.save();

@@ -1101,11 +1101,11 @@
                         d += (i ? 'L' : 'M') + f2(M[0] * O.x[i] + M[4]) + ' ' + f2(M[3] * O.y[i] + M[5]);
                     return d + (open ? '' : 'Z');
                 };
-                const exactD = lz => {
+                const exactD = (lz, dashed) => {
                     const R = lzRoundBaked(lz);
-                    let d = exactSvgD(BX(lz.x), BY(lz.y), R ? R.map(r => r * sc) : null, lz.open, lz.smooth, ctrlMapped(lzCtrlBaked(lz), M));
+                    let d = exactSvgD(BX(lz.x), BY(lz.y), R ? R.map(r => r * sc) : null, lz.open, lz.smooth, ctrlMapped(lzCtrlBaked(lz), M), dashed);
                     for (const h of lzHolesBaked(lz) || [])
-                        d += ' ' + exactSvgD(BX(h.x), BY(h.y), null, false, h.smooth, ctrlMapped(h.ctrl, M));
+                        d += ' ' + exactSvgD(BX(h.x), BY(h.y), null, false, h.smooth, ctrlMapped(h.ctrl, M), dashed);
                     return d;
                 };
                 const hex = c => '#' + [c.r, c.g, c.b].map(v => _srgb(Math.max(0, Math.min(1, v))).toString(16).padStart(2, '0')).join('');
@@ -1123,7 +1123,7 @@
                     if (it.sp) {
                         const lz = it.sp._lazy,
                             open = !!(lz && lz.open);
-                        const d = lz && lz.exact ? exactD(lz) : open ? polyD(outs[i], true) : fitD(outs[i]);
+                        const d = lz && lz.exact ? exactD(lz, !!lineStyleOf(it.sp).dash) : open ? polyD(outs[i], true) : fitD(outs[i]);
                         return '<path d="' + d + '" ' + styleOf(it.sp, it.sp.fill, open) + ' fill-rule="evenodd"/>';
                     }
                     if (it.K) {
@@ -1131,7 +1131,7 @@
                             K = it.K,
                             d = it.shut ? 'M' + f2(M[0] * K.x[0] + M[4] - 1) + ' ' + f2(M[3] * K.y[0] + M[5] - 1) + 'h2v2h-2Z' // where it is shut (DRAWINGS OF SEVERAL PIECES)
                                 : it.exact ? [K, ...(K.h || []).filter(h => h.o > 0)] // a shut hole is not written: it is found again when the link is opened
-                                .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, run.open, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M))).join(' ') : fitD(outs[i]);
+                                .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, run.open, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M), !!(run.pens ? run.pens[0].d : run.sp && lineStyleOf(run.sp).dash))).join(' ') : fitD(outs[i]);
                         const C = run.cols && run.cols[it.k],
                             fill = C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill;
                         return '<path d="' + d + '" ' + styleOf(run.pens ? morphPenned(run, 0, run.pens[it.k]) : run.sp, fill, !!run.open) + ' fill-rule="evenodd"/>';

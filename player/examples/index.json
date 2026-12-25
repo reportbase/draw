@@ -70,7 +70,8 @@
     "weather",
     "word-length",
     "line-icons",
-    "line-button"
+    "line-button",
+    "dashes"
    ]
   },
   {
@@ -569,6 +570,15 @@
     "lines",
     "morph"
    ]
+  },
+  "dashes": {
+   "name": "solid, dashed, dotted",
+   "note": "One ring and one line, each solid, then dashed, then dotted. The dashes are the svg's own. A solid line on its way to a dashed one is dashes with no gap between them, so the gaps open in it; then the dashes shorten to nothing but their round ends, which are the dots. The ring has twelve all the way and turns a quarter each loop, so it closes without a seam.",
+   "tags": [
+    "lines",
+    "dashes",
+    "spin"
+   ]
   }
  },
  "bytes": {
@@ -619,6 +629,7 @@
   "weather": 26937,
   "word-length": 28862,
   "line-icons": 5932,
-  "line-button": 2720
+  "line-button": 2720,
+  "dashes": 2788
  }
 }

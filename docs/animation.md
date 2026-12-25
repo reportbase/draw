@@ -350,8 +350,37 @@ file draws it (A LINE AS ITS FILE DRAWS IT in `draw.html`):
 Checked on four icons and three drawings of every end, corner and unit: the SVG, the link opened again and the `.tvf` opened
 again differ from the browser's picture of the file by 0.5 to 2% of its ink, the edges' smoothing. The gallery's 46 other
 examples are drawn on the page as they were; in their files, and in those of the flows, a line now ends round, as the page
-draws it (`garden`, `explainer` and `bridge` have some). A Lottie file's strokes keep their ends and corners too. Not done: an SVG's own dashes are not read; the ends and corners cannot be changed in the
-editor; a file with a `<use>`, or with 150 shapes or more, is read the older way, which closes its open lines.
+draws it (`garden`, `explainer` and `bridge` have some). A Lottie file's strokes keep their ends and corners too. Not done: a file
+with a `<use>`, or with 150 shapes or more, is read the older way, which closes its open lines.
+
+## Dashes
+
+25 Dec 2026 (Tom: "Work on dashes next"). An opened SVG's dashed lines came in solid, and the editor's own dashed and dotted
+lines were solid in a `.tvfs`, the player and a scene link. Now (A FILE'S OWN DASHES in `draw.html`):
+- **`lineStyle.dash`** is `'dash'`, `'dot'` or a list, dash and gap by turns, in line widths; `dashAt` is how far into it the
+  line starts, in line widths too. So a pattern holds at any zoom, through a resize and under the width slider.
+  `dashPattern(dash, w)` gives lengths; `linePen(c, sp, w)` sets a canvas's and `linePenOff` clears them; `lineSvg` writes them.
+- **Read** (`svgLineOf`): lengths, percentages, an offset, and `pathLength`. A list of an odd length is gone through twice. A
+  line that is all one dash is a file that draws itself on, and is read as solid. Two points and nothing between them are a
+  line whatever fill the file leaves on them: a `<line>` with no `fill="none"` was dropped when it was not alone in its file.
+- **A file with words or pictures in it** is read exactly when its lines are read, as any other is; the words and pictures are
+  left out, as they were. It was read the older way, which closes open lines, and most charts are such files.
+- **A closed outline's dashes start at its first corner**, on the page (`exactSegs`' `first`) as in an SVG.
+- **In a morph** each key has its dashes (`run.pens`' `d` and `o`), made lists of one length by going through each again
+  (`morphDashesTogether`). A solid line among dashed ones has the nearest one's with the gaps shut, so the gaps open in it. The
+  blend keeps a dash and its gap together: what one would go below nothing comes out of the other. The ends are still the
+  first key's, unless a key's dashes are nothing but ends (dots), and then they are that key's.
+- **Drawn on** (a clip's `draw`), a dashed line in the animated SVG is seen through a mask that a solid one draws on, since
+  drawing on is a dash of its own there.
+- **In the editor** the line tool's strip has the ends (round, flat, square) and the corners (round, sharp, cut) after the
+  dashes: for the next line drawn, and for the lines selected (`setLineEnds`).
+- **In the gallery**: `dashes`.
+
+Checked on six drawings of every kind of list, offset, shape and curve: the SVG, the link opened again and the `.tvf` opened
+again have every dash where the browser's picture of the file has it, and so has the page. In the player a still's curve is
+drawn as short straight pieces, 0.1 to 0.4% shorter than the curve, so towards the end of a long one its dashes sit that much further on. The gallery's other
+examples are as they were, on the page and in their files. Not done: in a file read the older way an open line is left solid; a
+Lottie file's dashes that change over time are read at one moment; an arrowhead is still not in a `.tvfs` or a link.
 
 ## The animation's bar and strip
 

@@ -648,6 +648,95 @@ T.current = 'strokes';
   await sp.close();
 }
 
+/* DASHES (25 Dec 2026). A file's own dashes are read, from where the file starts them, and carried everywhere a line's width
+   is: the page, the svg, a .tvf, the .tvfs and the player, a link. A <line> with no fill="none" on it is a line beside other
+   shapes, and a file with words in it is read exactly, its lines left open. A dashed line and a solid one morphed: the gaps
+   open, half open half way; a dashed line drawn on is dashed as it comes; Dashed pressed on a morph is every key's. */
+T.current = 'dashes';
+{
+  const zlib = await import('node:zlib');
+  const dp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  dp.on('pageerror', e => failures.push(`[dashes] ${e.message}`));
+  await dp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 500);
+  const ready = async () => { await dp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await dp.waitForTimeout(700); };
+  const go = async href => { await dp.goto('about:blank'); await dp.goto(href, { waitUntil: 'load' }); await ready(); };
+  const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'dashes', play: false, loop: 2, exact: true, strokes: true }, d)))).toString('base64url');
+  // each line's dashes as the .tvfs has them, in the file's units (its first line is 360 long)
+  const lines = () => dp.evaluate(() => { const S = window.__box.tvfScene().items.filter(i => i.exact), k = 360 / (Math.max(...S[0].exact.x) - Math.min(...S[0].exact.x)), n = v => +(v * k).toFixed(1);
+    return S.map(i => (i.open ? 'open ' : '') + (i.dash || ['solid']).map(v => v > 0 ? n(v) : v).join(' ') + (i.dashOffset ? ' at ' + n(i.dashOffset) : '') + (i.dash && i.cap ? ' ' + i.cap : '')); });
+  // where the line from a to b is inked, as the shares of it at which that changes: on the page, or in a canvas of the player's
+  const inked = (a, b, player, t, out = 0) => dp.evaluate(async ({ a, b, player, t, wide }) => {
+    const S = window.__box.tvfScene(), q = (S.items.find(i => i.exact) || {}).exact || S.morphs[0].keys[0], x0 = Math.min(...q.x), k = (Math.max(...q.x) - x0) / 360, y0 = q.y[0], P = p => [x0 + (p[0] - 20) * k, y0 - (p[1] - 20) * k];
+    let c = document.getElementById('cv') || document.querySelector('canvas'), at;
+    if (player) {
+      c = document.createElement('canvas'); c.width = c.height = 1200; const V = TVFPlayer.load(JSON.parse(JSON.stringify(S))); TVFPlayer.draw(c.getContext('2d'), V, t || 0, 1200, 1200);
+      const d = c.getContext('2d').getImageData(0, 0, 1200, 1200).data; let l = 1200, r = 0, u = 1200; for (let i = 0; i < 1200 * 1200; i++) if (d[4 * i + 3] > 60) { l = Math.min(l, i % 1200); r = Math.max(r, i % 1200); u = Math.min(u, Math.floor(i / 1200)); }
+      const s = (r + 1 - l) / (360 + 2 * wide); at = p => [l + (p[0] - 20 + wide) * s, u + (p[1] - 20 + 10) * s]; // (the first line is 20 wide, and `out` how far a round end reaches past it)
+    } else {
+      if (t != null) window.__box.seek(t);
+      await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
+      const r = c.getBoundingClientRect(), z = c.width / r.width; at = p => { const w = window.__box.toPx(...P(p)); return [w.x * z, w.y * z]; };
+    }
+    const [A, B] = [at(a), at(b)], g = c.getContext('2d'), out = []; let was = null;
+    for (let i = 1; i < 2000; i++) { const u = i / 2000, d = g.getImageData(Math.round(A[0] + u * (B[0] - A[0])), Math.round(A[1] + u * (B[1] - A[1])), 1, 1).data, on = d[3] > 60 && d[0] > 100 && d[1] < 120; if (was !== null && on !== was) out.push(+(u * Math.hypot(b[0] - a[0], b[1] - a[1])).toFixed(1)); was = on; }
+    return out; }, { a, b, player, t, wide: out });
+  const near = (got, want, tol = 1.6) => got.length === want.length && got.every((v, i) => Math.abs(v - want[i]) < tol);
+  const saved = async f => { const [d] = await Promise.all([dp.waitForEvent('download'), dp.evaluate(f)]); return String(await readFile(await d.path())); };
+  const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><g fill="none" stroke="#c03030" stroke-width="20"><path d="M20 20H380" stroke-dasharray="60 30"/><path d="M20 60H380" stroke-dasharray="70 20 10" stroke-dashoffset="-15" stroke-width="10"/>'
+    + '<path d="M20 90H380" pathLength="9" stroke-dasharray="1" stroke-width="10"/><path d="M20 120H380" stroke-dasharray="40 30" stroke-width="10" stroke-linecap="round"/><rect x="20" y="150" width="200" height="60" fill="#fff" stroke-width="10" stroke-dasharray="50 25"/></g>'
+    + '<line x1="20" y1="240" x2="380" y2="240" stroke="#c03030" stroke-width="10" stroke-dasharray="360"/><text x="300" y="200">words</text></svg>';
+  const want = '["open 60 30 butt","open 70 20 10 70 20 10 at 185 butt","open 40 40 butt","open 40 30 round","50 25 butt","open solid"]';
+  try {
+    await go(new URL('draw.html', base).href);
+    await dp.setInputFiles('#fLoad', { name: 'lines.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(file) }); await dp.waitForTimeout(1000);
+    if (say(await lines()) !== want) throw new Error('an opened file\'s dashes: ' + say(await lines()));
+    // the page and the player, along the first line and along the rectangle's top, which starts at its corner
+    await dp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const top = [60, 90, 150, 180, 240, 270, 330], box = [35, 60, 110, 135];
+    for (const pl of [false, true]) {
+      const a = await inked([20, 20], [380, 20], pl, null, 5), b = await inked([35, 150], [215, 150], pl, null, 5);
+      if (!near(a, top) || !near(b, box)) throw new Error((pl ? 'the player\'s' : 'the page\'s') + ' dashes: ' + say([a, b]));
+    }
+    // every way out and back
+    const svg = await saved(() => window.__lab.exportSvg()), D = [...svg.matchAll(/<path[^>]*>/g)].map(m => { const k = +/stroke-width="([^"]*)"/.exec(m[0])[1] / 10, d = / stroke-dasharray="([^"]*)"/.exec(m[0]); return d ? d[1].split(' ').map(v => Math.round(v / k)).join(' ') : ''; });
+    if (say(D) !== '["30 15","70 20 10 70 20 10","40 40","40 30","50 25",""]') throw new Error('the svg: ' + say(D));
+    const tvf = await dp.evaluate(() => { window.__lab.applyShapeSelection(new Set()); return window.__lab.tvfForCurrent().text; });
+    if (!/^#meta dash:7 2 1 7 2 1$/m.test(tvf) || !/^#meta dashoffset:18\.5$/m.test(tvf) || !/^#meta dash:dash$/m.test(tvf)) throw new Error('the .tvf: ' + say(tvf.match(/^#meta dash.*$/mg)));
+    await dp.setInputFiles('#fLoadTvf', { name: 'lines.tvf', mimeType: 'text/plain', buffer: Buffer.from(tvf) }); await dp.waitForTimeout(1000);
+    if (say(await lines()) !== want) throw new Error('a .tvf opened again: ' + say(await lines()));
+    await go((await dp.evaluate(() => window.__sceneShare())).link);
+    if (say(await lines()) !== want) throw new Error('the scene link: ' + say(await lines()));
+    // the editor's own dotted line, over one that has a file's dashes
+    const dots = await dp.evaluate(() => { window.__box.select([1]); window.__strip.open('arrows'); document.querySelector('.add-strip [data-mode="arrows"] [aria-label="Square ends"]').click(); const a = window.__box.tvfScene().items[1].cap; document.querySelector('.add-strip [data-mode="arrows"] [aria-label="Dotted"]').click(); const i = window.__box.tvfScene().items[1]; return [a, i.cap, +(i.dash[1] / i.width).toFixed(3), i.dashOffset == null]; });
+    if (say(dots) !== '["square","round",2,true]') throw new Error('Square ends, then Dotted, pressed: ' + say(dots));
+    // a solid line into a dashed one: the gaps open
+    const two = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><g fill="none" stroke="#c03030" stroke-width="20"><path d="M20 20H380"/><path d="M20 160H380" stroke-dasharray="72 36"/></g></svg>';
+    await go(link({ svg: two, morphs: [[0, 1]] }));
+    const pens = () => dp.evaluate(() => { const m = window.__box.tvfScene().morphs[0], x = m.keys[0].x, k = 360 / (Math.max(...x) - Math.min(...x)); return (m.own.pens || []).map(p => (p.d || []).map(v => +(v * k).toFixed(1)).join(' ')); });
+    if (say(await pens()) !== '["108 0","72 36"]') throw new Error('the keys\' dashes: ' + say(await pens()));
+    await dp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const half = [90, 108, 198, 216, 306, 324], gaps = [72, 108, 180, 216, 288, 324], m = [await inked([20, 20], [380, 20], true, 0), await inked([20, 20], [380, 20], true, 0.5), await inked([20, 20], [380, 20], true, 1)];
+    if (m[0].length || !near(m[1], half) || !near(m[2], gaps)) throw new Error('the player from solid to dashed: ' + say(m));
+    const ani = await dp.evaluate(() => { const v = /attributeName="stroke-dasharray"[^>]*values="([^"]*)"/.exec(window.__box.morphSvg({})); return v ? v[1].split(';').map(q => q.split(' ').map(Number)).map(q => +(q[1] / (q[0] + q[1])).toFixed(3)) : []; });
+    if (!ani.length || Math.min(...ani) !== 0 || Math.abs(Math.max(...ani) - 1 / 3) > 0.002 || new Set(ani).size < 5) throw new Error('the svg from solid to dashed: ' + say(ani));
+    const l2 = (await dp.evaluate(() => window.__sceneShare())).link;
+    await dp.waitForTimeout(1200); await dp.reload(); await ready();
+    if (say(await pens()) !== '["108 0","72 36"]') throw new Error('a reload: ' + say(await pens()));
+    await go(l2);
+    if (say(await pens()) !== '["108 0","72 36"]') throw new Error('the link of the morph: ' + say(await pens()));
+    const hand = await dp.evaluate(() => { window.__box.select([0]); window.__strip.open('arrows'); document.querySelector('.add-strip [data-mode="arrows"] [aria-label="Dashed"]').click(); const i = window.__box.tvfScene().morphs[0]; return [!i.own.pens, i.dash.map(v => +(v / i.width).toFixed(3))]; });
+    if (say(hand) !== '[true,[4,3]]') throw new Error('Dashed pressed on the morph: ' + say(hand));
+    // drawn on, dashed
+    await go(link({ svg: two.replace('<path d="M20 20H380"/>', ''), morphs: [{ keys: [0], clip: { start: 0, len: 1, show: 'draw' } }] }));
+    await dp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const on = [await inked([20, 20], [380, 20], false, 0.5), await dp.evaluate(() => { const s = window.__box.morphSvg({}); return [/<mask id="drawn1"/.test(s), /mask="url\(#drawn1\)"/.test(s), (s.match(/<path[^>]*>/g) || []).some(p => (p.match(/stroke-dasharray/g) || []).length > 1)]; })];
+    if (on[0].length < 3 || on[0].at(-1) > 185 || !near(on[0].slice(0, 3), gaps.slice(0, 3)) || say(on[1]) !== '[true,true,false]') throw new Error('a dashed line drawn on: ' + say(on));
+  } catch (e) { failures.push('[dashes] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  dashes: an opened file\'s, on the page and in the player, in the svg, a .tvf and a link; a line with words beside it; the strip\'s ends and dots; solid into dashed, and drawn on');
+  await dp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about
