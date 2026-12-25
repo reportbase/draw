@@ -56,6 +56,11 @@
 //       being mostly handles that are not on the outline.
 //   F4  Smooth shapes: pairs within 7 points of list, by both models.
 //   F5  "Easier to reason about than SVG", by the same measure as above: not met by either form of TVF.
+//
+// WHAT HAPPENED IN RUN 2. No thinking in any of the 384 calls. F1 held (19 points by B, 8 by C). F2 held (7 and 3). F3
+// failed: only rows was ahead by that much (100% against 67%), pairs by 4 and list by 8. F4 failed by a little for B
+// (7.5), held for C (5.0). F5 held, and more than that: svg was ahead of both forms of TVF, by both models, with zero
+// outside the interval.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
