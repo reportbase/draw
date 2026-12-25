@@ -1,13 +1,14 @@
 // Ask a language model questions about shapes it can only read as text, in four forms, and mark the answers.
 //
-//   node tools/measure-reasoning.mjs --glance B,C --worked A,B [--shapes 48] [--seed 1] [--cache DIR] [--out tools/measure-reasoning.txt]
+//   node tools/measure-reasoning.mjs --models A,B,C --glance B,C --worked A,B [--shapes 48] [--seed 1] [--no-wide] [--cache DIR] [--out tools/measure-reasoning.txt]
 //
 // THE REASONING TEST (25 Dec 2026, Tom: "tvf is very different, it's text format might be rather easier to reason
 // about for AI", then "run the reasoning test"). papers/tvf.md §6 has what the text costs and what a slip does to it
 // (3 Nov 2026); no model had been asked anything. The models are run through the `claude` command line, one shape a
 // call, with no tools, no memory and one line of system prompt, so an answer comes from the text alone. Two ways:
-//   at a glance    no working and no thinking, the answers straight off (a model that cannot be stopped from thinking is
-//                  no use here; the run prints how many tokens were written). Every shape.
+//   at a glance    no working and no thinking, the answers straight off. Every shape. (Run 1 asked for this and did not
+//                  get it; see "What happened" below. Since run 2 the model is told so in its system line and is asked
+//                  again, up to 12 times, until an answer comes with no thinking.)
 //   with working   as much as the model wants at low effort, and the tokens it wrote are counted. The first 24 shapes.
 // A, B and C are Claude models, smallest first, so B is asked both ways.
 //
@@ -26,9 +27,9 @@
 // spot in or out by a coin, at least 5% from the outline). Then, in a call of its own, by model B at a glance, the first
 // 24 shapes: write the shape again a fifth wider, in the same form (right when nowhere more than 1% out).
 //
-// WHAT WAS EXPECTED. Written and committed before the run. Seen by then: a tryout on four shapes of another seed, with
-// working, where nearly every answer was right in every form and pairs needed about half the working of rows and svg;
-// that is why the glance was added, and nothing had been asked at a glance.
+// WHAT WAS EXPECTED OF RUN 1 (seed 1). Written and committed before the run. Seen by then: a tryout on four shapes of
+// another seed, with working, where nearly every answer was right in every form and pairs needed about half the working
+// of rows and svg; that is why the glance was added, and nothing had been asked at a glance.
 //   E1  At a glance, smooth shapes: pairs ahead of svg by 5 points or more on the five questions; rows within 5 of svg.
 //   E2  At a glance, shapes with corners: svg and list ahead of rows by 10 points or more, the TVF being so much longer.
 //   E3  At a glance, all shapes: pairs ahead of rows by 5 points or more, mostly on the top point.
@@ -40,7 +41,22 @@
 //       pairs than by svg and by list.
 //   "Easier to reason about than SVG" is held for a form of TVF only if, at a glance over all shapes, it is ahead of svg
 //   by both models with zero outside the interval.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+//
+// WHAT HAPPENED IN RUN 1. The part with working is sound, and E5 held. The glance was not one: told not to think, the
+// models still did in 230 of 384 calls, and not evenly (model C in 22 of 24 smooth paths and 5 of 24 smooth pairs). With
+// thinking they were 92 to 100% right in every form, without it 40 to 100%, so those scores mix how a form reads with how
+// often it made the model stop and think. By those scores E1 and E3 failed, E2 held by model B only, E4 held; none is
+// leaned on. E6 held, by a shape or two, with thinking in 85 of the 96 calls.
+//
+// RUN 2 (seed 2, new shapes, the glance alone, with no thinking at all). Expected, written and committed before it ran,
+// after seeing run 1:
+//   F1  All shapes: svg ahead of rows by both models, by 10 points or more by B.
+//   F2  All shapes: pairs ahead of rows by 3 points or more by both models.
+//   F3  Smooth shapes, the width: both forms of TVF and the list ahead of svg by 20 points or more by B, a path's numbers
+//       being mostly handles that are not on the outline.
+//   F4  Smooth shapes: pairs within 7 points of list, by both models.
+//   F5  "Easier to reason about than SVG", by the same measure as above: not met by either form of TVF.
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +66,7 @@ import vm from 'node:vm';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const names = k => arg(k, '').split(',').filter(Boolean), GLANCE = names('glance'), WORKED = names('worked'), NS = +arg('shapes', 48), NW = Math.min(24, NS), SEED = +arg('seed', 1);
+const names = k => arg(k, '').split(',').filter(Boolean), GLANCE = names('glance'), WORKED = names('worked'), NS = +arg('shapes', 48), NW = Math.min(24, NS), WIDE = names('glance').length > 0 && !process.argv.includes('--no-wide'), SEED = +arg('seed', 1);
 const CACHE = arg('cache', join(tmpdir(), 'tvf-reasoning')), OUT = arg('out', null), AT_ONCE = +arg('jobs', 12), EFFORT = arg('effort', 'low');
 const ARMS = ['rows', 'pairs', 'svg', 'list'], NAME = { rows: 'TVF, x row then y row', pairs: 'TVF, each x beside its y', svg: 'SVG path', list: 'plain list of points' };
 
@@ -163,11 +179,12 @@ ${glance ? 'Answer at once, with no working: one line of JSON and nothing else, 
 const askWide = (f, arm) => `Here is one closed shape, written as text.\n${legend(arm, f)}\n\n${f[arm]}\n\nWrite the same shape a fifth wider: every x becomes 500 + 1.2 * (x - 500), rounded to a whole number, and every y stays as it is. Use exactly the same form as above. Reply with the new text only, with no working.`;
 
 mkdirSync(CACHE, { recursive: true });
-function call(model, prompt, think) {
-    const key = join(CACHE, createHash('sha256').update([model, think ? EFFORT : 'none', prompt].join('\0')).digest('hex').slice(0, 24) + '.json');
+const SYSTEM = 'You answer questions about shapes given as text.', STRAIGHT = ' Do not think before you answer: your first words are the answer.';
+function call(model, prompt, think, turn = 0) {
+    const key = join(CACHE, createHash('sha256').update([model, think ? EFFORT : 'none' + STRAIGHT + turn, prompt].join('\0')).digest('hex').slice(0, 24) + '.json');
     if (existsSync(key)) return Promise.resolve(JSON.parse(readFileSync(key, 'utf8')));
     return new Promise(done => {
-        const p = spawn('claude', ['-p', '--model', model, ...(think ? ['--effort', EFFORT] : []), '--tools', '', '--setting-sources', '', '--no-session-persistence', '--output-format', 'json', '--system-prompt', 'You answer questions about shapes given as text.'], { cwd: CACHE, timeout: 300000, env: think ? process.env : { ...process.env, MAX_THINKING_TOKENS: '0' } });
+        const p = spawn('claude', ['-p', '--model', model, ...(think ? ['--effort', EFFORT] : []), '--tools', '', '--setting-sources', '', '--no-session-persistence', '--output-format', 'json', '--system-prompt', think ? SYSTEM : SYSTEM + STRAIGHT], { cwd: CACHE, timeout: 300000, env: think ? process.env : { ...process.env, MAX_THINKING_TOKENS: '0' } });
         let o = ''; p.stdout.on('data', d => o += d); p.stdin.end(prompt);
         p.on('close', () => { let r; try { const j = JSON.parse(o); r = { text: j.is_error ? null : j.result, out: j.usage.output_tokens, thought: (j.usage.output_tokens_details || {}).thinking_tokens || 0, in: j.usage.input_tokens + j.usage.cache_creation_input_tokens + j.usage.cache_read_input_tokens, cost: j.total_cost_usd, error: j.is_error ? String(j.result).slice(0, 200) : undefined }; } catch (e) { r = { text: null, error: o.slice(0, 200) || 'no output' }; } if (r.text != null) writeFileSync(key, JSON.stringify(r)); done(r); });
     });
@@ -182,18 +199,18 @@ function mark(s, text) {
 const r = rng(SEED), shapes = Array.from({ length: NS }, (_, i) => shape(['smooth', 'straight', 'smooth', 'curved'][i % 4], 3 + (i >> 2) % 6, r)).map(s => ({ ...s, f: write(s) }));
 const jobs = []; for (const arm of ARMS) shapes.forEach((s, i) => {
     for (const m of GLANCE) jobs.push({ m, i, arm, q: 'glance', p: ask(s, s.f, arm, true) });
-    if (i < NW) { for (const m of WORKED) jobs.push({ m, i, arm, q: 'worked', p: ask(s, s.f, arm) }); if (GLANCE.length) jobs.push({ m: GLANCE[0], i, arm, q: 'wide', p: askWide(s.f, arm) }); }
+    if (i < NW) { for (const m of WORKED) jobs.push({ m, i, arm, q: 'worked', p: ask(s, s.f, arm) }); if (WIDE) jobs.push({ m: GLANCE[0], i, arm, q: 'wide', p: askWide(s.f, arm) }); }
 });
 const mix = rng(3); jobs.map(j => [mix(), j]).sort((a, b) => a[0] - b[0]).forEach(([, j], i) => { jobs[i] = j; });
 const T0 = Date.now(); let next = 0; const got = [];
-await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < jobs.length) { const j = jobs[next++]; let a; for (let n = 0; n < 3 && (!a || a.text == null); n++) a = await call(j.m, j.p, j.q === 'worked'); got.push({ ...j, ...a }); } }));
+await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < jobs.length) { const j = jobs[next++]; let a; for (let n = 0; n < (j.q === 'worked' ? 3 : 12) && (!a || a.text == null || (j.q !== 'worked' && a.thought)); n++) a = await call(j.m, j.p, j.q === 'worked', n); got.push({ ...j, ...a }); } }));
 
 const lines = [], say = t => { console.log(t); lines.push(t); }, mean = a => a.reduce((x, y) => x + y, 0) / a.length, mid = a => { const s = [...a].sort((x, y) => x - y), n = s.length >> 1; return s.length % 2 ? s[n] : (s[n - 1] + s[n]) / 2; };
 const pct = (x, w) => ((100 * x).toFixed(0) + '%').padStart(w), boot = rng(7);
 const spread = (d, f) => { const B = Array.from({ length: 4000 }, () => f(d.map(() => d[Math.floor(boot() * d.length)]))).sort((x, y) => x - y); return [f(d), B[100], B[3899]]; };   // resampling shapes
 const find = (q, m, i, arm) => got.find(g => g.q === q && g.m === m && g.i === i && g.arm === arm), score = (q, m, i, arm) => { const g = find(q, m, i, arm); return { ...mark(shapes[i], g.text), out: g.out || 0 }; };
 const sets = [['all', () => true], ['smooth', s => s.kind === 'smooth'], ['with corners', s => s.kind !== 'smooth']], pick = is => shapes.filter(is), tot = x => (x.width + x.top + x.parts + x.P + x.Q) / 5;
-const letter = m => 'ABC'[[...WORKED, ...GLANCE.filter(g => !WORKED.includes(g))].indexOf(m)], PAIRS = [['rows', 'svg'], ['pairs', 'svg'], ['rows', 'list'], ['pairs', 'list'], ['pairs', 'rows']];
+const letter = m => 'ABC'[names('models').indexOf(m)], PAIRS = [['rows', 'svg'], ['pairs', 'svg'], ['rows', 'list'], ['pairs', 'list'], ['pairs', 'rows']];
 say(`tools/measure-reasoning.mjs: ${NS} shapes from seed ${SEED}. Models A, B and C, smallest first. Calls that gave no answer at all: ${got.filter(g => g.text == null).length} of ${got.length}; answers with no JSON to read: ${got.filter(g => g.q !== 'wide' && g.text != null && !mark(shapes[g.i], g.text).said).length}.`);
 say(`Length of the text, median characters (smooth | with corners): ${ARMS.map(a => `${a} ${mid(pick(sets[1][1]).map(s => s.f[a].length))} | ${mid(pick(sets[2][1]).map(s => s.f[a].length))}`).join('; ')}`);
 say(`Leaves, median: smooth ${mid(pick(sets[1][1]).map(s => s.f.n[0]))}, with corners ${mid(pick(sets[2][1]).map(s => s.f.n[0]))}; points in the plain list: ${mid(pick(sets[1][1]).map(s => s.f.n[1]))}, ${mid(pick(sets[2][1]).map(s => s.f.n[1]))}`);
@@ -210,12 +227,12 @@ for (const [q, models, title] of [['glance', GLANCE, 'AT A GLANCE'], ['worked', 
         }
     }
 }
-if (GLANCE.length) {
+if (WIDE) {
     say(`\nA FIFTH WIDER, model ${letter(GLANCE[0])} at a glance: right (nowhere more than 1% out), first ${NW} shapes`);
     const wide = P => P.map(p => [500 + 1.2 * (p[0] - 500), p[1]]), W = Object.fromEntries(ARMS.map(a => [a, shapes.slice(0, NW).map((s, i) => { const R = readForm(a, (find('wide', GLANCE[0], i, a).text || '').replace(/```\w*/g, '')); return R ? apart(wide(s.P), R) / s.S : Infinity; })]));
     for (const [name, is] of sets) { const ix = shapes.slice(0, NW).map((s, i) => i).filter(i => is(shapes[i])); say(`  ${name}: ` + ARMS.map(a => `${a} ${ix.filter(i => W[a][i] <= .01).length} of ${ix.length}`).join('; ')); }
 }
 say(`\nEach shape: kind, parts, leaves, points in the list; right answers of five for ${ARMS.join(', ')}: ${GLANCE.map(m => 'at a glance ' + letter(m)).concat(WORKED.map(m => 'with working ' + letter(m))).join('; ')}`);
 shapes.forEach((s, i) => say(`  ${String(i + 1).padStart(2)} ${s.kind.padEnd(9)}${s.k}  ${String(s.f.n[0]).padStart(3)} ${String(s.f.n[1]).padStart(3)}   ` + [...GLANCE.map(m => ['glance', m]), ...(i < NW ? WORKED.map(m => ['worked', m]) : [])].map(([q, m]) => ARMS.map(a => Math.round(5 * tot(score(q, m, i, a)))).join(' ')).join('   ')));
-if (OUT) writeFileSync(OUT, lines.join('\n') + '\n');
+if (OUT) appendFileSync(OUT, lines.join('\n') + '\n\n');
 console.error(`${((Date.now() - T0) / 1000).toFixed(0)} s; ${got.length} calls; ${got.reduce((a, g) => a + (g.out || 0), 0)} tokens written, ${got.reduce((a, g) => a + (g.in || 0), 0)} read; ${got.reduce((a, g) => a + (g.cost || 0), 0).toFixed(2)} dollars at list price; errors: ${[...new Set(got.map(g => g.error).filter(Boolean))].slice(0, 3)}`);
