@@ -3209,6 +3209,35 @@ function toTVF(input, o = {}) {
 }
 
 /**
+ * One curve's x row and y row, each a line of text that starts with its band, as leaves.
+ *
+ * The rules are the format's (papers/tvf.md §2.1 "When the count is wrong", §2.11), and tvf-reader.js's: rows as
+ * long as each other are believed over the header's count W, rows that are not are refused, and a row tagged with
+ * `ends` is followed by itself backwards. Edited in gallery.html; `npm run sync` copies it to every page that reads
+ * a .tvf.
+ */
+function curveRows(xRow, yRow, W, ends, where) {
+  if (ends && !/^(wrap|mirror|chord)$/.test(ends)) throw new Error(`${where}: unknown ends (wrap, mirror or chord)`);
+  let bands = true;
+  const [x, y] = [xRow, yRow].map((line, c) => {
+    const [band, ...rest] = line.trim().split(/\s+/), v = rest.map(Number), word = v.findIndex(a => !Number.isFinite(a));
+    if (!/^[+-]?\d+$/.test(band) || Math.abs(band) > 128) bands = false;
+    if (word >= 0 && word < W) throw new Error(`${where}: value ${word + 1} of its ${'xy'[c]} row is not a number`);
+    return word < 0 ? v : v.slice(0, word);   // a note after the last value is no leaf
+  });
+  if (x.length !== y.length) {
+    throw new Error(`${where}: its x row has ${x.length} values and its y row ${y.length}. `
+      + `They must have the same number (the header says ${W})`);
+  }
+  // Rows with no band give up their first leaf in its place, and both come out one short.
+  if (x.length !== W && (x.length < 3 || !bands)) {
+    throw new Error(`${where}: the header says ${W} values and its rows have ${x.length}`
+      + (bands ? '' : ', not counting the first number, which should be the row\'s band (−128 to 127)'));
+  }
+  return [x, y].map(v => Float64Array.from(!ends || ends === 'wrap' ? v : [...v, ...v.slice().reverse()]));
+}
+
+/**
  * Decode .tvf text into Shapes. Accepts a single block, several concatenated
  * blocks, and the legacy multi-row bundle (`TVF N S 2`, S rows of two channels).
  *
@@ -3243,19 +3272,13 @@ function fromTVF(text, o = {}) {
     }
 
     for (let row = 0; row < H; row++) {
-      const ch = [];
+      const text = [];
       for (let c = 0; c < C; c++) {
         while (i < lines.length && !lines[i].trim()) i++;
         if (i >= lines.length) throw new Error(`block ${blocks + 1}: ended inside row ${row}`);
-        const parts = lines[i++].trim().split(/\s+/);
-        if (parts.length < W + 1) {
-          throw new Error(`block ${blocks + 1} row ${row} channel ${c}: `
-            + `expected ${W} values plus a rung, got ${parts.length - 1}`);
-        }
-        const v = new Float64Array(W);
-        for (let j = 0; j < W; j++) v[j] = +parts[j + 1];   // parts[0] is the rung
-        ch.push(v);
+        text.push(lines[i++]);
       }
+      const ch = curveRows(text[0], text[1], W, meta.ends, `block ${blocks + 1}` + (H > 1 ? ` curve ${row + 1}` : ''));
       const k = o.rescale != null ? o.rescale
               : (meta.unitScale && +meta.unitScale ? 1 / +meta.unitScale : 1);
       let ox = 0, oy = 0;
@@ -3267,7 +3290,7 @@ function fromTVF(text, o = {}) {
       // unitFlipY, and negating it would mirror a shape that was never mirrored.
       const fy = (o.rescale == null && meta.unitFlipY === 'true') ? -1 : 1;
       if (k !== 1 || ox || oy || fy < 0) {
-        for (let j = 0; j < W; j++) {
+        for (let j = 0; j < ch[0].length; j++) {
           ch[0][j] = ch[0][j] * k + ox;
           ch[1][j] = fy * ch[1][j] * k + oy;
         }

@@ -1523,9 +1523,10 @@ function depthFromTVF(text) {
         if (type !== 'depth' || addr == null)
             continue;
         const parts = (lines[j] || '').trim().split(/\s+/);
-        if (parts.length < w + 1)
-            throw new Error('document @' + addr + ': expected ' + w + ' values');
-        docs.set(addr, parts.slice(1, w + 1).map(Number));
+        // a depth file's row is alone, so it has only its header to agree with (papers/tvf.md §2.1)
+        if (parts.length !== w + 1 || parts.some(v => !Number.isFinite(+v)))
+            throw new Error('document @' + addr + ': expected ' + w + ' numbers after the band, got ' + parts.slice(1).filter(v => Number.isFinite(+v)).length);
+        docs.set(addr, parts.slice(1).map(Number));
         i = j;
     }
     if (!docs.size)

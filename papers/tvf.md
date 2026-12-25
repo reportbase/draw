@@ -966,7 +966,8 @@ its ends, and a chord row all along if it is a signal, since its leaves are take
 be evenly spaced. An open drawn curve comes out joined end to start, with ripples.
 
 **Built.** `tvf-rows.js` writes and reads rows with the tag, any number of channels and
-cascade levels. `tvf-reader.js`, the drawing tool's reader of curve files, honours it.
+cascade levels. `tvf-reader.js`, the drawing tool's reader of curve files, honours it, and so do the
+gallery's pages where they open a file.
 The unit test checks both. Written as text, one row of 128 leaves in 8 digits, and
 read back, the curve e²ᵘ is held to 20 dB wrapped, 63 mirrored and 155 by the chord.
 

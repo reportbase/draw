@@ -111,6 +111,10 @@ Nothing here is edited by hand in its generated form; `npm test` fails when one 
   tile's strip` to `async function copyText`): edit in `gallery/gallery.html`; they go to the
   other eight shape pages (snowflakes, radiolaria, width, landscape, growth, assemblies,
   letters, tiles).
+- the `.tvf` reader (`curveRows`, `fromTVF`): edit it in `gallery/gallery.html`; it goes to every page that reads
+  a `.tvf`, `curveRows` alone to `levels.html` and `inspect.html`, whose `parseTvf` is over it. It keeps
+  `tvf-reader.js`'s rules (a miscount, the `ends` tag), and `tests/unit.mjs` holds the two together, so a rule changed
+  in one is changed in both.
 - the animated examples (from `// ── THE EXAMPLES` up to `// the settings as one line`): edit in
   `gallery/animated.html`; they go to `gallery/embedded.html` between its markers.
 - the depth code (`DEPTH`, `fmtSig`, `rungOfRow`, `depthToTVF`, `depthFromTVF`,

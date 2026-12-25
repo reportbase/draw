@@ -1541,6 +1541,35 @@ for (const t of tiles) io.observe(t.tile);
 globalThis.addEventListener('resize', () => { for (const t of tiles) if (t.done) t.render(); });
 
 // ── shapes in: a .tvf file (the editor's format, parseTvfText), or the editor's #tvf= link ──
+/**
+ * One curve's x row and y row, each a line of text that starts with its band, as leaves.
+ *
+ * The rules are the format's (papers/tvf.md §2.1 "When the count is wrong", §2.11), and tvf-reader.js's: rows as
+ * long as each other are believed over the header's count W, rows that are not are refused, and a row tagged with
+ * `ends` is followed by itself backwards. Edited in gallery.html; `npm run sync` copies it to every page that reads
+ * a .tvf.
+ */
+function curveRows(xRow, yRow, W, ends, where) {
+  if (ends && !/^(wrap|mirror|chord)$/.test(ends)) throw new Error(`${where}: unknown ends (wrap, mirror or chord)`);
+  let bands = true;
+  const [x, y] = [xRow, yRow].map((line, c) => {
+    const [band, ...rest] = line.trim().split(/\s+/), v = rest.map(Number), word = v.findIndex(a => !Number.isFinite(a));
+    if (!/^[+-]?\d+$/.test(band) || Math.abs(band) > 128) bands = false;
+    if (word >= 0 && word < W) throw new Error(`${where}: value ${word + 1} of its ${'xy'[c]} row is not a number`);
+    return word < 0 ? v : v.slice(0, word);   // a note after the last value is no leaf
+  });
+  if (x.length !== y.length) {
+    throw new Error(`${where}: its x row has ${x.length} values and its y row ${y.length}. `
+      + `They must have the same number (the header says ${W})`);
+  }
+  // Rows with no band give up their first leaf in its place, and both come out one short.
+  if (x.length !== W && (x.length < 3 || !bands)) {
+    throw new Error(`${where}: the header says ${W} values and its rows have ${x.length}`
+      + (bands ? '' : ', not counting the first number, which should be the row\'s band (−128 to 127)'));
+  }
+  return [x, y].map(v => Float64Array.from(!ends || ends === 'wrap' ? v : [...v, ...v.slice().reverse()]));
+}
+
 // .tvf text: `TVF N H C` blocks, #meta lines, then H×C rows each led by a rung; a curve is
 // C = 2, a row of x and a row of y. Several blocks are several curves; the largest is read.
 function parseTvf(text) {
@@ -1550,14 +1579,14 @@ function parseTvf(text) {
     if (!m) continue;
     const N = +m[1], H = +m[2], C = +m[3];
     if (C !== 2) throw new Error(`a TVF signal with ${C} channel${C === 1 ? '' : 's'}, not a curve (a curve has 2, x and y)`);
-    let j = i + 1;
+    let j = i + 1, ends = '';
     while (j < lines.length && (lines[j].trim().startsWith('#') || !lines[j].trim())) {
-      const mm = lines[j].match(/^#meta\s+name:\s*(.*)$/); if (mm && !name) name = mm[1].trim(); j++; }
+      const mm = lines[j].match(/^#meta\s+(name|ends):\s*(.*)$/); j++;
+      if (mm && mm[1] === 'ends') ends = mm[2].trim(); else if (mm && !name) name = mm[2].trim(); }
     const rows = [];
-    while (j < lines.length && rows.length < H * C) { const t = lines[j].trim(); j++; if (!t || t.startsWith('#')) continue;
-      const v = t.split(/\s+/).slice(1).map(Number); if (v.length < N || v.some(x => !isFinite(x))) throw new Error('a data row is short or not numeric');
-      rows.push(Float64Array.from(v.slice(0, N))); }
-    for (let r = 0; r + 1 < rows.length; r += C) if (N >= 3) curves.push({ x: rows[r], y: rows[r + 1] });
+    while (j < lines.length && rows.length < H * C) { const t = lines[j].trim(); j++; if (t && !t.startsWith('#')) rows.push(t); }
+    if (rows.length < H * C) throw new Error('the file ends before its last row');
+    for (let r = 0; r < rows.length; r += C) { const [x, y] = curveRows(rows[r], rows[r + 1], N, ends, `curve ${curves.length + 1}`); if (x.length >= 3) curves.push({ x, y }); }
     i = j - 1;
   }
   if (!curves.length) throw new Error('no TVF curve found');
