@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a third time: the claims about recorded sound, run on 24 recordings (§7, "Measured on instruments, voices and struck sounds"). 67 to 76 dB at the recommended setting was not met and is withdrawn, and so are the tie with FLAC and being smaller than 16-bit samples. Recorded sound comes back exactly with a leaf on every sample, and that is now the setting §7 gives. And §1.2 no longer lists training AI and having AI write TVF among the things TVF is good at: they are open. The format is unchanged.*
+
 *Revised 25 December 2026, again: whether a shape is easier for a language model to reason about as leaves than as SVG, asked of models for the first time (§6, "What a model makes of it"). It is not. The format is unchanged.*
 
 This is the tight specification. It supersedes the v22.x working document,
@@ -135,18 +137,12 @@ zoomable UIs, tiled streaming, multi-size thumbnails from one source — this
 removes a pipeline phase. (Per-pixel kernel cost is higher than
 blit-and-interpolate; the saving is structural, not arithmetic. See §5.)
 
-Three uses TVF is genuinely good at:
+Two uses TVF is good at:
 
-1. **AI training data.** Coefficients appear in corpora as text; models learn
-   the cascade representation directly, without the codec artifacts JPEG/MP3
-   inject. One coefficient format spans audio, images, and sensor data.
-2. **AI generation.** A model emits a TVF file token by token; the consumer
-   reconstructs by applying the kernel. The one media format where AI
-   generation is structurally first-class rather than a base64 bolt-on.
-3. **Intermediate archival.** The cascade representation is the canonical
+1. **Intermediate archival.** The cascade representation is the canonical
    source of truth; PNG/JPEG/PCM renders are derived on demand at the target
    resolution.
-4. **Equation replacement over clamped ranges — the atlas.** Where a
+2. **Equation replacement over clamped ranges — the atlas.** Where a
    phenomenon would classically get one global equation, it gets an atlas of
    TVF strings instead: one document per clamped window (`#meta range` names
    the window), each exact at its atoms and paying only for the window it
@@ -157,6 +153,20 @@ Three uses TVF is genuinely good at:
    theorem-backed — rather than a component inside a numerical environment.
    The representation-equivalence paper (§11, §11.5) carries the measurement
    (the global tax) and the argument; this format is its artifact.
+
+Two that are open:
+
+3. **AI training data.** Coefficients would appear in corpora as text, without the
+   artifacts JPEG and MP3 leave, and one coefficient format spans audio, images,
+   and sensor data. No model has been trained on it, so whether that helps is not
+   known.
+4. **AI generation.** A model can write a TVF file token by token, and the consumer
+   reconstructs by applying the kernel. A model with no training in TVF, asked to
+   widen a shape, got its leaves right 23 times in 24 (§6). But an SVG path is text
+   that models write too, and that it got right 24 times in 24. No model has been asked to
+   write a shape, a picture or a sound from nothing as TVF. Earlier versions called
+   it the one media format a model can write natively. That was wrong and is
+   withdrawn.
 
 **Why text.** AI pipelines move in token space; a format that lives there
 natively has access properties binary formats reach only through tool-mediated
@@ -176,6 +186,9 @@ The operating envelope is content-dependent. This is scope, not apology.
   too little to see). Exact, it is 1.65 to 2.15× PNG's size as gzipped text. At half
   as many leaves as pixels it looks like JPEG at quality 65 to 80 and is still
   about the PNG's size (0.94 to 1.38×). Measured in §7.
+- **Recorded sound:** exact with a leaf on every sample, and large as a file: as
+  gzipped text 2.4× FLAC. With half as many leaves it is as good as ordinary
+  resampling, if each frame is held with its mirror image. Measured in §7.
 - **Discontinuities (BV, hard edges, transients):** bounded error per R3, but
   ω_F does not decay and the bound is the Gibbs floor. Multi-depth reduces
   overshoot to ~1% but does not remove it. For pixel-exact text or sharp
@@ -1087,32 +1100,76 @@ some forms than on others.
 
 Assumes the recommended cascade configuration per content class. Single-level
 encoding caps 30–50 dB below these and is the wrong setting above mid-quality.
+Recordings and photographs are the exception: there the leaves run out before the
+precision does, and one level is enough (below).
 
 | Content type | TVF (cascade) | Recommended (N, L) | Use TVF? |
 |---|---|---|---|
 | Smooth peaked (Gaussian-like) | 89 dB @L=3 / 124 dB on tanh-step | 128, 3 | Yes — archival |
-| Smooth oscillatory (instruments, voice) | 67–76 dB | 128–256, 2–3 | Yes — mid/high |
+| Instruments and voices, recorded | exact; at half the leaves, mirrored, instruments 43–62 dB, voices 20–28 | a leaf on every sample, 1 level, 5 digits | As text only: FLAC is exact and smaller (below) |
 | Smooth scientific / sensor / curves | +40–60 dB over Lanczos | 64–128, 2 | Yes — native |
 | Lipschitz / Hölder | 50–72 dB (kernel floor) | 256, 3 | Yes — mid |
 | Photographs, natural scenes | 26–39 dB, median 33 (segmented) | 128 to 160 in 256 pixels, 1 + segmentation | As text only: PNG is exact and smaller (below) |
-| Audio with sharp transients | 19–25 dB plateau | segmented | Marginal |
+| Struck sounds, sharp transients, recorded | exact; at half the leaves 2–32 dB, median 23 | a leaf on every sample, 1 level, 5 digits | As text only, the same |
 | Images with text / UI | −2 to −6 dB vs PNG | — | No (use PNG) |
 | Near-Nyquist / chirp | −40 to −50 dB | — | No (FFT-based) |
 | Noisy (>5%) | degrades | regularize first | Conditional |
 
 **Storage.** One signal at archival fidelity (N=128, L=3) is ~700–1300 bytes
-gzipped. TVF gzipped is smaller than every raw representation of the same
-samples at the same fidelity (PCM16, float32, raw text). On a real audio file:
-at the transparent point (5 sig digits) TVF.gz ≈ 385 KB, a tie with FLAC
-(~390 KB); at bit-exact (N=M, 8 digits) ≈ 790 KB, ~2× FLAC. TVF is a
-representation, not a delivery codec — it lands in the standard formats'
-ballpark at the transparent point and wins on architecture (editability,
-resolution-independence, content-agnosticism, text access), not on bytes.
-FLAC remains the byte-efficient choice for pure lossless storage.
+gzipped. On recorded sound, exact, TVF gzipped is 1.3 times the 16-bit samples
+themselves and 2.4 times FLAC (medians over 24 recordings, below). It is smaller
+than the same samples as 32-bit floats (0.65) and as plain text (0.30). TVF is a
+representation, not a delivery codec: its case is architecture (editability,
+resolution-independence, content-agnosticism, text access), not bytes. FLAC
+remains the byte-efficient choice for lossless storage.
 
-**Measured on recordings (3 November 2026).** The file and settings behind the
-FLAC figures above were not recorded, so they could not be run again. These are
-new runs with a simpler encoder: 2 s clips, single-level, in frames of 1,024
+**Measured on instruments, voices and struck sounds (25 December 2026).** Earlier
+versions gave figures for instruments, voice and sharp transients with no file or
+setting recorded. These are new runs, on 24 recordings that never went through a
+lossy format: nine instruments and eight struck things (University of Iowa Musical
+Instrument Samples) and seven voices (CMU ARCTIC), up to 2 s of each.
+`tools/measure-audio.py` holds the method, with what was expected written before the
+run, and `tools/measure-audio.txt` what it printed. Figures are medians, lowest to
+highest in brackets. dB is the sound's energy over the error's.
+
+| What earlier versions said | What the recordings gave | |
+|---|---|---|
+| Instruments and voice: 67 to 76 dB at N = 128 to 256, L = 2 to 3 | 27 dB (19 to 40) at N = 128, 30 dB (19 to 42) at N = 256. None of 16 reached 67, nor did any measured against its loudest sample | withdrawn |
+| Sharp transients: a plateau at 19 to 25 dB | A plateau, yes. Its height is the sound's own: 2 to 32 dB, median 23, and none of the 8 inside 19 to 25 | figure replaced |
+| Each level takes 40 to 45 dB off the error (§4.3) | With a leaf on every sample, 43, 44 and 45 dB, and three levels give every 16-bit sample back | held there |
+| Gzipped, a tie with FLAC at 5 digits, about 2 times FLAC at 8 | 2.36× (1.00 to 4.32) and 2.84× (1.01 to 5.61). Of 24 clips one ties at both, the castanets, and it is very faint | withdrawn |
+| Gzipped, smaller than 16-bit samples, 32-bit floats and plain text | 1.31×, 0.65× and 0.30× | withdrawn for 16-bit samples |
+| No separate resampling pass (§1.2) | Level with a very good resampler at half the numbers, within 1 dB, in the median, by one mirrored row or by mirrored frames. 22 dB behind on instruments as the format is written | held, mirrored |
+
+The first two lines use frames of two samples for every leaf (§4.1's M = 2N). The
+next three put a leaf on every sample.
+
+- **For recorded sound, put a leaf on every sample.** Five digits then give every
+  16-bit sample back, on one level. Seven leaves for every eight samples is not
+  enough for 67 dB on most: 4 of the 16 instruments and voices reach it, against
+  all 16 with a leaf on every sample.
+- **As the format is written, the cuts are what is lost on instruments.** A row's end
+  is made to meet its start, and that jump alone leaves the error about 30 dB down
+  on most of them: 95% of it lies within 8 samples of a cut. Nobody was asked to
+  listen, but an error there is a click at every cut.
+- **Held with its mirror image, a frame has no jump.** Instruments go from 32 to
+  54 dB at the same leaf count. The photographs said the same. The format has no tag
+  for a mirrored row.
+- **Voices and most struck sounds are lost for another reason.** What is missing is
+  above a quarter of the sampling rate, where half as many leaves as samples cannot
+  reach, and no level adds it. As the format is written, the second and third levels
+  add 0.1 dB or less in the median, and make the text 2.5 and 3.9 times as long.
+- **Packed, a recording's leaves are an ordinary sound file.** With a leaf on every
+  sample the leaves are the samples, and packing them without loss is writing the
+  FLAC. With half as many it is a file at half the sampling rate: 0.55× the FLAC,
+  and 0.20× the same leaves as text.
+
+On recorded sound, as on photographs, TVF keeps what it is for: it is text, and its
+rows are drawn at any rate as well as a resampler draws them. It saves no bytes over
+the file that does the same job.
+
+**Measured on four clips at one level (3 November 2026).** These are earlier
+runs with a simpler encoder: 2 s clips, single-level, in frames of 1,024
 samples, each frame given the fewest leaves that met the target. Sizes are
 against FLAC's audio alone, without its header and padding. "Text" is the leaves
 as decimal text, gzipped; "packed" is the same leaves predicted and Rice-coded, as
@@ -1143,8 +1200,8 @@ FLAC codes samples.
   ahead by both measures from about 6.5 to 11 KB; at 5.4 and 6 KB the measures
   disagreed. One passage of each.
 
-The tie with FLAC at the transparent point was not met by this encoder as text. It
-is not the cascade, so it does not settle what the cascade does.
+The tie with FLAC was not met by this encoder as text either. The cascade does not
+change that: the runs of 25 December, above, include it.
 
 **Measured on photographs (24 December 2026).** Earlier versions gave figures for
 "real photographs" with no file or setting recorded. These are new runs, on the 24
@@ -1312,7 +1369,8 @@ observer-court midpoint-maximality step open).
 upper bound (class-dependent constant, now bracketed by the proved bounds); cascade SNR decay 2^{−r(ν+1/2)} to
 within 0.01 across ν ∈ [0.5, 5]; Gibbs constant 0.1411 and ringing envelope;
 arctan ≈ 14-bit-linear; cascade precision extension (~40–45 dB/level to the
-floor); TVF.gz smaller than all raw forms at equal fidelity; encoder/decoder
+floor); TVF.gz smaller than 32-bit floats and plain text at equal fidelity (not than
+16-bit samples of recorded sound, §7); encoder/decoder
 roundtrip with meta tags to 0.01 dB; master-and-reconstruct LOD from one
 contour; closed-contour band floor (K ≥ 4).
 
@@ -1369,8 +1427,16 @@ inner wall).
 - **Result:** recorded audio round-trips at every target tried. As text, on the two
   clips written so, it was larger than FLAC everywhere but at 40 dB on one. Leaves are the shorter text on
   smooth outlines and the longer one, by about four times, where there are corners.
-- **Not done:** the cascade on recorded audio (the runs were single-level); a
-  listening test; shapes with their corners carried as structure (§2.9).
+- **Not done:** a listening test; shapes with their corners carried as structure
+  (§2.9). The cascade on recorded audio has been run since (next).
+
+**Recorded sound with the cascade, 25 December 2026:**
+- **Measured:** 24 recordings of instruments, voices and struck sounds at the settings
+  §7 recommended, against FLAC, raw samples and a resampler (§7).
+- **Result:** exact with a leaf on every sample. The recommended settings gave 27 to
+  30 dB, not 67 to 76, and are withdrawn. As text, 2.4 times FLAC.
+- **Not done:** a listening test; whole pieces of music with the cascade; a tag for
+  mirrored rows.
 
 **Reasoning over shapes as text, 25 December 2026:**
 - **Measured:** three sizes of one maker's language model, asked about 96 new shapes
@@ -1415,9 +1481,14 @@ are withdrawn:
 - **Consumer-marketing positioning** ("audiophile format for eyes," "infinite
   zoom on 2035 displays"). TVF is interchange, not consumer delivery.
 - **"5–20× gzip" and "TVF.gz beats FLAC by 32%"** — extrapolations validated
-  only by ear. Remeasured: TVF.gz *ties* FLAC at the transparent point, ~2×
-  at bit-exact. Withdrawn. (§7 has the runs of November 2026, where a simpler
-  encoder's text did not tie.)
+  only by ear. Withdrawn. What replaced them, a tie with FLAC at 5 digits and
+  about 2× at 8, was not met on 24 recordings (2.36× and 2.84×, §7), and nor was
+  being smaller than 16-bit samples. Withdrawn 25 December 2026.
+- **"67–76 dB" on instruments and voice at N = 128 to 256, and "19–25 dB" on sharp
+  transients** — no run was recorded, and 24 recordings did not give them (§7).
+  Withdrawn 25 December 2026.
+- **"The one media format where AI generation is structurally first-class"** — SVG is
+  text that models write too (§1.2, §6). Withdrawn 25 December 2026.
 - **Photographs at "perceptual parity with JPEG q85–q90" and "~1.3–1.5× PNG size
   gzipped"** — no run was recorded, and 24 real photographs did not give them (§7).
   Withdrawn 24 December 2026.

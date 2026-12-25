@@ -29,8 +29,10 @@ C2  struck sounds, three levels
 C3  what a level is worth, all 24
     a leaf on every sample:  one level 42.6 (36.0 to 47.3) dB; the second adds 44.2 (42.5 to 49.5), the third 45.0 (41.9 to 46.6)
     every 16-bit sample back: 0, 16, 24 of 24 at one, two and three levels
-    bare      N = 256 of 512, instruments and voices: the second adds 0.12 (0.02 to 1.95) dB, the third 0.00 (0.00 to 0.00)
-    mirrored  N = 256 of 512, instruments and voices: the second adds 1.69 (0.03 to 17.27) dB, the third 0.00 (0.00 to 0.01)
+    bare      N = 256 of 512, instruments: the second adds 0.19 (0.10 to 1.95) dB, the third 0.00 (0.00 to 0.00)
+    bare      N = 256 of 512, voices: the second adds 0.05 (0.02 to 0.10) dB, the third 0.00 (0.00 to 0.00)
+    mirrored  N = 256 of 512, instruments: the second adds 11.40 (1.45 to 17.27) dB, the third 0.00 (0.00 to 0.01)
+    mirrored  N = 256 of 512, voices: the second adds 0.05 (0.03 to 0.13) dB, the third 0.00 (0.00 to 0.00)
     its text, bare: two levels 2.46 (2.05 to 4.59) times one, three 3.88 (3.11 to 8.12)
 
 C4  gzipped text against FLAC (38 (8 to 83) KB a clip)
@@ -38,18 +40,21 @@ C4  gzipped text against FLAC (38 (8 to 83) KB a clip)
     a leaf on every sample, 8 digits: 2.84 (1.01 to 5.61) x; every sample back: 24 of 24
     a leaf on every sample, 4 digits: 2.20 (0.98 to 4.03) x; every sample back: 15 of 24
     the samples as whole numbers:       1.75 (0.81 to 3.39) x
-    N = 256 of 512, L = 1: 8 digits 0.90 (0.46 to 2.21) x; codes as whole numbers 0.56 (0.29 to 1.48) x
-    N = 256 of 512, L = 2: 8 digits 2.34 (1.54 to 6.18) x; codes as whole numbers 1.49 (0.99 to 4.07) x
-    N = 256 of 512, L = 3: 8 digits 3.80 (2.37 to 10.38) x; codes as whole numbers 2.38 (1.51 to 6.76) x
+    levels, N = 512 of 512, L = 1: 8 digits 1.33 (0.60 to 2.87) x; codes as whole numbers 0.87 (0.37 to 1.89) x
+    levels, N = 512 of 512, L = 2: 8 digits 3.61 (2.34 to 7.30) x; codes as whole numbers 2.30 (1.72 to 4.81) x
+    levels, N = 512 of 512, L = 3: 8 digits 5.81 (3.58 to 11.87) x; codes as whole numbers 3.70 (2.61 to 7.73) x
+    levels, N = 256 of 512, L = 1: 8 digits 0.90 (0.46 to 2.21) x; codes as whole numbers 0.56 (0.29 to 1.48) x
+    levels, N = 256 of 512, L = 2: 8 digits 2.34 (1.54 to 6.18) x; codes as whole numbers 1.49 (0.99 to 4.07) x
+    levels, N = 256 of 512, L = 3: 8 digits 3.80 (2.37 to 10.38) x; codes as whole numbers 2.38 (1.51 to 6.76) x
     for each kind, 5 digits: instruments 3.80 (2.65 to 4.32) x; voices 2.33 (2.17 to 2.56) x; struck 1.77 (1.00 to 2.76) x
 
 C5  the exact text, 5 digits, gzipped, against the same samples raw
     PCM16 1.31 (0.13 to 1.45) x; PCM16 gzipped 1.54 (1.29 to 1.62) x; float32 0.65 (0.06 to 0.73) x; the text not gzipped 0.30 (0.04 to 0.34) x
 
 C6  half as many numbers as samples, nothing rounded
-    instruments  soxr 53.5 (42.4 to 58.2) dB; against it: one mirrored row 2.1 (0.2 to 19.4); mirrored 2,048 2.0 (-0.0 to 11.3); mirrored 512 0.8 (-0.7 to 5.4); bare 512 -18.0 (-28.7 to -10.8)
-    voices       soxr 23.3 (18.5 to 27.5) dB; against it: one mirrored row 0.5 (0.4 to 1.4); mirrored 2,048 0.4 (0.4 to 1.4); mirrored 512 0.4 (0.4 to 1.4); bare 512 0.1 (-1.4 to 0.9)
-    struck       soxr 26.6 (1.9 to 59.8) dB; against it: one mirrored row 0.6 (0.1 to 3.2); mirrored 2,048 0.6 (0.0 to 3.2); mirrored 512 0.4 (-10.5 to 3.1); bare 512 -1.7 (-27.6 to 3.1)
+    instruments  soxr 57.8 (42.5 to 68.8) dB; against it: one mirrored row 0.3 (0.1 to 3.3); mirrored 2,048 -0.0 (-7.1 to 0.7); mirrored 512 -0.7 (-13.1 to 0.5); bare 512 -21.9 (-39.3 to -10.9)
+    voices       soxr 23.3 (18.5 to 27.5) dB; against it: one mirrored row 0.5 (0.4 to 1.4); mirrored 2,048 0.5 (0.4 to 1.4); mirrored 512 0.4 (0.4 to 1.4); bare 512 0.1 (-1.4 to 0.9)
+    struck       soxr 26.6 (1.9 to 59.9) dB; against it: one mirrored row 0.6 (0.1 to 3.2); mirrored 2,048 0.6 (0.0 to 3.2); mirrored 512 0.4 (-10.6 to 3.1); bare 512 -1.7 (-27.7 to 3.1)
 
 P1  how much of the error's energy is within 8 samples of a cut (3% of the samples at 512)
     bare      N = 256 of 512: instruments 95 (90 to 96)%; voices 14 (8 to 35)%; struck 34 (2 to 96)%

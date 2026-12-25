@@ -10,7 +10,8 @@ frames of 1,024 with a straight line taken off) did not try the recommended sett
 
 FOLDER is where the recordings are kept; what is missing is fetched. None is kept here.
   9 instruments and 8 struck things   University of Iowa Electronic Music Studios, Musical Instrument Samples
-                                      ("may be downloaded and used for any projects, without restrictions"), 44.1 kHz
+                                      ("may be downloaded and used for any projects, without restrictions"), 44.1 kHz,
+                                      the guitar 96; nine of them are 24-bit and are taken to 16
   7 voices, one sentence each         CMU ARCTIC, Carnegie Mellon University (free for any purpose), 16 kHz
 Chosen by list before any was heard or measured: the medium loudness (mf), the octave from middle C where there is one,
 the first of its kind otherwise; the first sentence for each voice. Of each, the left channel at 16 bits, and the 2 s with
@@ -45,11 +46,25 @@ to have been met if either meets it.
       within 2 dB, and so with mirrored frames of 512. As the format is written, over 10 dB behind on the instruments.
   And what the paper does not say:
   P1  Where the error is: over 80% of it within 8 samples of a cut on the instruments, as the format is written (those are
-      3% of the samples); under a third on the voices, which lose what is above 4 kHz. Cuts like that are heard as clicks or a buzz at the frame rate; nobody was asked.
+      3% of the samples); under a third on the voices, which lose what is above 4 kHz. Cuts like that are heard as clicks
+      or a buzz at the frame rate; nobody was asked.
   P2  Packed: with a leaf on every sample the leaves are the samples, and packing them losslessly is writing the FLAC. At
       half the leaves, 16 bits each, 0.5 to 0.65 of the FLAC and under 0.3 of the same leaves as text.
   P3  What 67 dB takes: under half of the 16 sounds reach it at 3/4 as many leaves as samples, mirrored, frames of 2,048,
       two levels. All do with a leaf on every sample.
+
+WHAT HAPPENED. The first run gave soxr nothing before and after the clip, so it met a jump at each end that the mirrored
+rows do not have, and lost up to 19 dB by it. Since then it is given the clip's mirror image at both ends; C6 is the only
+line that this moves, and more sizes are printed. Both outputs are in the history. Against what was expected:
+  C1  Not met, as expected: 27.2 and 30.2 dB, and none of 16 at 67 by either measure. Mirrored, instruments 53, voices 24.
+  C2  The plateau, yes. The median, 23.1, is inside 19 to 25, so the claim is not failed by the rule above; but none of the
+      8 is inside. They run from 2 to 32 dB, so the figure says little about any one of them.
+  C3  As expected on every line.
+  C4  Neither is met: 2.36 and 2.84 times FLAC. One clip of 24 ties at 5 digits, the castanets, which are
+      very faint (some of the struck sounds are: the claves never pass 260 of 32,768).
+  C5  Not met: 1.31 times PCM16. Smaller than float32 (0.65) and than the text itself (0.30).
+  C6  As expected: within 1 dB of soxr by one row and by mirrored frames, 22 dB behind as the format is written.
+  P1, P2 and P3 as expected.
 """
 import argparse, gzip, hashlib, os, subprocess, sys, time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -133,8 +148,8 @@ def one(job):
         if how == 'bare' and M == 512:
             r['same', N] = [bool((np.rint(o.ravel() * 32768) == s).all()) for o in out]
             for l in range(L):
-                if N < M or l == 2: r['size']['8 digits', N, l + 1] = gz(text([(e, v) for e, q, v in rows[:l + 1]], '%.8g', N))
-                if N < M: r['size']['codes', N, l + 1] = gz(text([(e, q) for e, q, v in rows[:l + 1]], '%d', N))
+                r['size']['8 digits', N, l + 1] = gz(text([(e, v) for e, q, v in rows[:l + 1]], '%.8g', N))
+                r['size']['codes', N, l + 1] = gz(text([(e, q) for e, q, v in rows[:l + 1]], '%d', N))
         if how != 'bare' and (M, N) == (512, 256): r['size']['mirrored, 8 digits'] = gz(text([(rows[0][0], fit(how, x.reshape(-1, M), N) / 2.0**rows[0][0])], '%.8g', N))
         if N * 2 == M:
             e2 = (out[-1].ravel() - x)**2; near = np.zeros(n, bool)
@@ -147,7 +162,7 @@ def one(job):
         r['exact', d] = bool((np.rint(np.array([[float('%.*g' % (d, a)) for a in row] for row in (f / 2.0**e).tolist()]) * 2.0**e * 32768).ravel() == s).all())
     r['size']['exact', 'whole'] = gz(text([(e * 0, s.reshape(-1, 512))], '%d', 512)); r['size']['PCM16, gzipped'] = gz(s.astype('<i2').tobytes())
     # half the numbers, no quantizing: how a sound is held, whatever writes it down
-    one_row = x[None]; r['half'] = {'soxr': dB(soxr.resample(soxr.resample(x, 2, 1, 'VHQ'), 1, 2, 'VHQ')[:n]), 'one row': dB(draw('mirrored', fit('mirrored', one_row, n // 2), n))}
+    one_row = x[None]; r['half'] = {'soxr': dB(soxr.resample(soxr.resample(np.pad(x, 2048, 'symmetric'), 2, 1, 'VHQ'), 1, 2, 'VHQ')[2048:2048 + n]), 'one row': dB(draw('mirrored', fit('mirrored', one_row, n // 2), n))}
     for how, M in (('bare', 512), ('mirrored', 512), ('mirrored', 2048)): r['half'][how, M] = dB(draw(how, fit(how, x.reshape(-1, M), M // 2), M))
     # packed: half the leaves, mirrored, 16 bits each, as FLAC packs samples
     p = np.clip(np.rint(fit('mirrored', x.reshape(-1, 512), 256) * 32768), -32768, 32767); r['packed'] = flac(p.ravel(), rate // 2); r['packed dB'] = dB(draw('mirrored', p / 32768, 512))
@@ -173,12 +188,14 @@ def report(R, say):
     say('\nC3  what a level is worth, all 24')
     say('    a leaf on every sample:  one level %s dB; the second adds %s, the third %s' % (line('all', lambda r: r['dB']['bare', 512, 512, 1]), *(line('all', lambda r: r['dB']['bare', 512, 512, l] - r['dB']['bare', 512, 512, l - 1]) for l in (2, 3))))
     say('    every 16-bit sample back: %s of 24 at one, two and three levels' % ', '.join(str(sum(r['same', 512][l] for r in R)) for l in range(3)))
-    for how in ('bare', 'mirrored'): say('    %-9s N = 256 of 512, instruments and voices: the second adds %s dB, the third %s' % (how, *(line(IV, lambda r: r['dB'][how, 512, 256, l] - r['dB'][how, 512, 256, l - 1], 2) for l in (2, 3))))
+    for how in ('bare', 'mirrored'):
+        for g in ('instruments', 'voices'): say('    %-9s N = 256 of 512, %s: the second adds %s dB, the third %s' % (how, g, *(line(g, lambda r: r['dB'][how, 512, 256, l] - r['dB'][how, 512, 256, l - 1], 2) for l in (2, 3))))
     say('    its text, bare: two levels %s times one, three %s' % tuple(line('all', lambda r: r['size']['8 digits', 256, l] / r['size']['8 digits', 256, 1], 2) for l in (2, 3)))
     say('\nC4  gzipped text against FLAC (%s KB a clip)' % line('all', lambda r: r['flac'] / 1000, 0))
     for d in (5, 8, 4): say('    a leaf on every sample, %d digits: %s x; every sample back: %d of 24' % (d, line('all', lambda r: r['size']['exact', d] / r['flac'], 2), sum(r['exact', d] for r in R)))
     say('    the samples as whole numbers:       %s x' % line('all', lambda r: r['size']['exact', 'whole'] / r['flac'], 2))
-    for l in (1, 2, 3): say('    N = 256 of 512, L = %d: 8 digits %s x; codes as whole numbers %s x' % (l, *(line('all', lambda r: r['size'][h, 256, l] / r['flac'], 2) for h in ('8 digits', 'codes'))))
+    for N in (512, 256):
+        for l in (1, 2, 3): say('    levels, N = %d of 512, L = %d: 8 digits %s x; codes as whole numbers %s x' % (N, l, *(line('all', lambda r: r['size'][h, N, l] / r['flac'], 2) for h in ('8 digits', 'codes'))))
     say('    for each kind, 5 digits: ' + '; '.join('%s %s x' % (g, line(g, lambda r: r['size']['exact', 5] / r['flac'], 2)) for g in ('instruments', 'voices', 'struck')))
     say('\nC5  the exact text, 5 digits, gzipped, against the same samples raw')
     say('    PCM16 %s x; PCM16 gzipped %s x; float32 %s x; the text not gzipped %s x' % (line('all', lambda r: r['size']['exact', 5] / (2 * r['n']), 2), line('all', lambda r: r['size']['exact', 5] / r['size']['PCM16, gzipped'], 2), line('all', lambda r: r['size']['exact', 5] / (4 * r['n']), 2), line('all', lambda r: r['size']['exact', 5] / r['raw text', 5], 2)))
