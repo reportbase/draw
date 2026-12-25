@@ -1,0 +1,97 @@
+tools/measure-audio.py on 24 sounds, sha256 of the sha256s of the samples measured c3814a3cbd6caa18b1a2011e66098d6d67d5ddd42c4fa12d2efd3cbcf945dd5f
+Medians, lowest to highest in brackets: 9 instruments, 7 voices, 8 struck.
+The mirrored transform against the kernel written out: at most 3e-14 apart.
+
+C1  the recommended setting, three levels
+    bare      N = 128 of 256
+      instruments             28.4 (27.1 to 40.1) dB; peak dB 39.6 (34.2 to 47.9); 67 or more: 0 of 9, by peak 0
+      voices                  22.7 (19.3 to 25.6) dB; peak dB 37.9 (35.2 to 42.0); 67 or more: 0 of 7, by peak 0
+      instruments and voices  27.2 (19.3 to 40.1) dB; peak dB 38.3 (34.2 to 47.9); 67 or more: 0 of 16, by peak 0
+    bare      N = 256 of 512
+      instruments             31.6 (29.6 to 41.8) dB; peak dB 40.9 (35.6 to 57.5); 67 or more: 0 of 9, by peak 0
+      voices                  23.4 (19.4 to 27.0) dB; peak dB 38.3 (35.3 to 42.1); 67 or more: 0 of 7, by peak 0
+      instruments and voices  30.2 (19.4 to 41.8) dB; peak dB 40.0 (35.3 to 57.5); 67 or more: 0 of 16, by peak 0
+    mirrored  N = 128 of 256
+      instruments             53.4 (42.9 to 58.6) dB; peak dB 63.7 (48.5 to 73.4); 67 or more: 0 of 9, by peak 2
+      voices                  23.7 (19.8 to 28.2) dB; peak dB 38.7 (35.7 to 43.9); 67 or more: 0 of 7, by peak 0
+      instruments and voices  43.1 (19.8 to 58.6) dB; peak dB 48.8 (35.7 to 73.4); 67 or more: 0 of 16, by peak 2
+    mirrored  N = 256 of 512
+      instruments             53.6 (43.1 to 61.5) dB; peak dB 64.0 (48.6 to 73.6); 67 or more: 0 of 9, by peak 4
+      voices                  23.7 (19.9 to 28.3) dB; peak dB 38.7 (35.8 to 43.9); 67 or more: 0 of 7, by peak 0
+      instruments and voices  43.2 (19.9 to 61.5) dB; peak dB 48.9 (35.8 to 73.6); 67 or more: 0 of 16, by peak 4
+
+C2  struck sounds, three levels
+    bare      N = 128 of 256: 23.1 (2.3 to 32.3) dB; peak dB 50.1 (27.6 to 58.9); 19 to 25: 0 of 8, by peak 0; levels 2 and 3 add 0.05 (0.00 to 0.28) dB
+    bare      N = 256 of 512: 22.7 (2.3 to 32.2) dB; peak dB 50.6 (27.6 to 58.8); 19 to 25: 0 of 8, by peak 0; levels 2 and 3 add 0.09 (0.00 to 0.42) dB
+    mirrored  N = 128 of 256: 26.9 (2.3 to 49.2) dB; peak dB 55.7 (27.5 to 75.8); 19 to 25: 0 of 8, by peak 0; levels 2 and 3 add 0.39 (0.00 to 6.03) dB
+    mirrored  N = 256 of 512: 27.1 (2.3 to 49.3) dB; peak dB 55.9 (27.5 to 75.9); 19 to 25: 0 of 8, by peak 0; levels 2 and 3 add 0.53 (0.00 to 7.84) dB
+
+C3  what a level is worth, all 24
+    a leaf on every sample:  one level 42.6 (36.0 to 47.3) dB; the second adds 44.2 (42.5 to 49.5), the third 45.0 (41.9 to 46.6)
+    every 16-bit sample back: 0, 16, 24 of 24 at one, two and three levels
+    bare      N = 256 of 512, instruments and voices: the second adds 0.12 (0.02 to 1.95) dB, the third 0.00 (0.00 to 0.00)
+    mirrored  N = 256 of 512, instruments and voices: the second adds 1.69 (0.03 to 17.27) dB, the third 0.00 (0.00 to 0.01)
+    its text, bare: two levels 2.46 (2.05 to 4.59) times one, three 3.88 (3.11 to 8.12)
+
+C4  gzipped text against FLAC (38 (8 to 83) KB a clip)
+    a leaf on every sample, 5 digits: 2.36 (1.00 to 4.32) x; every sample back: 24 of 24
+    a leaf on every sample, 8 digits: 2.84 (1.01 to 5.61) x; every sample back: 24 of 24
+    a leaf on every sample, 4 digits: 2.20 (0.98 to 4.03) x; every sample back: 15 of 24
+    the samples as whole numbers:       1.75 (0.81 to 3.39) x
+    N = 256 of 512, L = 1: 8 digits 0.90 (0.46 to 2.21) x; codes as whole numbers 0.56 (0.29 to 1.48) x
+    N = 256 of 512, L = 2: 8 digits 2.34 (1.54 to 6.18) x; codes as whole numbers 1.49 (0.99 to 4.07) x
+    N = 256 of 512, L = 3: 8 digits 3.80 (2.37 to 10.38) x; codes as whole numbers 2.38 (1.51 to 6.76) x
+    for each kind, 5 digits: instruments 3.80 (2.65 to 4.32) x; voices 2.33 (2.17 to 2.56) x; struck 1.77 (1.00 to 2.76) x
+
+C5  the exact text, 5 digits, gzipped, against the same samples raw
+    PCM16 1.31 (0.13 to 1.45) x; PCM16 gzipped 1.54 (1.29 to 1.62) x; float32 0.65 (0.06 to 0.73) x; the text not gzipped 0.30 (0.04 to 0.34) x
+
+C6  half as many numbers as samples, nothing rounded
+    instruments  soxr 53.5 (42.4 to 58.2) dB; against it: one mirrored row 2.1 (0.2 to 19.4); mirrored 2,048 2.0 (-0.0 to 11.3); mirrored 512 0.8 (-0.7 to 5.4); bare 512 -18.0 (-28.7 to -10.8)
+    voices       soxr 23.3 (18.5 to 27.5) dB; against it: one mirrored row 0.5 (0.4 to 1.4); mirrored 2,048 0.4 (0.4 to 1.4); mirrored 512 0.4 (0.4 to 1.4); bare 512 0.1 (-1.4 to 0.9)
+    struck       soxr 26.6 (1.9 to 59.8) dB; against it: one mirrored row 0.6 (0.1 to 3.2); mirrored 2,048 0.6 (0.0 to 3.2); mirrored 512 0.4 (-10.5 to 3.1); bare 512 -1.7 (-27.6 to 3.1)
+
+P1  how much of the error's energy is within 8 samples of a cut (3% of the samples at 512)
+    bare      N = 256 of 512: instruments 95 (90 to 96)%; voices 14 (8 to 35)%; struck 34 (2 to 96)%
+    mirrored  N = 256 of 512: instruments 18 (4 to 85)%; voices 3 (3 to 6)%; struck 4 (1 to 82)%
+
+P2  packed: half the leaves, mirrored, 512, 16 bits each, as FLAC packs samples
+    0.55 (0.43 to 0.78) x FLAC; 0.20 (0.06 to 0.28) x the same leaves as text, 8 digits; at 38.6 (2.3 to 61.5) dB
+
+P3  leaves for every 8 samples, mirrored, two levels: dB, and how many of the 16 instruments and voices reach 67
+    frames of 512   4: instruments 53.6 (43.1 to 61.5); voices 23.7 (19.9 to 28.3); struck 27.1 (2.3 to 49.3); 0 of 16
+    frames of 512   5: instruments 58.6 (45.2 to 66.5); voices 26.5 (21.5 to 30.8); struck 29.5 (3.2 to 54.6); 0 of 16
+    frames of 512   6: instruments 60.0 (47.9 to 72.7); voices 29.6 (22.9 to 33.1); struck 32.5 (7.1 to 60.3); 2 of 16
+    frames of 512   7: instruments 64.4 (52.6 to 79.7); voices 37.3 (29.2 to 43.5); struck 34.9 (11.0 to 67.5); 4 of 16
+    frames of 512   8: instruments 88.8 (85.0 to 91.4); voices 86.4 (85.7 to 87.3); struck 85.9 (84.8 to 90.0); 16 of 16
+    frames of 2048  4: instruments 57.8 (43.2 to 66.3); voices 23.8 (19.9 to 28.3); struck 27.1 (2.3 to 60.4); 0 of 16
+    frames of 2048  5: instruments 58.9 (45.2 to 70.7); voices 26.5 (21.4 to 30.8); struck 29.5 (3.2 to 64.8); 2 of 16
+    frames of 2048  6: instruments 60.1 (48.0 to 76.9); voices 29.6 (22.8 to 33.0); struck 32.5 (7.2 to 67.2); 3 of 16
+    frames of 2048  7: instruments 64.8 (52.6 to 81.5); voices 37.3 (28.9 to 43.4); struck 34.9 (11.0 to 70.1); 4 of 16
+    frames of 2048  8: instruments 88.1 (84.8 to 91.3); voices 83.2 (82.8 to 85.1); struck 83.9 (78.5 to 88.8); 16 of 16
+
+Each sound: KB as FLAC; bare N = 128 and 256, L = 3: dB; mirrored 256: dB; add for peak dB; exact text, 5 digits, against FLAC
+    flute         81 KB    33.3  31.6    43.1   + 6.2   3.09 x
+    oboe          64 KB    30.9  32.1    50.9   + 9.4   3.68 x
+    clarinet      83 KB    32.9  31.2    43.3   + 5.2   2.75 x
+    trumpet       67 KB    28.4  31.6    53.5   + 9.3   3.80 x
+    horn          59 KB    28.2  29.6    61.5   + 6.0   4.32 x
+    violin        57 KB    27.3  31.2    59.3   + 9.1   4.04 x
+    cello         65 KB    40.1  37.6    58.4   + 5.6   3.81 x
+    guitar        71 KB    27.9  30.8    53.6   +20.0   2.65 x
+    piano         33 KB    27.1  41.8    57.1   +15.7   4.29 x
+    voice bdl     36 KB    20.5  20.9    21.3   +17.4   2.36 x
+    voice slt     38 KB    24.9  25.9    26.5   +13.9   2.17 x
+    voice clb     36 KB    25.3  27.0    28.3   +13.2   2.32 x
+    voice rms     36 KB    19.6  19.9    20.1   +17.7   2.37 x
+    voice jmk     32 KB    25.6  25.7    27.5   +16.4   2.56 x
+    voice awb     37 KB    19.3  19.4    19.9   +15.9   2.23 x
+    voice ksp     38 KB    22.7  23.4    23.7   +13.6   2.33 x
+    claves         8 KB    30.6  31.4    35.7   +23.3   1.16 x
+    castanets      9 KB    18.5  18.5    18.4   +34.4   1.00 x
+    woodblock      8 KB    32.3  32.2    49.3   +26.6   1.35 x
+    granite        9 KB    28.3  27.0    47.8   +22.4   2.32 x
+    triangle      51 KB     8.4   8.6     8.7   +21.0   2.76 x
+    tambourine    39 KB     2.3   2.3     2.3   +25.3   1.61 x
+    xylophone     22 KB    27.7  30.1    45.4   +21.7   1.93 x
+    cymbal        35 KB    11.5  11.5    11.5   +30.9   2.21 x
