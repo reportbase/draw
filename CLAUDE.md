@@ -40,7 +40,9 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). A row tagged `#meta ends:mirror` or `chord` (an open curve,
-  `papers/tvf.md` §2.11) comes out as itself and its mirror image, 2N leaves (25 Dec 2026). What the editor does with the curves
+  `papers/tvf.md` §2.11) comes out as itself and its mirror image, 2N leaves (25 Dec 2026). The editor writes the tag too (the same day, Tom:
+  "yes, make draw save open curves with the tag"): `encodeSubpathAsTVF` asks `openEndsOf` whether the leaves run out and
+  back, and writes half of them if so; `tvfSubject` samples a drawn line at `chordPlaces`. What the editor does with the curves
   (`tvfFitToWorld`, the exact corners a file carries) stays in the page. `npm test` fails if
   `draw.html` grows its own copy.
 - `tvf-rows.js`: **rows that are signals** (25 Dec 2026, Tom: "add the tag"): the reference for the `ends` tag of

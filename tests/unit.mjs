@@ -159,6 +159,15 @@ step('signal rows: written as text and read back, an open curve is held by the c
   want(Math.round(w) === 20 && Math.round(m) === 63 && c > 130, `growth: wrap ${w}, mirror ${m}, chord ${c}`);
   want(dB(u => Math.sin(TAU * u), 'wrap') > 130, 'a curve whose end meets its start needs no tag');
 });
+step('a drawn arc saved open (ends:chord, papers/tvf.md §2.11) is read back to its ends, where even leaves fall short', () => {
+  const arc = u => [Math.cos(2.6 * u), Math.sin(2.6 * u)];
+  // how far the curve through 2N leaves strays from the arc, or stops short of its end
+  const off = us => { const N = us.length, row = c => Float64Array.from({ length: 2 * N }, (_, k) => +arc(us[k < N ? k : 2 * N - 1 - k])[c].toPrecision(8)), X = row(0), Y = row(1);
+    return worst(Float64Array.from({ length: 601 }, (_, i) => i / 600), v => { const x = t.evalAt(X, Math.PI * v), y = t.evalAt(Y, Math.PI * v), a = Math.atan2(y, x);
+      return Math.max(Math.abs(Math.hypot(x, y) - 1), a < 0 ? -a : a > 2.6 ? a - 2.6 : 0, v === 0 || v === 1 ? Math.hypot(x - arc(v)[0], y - arc(v)[1]) : 0); }); };
+  const chord = off(ROWS.places(128, 'chord')), even = off(ROWS.places(128, 'mirror'));
+  want(chord < 1e-7 && even > 0.006 && even < 0.007, `chord ${chord}, even ${even}`);
+});
 step('signal rows: rows, channels and cascade levels are read in the format\'s order, and a wrong file is refused', () => {
   const r = ROWS.read('TVF 2 4 2\n#meta cascade:N=2,L=2,arctan=8\n' + [[1, 2], [3, 4], [.1, .2], [.3, .4], [5, 6], [7, 8], [0, 0], [0, 1]].map(v => '0 ' + v.join(' ')).join('\n') + '\nTVF 2 1 1\n0 9 9\n');
   want(r.length === 2 && r[0].signals.length === 2 && r[0].signals[0].map(c => Array.from(c).join()).join('|') === '1.1,2.2|3.3,4.4' && r[0].signals[1].map(c => Array.from(c).join()).join('|') === '5,6|7,9' && r[1].ends === 'wrap', JSON.stringify(r));

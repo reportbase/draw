@@ -54742,7 +54742,7 @@
         // scene editor's encoder uses `TVF N N 3` for surfaces; here we use
         // `TVF N 1 2` for a curve. Format details match TVF spec v22 §2:
         //   - Header: `TVF <width> <height> <channels>`
-        //   - #meta tags (§2.5): type:curve, closed:true, plus svg provenance
+        //   - #meta tags (§2.5): type:curve, closed (false with an ends: tag, an open curve), plus svg provenance
         //   - One line per (row, channel) in canonical order: row 0 of x, row 0 of y
         //   - Each line: `<rung> <coeff_0> ... <coeff_{N-1}>`, rung per §2.2
 
@@ -54790,12 +54790,20 @@
         function encodeSubpathAsTVF(subpath, meta) {
             if (!subpath || !subpath.leafX)
                 throw new Error('empty subpath');
-            const N = subpath.leafX.length;
+            // AN OPEN CURVE SAYS SO (TVF §2.11, 25 Dec 2026, Tom: "yes, make draw save open curves with the tag").
+            // Its leaves run out along it and back over themselves, so the second half says nothing the first does
+            // not: the first is written, with the tag, and a reader puts the other back.
+            const ends = openEndsOf(subpath.leafX, subpath.leafY);
+            const N = subpath.leafX.length / (ends ? 2 : 1);
+            const rowX = subpath.leafX.slice(0, N),
+                rowY = subpath.leafY.slice(0, N);
             const lines = [];
             lines.push(`TVF ${N} 1 2`);
             lines.push(`#meta type:curve`);
-            lines.push(`#meta closed:true`);
+            lines.push(`#meta closed:${!ends}`);
             lines.push(`#meta channels:xy`);
+            if (ends)
+                lines.push(`#meta ends:${ends}`);
             lines.push(`#meta range:1`);
             if (meta && meta.svgName)
                 lines.push(`#meta source:${meta.svgName}`);
@@ -54854,18 +54862,59 @@
                 // otherwise have its edit thrown away on the next load here. So the leaves' sums
                 // go beside the structure, taken from the values as written (8 digits), and the
                 // reader drops the structure when the leaves no longer give them.
-                lines.push(`#meta leafsum:${leafSumText(subpath.leafX, subpath.leafY)}`);
+                lines.push(`#meta leafsum:${leafSumText(rowX, rowY)}`);
             }
 
             // Canonical channel order: x channel first, then y. Both share the
             // single row of this 1D-as-2D representation.
-            for (const channel of [subpath.leafX, subpath.leafY]) {
+            for (const channel of [rowX, rowY]) {
                 const vals = Array.from(channel);
                 const rung = rungOfRow(vals);
                 const formatted = vals.map(v => fmtSig(v, 8)).join(' ');
                 lines.push(`${rung} ${formatted}`);
             }
             return lines.join('\n') + '\n';
+        }
+
+        // THE PLACES OF A chord ROW'S LEAVES (TVF §2.11), each a share of the row: s²/(1 + s²).
+        function chordPlaces(n) {
+            return Float64Array.from({
+                length: n
+            }, (_, k) => {
+                const s = Math.tan((2 * k + 1) * Math.PI / (4 * n));
+                return s * s / (1 + s * s);
+            });
+        }
+        // Do these leaves run out along a curve and back over themselves? Then which tag says where they sit:
+        // chord when their shares of the curve's length lie nearer a chord row's places, mirror when nearer even
+        // ones; null for a closed shape. Told from the leaves alone, so nothing has to be carried through a copy, an
+        // undo or a resample, and a line sculpted off its own way back is written as the closed shape it has become.
+        function openEndsOf(X, Y) {
+            const h = X.length / 2;
+            if (h < 2 || h % 1)
+                return null;
+            let peak = 0;
+            for (let k = 0; k < 2 * h; k++)
+                peak = Math.max(peak, Math.abs(X[k]), Math.abs(Y[k]));
+            const cum = [0];
+            for (let k = 0; k < h; k++) {
+                const b = 2 * h - 1 - k;
+                if (!(Math.abs(X[k] - X[b]) <= 1e-9 * peak && Math.abs(Y[k] - Y[b]) <= 1e-9 * peak))
+                    return null;
+                if (k)
+                    cum.push(cum[k - 1] + Math.hypot(X[k] - X[k - 1], Y[k] - Y[k - 1]));
+            }
+            const total = cum[h - 1],
+                C = chordPlaces(h);
+            if (!(total > 0))
+                return null;
+            let even = 0,
+                chord = 0;
+            for (let k = 0; k < h; k++) {
+                even += (cum[k] / total - k / (h - 1)) ** 2;
+                chord += (cum[k] / total - (C[k] - C[0]) / (C[h - 1] - C[0])) ** 2;
+            }
+            return chord < even ? 'chord' : 'mirror';
         }
 
         // THE LEAVES' SUMS (TVF §2.9): per channel, x then y, the sum of the leaves and their
@@ -54956,6 +55005,27 @@
                 smooth: lz.smooth
             });
             materializeLazy(c);
+            // A LINE IS READ WHERE A chord ROW'S LEAVES SIT: closer together towards its ends, so a reader that has
+            // only the leaves gets the ends to a hair and a smooth line some hundred times closer than even steps do.
+            const h = c.leafX.length / 2;
+            if (lz.open && h % 1 === 0) {
+                const E = c._exactOut,
+                    D = hasRound(E.round) || E.smooth || E.ctrl ? exactDense(E.x, E.y, E.round, true, E.smooth, E.ctrl) : E,
+                    n = D.x.length,
+                    cum = [0];
+                for (let i = 1; i < n; i++)
+                    cum.push(cum[i - 1] + Math.hypot(D.x[i] - D.x[i - 1], D.y[i] - D.y[i - 1]));
+                let i = 0;
+                chordPlaces(h).forEach((u, k) => {
+                    const at = u * cum[n - 1];
+                    while (i < n - 2 && cum[i + 1] < at)
+                        i++;
+                    const gap = cum[i + 1] - cum[i],
+                        w = gap > 0 ? (at - cum[i]) / gap : 0;
+                    c.leafX[k] = c.leafX[2 * h - 1 - k] = D.x[i] + (D.x[i + 1] - D.x[i]) * w;
+                    c.leafY[k] = c.leafY[2 * h - 1 - k] = D.y[i] + (D.y[i + 1] - D.y[i]) * w;
+                });
+            }
             return c;
         }
         $('bSaveTvf').addEventListener('click', () => {

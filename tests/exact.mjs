@@ -74,6 +74,55 @@ T.current = 'svg as exact shapes';
   await sp.close();
 }
 
+/* AN OPEN CURVE IS SAVED WITH ITS TAG (TVF §2.11). A line is written as half its leaves and `ends:chord`, comes
+   back exact, and holds one leaf count with the closed shape beside it (the loader asks for one). Without its
+   corners it opens as leaves and is saved again word for word. Leaves that run out and back evenly are `mirror`,
+   as a line saved before the tag was; with one of them moved it is a closed shape, and says so. */
+T.current = 'open curves saved';
+{
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[open curves saved] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const load = async text => { await sp.setInputFiles('#fLoadTvf', { name: 'open.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await sp.waitForTimeout(800); };
+    const save = async () => {
+      const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bSaveTvf').click())]);
+      return readFile(await dl.path(), 'utf8');
+    };
+    const drawn = () => sp.evaluate(() => { const b = window.__box; b.select([0, 1, 2, 3]); return JSON.stringify(b.shapes().map(s => s && [s.exact, s.open, s.n, s.curves, s.w, s.h].map(v => typeof v === 'number' ? +v.toFixed(5) : v))); });
+    const blocks = text => text.split(/^(?=TVF )/m).map(b => ({ n: +b.split(' ')[1], ends: (b.match(/#meta ends:(\w+)/) || [])[1], closed: /#meta closed:true/.test(b), rows: b.split('\n').filter(l => /^-?\d+ -?[\d.]/.test(l)) }));
+    await sp.setInputFiles('#fLoad', { name: 'open.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
+      + '<path fill="none" stroke="#000" d="M10 10 L290 40"/><path fill="none" stroke="#000" d="M10 90 L60 50 L110 90 L160 50"/>'
+      + '<path fill="none" stroke="#000" d="M200 80 C220 10 260 150 280 80"/><path fill="#48c" d="M40 120 H140 V190 H40 Z"/></svg>') });
+    await sp.waitForTimeout(1200);
+    const was = await drawn(), text = await save(), B = blocks(text);
+    if (B.length !== 4 || B.map(b => b.ends || 'none').join() !== 'chord,chord,chord,none' || B.map(b => b.closed).join() !== 'false,false,false,true') throw new Error('the tags: ' + JSON.stringify(B.map(b => [b.n, b.ends, b.closed])));
+    if (B.slice(0, 3).some(b => 2 * b.n !== B[3].n)) throw new Error('a line is not half the closed shape\'s leaves: ' + B.map(b => b.n));
+    await load(text);
+    if ((await drawn()) !== was) throw new Error('the lines did not come back as they were: ' + was + ' ' + await drawn());
+    const bare = text.replace(/#meta (exact|corners|curves|smooth|leafsum):.*\n/g, '');
+    await load(bare);
+    const again = blocks(await save());
+    if (JSON.stringify(again.map(b => [b.n, b.ends, b.rows])) !== JSON.stringify(B.map(b => [b.n, b.ends, b.rows]))) throw new Error('opened as leaves and saved again, the file changed: ' + JSON.stringify(again.map(b => [b.n, b.ends])));
+    const even = Array.from({ length: 64 }, (_, k) => { const u = (Math.min(k, 63 - k) + 0.5) / 32; return [u - 0.5, u * u]; });
+    const old = L => 'TVF 64 1 2\n#meta closed:true\n0 ' + L.map(p => p[0]).join(' ') + '\n0 ' + L.map(p => p[1]).join(' ') + '\n';
+    await load(old(even));
+    const [m] = blocks(await save());
+    if (m.ends !== 'mirror' || m.n !== 32 || m.closed) throw new Error('a line saved before the tag: ' + JSON.stringify([m.n, m.ends, m.closed]));
+    even[40] = [even[40][0], even[40][1] + 0.1];
+    await load(old(even));
+    const [c] = blocks(await save());
+    if (c.ends || c.n !== 64 || !c.closed) throw new Error('a line pulled open is still saved as open: ' + JSON.stringify([c.n, c.ends, c.closed]));
+  } catch (e){
+    failures.push(`[open curves saved] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an open curve is saved with its tag`);
+  await sp.close();
+}
+
 /* THE AUTOSAVE KEEPS SMOOTH CORNERS (draw.html). An exact shape's smooth corners and a shape's smoothing were
    both saved as `sm`, and the second replaced the first, so a reload lost every smooth corner. A circle has four. */
 T.current = 'autosave smooth';
