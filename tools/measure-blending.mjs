@@ -55,6 +55,30 @@
 // person. The libraries are used as they come, and both have settings a careful user would turn. Every drawing is one
 // outline: holes and parts are left out. And what is compared is a whole way of blending: how two drawings are lined up
 // does most of the work, and the leaves' curve only draws the result.
+//
+// WHAT HAPPENED. a held (the leaves 0.9% and 2.8% off, the browser 0). b held: the browser blended 3% and 5% of the
+// drawings saved again, the leaves were as good as before (0.9% and 3.1%), GSAP 4.3% and 7.8% off. c held: the browser
+// blended none of the 120 pairs. d failed on the judge: the leaves lie over themselves as often as flubber (0 and 18% of
+// pairs against 0 and 20%), but were called better 99% of the time on smooth pairs and 75% on those with corners. e held
+// (over themselves less often by 12 and 13 points; preferred 88% and 73%). f half held: flubber is preferred to the
+// corners' morph (68%; not told apart for pairs with corners alone), but that morph does not keep the ends: see 6d. g held:
+// flubber 2 and 6% out, GSAP 10 and 14%, the leaves none. h held (hundreds of times faster to set up than flubber, four times as
+// long a frame, 4.1 and 3.1 times the text).
+//   So "TVF blends better than SVG by itself" is held, and by the rule above the leaves are better than both libraries
+//   as they come. Better than flubber is not to be believed, because of what part 6 found.
+// PART 6 WAS ADDED AFTER THE RUN, because 99% was not expected of two methods that nearly do the same thing.
+//   b. flubber spaces its points up to 10 apart on a drawing 420 across, and at the size the judge saw them its edges are
+//      a little rough. With its points 3 apart the judge is even (48%): it takes the leaves a little more often on smooth
+//      pairs (63%, range 53 to 74) and less often on pairs with corners (34%, 21 to 48). So the leaves are level with
+//      flubber, as expected; what they add is a smooth edge without a setting.
+//   a. Blended as they lie in their files, not lined up first, the leaves are no good: 63% and 85% of the pairs lie over
+//      themselves. "Nothing to match up" is wrong. There is one thing to match, where each outline starts and which way
+//      round it goes, and it is quick to find.
+//   c. A TVF morph needs no code to play: its two ends, lined up and written as paths of the same length, are blended by
+//      the browser, and its frames are TVF's own to 0.003%.
+//   d. The editor's morph that keeps corners jumps as it starts or stops, by more than 0.5% of the size in 65 of the 120
+//      pairs and by 10.5% in the worst. morphPoseExact puts the two handles of a smooth corner in line, giving each the
+//      same say however short it is, so an edge that is straight in one drawing turns its neighbour at once.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -251,23 +275,44 @@ for (const n of [64, 128, 256, 512]) say(`  ${n} leaves, off from the drawing, m
 }
 
 // 5. which looks better
+let judge = null, seven = null; const J = SETS.flatMap(s => pairs.filter(p => p.set === s).slice(0, JUDGED)), SIX = [0, 1, 2, 3, 4, 5, 6].map(k => k / 6);
 if (JUDGE || SHEET) {
-    const J = SETS.flatMap(s => pairs.filter(p => p.set === s).slice(0, JUDGED)), seven = await morphs(J.map(p => [p.a, p.b]), [0, 1, 2, 3, 4, 5, 6].map(k => k / 6));
+    seven = await morphs(J.map(p => [p.a, p.b]), SIX);
     const strip = (rows, z = 150) => page.evaluate(([rows, z, B]) => { const c = document.getElementById('c'), x = c.getContext('2d'), gap = 34; c.width = 7 * z; c.height = rows.length * z + (rows.length - 1) * gap; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
         rows.forEach((ds, i) => { if (i) { x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#bbb'; x.fillRect(0, i * (z + gap) - gap / 2 - 1, c.width, 2); } ds.forEach((d, k) => { x.setTransform(z / B, 0, 0, z / B, k * z, i * (z + gap)); x.fillStyle = '#000'; x.fill(new Path2D(d)); }); }); return c.toDataURL('image/png').split(',')[1]; }, [rows, z, BOX]);
     if (SHEET) { mkdirSync(SHEET, { recursive: true }); for (const [i, p] of J.entries()) writeFileSync(join(SHEET, `${p.set.replace(' ', '-')}-${p.k}.png`), Buffer.from(await strip(['flubber', 'gsap', 'leaves', 'exact'].map(a => seven[i][a].map(f => f.d)), 100), 'base64')); }
     if (JUDGE) {
-        const spent = { calls: 0, cost: 0 }, asks = [];
+        const spent = { calls: 0, cost: 0 };
         const once = png => { const text = 'Each row shows one shape turning into another, in seven steps from left to right. Both rows start from the same drawing and end at the same drawing. They differ in how they get there. In which row is the change better done: cleaner shapes on the way, and a more natural change from each to the next? Answer with one word, top or bottom.', key = join(CACHE, createHash('sha256').update([JUDGE, text, png].join('\0')).digest('hex').slice(0, 24) + '.json');
             if (existsSync(key)) return Promise.resolve(JSON.parse(readFileSync(key, 'utf8')));
             return new Promise(done => { const p = spawn('claude', ['-p', '--model', JUDGE, '--effort', 'low', '--tools', '', '--setting-sources', '', '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--system-prompt', 'You look at pictures and answer in as few words as you can.'], { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'ignore'] });
                 let o = ''; p.stdout.on('data', d => o += d); p.stdin.on('error', () => {}); p.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } }, { type: 'text', text }] } }) + '\n');
                 p.on('close', () => { let a = { text: null }; for (const l of o.split('\n')) try { const j = JSON.parse(l); if (j.type === 'result' && !j.is_error) a = { text: j.result, cost: j.total_cost_usd || 0 }; } catch {} if (a.text != null) writeFileSync(key, JSON.stringify(a)); done(a); }); }); };
-        for (const [i, p] of J.entries()) for (const a of ['leaves', 'exact']) for (const b of ['flubber', 'gsap']) for (const flip of [0, 1]) { const R = [seven[i][a], seven[i][b]].map(f => f.map(x => x.d)); asks.push({ p, a, b, flip, png: await strip(flip ? R.reverse() : R) }); }
-        let next = 0; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < asks.length) { const q = asks[next++]; for (let n = 0; n < 3 && q.text == null; n++) { Object.assign(q, await once(q.png)); spent.calls++; } spent.cost += q.cost || 0; const w = /top/i.test(q.text || '') ? 0 : /bottom/i.test(q.text || '') ? 1 : -1; q.won = w < 0 ? .5 : +(w === q.flip); q.none = w < 0; } }));
+        judge = async list => { const asks = []; for (const { p, a, b, A, B } of list) for (const flip of [0, 1]) asks.push({ p, a, b, flip, png: await strip(flip ? [B, A] : [A, B]) });
+            let next = 0; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < asks.length) { const q = asks[next++]; for (let n = 0; n < 3 && q.text == null; n++) { Object.assign(q, await once(q.png)); spent.calls++; } spent.cost += q.cost || 0; const w = /top/i.test(q.text || '') ? 0 : /bottom/i.test(q.text || '') ? 1 : -1; q.won = w < 0 ? .5 : +(w === q.flip); q.none = w < 0; } })); return asks; };
+        const asks = await judge(J.flatMap((p, i) => ['leaves', 'exact'].flatMap(a => ['flubber', 'gsap'].map(b => ({ p, a, b, A: seven[i][a].map(f => f.d), B: seven[i][b].map(f => f.d) })))));
         say(`\n5. SIDE BY SIDE: how often the TVF morph was called the better one, both ways round (${JUDGED} pairs of each; ${spent.calls} calls, ${asks.filter(q => q.none).length} with no answer, $${spent.cost.toFixed(2)}; the top row chosen ${pct(mean(asks.map(q => /top/i.test(q.text || '') ? 1 : 0)))})`);
         for (const set of [...SETS, 'all']) for (const a of ['leaves', 'exact']) for (const b of ['flubber', 'gsap']) { const X = J.filter(p => set === 'all' || p.set === set), [v, lo, hi] = spread(X.map(p => mean(asks.filter(q => q.p === p && q.a === a && q.b === b).map(q => q.won)))); say(`    ${set.padEnd(14)}${NAME[a].padEnd(22)} against ${NAME[b].padEnd(15)} ${v}% (95%: ${lo} to ${hi})`); }
     }
+}
+
+// 6. looked at after the run
+{   say('\n6. LOOKED AT AFTER THE RUN, on the same pairs, to see what was behind it. Not predicted.');
+    const T = TS.slice(1, -1), raw = pairs.map(p => [p.a, p.b].map(o => leavesOf(o))), at = ([A, B], t) => curve([0, 1].map(q => A[q].map((v, k) => v + t * (B[q][k] - v))));
+    const loose = raw.map(L => Math.max(...T.map(t => cover(at(L, t)).over))), again = edits.map(e => apart(at([leavesOf(e.a), leavesOf(e.again)], .5), flat(pathOf(e.half))));
+    say('  a. TVF leaves blended as they lie in the two files, not lined up first (smooth | with corners)');
+    say('       two different drawings, over itself: ' + SETS.map(s => pct(mean(loose.filter((_, i) => pairs[i].set === s).map(v => +(v > .01))))).join(' | ') + '; one drawing saved again, halfway outline off by, median: ' + SETS.map(s => pct(mid(again.filter((_, i) => edits[i].set === s)), 1)).join(' | '));
+    const S = pairs.map((p, i) => [p, i]).filter(([p]) => p.set === 'smooth'), fine = await page.evaluate(([J, ts]) => J.map(([a, b]) => ts.map(flubber.interpolate(a, b, { maxSegmentLength: 3 }))), [S.map(([p]) => [pathOf(p.a), pathOf(p.b)]), T]);
+    say('  b. flubber with its points at most 3 apart, not 10: smooth pairs with a sharp turn on the way ' + pct(mean(fine.map(f => +(Math.max(...f.map(d => sharpest(flat(d)))) > 60)))));
+    const two = pairs.map((_, i) => [F[i].leaves[0], F[i].leaves[10]].map(f => 'M' + even(f.P, 960).map(q => q.map(v => v.toFixed(2)).join(' ')).join('L') + 'Z'));
+    const ends = await inEditor(pairs.map((p, i) => [p.a, p.b, ...raw[i]]), [0, 1]), ring = L => { const P = curve(L); return 'M' + P.map(q => q.map(v => v.toFixed(2)).join(' ')).join('L') + 'Z'; };
+    const own = await page.evaluate(([J, t]) => J.map(([a, b]) => { const q = document.getElementById('q'), an = q.animate([{ d: `path("${a}")` }, { d: `path("${b}")` }], { duration: 1000, fill: 'both' }); an.pause(); an.currentTime = 1000 * t; const d = getComputedStyle(q).getPropertyValue('d').replace(/^path\("|"\)$/g, ''); an.cancel(); return d; }), [ends.map(e => e.leaves.map(ring)), .5]);
+    const near = J.map(p => [p.a, p.b].map(pathOf));
+    if (judge) { const G = await page.evaluate(([J, ts]) => J.map(([a, b]) => ts.map(flubber.interpolate(a, b, { maxSegmentLength: 3 }))), [near, SIX]), asks = await judge(J.map((p, i) => ({ p, a: 'leaves', b: 'fine', A: seven[i].leaves.map(f => f.d), B: G[i] })));
+        say('     and side by side, how often the leaves were called better than it: ' + [...SETS, 'all'].map(set => { const [v, lo, hi] = spread(J.filter(p => set === 'all' || p.set === set).map(p => mean(asks.filter(q => q.p === p).map(q => q.won)))); return `${set} ${v}% (95%: ${lo} to ${hi})`; }).join(', ')); }
+    say('  c. the two ends of a TVF morph, lined up and written as SVG paths of 960 points, played by the browser alone: farthest its halfway frame is from TVF\'s own, all ' + pairs.length + ' pairs: ' + pct(Math.max(...own.map((d, i) => { const P = flat(d), Q = F[i].leaves[5].P; return apart(P, Q); })), 3));
+    const all = pairs.map(p => [p.a, p.b]), tick = [1e-6, 1 - 1e-6], step = {}; for (const [arm, f] of [['gsap', await morphs(all, tick, 'gsap')], ['exact', await morphs(all, tick)]]) step[arm] = pairs.map((p, i) => Math.max(...[p.a, p.b].map((o, k) => apart(f[i][arm][k].P, flat(pathOf(o))))));
+    say('  d. pairs whose outline jumps by more than 0.5% of its size in the first or the last millionth of the way: ' + Object.entries(step).map(([k, v]) => `${NAME[k]} ${v.filter(x => x > .005).length} of ${v.length}, the farthest ${pct(Math.max(...v), 1)}`).join('; '));
 }
 await browser.close(); srv.close();
 if (OUT) writeFileSync(OUT, lines.join('\n') + '\n');

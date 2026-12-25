@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a ninth time: blending two drawings, run against SVG for the first time, on 120 pairs of real icons (§5.1, "Two drawings blended, measured"). The browser alone blended none of them. Lined up first, the leaves did better than GSAP's MorphSVG and as well as flubber. Not lined up they are no good, which §5.1 did not say and now does. The format is unchanged.*
+
 *Revised 25 December 2026, an eighth time: what a reader does when a file has miscounted its own values (§2.1, "When the count is wrong"). Rows that agree with each other are believed over the header, and rows that do not are refused. The readers used to refuse some of these files and drop values from the others. A file whose count is right means what it did.*
 
 *Revised 25 December 2026, a seventh time: language models asked for the first time to write shapes from nothing as TVF (§1.2, §6, "What a model writes from nothing"). The largest of three got all 48 right. The two smaller ones could not always count their own points, and a file whose rows are not as long as its header says is refused or cut short. SVG took about a third of the writing or less and made the better drawing. The format is unchanged.*
@@ -1057,6 +1059,27 @@ Because a TVF file is a band byte and a coefficient array — the discrete coord
 
 **Merge, blend, scale, rotate.** Any linear combination is coordinate-wise arithmetic on the arrays, exact by the linearity of Ψ_d: additive merge A+B, weighted crossfade wA+(1−w)B, scalar scaling (the band byte shifts to match), and the combination-law rotation, which commutes with the coordinate change. No equation is derived and no algebra performed; one adds the vectors.
 
+**Two drawings are lined up first.** The arithmetic is exact, but it pairs leaf k of one outline with leaf k of the other, and where an outline starts and which way round it goes are accidents of the file. A program blending two outlines first turns the second to the start, and to the direction, that brings its leaves nearest the first's, both held about their middles. That is one search over N starts and two directions. Leaves blended without it mostly make a tangle (below).
+
+**Two drawings blended, measured (25 December 2026).** Every closed outline of five open icon and emoji sets that has some shape to it was sorted into smooth ones and ones with corners, and 60 pairs of each drawn by lot. The same pairs went to the browser's own blending of SVG paths, to the two usual libraries as they come, and to TVF files of 128 leaves, lined up and blended. The script, its predictions and its output are `tools/measure-blending.mjs` and `.txt`.
+
+| Smooth pairs, pairs with corners | Blended at all | Lies over itself on the way | A drawing and a changed copy saved by another program: halfway outline off by | Leaves called the better, side by side |
+|---|---|---|---|---|
+| SVG, by the browser | 0%, 0% | | blends 3%, 5% of them | |
+| flubber | 100%, 100% | 0%, 20% | 1.0%, 3.1% | 99%, 75% |
+| flubber, its points closer | 100%, 100% | | | 63%, 34% |
+| GSAP MorphSVG | 100%, 100% | 12%, 32% | 4.3%, 7.8% | 88%, 73% |
+| TVF, 128 leaves | 100%, 100% | 0%, 18% | 0.9%, 3.1% | |
+
+- **SVG by itself does not blend two drawings.** The browser needs the two paths to have the same commands, one for one. Where they do, one drawing and the same drawing stretched, it is exact, and the leaves are not: 0.9% off on smooth outlines and 2.8% with corners, since evenly placed leaves slide along an outline when it is stretched.
+- **The leaves are level with flubber.** They were called better far more often than flubber as it comes, but that was flubber's setting: it spaces its points widely, and its edges came out a little rough. With its points closer the judge was even (48%, 95% interval 39 to 57), taking the leaves a little more often on smooth pairs and less often where there are corners. The two do nearly the same thing.
+- **They do better than GSAP's MorphSVG** as it comes, on both kinds.
+- **Several drawings mix to one answer.** Three outlines in equal parts come to the same shape in whatever order they are mixed. The libraries take two at a time, and mixed in two orders they came out 2 to 6% (flubber) and 10 to 14% (GSAP) of the size apart.
+- **A morph needs no code to play.** Two outlines read as TVF, lined up, and written out as SVG paths with the same number of points are blended by the browser alone, and its frames are TVF's to 0.003% of the size. The same leaves are 3 to 4 times as long as text as the drawing's own path.
+- **Corners kept as structure (§2.9) blend less well so far.** The drawing tool's own morph of such shapes was called worse than flubber's (32%) and level with GSAP's (50%), and it has a fault: in 65 of the 120 pairs the outline jumps as the morph starts or stops, by up to a tenth of its size.
+
+Limits: stills side by side, not motion; one language model as the judge; the libraries as they come, but for the one setting; one outline at a time, without holes; and smooth outlines, which suit TVF best, are rare in these sets, 136 usable against 3,119 with corners.
+
 **Edit.** A coefficient edit is local — it affects the reconstruction near its leaf and leaves the rest untouched — and decomposes exactly as baseline plus a sparse delta. This is the composite-model workflow: keep a baseline and carry anomalies the baseline misses as hand-placed perturbations on individual leaves, which the Bridge keeps continuous, exact at the edits, and local.
 
 **Refine and coarsen.** Refinement N→2N re-reads the presentation at the 2N new leaf positions — which *interleave* with the old ones; no old leaf position survives (corrections log C-1, Tangent Bridge algebraic form §3.4: successive lattices are disjoint) — and the coarse content re-embeds **exactly** by the band nesting V_N = B_N ⊂ B_{2N}, now proved (character indices), previously verified (8×10⁻¹⁵). The corrected slogan is operational: **positions interleave, content nests** — refinement is a lossless re-read, not a retention of old atoms plus insertions, and implementations that copy old coefficients forward instead of re-evaluating are wrong by construction. Coarsening down-samples to fewer leaves. Refinement can be local — placed where the aliasing signature flags unresolved content — so resolution is a per-region dial.
@@ -1655,6 +1678,15 @@ inner wall).
   took about a third of the writing or less and made the better drawing.
 - **Not done:** other makers' models; a judge that wrote none of the drawings; corners
   carried as structure (§2.9); pictures and sounds.
+
+**Blending two drawings, 25 December 2026:**
+- **Measured:** 120 pairs of real icon outlines, against the browser's own blending of
+  SVG paths, flubber and GSAP's MorphSVG (§5.1).
+- **Result:** the browser alone blends none of them. The leaves, lined up first, do
+  better than MorphSVG and as well as flubber, and mix several drawings to one answer in any
+  order. Not lined up they are no good.
+- **Not done:** a person's judgement; a morph seen moving; outlines with holes; the
+  jump in the drawing tool's morph of shapes with corners (§5.1).
 
 **Photographs, 24 December 2026:**
 - **Measured:** 24 real photographs, against Lanczos, JPEG and PNG (§7).
