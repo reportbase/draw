@@ -6,7 +6,23 @@
 // Cut from tests/smoke.mjs (12 Nov 2026) as it stood: the checks and their comments are unchanged. What every
 // part needs (the server, the browser, step, the failures and how a run ends) is tests/harness.mjs.
 
+import vm from 'node:vm';
 import { begin, readFile } from './harness.mjs';
+
+// AN EXACT SHAPE'S FILE HAS NO LEAVES (TVF §2.9, 25 Dec 2026). Until then the leaves were written below the corners, with
+// their check, and files like that are about: this makes one out of today's, with the reader's own leaves, for the checks
+// that they still open as they did. (An open line's row was half of them, tagged chord.)
+const { parseTvfText } = await (async () => { const c = vm.createContext({ module: { exports: {} } }); vm.runInContext(await readFile(new URL('../tvf-reader.js', import.meta.url), 'utf8'), c); return c.module.exports; })();
+const blocksOf = text => text.split(/^(?=TVF )/m);
+const isRow = t => /^-?\d+ -?[\d.]/.test(t);
+const withLeaves = text => blocksOf(text).map(b => {
+  if (!b.startsWith('TVF 0 ')) return b;
+  const s = parseTvfText(b).subpaths[0], open = /#meta exact:line/.test(b), N = s.leafX.length / (open ? 2 : 1), g = Math.PI * (3 - Math.sqrt(5));
+  const V = [s.leafX, s.leafY].map(v => Array.from(v.slice(0, N), a => +a.toPrecision(8)));
+  const sums = V.flatMap(v => [v.reduce((a, x) => a + x, 0), v.reduce((a, x, k) => a + x * Math.cos(k * g), 0), v.reduce((a, x, k) => a + x * Math.sin(k * g), 0)]);
+  const [tags, rest = ''] = b.split(/\n\n/, 2);
+  return `${tags.trimEnd().replace(/^TVF 0 /, `TVF ${N} `).replace(/\n#meta leafcount:.*/, open ? '\n#meta ends:chord' : '')}\n#meta leafsum:${N} ${sums.map(v => +v.toPrecision(12)).join(' ')}\n${V.map(v => Math.floor(Math.log2(Math.max(...v.map(Math.abs)))) + ' ' + v.join(' ')).join('\n')}\n\n${rest}`;
+}).join('');
 
 const T = await begin('exact');
 const { base, browser, failures } = T;
@@ -93,16 +109,20 @@ T.current = 'open curves saved';
       return readFile(await dl.path(), 'utf8');
     };
     const drawn = () => sp.evaluate(() => { const b = window.__box; b.select([0, 1, 2, 3]); return JSON.stringify(b.shapes().map(s => s && [s.exact, s.open, s.n, s.curves, s.w, s.h].map(v => typeof v === 'number' ? +v.toFixed(5) : v))); });
-    const blocks = text => text.split(/^(?=TVF )/m).map(b => ({ n: +b.split(' ')[1], ends: (b.match(/#meta ends:(\w+)/) || [])[1], closed: /#meta closed:true/.test(b), rows: b.split('\n').filter(l => /^-?\d+ -?[\d.]/.test(l)) }));
+    const blocks = text => text.split(/^(?=TVF )/m).map(b => ({ n: +b.split(' ')[1], ends: (b.match(/#meta ends:(\w+)/) || [])[1], closed: /#meta closed:true/.test(b), rows: b.split('\n').filter(isRow).map(l => l.split(' ').map(Number).join(' ')) }));
     await sp.setInputFiles('#fLoad', { name: 'open.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
       + '<path fill="none" stroke="#000" d="M10 10 L290 40"/><path fill="none" stroke="#000" d="M10 90 L60 50 L110 90 L160 50"/>'
       + '<path fill="none" stroke="#000" d="M200 80 C220 10 260 150 280 80"/><path fill="#48c" d="M40 120 H140 V190 H40 Z"/></svg>') });
     await sp.waitForTimeout(1200);
-    const was = await drawn(), text = await save(), B = blocks(text);
-    if (B.length !== 4 || B.map(b => b.ends || 'none').join() !== 'chord,chord,chord,none' || B.map(b => b.closed).join() !== 'false,false,false,true') throw new Error('the tags: ' + JSON.stringify(B.map(b => [b.n, b.ends, b.closed])));
-    if (B.slice(0, 3).some(b => 2 * b.n !== B[3].n)) throw new Error('a line is not half the closed shape\'s leaves: ' + B.map(b => b.n));
-    await load(text);
+    const was = await drawn(), now = await save(), said = blocks(now);
+    if (said.length !== 4 || said.some(b => b.n || b.ends || b.rows.length) || said.map(b => b.closed).join() !== 'false,false,false,true' || /leafsum|channels|range/.test(now)) throw new Error('saved by their corners, the four say: ' + JSON.stringify(said.map(b => [b.n, b.ends, b.closed, b.rows.length])));
+    await load(now);
     if ((await drawn()) !== was) throw new Error('the lines did not come back as they were: ' + was + ' ' + await drawn());
+    if ((await save()).replace(/#meta source:.*/g, '') !== now.replace(/#meta source:.*/g, '')) throw new Error('opened and saved again, the file changed');
+    const text = withLeaves(now), B = blocks(text);
+    if (B.map(b => b.ends || 'none').join() !== 'chord,chord,chord,none' || B.slice(0, 3).some(b => 2 * b.n !== B[3].n)) throw new Error('the file as it was written before: ' + JSON.stringify(B.map(b => [b.n, b.ends])));
+    await load(text);
+    if ((await drawn()) !== was) throw new Error('with their leaves as well, the lines did not come back as they were: ' + was + ' ' + await drawn());
     const bare = text.replace(/#meta (exact|corners|curves|smooth|leafsum):.*\n/g, '');
     await load(bare);
     const again = blocks(await save());
@@ -116,6 +136,13 @@ T.current = 'open curves saved';
     await load(old(even));
     const [c] = blocks(await save());
     if (c.ends || c.n !== 64 || !c.closed) throw new Error('a line pulled open is still saved as open: ' + JSON.stringify([c.n, c.ends, c.closed]));
+    // One curve that closes on its own start is a single corner, which no reader makes a shape of: it keeps its leaves,
+    // and they follow the curve (until 25 Dec 2026 they were all at the corner, and the shape was gone on opening).
+    await sp.setInputFiles('#fLoad', { name: 'loop.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#48c" d="M50 90 C-20 10 120 10 50 90 Z"/><path fill="#c84" d="M5 5H20V20H5Z"/></svg>') });
+    await sp.waitForTimeout(1200);
+    const loop = await save(), [L, Q] = parseTvfText(loop).subpaths.map(s => [s.leafX, s.leafY].map(v => Math.max(...v) - Math.min(...v)));
+    if (blocks(loop).map(b => b.n).join() !== '64,0' || Math.abs(L[0] / Q[0] - 40.4 / 15) > 0.1 || Math.abs(L[1] / Q[1] - 60 / 15) > 0.1) // 64, as the drawing before it
+      throw new Error('a loop of one curve: ' + JSON.stringify([blocks(loop).map(b => b.n), L, Q]));
   } catch (e){
     failures.push(`[open curves saved] ${e.message.split('\n')[0]}`);
   }
@@ -235,11 +262,12 @@ T.current = 'exact shapes';
     const box = await xp.locator('#cv').boundingBox();
     const P = (x, y) => [box.x + x, box.y + y];
     const held = () => xp.evaluate(() => window.__lazy.held());
-    const svgPaths = async () => {
+    const svgText = async () => {
       const [dl] = await Promise.all([xp.waitForEvent('download', { timeout: 30000 }),
         xp.evaluate(() => document.getElementById('bExportSvg').click())]);
-      return (await readFile(await dl.path(), 'utf8')).match(/<path d="M[\d. ]+L[^"]*"/g) || [];
+      return readFile(await dl.path(), 'utf8');
     };
+    const svgPaths = async () => (await svgText()).match(/<path d="M[\d. ]+L[^"]*"/g) || [];
     await xp.evaluate(() => document.getElementById('bDrawLine').click()); // the pen, off the bar since 14 Nov 2026
     for (const [x, y] of [[100, 600], [300, 600], [200, 450]]) await xp.mouse.click(...P(x, y));
     await xp.mouse.click(...P(101, 601)); // the start point again closes it
@@ -406,23 +434,38 @@ T.current = 'exact shapes';
     await xp.waitForTimeout(300);
     if ((await held()) !== 5) throw new Error('the shape tool did not make an exact shape: ' + await held() + ' held');
     if ((await svgPaths()).filter(d => / A[\d.]+ [\d.]+ 0 0 [01] /.test(d)).length < 2) throw new Error('the rounded rectangle has no arcs in the svg');
-    // A .tvf keeps them exact: saved with their corners beside the leaves, and loaded back exact.
+    // A .tvf keeps them exact: saved by their corners, with no leaves, and loaded back exact.
     const [tdl] = await Promise.all([xp.waitForEvent('download', { timeout: 30000 }), xp.evaluate(() => document.getElementById('bSaveTvf').click())]);
-    const tvfText = await readFile(await tdl.path(), 'utf8');
-    if ((tvfText.match(/#meta exact:/g) || []).length !== 5 || !/#meta radii:/.test(tvfText)) throw new Error('the .tvf does not carry the exact shapes');
+    const savedText = await readFile(await tdl.path(), 'utf8');
+    if ((savedText.match(/#meta exact:/g) || []).length !== 5 || !/#meta radii:/.test(savedText)) throw new Error('the .tvf does not carry the exact shapes');
+    if ((savedText.match(/^TVF 0 1 2$/gm) || []).length !== 5 || savedText.split('\n').filter(isRow).length !== 2) // the sixth, the page's own curve, is leaves
+      throw new Error('an exact shape was saved with leaves: ' + blocksOf(savedText).map(b => b.split('\n')[0] + ' ' + b.split('\n').filter(isRow).length));
     if ((await held()) !== 5) throw new Error('saving a .tvf converted a shape');
     const arcsBefore = (await svgPaths()).join('|');
-    await xp.setInputFiles('#fLoadTvf', { name: 'exact.tvf', mimeType: 'text/plain', buffer: Buffer.from(tvfText) });
-    await xp.waitForTimeout(800);
-    if ((await held()) !== 5) throw new Error('the .tvf did not load back exact: ' + await held() + ' held');
-    const arcsAfter = (await svgPaths()).join('|');
-    if (arcsAfter !== arcsBefore) { console.log('BEFORE', arcsBefore); console.log('AFTER ', arcsAfter); throw new Error('the exact shapes moved or changed on the way through a .tvf'); }
-    // The leaves' check (TVF §2.9): each exact shape carries its leaves' sums. Leaves written
-    // again at 6 digits by another tool still match, and the shapes come back exact; one leaf
+    // and the leaves a reader makes of each lie on its outline as the browser draws it (to a thousandth of the drawing:
+    // the export is in its own units, so both are taken from their boxes' corners, and its y runs down)
+    const farOff = await xp.evaluate(([paths, leaves]) => {
+      const pts = paths.map(d => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); const L = p.getTotalLength(); return Array.from({ length: 3000 }, (_, k) => { const q = p.getPointAtLength(L * k / 2999); return [q.x, -q.y]; }); });
+      const box = P => [0, 1].map(d => [Math.min(...P.map(p => p[d])), Math.max(...P.map(p => p[d]))]);
+      const A = box(pts.flat()), B = box(leaves.flat()), k = (A[0][1] - A[0][0]) / (B[0][1] - B[0][0]), size = A[0][1] - A[0][0];
+      const put = leaves.map(L => L.map(p => [0, 1].map(d => A[d][0] + (p[d] - B[d][0]) * k)));
+      return put.map((L, i) => Math.max(...L.map(p => Math.min(...pts[i].map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))))) / size);
+    }, [[...(await svgText()).matchAll(/<path [^>]*?\bd="([^"]+)"/g)].map(m => m[1]), parseTvfText(savedText.replace(/leafcount:\d+/g, 'leafcount:96')).subpaths.map(s => Array.from(s.leafX, (x, i) => [x, s.leafY[i]]))]);
+    if (farOff.length !== 6 || !farOff.every(v => v < 4e-3)) throw new Error('the leaves made from the corners are off the shapes: ' + farOff.map(v => v && v.toFixed(5)));
+    // …and so is one saved until 25 Dec 2026, which had its leaves as well
+    const tvfText = withLeaves(savedText);
+    for (const [name, text] of [['exact.tvf', savedText], ['before.tvf', tvfText]]) {
+      await xp.setInputFiles('#fLoadTvf', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+      await xp.waitForTimeout(800);
+      if ((await held()) !== 5) throw new Error(name + ' did not load back exact: ' + await held() + ' held');
+      const arcsAfter = (await svgPaths()).join('|');
+      if (arcsAfter !== arcsBefore) { console.log('BEFORE', arcsBefore); console.log('AFTER ', arcsAfter); throw new Error('the exact shapes moved or changed on the way through ' + name); }
+    }
+    // The leaves' check (TVF §2.9), for a file that has both: each exact shape carries its leaves' sums. Leaves
+    // written again at 6 digits by another tool still match, and the shapes come back exact; one leaf
     // moved by 0.05 (an edit made elsewhere) does not, and that shape comes back as its leaves.
-    if ((tvfText.match(/#meta leafsum:/g) || []).length !== 5) throw new Error('the .tvf does not carry the leaves\' sums');
+    if ((tvfText.match(/#meta leafsum:/g) || []).length !== 5) throw new Error('the file as it was before has no sums');
     const tvfLines = tvfText.split('\n');
-    const isRow = t => /^-?\d+ -?[\d.]/.test(t);
     const sixDigits = tvfLines.map(t => isRow(t) ? t.split(' ').map((w, k) => k ? String(+(+w).toPrecision(6)) : w).join(' ') : t).join('\n');
     await xp.setInputFiles('#fLoadTvf', { name: 'six.tvf', mimeType: 'text/plain', buffer: Buffer.from(sixDigits) });
     await xp.waitForTimeout(800);

@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a fifteenth time: a drawn shape is saved by its corners alone (§2.9, "Structure alone"). Its leaves said the same thing again, and in a complicated drawing they were three quarters of the file or more. A header of 0 says there are none, and a reader that goes by leaves works them out. A reader from before refuses such a file. A file that has both means what it did.*
+
 *Revised 25 December 2026, a fourteenth time: a line's own dashes. `dash` may be a list of lengths, with `dashoffset` (§2.9), and a scene's still or morph may have `dash` and `dashOffset`, with a list for each key where the keys' lines differ (§2.10). All are optional, and a file without them means what it did.*
 
 *Revised 25 December 2026, a thirteenth time: lines as they are drawn. A shape's structure may give its line's width, ends, corners and strength (§2.9), and a scene's still or morph its ends and corners, with a line for each key where they differ (§2.10). All are optional, and a file without them means what it did.*
@@ -254,7 +256,8 @@ TVF [width] [height] [channels]
 ```
 
 - `TVF` — the three-character identifier.
-- `width` — coefficients per row (positive integer, equals N leaves per level).
+- `width` — coefficients per row (positive integer, equals N leaves per level). 0 is
+  for a drawn shape saved by its corners alone, which has no rows (§2.9).
 - `height` — number of signal rows (meaning depends on role, below).
 - `channels` — per-row channel count (1 mono/grayscale, 3 RGB).
 
@@ -296,6 +299,7 @@ rows:
   is missing, and past the gap every x would be paired with the wrong y.
 - A row with no other to agree with has only the header, and is refused if the two
   differ.
+- A header of 0 says there are no rows (§2.9). Rows under one are refused.
 - Before it believes the rows over the header, a reader checks that each starts with a
   band. Rows written without one would otherwise lose their first coefficient in its
   place, and agree.
@@ -373,7 +377,7 @@ No binary mode (compression is a transport concern — gzip/zstd the text). No
 progressive-ordering modes. No nested *syntax*, references, or schema: depth
 is nested, but the nesting lives in `#meta address` tags on flat documents
 (§2.8), not in the grammar; a drawn shape's corners and holes live in `#meta`
-tags beside its leaves (§2.9). No native "resolution" field — the breadth d (the
+tags (§2.9). No native "resolution" field — the breadth d (the
 leaf count's doublings) is the only resolution parameter.
 
 ### 2.8 Depth
@@ -644,21 +648,60 @@ for the depth case.
 - depth rows for readers nested in readers (a chain of standpoints rather than
   octaves of one reading).
 
-### 2.9 Structure: corners, edges and holes beside the leaves
+### 2.9 Structure: corners, edges and holes
 
 A curve document's leaves hold a smooth closed curve. A shape that is drawn
 rather than sculpted, with sharp corners, straight edges, chosen cubics and
 holes, is not smooth: the kernel rounds a corner and rings beside it (the
-Gibbs constant of §9). Such a shape is held twice in one document. The
-**structure** is its corners and edges, as drawn. The **leaves** are the
-writer's smooth rendering of it. Both are ordinary TVF: the structure lives in
-`#meta` tags (§2.1), so it adds no syntax, and a reader that knows no
-structure reads the leaves as it always has.
+Gibbs constant of §9). Such a shape is held by its **structure**, its corners
+and edges as drawn, in `#meta` tags (§2.1). Structure is defined for curve
+documents only (`type:curve`), one shape per document.
 
-**The two layers.** The leaves are the format's signal, and every reader can
-read them. The structure is a description that the leaves were rendered from.
-It is for readers that edit shapes as drawn. Structure is defined for curve
-documents only (`TVF N 1 2`, `type:curve`), one shape per document.
+**Structure alone.** A document with structure is `TVF 0 1 2`: its header says
+there are no leaves, its tags give the shape, and no rows follow. This is a
+square with one corner rounded, complete:
+
+```
+TVF 0 1 2
+#meta type:curve
+#meta closed:true
+#meta leafcount:256
+#meta exact:polygon
+#meta corners:0 0 1 0 1 1 0 1
+#meta radii:0 0 0.25 0
+```
+
+A reader that knows structure takes the shape from it. One that goes by leaves
+works them out, as many as `leafcount` says and 256 without it:
+- Its outline starts at the first corner, or at the middle of the edge into that
+  corner where it is rounded, and the leaves are spaced evenly along it.
+- An open line's leaves sit where a `chord` row's do (§2.11), out along the line
+  and back over it.
+- Holes are left out, as they are of any leaves.
+
+The drawing tool's reader follows each curve or arc in 32 straight steps, so on a
+quarter circle its leaves are within a three-thousandth of the radius. At a
+corner they do what leaves do, and round it. A document whose header says 0 and
+whose tags give no shape is refused.
+
+**Structure beside leaves.** Until 25 December 2026 a writer wrote the leaves as
+well, as rows under the tags, for readers that knew no structure. Such a
+document is held twice and still valid. The leaves are then the writer's smooth
+rendering of the structure, and the leaves' check (below) says whether the two
+still agree. A writer does this now only for a shape whose structure a reader
+would refuse (fewer corners than the table asks for).
+- **What leaving them out saves.** Three drawings of 239, 261 and 2,318 shapes
+  went from 1,659, 1,459 and 13,678 KB to 231, 228 and 3,246. That is 3 to 4 times
+  the SVG each was opened from, where it had been 12 to 25. An icon of two shapes
+  went from 7.6 KB to 1.3. In the first, nearly half of what is left is the curves'
+  control points, at 10 digits.
+- **What it costs.** A reader from before the change refuses the file (a width
+  under 2 was never allowed), and has to be brought up to date to open it.
+- **What was wrong with them.** The drawing tool's leaves left out the shape's own
+  curved edges, and ran between its corners as if it had none. On the first of
+  those drawings 95 of the 239 shapes were off by more than 1% of its width, the
+  worst by 7%. A reader that takes the structure never saw it. One that went by the
+  leaves did.
 
 **Tags.** Coordinates are in the leaves' own frame and units, so a reader that
 moves or scales the leaves moves the structure with the same map. Numbers are
@@ -679,15 +722,16 @@ edges, and ` | ` between holes.
 | `dashoffset` | How far into its dashes the line starts, in widths of the line. |
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`); its strength, 0 to 1. |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
-| `leafsum` | The leaves' check, below. Required of writers from 24 October 2026. |
+| `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
+| `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
 
-**Holes belong to the structure only.** The leaves hold one closed curve, the
+**Holes belong to the structure only.** Leaves hold one closed curve, the
 outer ring, so a reader of the leaves alone sees a holed shape filled. A hole
 is not a second document: `subpath` tags and concatenation (§2.5) pack
 separate signals, and a hole is part of one shape.
 
-**The leaves' check.** The structure was written with particular leaves. A
-tool that edits the leaves and carries the tags through unchanged would leave
+**The leaves' check.** This is for a document that has both. The structure was
+written with particular leaves. A tool that edits the leaves and carries the tags through unchanged would leave
 a structure describing the shape as it was. `leafsum` lets a reader see that
 this has happened:
 
@@ -713,8 +757,8 @@ miss an edit in the third.
      leaf by 3×10⁻⁴ of a unit-sized shape is enough.
 2. If they disagree, the leaves win. The reader reads the shape as leaves and
    ignores the structure.
-3. If `leafsum` is absent (documents written before 24 October 2026), the
-   reader trusts the structure, as before.
+3. If `leafsum` is absent (a document with no rows, or one written before 24
+   October 2026), the reader trusts the structure.
 4. A writer that changes the leaves must either rewrite the structure and its
    check, or drop the structure tags.
 
@@ -986,18 +1030,18 @@ a place u from 0 to 1 along the row, is
 - On a chord row, §5.2's energy counts the ends more than the middle, because the
   leaves are closer together there.
 - An open drawn curve (`TVF N 1 2`) may carry the tag, with `closed:false`. Its 2N
-  values trace the curve out and back over itself. A document with structure (§2.9)
+  values trace the curve out and back over itself. A document with structure and leaves (§2.9)
   may carry it beside `exact:line`: the structure says what was drawn, the tag how to read
   the leaves. `leafsum` is then taken over the N values in the file, as §2.9 has it, not the 2N.
 - A value that is none of the three is refused.
 
 **Writing one.** The drawing tool writes the tag for the open curves it saves or copies. (Where the
 drawing keeps an odd number of leaves a shape, a line cannot be halved, and is written as before.)
-- A line drawn or opened as corners is written with `chord`: its N leaves are read at those
-  shares of its length. That is half the numbers the same line took before, when it was
-  written as a closed curve out and back. An arc of radius 1 held by 128 such leaves, in 8
-  digits, is read back from them to within 0.0000001. Even leaves, 256 out and back, stop
-  0.006 short of its ends.
+- A line drawn or opened as corners has no rows, and so no tag (§2.9, "Structure alone"). For a
+  few hours it was written with `chord`, its N leaves read at those shares of its length, and
+  a reader that makes its leaves from its corners puts them there. An arc of radius 1 held by
+  128 such leaves, in 8 digits, is read back from them to within 0.0000001. Even leaves, 256
+  out and back, stop 0.006 short of its ends.
 - A line with sharp corners gains at its ends and not at its corners, which either way are
   rounded by the leaves. They are what §2.9 is for.
 - Leaves with no structure are written with the tag when they run out and back over themselves,
@@ -1663,12 +1707,15 @@ s = 2^k themselves, where a reading stops at level 1 (1.4×10⁻⁴ at the media
 inner wall).
 
 **Structure (§2.9), 24 Oct 2026:**
-- **Built:** the drawing tool writes and reads every tag of §2.9.
+- **Built:** the drawing tool writes and reads every tag of §2.9. Since 25 December it writes a
+  shape by its corners alone, and its reader and the gallery's make leaves from them.
 - **Tested:** its smoke test checks that:
   - exact shapes come back unchanged through a save;
   - leaves rewritten at 6 digits still pass the check;
   - one leaf moved by 0.05 fails it, and that shape comes back as its leaves.
-- **Not done:** other readers of structure (3d and games read the leaves only).
+  - the leaves made from the corners lie on the shape, and a file with both opens as it did.
+- **Not done:** a reader outside this repository that opens a document of structure alone (3d reads structure, and
+  games leaves; each carries a copy of the drawing tool's reader, to be brought up to date).
 
 **Scenes (§2.10), 28 Oct 2026:**
 - **Built:** the drawing tool writes `.tvfs` scenes, and its player reads them.

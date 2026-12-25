@@ -4536,8 +4536,8 @@
         </ul>
         <h4>Files</h4>
         <ul>
-            <li>A <b>.tvf</b> keeps exact shapes exact (corners, radii, curves, holes); other programs read
-            the leaves beside them.</li>
+            <li>A <b>.tvf</b> keeps exact shapes exact (corners, radii, curves, holes), and only that: a program
+            that wants leaves makes them from the corners.</li>
             <li>The <b>SVG export</b> writes straight edges, arcs and curves as they are.</li>
         </ul>
     </div>
@@ -55168,24 +55168,34 @@
         // Multi-subpath SVGs produce multiple TVF files, one per subpath. This
         // matches the framework's structural read that each closed shape is
         // its own signal, with no kernel sharing between them.
+        //
+        // AN EXACT SHAPE IS SAVED WITHOUT LEAVES (TVF §2.9, 25 Dec 2026, Tom: "yes, leave out the redundant leaves").
+        // Its corners say what it is, and its leaves, some 256 a shape however simple it is, only said it again: they
+        // were three quarters of a complicated drawing's file. The header says 0 leaves, which a reader from before
+        // refuses, and one that goes by leaves makes them from the corners (tvfLeavesOf, in tvf-reader.js).
         function encodeSubpathAsTVF(subpath, meta) {
-            if (!subpath || !subpath.leafX)
+            const bare = !!(subpath && subpath._exactOut && !subpath.leafX);
+            if (!bare && !(subpath && subpath.leafX))
                 throw new Error('empty subpath');
             // AN OPEN CURVE SAYS SO (TVF §2.11, 25 Dec 2026, Tom: "yes, make draw save open curves with the tag").
             // Its leaves run out along it and back over themselves, so the second half says nothing the first does
             // not: the first is written, with the tag, and a reader puts the other back.
-            const ends = openEndsOf(subpath.leafX, subpath.leafY);
-            const N = subpath.leafX.length / (ends ? 2 : 1);
-            const rowX = subpath.leafX.slice(0, N),
-                rowY = subpath.leafY.slice(0, N);
+            const ends = bare ? null : openEndsOf(subpath.leafX, subpath.leafY);
+            const N = bare ? 0 : subpath.leafX.length / (ends ? 2 : 1);
+            const rowX = bare ? null : subpath.leafX.slice(0, N),
+                rowY = bare ? null : subpath.leafY.slice(0, N);
             const lines = [];
             lines.push(`TVF ${N} 1 2`);
             lines.push(`#meta type:curve`);
-            lines.push(`#meta closed:${!ends}`);
-            lines.push(`#meta channels:xy`);
-            if (ends)
-                lines.push(`#meta ends:${ends}`);
-            lines.push(`#meta range:1`);
+            lines.push(`#meta closed:${bare ? !subpath._exactOut.open : !ends}`);
+            if (bare) // how many leaves a reader that needs some should make: the drawing's own count
+                lines.push(`#meta leafcount:${subpath._leafCount}`);
+            else {
+                lines.push(`#meta channels:xy`);
+                if (ends)
+                    lines.push(`#meta ends:${ends}`);
+                lines.push(`#meta range:1`);
+            }
             if (meta && meta.svgName)
                 lines.push(`#meta source:${meta.svgName}`);
             if (meta && meta.subpathIndex != null && meta.subpathCount != null) {
@@ -55209,10 +55219,9 @@
                 lines.push(`#meta name:${String(subpath.gname).replace(/[\r\n]+/g, ' ')}`);
             if (subpath.note)
                 lines.push(`#meta note:${String(subpath.note).replace(/[\r\n]+/g, ' ')}`);
-            // AN EXACT SHAPE KEEPS ITS CORNERS (23 Oct 2026, Tom: "1,2"). The leaves below are
-            // what every reader reads (3d and games among them); beside them the corners, and the
-            // corner radii when any is rounded, so this editor can bring the shape back exact.
-            // Readers that do not know the tags skip them, as §2.5 asks of any #meta tag.
+            // AN EXACT SHAPE KEEPS ITS CORNERS (23 Oct 2026, Tom: "1,2"), and the corner radii when any is
+            // rounded, so this editor can bring the shape back exact. They are the shape: until 25 Dec 2026
+            // its leaves were written below them too, for readers that knew no corners.
             if (subpath._exactOut) {
                 const E = subpath._exactOut;
                 lines.push(`#meta exact:${E.open ? 'line' : 'polygon'}`);
@@ -55251,14 +55260,17 @@
                     lines.push(`#meta join:${LS.join}${LS.miter ? ' ' + fmtSig(LS.miter, 6) : ''}`);
                 if (subpath.strokeOpacity != null && subpath.strokeOpacity < 1)
                     lines.push(`#meta strokeOpacity:${(+subpath.strokeOpacity).toFixed(3)}`);
-                // THE LEAVES' CHECK (24 Oct 2026, Tom: "yes, do both"; TVF §2.9). The structure
-                // above wins over the leaves below only while the leaves are the ones written with
+                // THE LEAVES' CHECK (24 Oct 2026, Tom: "yes, do both"; TVF §2.9), where leaves are
+                // written at all. The structure above wins over the leaves below only while the leaves are the ones written with
                 // it. Another tool that edits the leaves and carries these tags through would
                 // otherwise have its edit thrown away on the next load here. So the leaves' sums
                 // go beside the structure, taken from the values as written (8 digits), and the
                 // reader drops the structure when the leaves no longer give them.
-                lines.push(`#meta leafsum:${leafSumText(rowX, rowY)}`);
+                if (!bare)
+                    lines.push(`#meta leafsum:${leafSumText(rowX, rowY)}`);
             }
+            if (bare)
+                return lines.join('\n') + '\n';
 
             // Canonical channel order: x channel first, then y. Both share the
             // single row of this 1D-as-2D representation.
@@ -55271,7 +55283,8 @@
             return lines.join('\n') + '\n';
         }
 
-        // THE PLACES OF A chord ROW'S LEAVES (TVF §2.11), each a share of the row: s²/(1 + s²).
+        // THE PLACES OF A chord ROW'S LEAVES (TVF §2.11), each a share of the row: s²/(1 + s²). A line's leaves sit
+        // there when a reader makes them from its corners (tvfLeavesOf), so openEndsOf looks for them there.
         function chordPlaces(n) {
             return Float64Array.from({
                 length: n
@@ -55373,9 +55386,9 @@
             URL.revokeObjectURL(url);
         }
 
-        // A .tvf holds leaves, and 3d and games read it. An exact shape (EXACT SHAPES) is saved
-        // as the leaves it would become, from a converted COPY: saving must not turn the shape
-        // in the drawing into leaves. (A held import is converted in place, as before.)
+        // What a .tvf says of a shape. An exact shape (EXACT SHAPES) is saved as its corners and no
+        // leaves (encodeSubpathAsTVF), from a COPY: saving must not turn the shape in the drawing
+        // into leaves. (A held import is converted in place, as before.)
         function tvfSubject(sp) {
             if (!(sp && sp._lazy && sp._lazy.exact))
                 return sp;
@@ -55393,33 +55406,17 @@
                 ctrl: lzCtrlBaked(lz),
                 holes: lzHolesBaked(lz)
             };
-            makeLazy(c, lz.x, lz.y, lz.scale, null, {
-                exact: true,
-                open: lz.open,
-                round: c._exactOut.round,
-                smooth: lz.smooth
-            });
-            materializeLazy(c);
-            // A LINE IS READ WHERE A chord ROW'S LEAVES SIT: closer together towards its ends, so a reader that has
-            // only the leaves gets the ends to a hair and a smooth line some hundred times closer than even steps do.
-            const h = c.leafX.length / 2;
-            if (lz.open && h % 1 === 0) {
-                const E = c._exactOut,
-                    D = hasRound(E.round) || E.smooth || E.ctrl ? exactDense(E.x, E.y, E.round, true, E.smooth, E.ctrl) : E,
-                    n = D.x.length,
-                    cum = [0];
-                for (let i = 1; i < n; i++)
-                    cum.push(cum[i - 1] + Math.hypot(D.x[i] - D.x[i - 1], D.y[i] - D.y[i - 1]));
-                let i = 0;
-                chordPlaces(h).forEach((u, k) => {
-                    const at = u * cum[n - 1];
-                    while (i < n - 2 && cum[i + 1] < at)
-                        i++;
-                    const gap = cum[i + 1] - cum[i],
-                        w = gap > 0 ? (at - cum[i]) / gap : 0;
-                    c.leafX[k] = c.leafX[2 * h - 1 - k] = D.x[i] + (D.x[i + 1] - D.x[i]) * w;
-                    c.leafY[k] = c.leafY[2 * h - 1 - k] = D.y[i] + (D.y[i + 1] - D.y[i]) * w;
+            c._lazy = null;
+            c._leafCount = leafCountForPerimeter(0, 0, state.N);
+            // One corner, or two with nothing curved between them, are no shape to a reader (a curve that closes on
+            // its own start is one corner): that one keeps the leaves it would become, with its corners beside them.
+            if (lz.x.length < (lz.open || hasCtrl(c._exactOut.ctrl) ? 2 : 3)) {
+                makeLazy(c, lz.x, lz.y, lz.scale, null, {
+                    exact: true,
+                    open: lz.open,
+                    ctrl: c._exactOut.ctrl
                 });
+                materializeLazy(c);
             }
             return c;
         }

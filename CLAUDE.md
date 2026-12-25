@@ -41,10 +41,12 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
-  runs under Node too (it exports `parseTvfText`). A row tagged `#meta ends:mirror` or `chord` (an open curve,
+  runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows
+  (`papers/tvf.md` §2.9, 25 Dec 2026, Tom: "yes, leave out the redundant leaves"), and `tvfLeavesOf` makes the leaves for whoever
+  goes by them; the gallery's pages carry a copy (`npm run sync`). Files with both still open, by the `leafsum` rule. A row tagged `#meta ends:mirror` or `chord` (an open curve,
   `papers/tvf.md` §2.11) comes out as itself and its mirror image, 2N leaves (25 Dec 2026). The editor writes the tag too (the same day, Tom:
   "yes, make draw save open curves with the tag"): `encodeSubpathAsTVF` asks `openEndsOf` whether the leaves run out and
-  back, and writes half of them if so; `tvfSubject` samples a drawn line at `chordPlaces`. A curve has as many leaves as its
+  back, and writes half of them if so. A curve has as many leaves as its
   rows hold (§2.1; the same day, Tom: "fix the reader"): x and y rows of one length are believed over the header, and rows of
   different lengths are refused. What the editor does with the curves
   (`tvfFitToWorld`, the exact corners a file carries) stays in the page. `npm test` fails if
@@ -111,8 +113,9 @@ Nothing here is edited by hand in its generated form; `npm test` fails when one 
   tile's strip` to `async function copyText`): edit in `gallery/gallery.html`; they go to the
   other eight shape pages (snowflakes, radiolaria, width, landscape, growth, assemblies,
   letters, tiles).
-- the `.tvf` reader (`curveRows`, `fromTVF`): edit it in `gallery/gallery.html`; it goes to every page that reads
-  a `.tvf`, `curveRows` alone to `levels.html` and `inspect.html`, whose `parseTvf` is over it. It keeps
+- the `.tvf` reader (`curveRows`, `cornerRows`, `fromTVF`): edit it in `gallery/gallery.html`; it goes to every page that reads
+  a `.tvf`, without `fromTVF` to `levels.html` and `inspect.html`, whose `parseTvf` is over the other two. `tvfLeavesOf`, above
+  them, is `tvf-reader.js`'s: edit it there. It keeps
   `tvf-reader.js`'s rules (a miscount, the `ends` tag), and `tests/unit.mjs` holds the two together, so a rule changed
   in one is changed in both.
 - the animated examples (from `// ── THE EXAMPLES` up to `// the settings as one line`): edit in
