@@ -4,7 +4,8 @@
 //   npm i --ignore-scripts --prefix DIR flubber@0.4.2 gsap@3.15.1 @mdi/svg@7.4.47 @material-symbols/svg-700@0.51.0 \
 //       @twemoji/svg@15.0.0 @iconify-json/noto@1.2.10 @iconify-json/fluent-emoji-flat@1.2.6
 //   node tools/measure-blending.mjs --lib DIR/node_modules --judge MODEL --out tools/measure-blending.txt
-//   (--tryout: another seed and few pairs; --sheet DIR: the pictures, to look at; without --judge part 5 is left out)
+//   (--tryout: another seed and few pairs; --sheet DIR: the pictures, to look at; without --judge part 5 is left out;
+//   --before FILE: an earlier parts/morph-engine.js, which part 7 holds this one against)
 //
 // WHAT IS ASKED. papers/tvf.md says a morph is what the format is for: two drawings of the same leaf count blend by
 // plain arithmetic, with nothing to match up first. SVG has no such rule. The browser blends two paths only when their
@@ -82,6 +83,26 @@
 // RUN 2 (the same day, Tom: "yes, merge 187 when green and fix the jump"). Each handle's say is now its length. No pair
 // jumps, by more than 0.2%. The way between is what it was, and so is the verdict: called better than flubber 37% of the
 // time (it was 32%) and than GSAP 56% (it was 50%), neither change more than chance can make.
+// RUN 3 (the same day, Tom: "yes" to better morphs for shapes with corners). In the editor's own morph the corners are now
+// matched along the two outlines, and an edge is split opposite the other drawing's corner, where before the longest edges
+// were split wherever they were. It was made on 83 other pairs from the same sets, no drawing of them in these, and by
+// looking at frames; the judge was not asked. The same 120 pairs, and part 7 is new: this morph against the one before it
+// (parts/morph-engine.js of 476538c), and against flubber with its points at most 3 apart, the fairer one by part 6.
+//   WHAT IS EXPECTED (written before the run). i. Pairs with corners that lie over themselves fall from 40% to about 10%,
+//   under flubber's 20%, and smooth ones from 8% to under 3%. j. One drawing saved again is off by under 1% halfway, both
+//   kinds, median (it was 2.6% and 4.7%), nearer than flubber or the leaves; with the same commands still 0.00%, and still
+//   no jumps. k. Called better than the morph before it 70% of the time for pairs with corners, a little over half for
+//   smooth ones. l. Called better than flubber as it comes 60% of the time with corners (it was 43%) and 40% for smooth
+//   ones (31%); than flubber at 3 apart about 50% with corners, under 40% for smooth ones. m. Set up in 3 to 8 ms, up from
+//   under 1, and a frame costs what it did.
+//   WHAT COUNTS as better: the judge's 95% range in k, with corners, all above 50%; the fall in i more than chance; and
+//   nothing in j worse than it was.
+//   WHAT HAPPENED. It is better by that rule. i mostly held: 40% to 15%, not 10%, and 8% to 2%; it is under flubber's 20%,
+//   but by no more than chance can make. j held (0.32% and 0.36%; 0.00%; no jump over 0.2%). k and l were too low: better
+//   than the morph before it 88% of the time with corners and 89% smooth; than flubber as it comes 81% and 80%; than flubber
+//   at 3 apart 66% and 55%, where only the first is more than chance can make; than GSAP 86% and 93%. m held (3.6 ms; a
+//   frame costs about what it did, set beside flubber's, the machine being half as fast this time).
+//   Not asked: the corners' morph against the leaves, side by side.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -95,6 +116,7 @@ import { chromium } from 'playwright';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const TRY = process.argv.includes('--tryout'), SEED = +arg('seed', TRY ? 99 : 1), LIB = arg('lib', ''), JUDGE = arg('judge', ''), CACHE = arg('cache', join(tmpdir(), 'tvf-blending')), OUT = arg('out', null), SHEET = arg('sheet', null);
+const BEFORE = arg('before', null);
 const PAIRS = +arg('pairs', TRY ? 12 : 60), JUDGED = +arg('judged', TRY ? 2 : 40), AT_ONCE = +arg('at-once', 8), N = 128, SIZE = 420, BOX = 480;
 const load = f => { const box = { module: { exports: {} }, Float64Array, Math, console }; vm.runInNewContext(readFileSync(join(ROOT, f), 'utf8'), box); return box.module.exports; };
 const { tvf } = load('tvf-core.js'), { parseTvfText } = load('tvf-reader.js');
@@ -215,7 +237,7 @@ const onPage = (jobs, ts, only) => page.evaluate(([jobs, ts, only]) => { gsap.re
         const at = t => { an.currentTime = 1000 * t; return getComputedStyle(q).getPropertyValue('d').replace(/^path\("|"\)$/g, ''); }, ends = [at(0), at(1)]; one.svg = ends.includes(at(.4)) ? null : ts.map(at); an.cancel();
         out.push(one);
     } return out; }, [jobs, ts, only]);
-const inEditor = (jobs, ts) => ed.evaluate(([jobs, ts]) => jobs.map(([a, b, la, lb]) => {
+const inEditor = (jobs, ts, page = ed) => page.evaluate(([jobs, ts]) => jobs.map(([a, b, la, lb]) => {
     const C = L => { const m = L.map(v => v.reduce((s, x) => s + x, 0) / v.length); return new tvf.Shape(Float64Array.from(L[0], v => v - m[0]), Float64Array.from(L[1], v => v - m[1])); };
     const plan = morphAlignPlan(C(la), C(lb)), B = morphApplyPlan(new tvf.Shape(Float64Array.from(lb[0]), Float64Array.from(lb[1])), plan);
     const run = { keys: morphExactKeys([a, b].map(o => ({ _lazy: { x: o.x, y: o.y, ctrl: o.c, smooth: null, round: null, open: false } })), true, true) }; run.curved = morphExactCurved(run.keys);
@@ -316,6 +338,19 @@ if (JUDGE || SHEET) {
     say('  c. the two ends of a TVF morph, lined up and written as SVG paths of 960 points, played by the browser alone: farthest its halfway frame is from TVF\'s own, all ' + pairs.length + ' pairs: ' + pct(Math.max(...own.map((d, i) => { const P = flat(d), Q = F[i].leaves[5].P; return apart(P, Q); })), 3));
     const all = pairs.map(p => [p.a, p.b]), tick = [1e-6, 1 - 1e-6], step = {}; for (const [arm, f] of [['gsap', await morphs(all, tick, 'gsap')], ['exact', await morphs(all, tick)]]) step[arm] = pairs.map((p, i) => Math.max(...[p.a, p.b].map((o, k) => apart(f[i][arm][k].P, flat(pathOf(o))))));
     say('  d. pairs whose outline jumps by more than 0.5% of its size in the first or the last millionth of the way: ' + Object.entries(step).map(([k, v]) => `${NAME[k]} ${v.filter(x => x > .005).length} of ${v.length}, the farthest ${pct(Math.max(...v), 1)}`).join('; '));
+}
+
+// 7. the corners' morph as it is, against the one before it and against flubber at its finer setting (RUN 3)
+if (BEFORE) {
+    const old = await browser.newPage(); await old.route('**/parts/morph-engine.js', r => r.fulfill({ contentType: 'text/javascript', body: readFileSync(BEFORE, 'utf8') })); await old.goto(base + 'draw.html', { waitUntil: 'load' }); await old.waitForFunction(() => window.__blend); await old.evaluate(() => Object.assign(window, window.__blend));
+    const T = TS.slice(1, -1), all = pairs.map(p => [p.a, p.b, leavesOf(p.a), leavesOf(p.b)]), was = (await inEditor(all, T, old)).map(f => Math.max(...f.exact.map(d => cover(flat(d)).over))), now = F.map(f => Math.max(...f.exact.slice(1, -1).map(x => cover(x.P).over)));
+    say('\n7. THE MORPH THAT KEEPS CORNERS, AGAINST THE ONE BEFORE IT');
+    for (const s of SETS) { const I = pairs.map((_, i) => i).filter(i => pairs[i].set === s), [v, lo, hi] = spread(I.map(i => +(now[i] > .01) - +(was[i] > .01))); say(`  over itself, ${s}: ${pct(mean(I.map(i => +(was[i] > .01))))} before, ${pct(mean(I.map(i => +(now[i] > .01))))} now, ${v} points (95%: ${lo} to ${hi})`); }
+    if (judge) {
+        const at = J.map(p => pairs.indexOf(p)), B = (await inEditor(at.map(i => all[i]), SIX, old)).map(f => f.exact), G = await page.evaluate(([J, ts]) => J.map(([a, b]) => ts.map(flubber.interpolate(a, b, { maxSegmentLength: 3 }))), [J.map(p => [p.a, p.b].map(pathOf)), SIX]);
+        const asks = await judge(J.flatMap((p, i) => [['before', B[i]], ['fine', G[i]]].map(([b, X]) => ({ p, a: 'exact', b, A: seven[i].exact.map(f => f.d), B: X }))));
+        for (const [b, name] of [['before', 'the morph before it'], ['fine', 'flubber, points at most 3 apart']]) say(`  called better than ${name}: ` + [...SETS, 'all'].map(set => { const [v, lo, hi] = spread(J.filter(p => set === 'all' || p.set === set).map(p => mean(asks.filter(q => q.p === p && q.b === b).map(q => q.won)))); return `${set} ${v}% (95%: ${lo} to ${hi})`; }).join(', '));
+    }
 }
 await browser.close(); srv.close();
 if (OUT) writeFileSync(OUT, lines.join('\n') + '\n');

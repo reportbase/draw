@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a tenth time: the drawing tool's own morph of shapes that keep their corners now matches the corners first, and was run again on the same 120 pairs (§5.1, "Two drawings blended, measured"). It was called worse than flubber's and is now called better. The format is unchanged.*
+
 *Revised 25 December 2026, a ninth time: blending two drawings, run against SVG for the first time, on 120 pairs of real icons (§5.1, "Two drawings blended, measured"). The browser alone blended none of them. Lined up first, the leaves did better than GSAP's MorphSVG and as well as flubber. Not lined up they are no good, which §5.1 did not say and now does. The format is unchanged.*
 
 *Revised 25 December 2026, an eighth time: what a reader does when a file has miscounted its own values (§2.1, "When the count is wrong"). Rows that agree with each other are believed over the header, and rows that do not are refused. The readers used to refuse some of these files and drop values from the others. A file whose count is right means what it did.*
@@ -1070,13 +1072,14 @@ Because a TVF file is a band byte and a coefficient array — the discrete coord
 | flubber, its points closer | 100%, 100% | | | 63%, 34% |
 | GSAP MorphSVG | 100%, 100% | 12%, 32% | 4.3%, 7.8% | 88%, 73% |
 | TVF, 128 leaves | 100%, 100% | 0%, 18% | 0.9%, 3.1% | |
+| Corners kept (§2.9), the drawing tool's own morph | 100%, 100% | 2%, 15% | 0.3%, 0.4% | not asked |
 
 - **SVG by itself does not blend two drawings.** The browser needs the two paths to have the same commands, one for one. Where they do, one drawing and the same drawing stretched, it is exact, and the leaves are not: 0.9% off on smooth outlines and 2.8% with corners, since evenly placed leaves slide along an outline when it is stretched.
 - **The leaves are level with flubber.** They were called better far more often than flubber as it comes, but that was flubber's setting: it spaces its points widely, and its edges came out a little rough. With its points closer the judge was even (48%, 95% interval 39 to 57), taking the leaves a little more often on smooth pairs and less often where there are corners. The two do nearly the same thing.
 - **They do better than GSAP's MorphSVG** as it comes, on both kinds.
 - **Several drawings mix to one answer.** Three outlines in equal parts come to the same shape in whatever order they are mixed. The libraries take two at a time, and mixed in two orders they came out 2 to 6% (flubber) and 10 to 14% (GSAP) of the size apart.
 - **A morph needs no code to play.** Two outlines read as TVF, lined up, and written out as SVG paths with the same number of points are blended by the browser alone, and its frames are TVF's to 0.003% of the size. The same leaves are 3 to 4 times as long as text as the drawing's own path.
-- **Corners kept as structure (§2.9) blend less well so far.** The drawing tool's own morph of such shapes was called worse than flubber's (better 37% of the time) and level with GSAP's (56%). The test found a fault in it, since mended: in 65 of the 120 pairs the outline jumped as the morph started or stopped, by up to a tenth of its size. The figures here are from after.
+- **Corners kept as structure (§2.9) blend well once they are matched.** This is the drawing tool's own morph, which blends corners and curve handles instead of leaves. At first it was called worse than flubber's (better 37% of the time): where one shape had fewer corners it was given more wherever its edges were longest, and corners were paired by counting round. Now the two outlines are matched along their lengths first, by where each place is and which way the line heads there, and an edge gets a corner only opposite one of the other shape's. On the same pairs it is called better than the morph before it 88% of the time (95% interval 81 to 94), than flubber as it comes 81% (72 to 88), than flubber with its points closer 61% (51 to 70) and than MorphSVG 89% (83 to 95). A drawing saved again by another program comes out nearer the true halfway outline than with any of the others. It was not held against the leaves side by side. And it is a gain of the matching, not of the format: it works on corners and curves as SVG has them.
 
 Limits: stills side by side, not motion; one language model as the judge; the libraries as they come, but for the one setting; one outline at a time, without holes; and smooth outlines, which suit TVF best, are rare in these sets, 136 usable against 3,119 with corners.
 
@@ -1684,7 +1687,8 @@ inner wall).
   SVG paths, flubber and GSAP's MorphSVG (§5.1).
 - **Result:** the browser alone blends none of them. The leaves, lined up first, do
   better than MorphSVG and as well as flubber, and mix several drawings to one answer in any
-  order. Not lined up they are no good.
+  order. Not lined up they are no good. The drawing tool's morph that keeps corners, once it
+  matched them along the outlines, did better than either library; that owes nothing to leaves.
 - **Not done:** a person's judgement; a morph seen moving; outlines with holes.
 
 **Photographs, 24 December 2026:**
