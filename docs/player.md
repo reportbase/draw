@@ -31,7 +31,7 @@ stop, `ctl.stop` says which it waits at, `opts.onstop` is told. `examples/` hold
 `npm run examples -- id …` writes some): after changing an example, the scene link or the `.tvfs` writer, run it,
 or `npm test` fails. The smoke test checks the player poses gallery scenes as the editor does
 (`__box.morphPoses(t)`) to the keys' rounding, and that those files are what the editor writes now.
-The format is specified in `papers/tvf.md` §2.10 (version 1; the player refuses another `v` and ignores fields it
+The format is specified in `papers/tvf.md` §2.10 (versions 1 to 3; the player refuses another `v` and ignores fields it
 does not know). The player reconstructs leaves by `TVF_CORE.reconstructFFT` when their count is a power of two
 and keeps each still's outline as a Path2D, rebuilt only when its sample count changes; `npm run measure`
 (`tools/measure-player.mjs`) times every example on an emulated phone (390 × 844 at DPR 3, CPU 1×, 4×, 6×),
@@ -82,7 +82,7 @@ that ignores them draws the scene as before:
   its map, is one key and a morph's `xform` ({o, t, v: [tx, ty, θ, sx, sh, sy] per key, e, c}, the map split as a
   turn times an upper triangle so a turn keeps its size between keys, taken about the outline's middle `o` so a
   shape that only turns has no translation to key), the parts read from Lottie's matrices
-  (`relOf`, `partsOf`), which needs the scene's version 2 (the player reads 1 and 2; `xformPose`, `fillOf`, the
+  (`relOf`, `partsOf`), which needs the scene's version 2 (the player reads 1 to 3; `xformPose`, `fillOf`, the
   line width by √|det|). A CURVE OF ITS OWN: every stretch between kept frames (`keyframes`) is straight, or a
   cubic Bézier ease fitted to the frames between (`fitBezier`: x1, x2 on a grid, y1, y2 by least squares, on two
   dozen frames, every frame then checked), or split; the engine's `morphEase` takes `[x1, y1, x2, y2]` arrays

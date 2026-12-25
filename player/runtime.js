@@ -21,7 +21,7 @@
 //   <canvas data-tvfs="scene.tvfs">    played when the page loads (TVFPlayer.attach() does it again)
 
 const PLAYER_VERSION = 1,
-    PLAYER_SCENE_VERSION = 2; // the newest .tvfs version it reads (papers/tvf.md §2.10); version 2 adds a morph's xform
+    PLAYER_SCENE_VERSION = 3; // the newest .tvfs version it reads (papers/tvf.md §2.10); version 2 adds a morph's xform, 3 the keys' holes
 const num = (v, d) => Number.isFinite(+v) ? +v : d;
 const arrOf = v => typeof v === 'string' ? Float64Array.from(_b64f32(v) || []) : Float64Array.from(v || []);
 
@@ -77,7 +77,6 @@ function loadScene(d) {
             keys,
             exact,
             open: exact && !!m.open, // DRAWING A LINE ON: a line
-            holes: exact && keys.length === 1 ? morphHolesLoad(m.holes) : null, // a label's counters, carried by its pose
             curved: exact ? morphExactCurved(keys) : undefined,
             sp: { fill: m.fill || null, stroke: m.stroke || null, lineWidth: num(m.width, 0), strokeOpacity: num(m.strokeOpacity, 1), page: m.widthUnit === 'page' },
             inPlace: m.inPlace !== false,
@@ -89,6 +88,8 @@ function loadScene(d) {
         };
         if (!keys.length || keys.some(k => k.x.length !== keys[0].x.length || k.y.length !== keys[0].x.length))
             throw new Error('a morph whose keys do not agree');
+        if (exact && !morphHolesTake(keys, m.keys, m.holes)) // HOLES THAT MORPH
+            throw new Error('a morph whose keys\' holes do not agree');
         morphRestoreOwn(run, Object.assign({}, m.own || {}, { onto: null }));
         run.touch = touchOf(m.touch, run); // PHYSICS YOU CAN TOUCH
         run.xform = keys.length === 1 ? xformOf(m.xform) : null; // ONE SHAPE, MOVED
@@ -221,23 +222,18 @@ function xformPose(run, P, t) {
         k = Math.sqrt(Math.abs(a * d - b * c)),
         [ox, oy] = run.xform.o,
         ex = ox + tx - (a * ox + c * oy), // the map as x' = a·x + c·y + ex
-        ey = oy + ty - (b * ox + d * oy),
-        n = P.x.length,
-        X = new Float64Array(n),
-        Y = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-        X[i] = a * P.x[i] + c * P.y[i] + ex;
-        Y[i] = b * P.x[i] + d * P.y[i] + ey;
-    }
-    const out = { x: X, y: Y, wk: k };
-    if (P.r)
-        out.r = Float64Array.from(P.r, v => v * k);
-    if (P.c)
-        out.c = P.c.map(e => e ? [a * e[0] + c * e[1] + ex, b * e[0] + d * e[1] + ey, a * e[2] + c * e[3] + ex, b * e[2] + d * e[3] + ey] : e);
-    for (const key of Object.keys(P))
-        if (!(key in out))
-            out[key] = P[key];
-    return out;
+        ey = oy + ty - (b * ox + d * oy);
+    return Object.assign(mapPose(P, (x, y) => [a * x + c * y + ex, b * x + d * y + ey], k), { wk: k });
+}
+// a pose moved by a map, another pose: an exact one with its handles, roundings (sized by k) and holes
+function mapPose(P, at, k) {
+    if (P.r && P.c)
+        return Object.assign({}, P, exactCarry(exactKeyCopy(P), at, k));
+    const X = new Float64Array(P.x.length),
+        Y = new Float64Array(P.x.length);
+    for (let i = 0; i < X.length; i++)
+        [X[i], Y[i]] = at(P.x[i], P.y[i]);
+    return Object.assign({}, P, { x: X, y: Y });
 }
 // a morph's fill at t: its keys' colours, its transform's, or the one it was given
 function fillOf(run, t) {
@@ -353,15 +349,16 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
         X = C.x;
         Y = C.y;
     }
-    const n = X.length,
-        pts = [];
-    for (let i = 0; i < n; i++)
-        pts.push({ x: V.px(X[i]), y: V.py(Y[i]) });
-    if (!open)
-        pts.push(pts[0]);
+    const rings = [{ x: X, y: Y }, ...(run.exact ? morphHoleRingsAt(run, P) : [])].map(R => { // the outline, then each hole
+        const pts = Array.from(R.x, (x, i) => ({ x: V.px(x), y: V.py(R.y[i]) }));
+        if (!open)
+            pts.push(pts[0]);
+        return pts;
+    });
     let L = 0;
-    for (let i = 1; i < pts.length; i++)
-        L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    for (const pts of rings)
+        for (let i = 1; i < pts.length; i++)
+            L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     const fillCol = !open && fill && fill.color ? fill : null,
         ff = morphDrawFill(f),
         hasLine = sp.lineWidth > 0 && (!!sp.stroke || !fillCol),
@@ -370,13 +367,10 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
     ctx.save();
     if (fillCol && ff > 0) {
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < n; i++)
-            ctx.lineTo(pts[i].x, pts[i].y);
-        ctx.closePath();
-        if (run.exact)
-            for (const h of morphHolesAt(run, P) || [])
-                traceRing(ctx, V, { x: h.x, y: h.y, r: null, smooth: h.smooth, ctrl: h.ctrl }, false);
+        for (const pts of rings) {
+            pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+            ctx.closePath();
+        }
         ctx.fillStyle = rgba(fillCol, fade * ff);
         ctx.fill('evenodd');
     }
@@ -387,22 +381,30 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        let left = f * L;
-        for (let i = 1; i < pts.length && left > 0; i++) {
-            const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-            if (d <= left) {
-                ctx.lineTo(pts[i].x, pts[i].y);
-                left -= d;
-            } else {
-                const u = left / d;
-                ctx.lineTo(pts[i - 1].x + u * (pts[i].x - pts[i - 1].x), pts[i - 1].y + u * (pts[i].y - pts[i - 1].y));
-                left = 0;
+        for (const pts of rings) { // each from its own start
+            ctx.moveTo(pts[0].x, pts[0].y);
+            let left = f * L;
+            for (let i = 1; i < pts.length && left > 0; i++) {
+                const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+                if (d <= left) {
+                    ctx.lineTo(pts[i].x, pts[i].y);
+                    left -= d;
+                } else {
+                    const u = left / d;
+                    ctx.lineTo(pts[i - 1].x + u * (pts[i].x - pts[i - 1].x), pts[i - 1].y + u * (pts[i].y - pts[i - 1].y));
+                    left = 0;
+                }
             }
         }
         ctx.stroke();
     }
     ctx.restore();
+}
+// an exact pose, and its holes
+function traceHoled(ctx, V, run, P) {
+    traceExactPose(ctx, V, P, run.open);
+    for (const h of morphHolesAt(run, P) || [])
+        traceRing(ctx, V, { x: h.x, y: h.y, r: null, smooth: null, ctrl: h.ctrl }, false);
 }
 function traceRing(ctx, V, q, open) {
     const D = exactDense(q.x, q.y, q.r, open, q.smooth, q.ctrl);
@@ -454,7 +456,7 @@ function drawTrails(ctx, S, V, t) {
                 const P = poseOf(run, u);
                 ctx.beginPath();
                 if (run.exact)
-                    traceExactPose(ctx, V, P, run.open);
+                    traceHoled(ctx, V, run, P);
                 else
                     traceLeaves(ctx, V, P.x, P.y);
                 if (fillCol) {
@@ -613,11 +615,9 @@ function drawScene(ctx, S, t, w, h, lit) {
             drawOn(ctx, V, run, P, f, fade, fill);
             continue;
         }
-        if (run.exact) {
-            traceExactPose(ctx, V, P, run.open);
-            for (const h of morphHolesAt(run, P) || []) // HOLES THAT RIDE A STILL
-                traceRing(ctx, V, { x: h.x, y: h.y, r: null, smooth: h.smooth, ctrl: h.ctrl }, false);
-        } else
+        if (run.exact)
+            traceHoled(ctx, V, run, P);
+        else
             traceLeaves(ctx, V, P.x, P.y);
         paint(ctx, fill, run.sp.stroke, run.sp.lineWidth * (run.sp.page ? V.k * (P.wk || 1) : 1), run.sp.strokeOpacity, fade, run.open);
     }
@@ -683,11 +683,9 @@ function rulesOf(v, S) {
 // the canvas's pixel under the morph's drawn pose: its fill, or within a finger's width of its line
 function hitRun(ctx, V, run, P, x, y, slack) {
     const path = new Path2D();
-    if (run.exact) {
-        traceExactPose(path, V, P, run.open);
-        for (const h of morphHolesAt(run, P) || [])
-            traceRing(path, V, { x: h.x, y: h.y, r: null, smooth: h.smooth, ctrl: h.ctrl }, false);
-    } else
+    if (run.exact)
+        traceHoled(path, V, run, P);
+    else
         traceLeaves(path, V, P.x, P.y);
     if (!run.open && ctx.isPointInPath(path, x, y, 'evenodd'))
         return true;
@@ -774,9 +772,6 @@ function touchMapped(run, P) {
             maps.push(r.touch);
     if (!maps.length)
         return P;
-    const X = Float64Array.from(P.x),
-        Y = Float64Array.from(P.y),
-        C = P.c ? P.c.map(e => e ? e.slice() : e) : null;
     const go = (T, x, y) => {
         const c = Math.cos(T.th),
             s = Math.sin(T.th),
@@ -784,17 +779,7 @@ function touchMapped(run, P) {
             dy = y - T.cy;
         return [T.cx + c * dx - s * dy + T.ox, T.cy + s * dx + c * dy + T.oy];
     };
-    for (const T of maps) {
-        for (let i = 0; i < X.length; i++)
-            [X[i], Y[i]] = go(T, X[i], Y[i]);
-        if (C)
-            for (const e of C)
-                if (e) {
-                    [e[0], e[1]] = go(T, e[0], e[1]);
-                    [e[2], e[3]] = go(T, e[2], e[3]);
-                }
-    }
-    return P.c ? { x: X, y: Y, r: P.r, c: C } : { x: X, y: Y };
+    return mapPose(P, (x, y) => maps.reduce((p, T) => go(T, p[0], p[1]), [x, y]));
 }
 // a pose's box (dense for an exact one, so a curve's bulge counts)
 function boxOf(run, P) {

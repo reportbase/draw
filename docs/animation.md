@@ -200,13 +200,12 @@ tvf.js (every gallery does) and reads no leaves itself.
 ## Vector text
 
   - **Vector text** (29 Oct 2026, Tom: "Tvf would be good for vector text effects and morphs", then "Proceed"): the
-animated gallery's `text` section (`word-morph`, `word-draw`, `word-pop`, copied to `embedded.html` with the rest).
+animated gallery's `text` section (`word-morph`, `word-holes`, `word-draw`, `word-pop`, copied to `embedded.html` with the rest).
 SUNSET into ZENITH is six exact morphs of three keys (word, word, back) turning a beat apart (`phase`); letters
-without counters, since a hole rides one key and does not morph, so a letter with one would fade where the other
-word has none. Their outlines are baked as plain paths (`GLYPH_WORDS`; `node tools/glyph-rings.mjs SUNSET ZENITH`
+without counters. `word-holes` (25 Dec 2026) is OPEN into DOOR, whose letters have them (HOLES THAT MORPH, below). Their outlines are baked as plain paths (`GLYPH_WORDS`; `node tools/glyph-rings.mjs SUNSET ZENITH`
 traces them with the editor's own `__sceneTextRings`, a hook added for it, and the repo served on :8792), so
 the examples need no font. `word-draw` is ordinary SVG `<text>` traced when the scene opens, drawn on letter by
-letter; `word-pop` six letters each with a `pop`; their `.tvfs` are in `player/examples/` (`npm run examples`). Not done: a morph of letters with different numbers of counters.
+letter; `word-pop` six letters each with a `pop`; their `.tvfs` are in `player/examples/` (`npm run examples`).
 
 ## An explainer's beats, a shape from a formula, ins and outs, labels and text
 
@@ -238,10 +237,35 @@ the next at each key's time (its `times`, or evenly over its clip), each part of
 TEXT IN A SCENE (28 Oct 2026): a scene link's (or a made scene's) `<text>` is traced into glyph rings
 (`sceneTextOut`, `sceneTextRings`) and comes in as exact shapes, one per outer ring with its holes, yet counts
 as one shape number (`sceneLabelsIn`: its other parts go after the last shape); a morph on it is made once a
-part, a draw-on clip staggered across them, a camera fit taking them all (`sceneLabelMorphs`). HOLES THAT
-RIDE A STILL: a one-key exact morph keeps its key's holes (`run.holes`), carried to each pose by the affine
-map that best takes the key's corners to the pose's (`morphAffineOf`, `morphHolesAt`); saved, in the `.tvfs`
-(`holes`), drawn by the player, and written in the SVG export as keyhole bridges under `fill-rule="evenodd"`.
+part, a draw-on clip staggered across them, a camera fit taking them all (`sceneLabelMorphs`).
+
+## Holes that morph
+
+25 Dec 2026 (Tom: "Work on holes next"). Until then a shape with holes could go live only alone; two of them morphed
+as leaves, with no holes. Now each key of an exact morph carries its own (`key.h = [{x, y, r, c, o}, …]`): hole i
+of one key is hole i of every other, with as many corners, and `o` says how open it is, 1 as drawn and 0 shut to a
+point (`HOLE_SEEN` is the least that is drawn). A pose is such a key too, so an edit, a kept pose or a new key has the
+holes it was drawn with, and whatever moves the outline moves them (`exactCarry`).
+- **Which hole goes to which** (`morphHolesPair`): the outlines are paired first, corner by corner. A hole's place
+  in one outline is then carried to the next by mean value coordinates (Floater 2003, `exactPlaceIn`), and it goes to
+  the hole nearest that place and nearest its size. Nearest pairs first, then partners are traded while that
+  shortens the whole. One too far from any is left alone.
+- **A hole left alone** shuts at that place, or at the nearest that keeps it inside the outline and off the other
+  holes on the way. It is shut in the shape it has, carried by the outline's own affine map (`morphAffineOf`).
+- **On the way** the corners and curves blend as the outline's do; how open blends between a key and the next
+  only, never past open or shut, whatever the ease.
+- **Written** in the `.tvfs` as the keys' `h`, which makes the scene version 3 (a player from before would fill the holes
+  in; it refuses instead). A one-key morph writes `holes` as it always did. The SVG export gives each hole a path of its
+  own in every frame, under `fill-rule="evenodd"`; the keyhole bridges it used to cut to them, which showed
+  as lines where a shape had a stroke, are gone.
+
+Measured on 600 pairs drawn at random from 1,592 icons of two open sets (Material Design
+Icons and Material Symbols), 386 of them with holes (three pairs in
+four with holes at both ends, the rest at one): at nine times on the way, the share of the shape where a hole lies
+outside the outline or over another hole. Six pairs had one of two icons whose own holes overlap before any morph.
+Of the other 594 the worst moment was under 0.1% in 547, at most 1% in 578, and 4.9% at the most. Making the keys took
+6 ms for the middle pair and 141 ms for the slowest. What still goes wrong is holes that cross each other on the way, as when a row
+of them becomes a column. The script and the icons are not kept here.
 
 ## The animation's bar and strip
 

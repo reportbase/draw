@@ -1097,7 +1097,8 @@
                     if (it.K) {
                         const run = it.run,
                             K = it.K,
-                            d = it.exact ? exactSvgD(BX(K.x), BY(K.y), hasRound(K.r) ? Array.from(K.r, r => r * sc) : null, false, null, ctrlMapped(hasCtrl(K.c) ? K.c : null, M)) : fitD(outs[i]);
+                            d = it.exact ? [K, ...(K.h || []).filter(h => h.o > 0)] // a shut hole is not written: it is found again when the link is opened
+                                .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, false, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M))).join(' ') : fitD(outs[i]);
                         const C = run.cols && run.cols[it.k],
                             fill = C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill;
                         return '<path d="' + d + '" ' + styleOf(run.sp, fill, false) + ' fill-rule="evenodd"/>';

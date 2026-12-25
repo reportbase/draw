@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, an eleventh time: scenes gain version 3 (§2.10, "Holes that morph"). A morph's keys may each have holes, which go from one key's to the next's, or open from a point and shut to one. The drawing tool writes it only for a scene that has them, and a file of version 1 or 2 means what it did.*
+
 *Revised 25 December 2026, a tenth time: the drawing tool's own morph of shapes that keep their corners now matches the corners first, and was run again on the same 120 pairs (§5.1, "Two drawings blended, measured"). It was called worse than flubber's and is now called better. The format is unchanged.*
 
 *Revised 25 December 2026, a ninth time: blending two drawings, run against SVG for the first time, on 120 pairs of real icons (§5.1, "Two drawings blended, measured"). The browser alone blended none of them. Lined up first, the leaves did better than GSAP's MorphSVG and as well as flubber. Not lined up they are no good, which §5.1 did not say and now does. The format is unchanged.*
@@ -726,8 +728,9 @@ to within 10⁻⁶ of the scene's size, because its engine is the tool's own cod
 A scene is one JSON object, UTF-8, extension `.tvfs`, media type
 `application/json`.
 
-**Versions.** `format` is `"tvf-scene"` and `v` is `1` or `2`; version 2 (29 Oct 2026) adds a morph's `xform`
-(below), and a writer writes `2` only when a morph has one. A reader:
+**Versions.** `format` is `"tvf-scene"` and `v` is `1`, `2` or `3`; version 2 (29 Oct 2026) adds a morph's `xform`
+(below), version 3 (25 Dec 2026) the holes of a morph's keys (`h`, below), and a writer writes the least that
+covers what the scene has. A reader:
 - refuses a document whose `v` it does not know (a larger `v` is a change a
   version-1 reader would get wrong);
 - ignores fields it does not know (a writer may add fields within a version,
@@ -741,7 +744,7 @@ by ignoring what is new.
 
 | Field | Value | Default |
 |---|---|---|
-| `format`, `v` | `"tvf-scene"`, `1` or `2` | required |
+| `format`, `v` | `"tvf-scene"`, `1`, `2` or `3` | required |
 | `name` | the scene's name | `"scene"` |
 | `loop` | the loop's length in seconds, > 0 | 4 |
 | `ease` | the ease between keys: `""` (linear), `inout`, `in`, `out`, `anticipate`, `overshoot`, `elastic` | `""` |
@@ -782,7 +785,7 @@ or null, `width` (the line's width in screen pixels, 0 for none) and
 
 | Field | Value |
 |---|---|
-| `keys` | at least one. Leaves `{x, y}`, all with one N; or, with `exact: true`, corners `{x, y, r, c}` (radius and cubic per corner and edge), all with one corner count |
+| `keys` | at least one. Leaves `{x, y}`, all with one N; or, with `exact: true`, corners `{x, y, r, c}` (radius and cubic per corner and edge), all with one corner count, and `h`, the key's holes (version 3, below) |
 | `exact`, `open` | exact corners, not leaves; `open`: a line (exact only) |
 | `holes` | holes of a one-key exact morph: rings `{x, y, smooth, ctrl}` in the key's frame, moved with it |
 | `fill`, `stroke`, `width`, `strokeOpacity` | as for a still; `fill` is the colour at the loop's start when the keys' colours differ (`own.cols`) |
@@ -873,6 +876,16 @@ in linear light `[r, g, b, a]`. The parts blend straight between keys along the 
 before the first key and after the last; a turn split out this way keeps a shape's size through the middle of
 a stretch, which two matrices blended entry by entry do not. Radii and a `page` line width scale with the
 map's size, √|det|. A version-1 reader would draw such a morph still, which is why it is version 2.
+
+**Holes that morph** (`h`, version 3). An exact morph of several keys gives every key the same list of holes, each
+`{x, y, smooth, ctrl, o}`: a ring as a still's holes are, and how open it is, `o`, from 0 to 1, 1 if absent.
+Hole i of one key is hole i of every other, with as many corners; a reader refuses keys that do not agree. A pose
+blends each hole's corners and cubics as it does the outline's, then draws the hole scaled by its openness about its
+middle (the average of the points of its outline, by length), so a hole that a key does not have is given there with `o: 0`, and opens from a point or shuts
+to one. The openness blends between a key and the next along the stretch's ease, kept within 0 and 1, and with
+three keys or more, unless `straight`, by f²(3 − 2f). Holes are filled by the even-odd rule. They carry
+no radii: a rounded corner is written as its curve. A version-2 reader would fill the holes in, which is why this is
+version 3. A morph of one key keeps its `holes`, which any version may have.
 
 **Touch.** A morph with `touch` can be taken: held, it stays posed where it
 was taken (its own clock stopped there) and goes with the hand; let go, it

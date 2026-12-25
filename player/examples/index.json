@@ -65,9 +65,10 @@
   {
    "id": "text",
    "title": "vector text",
-   "note": "Text as shapes: a word is its letters' outlines, so it can be drawn on, popped in or morphed like anything else. SVG text in a scene is traced when the scene opens, so no font is needed to play it; a morph between two words wants letters of the same kind (no counters, or the same number of them), since a hole rides one key and does not morph.",
+   "note": "Text as shapes: a word is its letters' outlines, so it can be drawn on, popped in or morphed like anything else. SVG text in a scene is traced when the scene opens, so no font is needed to play it; a letter's holes morph with it, and one the other letter lacks opens from a point or shuts to one.",
    "ids": [
     "word-morph",
+    "word-holes",
     "word-draw",
     "word-pop"
    ]
@@ -495,6 +496,15 @@
     "phase"
    ]
   },
+  "word-holes": {
+   "name": "holes into holes",
+   "note": "OPEN and DOOR. The holes of the O and the P go over to the holes of the D and the O that they become, each found by its place in the letter; the E and the N have none, so the O and the R they turn into open theirs from a point, and shut them again on the way back. A letter is still one shape of corners and curves, holes and all.",
+   "tags": [
+    "letters",
+    "morph",
+    "holes"
+   ]
+  },
   "word-draw": {
    "name": "written, then filled",
    "note": "A word set in the scene as ordinary SVG text. The editor traces it into letter shapes, so no font travels with the scene, and a draw-on clip takes the letters in turn, each outlined as a pen would go and filled as it ends.",
@@ -557,6 +567,7 @@
   "bridge": 224882,
   "word-morph": 17765,
   "word-draw": 12456,
-  "word-pop": 5412
+  "word-pop": 5412,
+  "word-holes": 40380
  }
 }
