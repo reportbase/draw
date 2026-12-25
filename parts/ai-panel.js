@@ -883,7 +883,7 @@
                     refLength: 0,
                     source: sp.source,
                     dirty: false,
-                    fill: sp.fill ? { color: sp.fill.color, opacity: sp.fill.opacity } : null,
+                    fill: fillCopy(sp.fill),
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null,
@@ -969,7 +969,7 @@
                         refLength: 0,
                         source: 'svg',
                         dirty: false,
-                        fill: sh.fill,
+                        fill: fillCopy(sh.fill, Mw),
                         stroke: sh.stroke,
                         fileTag,
                         gname: sh.name || null

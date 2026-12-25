@@ -151,8 +151,8 @@ T.current = 'open curves saved';
 }
 
 /* A BIG DRAWING OPENS EXACT TOO (25 Dec 2026, Tom: "Work on the 150-shape limit next"). Past 150 shapes a file used to
-   open as leaves. One of 204: all of them exact, what the file hides left out, what a gradient fills kept as its outline,
-   a colour's own see-through kept, no outline of the editor's own on a shape that has only a fill; a loop of one curve
+   open as leaves. One of 204: all of them exact, what the file hides left out, what a gradient of one stop fills in
+   that stop's colour, a colour's own see-through kept, no outline of the editor's own on a shape that has only a fill; a loop of one curve
    comes through an undo; the autosave gives the same drawing back, and so does the .tvf. Then a file of leaves whose
    shapes have different numbers of them, which was refused. */
 T.current = 'a big drawing';
@@ -175,7 +175,7 @@ T.current = 'a big drawing';
     await sp.waitForTimeout(1500);
     const now = await save(), B = blocksOf(now), svg = await get('bExportSvg'), P = svg.match(/<path [^>]*>/g) || [];
     if (B.length !== 204 || B.some(b => !b.startsWith('TVF 0 1 2') || b.split('\n').some(isRow))) throw new Error(`of 204 shapes, ${B.length} were saved, ${B.filter(b => b.startsWith('TVF 0 ')).length} by their corners`);
-    if (!/#meta fillOpacity:0?\.40*\b/.test(B[1]) || /#meta fill:/.test(B[2])) throw new Error('a see-through colour and a gradient: ' + JSON.stringify([B[1], B[2]].map(b => b.match(/#meta fill.*/g))));
+    if (!/#meta fillOpacity:0?\.40*\b/.test(B[1]) || !/#meta fill:#ff0000\n/.test(B[2] + '\n') || /#meta gradient:/.test(B[2])) throw new Error('a see-through colour and a gradient of one stop: ' + JSON.stringify([B[1], B[2]].map(b => b.match(/#meta fill.*/g))));
     if (P.length !== 204 || P.filter(p => /fill="#48c"|fill="#4488cc"/.test(p) && /stroke="none"/.test(p)).length !== 200 || !/stroke="#00aa00"/.test(P[3])) throw new Error('the picture: ' + P.length + ' paths, ' + P[3] + ' ' + P[4]);
     await sp.evaluate(() => window.__box.select([0]));
     await sp.keyboard.press(',');
@@ -205,6 +205,79 @@ T.current = 'a big drawing';
     failures.push(`[a big drawing] ${e.message.split('\n')[0]}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a big drawing opens, is saved and comes back exact`);
+  await sp.close();
+}
+
+/* GRADIENTS (25 Dec 2026, Tom: "Work on gradients next"). A shape a gradient filled came in with no fill. It has the
+   gradient now: a linear one in the shape's own box, one that takes its stops from it and is round, off its centre, in a
+   group that leans, a hard step, a stop part see-through, repeats; one that is not there gives the colour written after it, a
+   pattern no fill, and a line drawn with one its middle colour. The picture saved is the picture opened; a turn takes the
+   gradient with the shape; an undo, a reload and the .tvf give it back, and a reader that does not know the tag has the
+   middle colour. A shape made of leaves keeps its own, in its file too. */
+T.current = 'gradients';
+{
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[gradients] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const get = async id => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*\n/g, ''));
+    const tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-';
+    const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><defs><linearGradient id="a"><stop stop-color="red"/><stop offset=".5" stop-color="gold" stop-opacity=".4"/><stop offset=".5" stop-color="#0af"/><stop offset="1" stop-color="#008"/></linearGradient>'
+      + '<radialGradient id="r" href="#a" gradientUnits="userSpaceOnUse" cx="50" cy="75" r="14" fx="44" fy="72" gradientTransform="translate(50 75) scale(1.5 1) translate(-50 -75)" spreadMethod="repeat"/><pattern id="p" width="9" height="9"><rect width="4" height="4"/></pattern></defs>'
+      + '<path d="M10 10H90V40H10Z" fill="url(#a)"/><g transform="rotate(20 50 75)"><path d="M20 60H80V90H20Z" fill="url(#r)"/></g><path d="M110 10H150V40H110Z" fill="url(#none) #00aa00"/><path d="M160 10H190V40H160Z" fill="url(#p)" stroke="#123456"/><path d="M110 60H190V90H110Z" fill="none" stroke="url(#a)" stroke-width="6"/></svg>';
+    await sp.setInputFiles('#fLoad', { name: 'g.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(file) });
+    await sp.waitForTimeout(1000);
+    const now = await save(), B = blocksOf(now), G = B.map(b => tag(b, 'gradient'));
+    if (B.length !== 5 || !/^linear .* \| 0 #ff0000, 0\.5 #ffd700 0\.4, 0\.5 #00aaff, 1 #000088$/.test(G[0]) || !/^radial .* focus .* \| /.test(G[1]) || G.slice(2).join() !== '-,-,-') throw new Error('the tags: ' + G.join(' // '));
+    if (!/^#[0-9a-f]{6}$/.test(tag(B[0], 'fill')) || tag(B[2], 'fill') !== '#00aa00' || tag(B[3], 'fill') !== '-' || tag(B[4], 'fill') !== '-' || !/^#[0-9a-f]{6}$/.test(tag(B[4], 'stroke'))) throw new Error('the colours: ' + B.map(b => tag(b, 'fill') + ' ' + tag(b, 'stroke')).join(' // '));
+    // the two filled shapes, as the file draws them and as the page's own svg does: the share of the picture that differs
+    const apart = (a, b) => sp.evaluate(async pair => {
+      const D = await Promise.all(pair.map(async s => {
+        const d = new DOMParser().parseFromString(s, 'image/svg+xml').documentElement, P = [...d.querySelectorAll('path')];
+        P.forEach((p, i) => i < 2 ? p.setAttribute('stroke', 'none') : p.remove());
+        document.body.append(d); const q = P.slice(0, 2).map(p => { const m = d.getScreenCTM().inverse().multiply(p.getScreenCTM()), b = p.getBBox(); return [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m)); }).flat(); d.remove();
+        const X = q.map(p => p.x), Y = q.map(p => p.y), x = Math.min(...X), y = Math.min(...Y), w = Math.max(...X) - x, h = Math.max(...Y) - y;
+        d.setAttribute('viewBox', [x, y, w, h].join(' ')); d.setAttribute('width', 400); d.setAttribute('height', 400 * h / w);
+        const im = new Image(); im.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(d)], { type: 'image/svg+xml' })); await im.decode();
+        const c = document.createElement('canvas'); c.width = 400; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400); g.drawImage(im, 0, 0, 400, 400); return g.getImageData(0, 0, 400, 400).data;
+      }));
+      let n = 0; for (let i = 0; i < D[0].length; i += 4) if (Math.abs(D[0][i] - D[1][i]) + Math.abs(D[0][i + 1] - D[1][i + 1]) + Math.abs(D[0][i + 2] - D[1][i + 2]) > 60) n++;
+      return n / 160000;
+    }, [a, b]);
+    const svg = await get('bExportSvg'), d = await apart(file, svg);
+    if (!(d < 0.01)) throw new Error('the picture saved is off in ' + (100 * d).toFixed(1) + '% of it');
+    // turned: the gradient still runs from its first corner to its second
+    await sp.evaluate(() => window.__box.select([0]));
+    await sp.keyboard.press(',');
+    await sp.waitForTimeout(200);
+    const T1 = blocksOf(await save())[0], c = tag(T1, 'corners').split(' ').map(Number), g = tag(T1, 'gradient').split(' ').slice(1, 5).map(Number);
+    if (T1 === B[0] || !(g.length === 4) || g.some((v, i) => Math.abs(v - c[i]) > 1e-6)) throw new Error('turned: ' + JSON.stringify([c, g]));
+    await sp.keyboard.press('ControlOrMeta+z');
+    await sp.waitForTimeout(200);
+    if ((await save()) !== now) throw new Error('an undo did not give the drawing back');
+    await sp.evaluate(() => window.__box.select([]));
+    await sp.waitForTimeout(1500);
+    await sp.reload({ waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    await sp.waitForTimeout(600);
+    const back = await apart(svg, await get('bExportSvg'));
+    if (!(back < 0.002) || blocksOf(await save()).map(b => tag(b, 'gradient').replace(/^(\w+) .*\|/, '$1 |')).join() !== G.map(s => s.replace(/^(\w+) .*\|/, '$1 |')).join()) throw new Error('a reload changed it: ' + (100 * back).toFixed(1) + '%');
+    const open = async text => { await sp.setInputFiles('#fLoadTvf', { name: 'g.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await sp.waitForTimeout(800); };
+    await open(now);
+    if ((await save()) !== now) throw new Error('the .tvf did not give the drawing back');
+    // and beside leaves
+    const ring = Array.from({ length: 64 }, (_, k) => (k + 0.5) * Math.PI / 32), row = f => '0 ' + ring.map(t => (0.5 * f(t)).toFixed(6)).join(' ');
+    await open(`TVF 64 1 2\n#meta closed:true\n#meta fill:#804080\n#meta gradient:linear -0.5 0 0.5 0 | 0 #ff0000, 1 #0000ff\n${row(Math.cos)}\n${row(Math.sin)}\n`);
+    const leaf = blocksOf(await save())[0];
+    if (!/^linear -0\.5\d* \S+ 0\.5\d* \S+ \| 0 #ff0000, 1 #0000ff$/.test(tag(leaf, 'gradient')) || !leaf.startsWith('TVF 64 ')) throw new Error('beside leaves: ' + tag(leaf, 'gradient'));
+  } catch (e){
+    failures.push(`[gradients] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's gradients are kept`);
   await sp.close();
 }
 

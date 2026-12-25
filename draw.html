@@ -12796,10 +12796,7 @@
                     fromTvf: sp.fromTvf,
                     dirty: sp.dirty,
                     wav: sp.wav || null,
-                    fill: sp.fill ? {
-                        color: sp.fill.color,
-                        opacity: sp.fill.opacity
-                    } : null,
+                    fill: fillCopy(sp.fill, [1, 0, 0, 1, off, off]),
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -12959,6 +12956,8 @@
         // shape. This keeps the drawn ring equal to the true path under every shape
         // transform; dragging the ring by itself remains the way to re-aim the path.
         function xformMotionStructs(sp, fx) {
+            if (sp.fill && sp.fill.grad) // GRADIENTS go where the shape does
+                sp.fill = fillCopy(sp.fill, mapOfPoints(fx));
             if (sp.motion && sp.motion.leafX) {
                 const m = sp.motion;
                 for (let k = 0; k < m.leafX.length; k++) {
@@ -13199,10 +13198,7 @@
                     fromTvf: sp.fromTvf,
                     dirty: true,
                     wav: sp.wav || null,
-                    fill: sp.fill ? {
-                        color: sp.fill.color,
-                        opacity: sp.fill.opacity
-                    } : null,
+                    fill: fillCopy(sp.fill, mapOfPoints(xform)),
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -13587,10 +13583,7 @@
                 refLength: 0,
                 source: 'merge',
                 dirty: false,
-                fill: src.fill ? {
-                    color: src.fill.color,
-                    opacity: src.fill.opacity
-                } : null,
+                fill: fillCopy(src.fill),
                 stroke: src.stroke || null,
                 strokeOpacity: src.strokeOpacity != null ? src.strokeOpacity : null,
                 lineStyle: src.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -14628,10 +14621,7 @@
                 fromTvf: sp.fromTvf,
                 dirty: sp.dirty,
                 wav: sp.wav || null,
-                fill: sp.fill ? {
-                    color: sp.fill.color,
-                    opacity: sp.fill.opacity
-                } : null,
+                fill: fillCopy(sp.fill),
                 stroke: sp.stroke || null,
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -14669,10 +14659,7 @@
                         source: c.source,
                         fromTvf: c.fromTvf,
                         dirty: c.dirty,
-                        fill: c.fill ? {
-                            color: c.fill.color,
-                            opacity: c.fill.opacity
-                        } : null,
+                        fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                         stroke: c.stroke || null,
                         strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
                         lineStyle: c.lineStyle || null,
@@ -14724,10 +14711,7 @@
                     fromTvf: c.fromTvf,
                     dirty: c.dirty,
                     wav: c.wav || null,
-                    fill: c.fill ? {
-                        color: c.fill.color,
-                        opacity: c.fill.opacity
-                    } : null,
+                    fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                     stroke: c.stroke || null,
                     strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
                     lineStyle: c.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -14825,10 +14809,12 @@
                 return 0;
             }
             // EXACT SHAPES IN A .tvf: each curve's corners, if it carries them, ride along
-            const exInfo = tvfExactInfo(text);
+            const exInfo = tvfExactInfo(text),
+                gradInfo = tvfGradInfo(text); // GRADIENTS
             parsed.subpaths.forEach((sp, k) => {
-                if (exInfo[k]) {
-                    sp._ex = exInfo[k];
+                sp.fill = tvfFill(sp.fill, gradInfo[k]);
+                if (exInfo[k] || gradInfo[k]) {
+                    sp._ex = exInfo[k] || null;
                     sp._readX = Float64Array.from(sp.leafX);
                     sp._readY = Float64Array.from(sp.leafY);
                 }
@@ -14887,7 +14873,7 @@
                     source: 'tvf',
                     fromTvf: true,
                     dirty: false,
-                    fill: sp.fill || null,
+                    fill: tvfFillPlaced(sp, lx, ly),
                     stroke: sp.stroke || null,
                     gname: sp.gname || null,
                     note: sp.note || null,
@@ -16424,6 +16410,411 @@
             return v;
         }
 
+        // ── GRADIENTS (25 Dec 2026, Tom: "Work on gradients next") ──────────────────────────
+        // A fill may change its colour across the shape. It is sp.fill as ever, a colour and an opacity, with the
+        // gradient beside them (sp.fill.grad), and its colour is then the gradient's middle one: whatever wants one colour
+        // (a trail, the AI's list, a reader from before) has it, and choosing a colour makes the fill plain again.
+        //
+        //   type   'linear' or 'radial'
+        //   m      where it lies, the map [a, b, c, d, e, f] from a unit of its own onto the page (x' = ax + cy + e). A linear
+        //          one runs from (0, 0) to (1, 0) there, a radial one from the middle of the circle of 1 to its rim
+        //   f      where a radial one's first colour stands, in that unit, when it is not the middle; or null
+        //   stops  [[how far along, 0 to 1, '#rrggbb', opacity], …] in order. The strongest has an opacity of 1, and the
+        //          fill's own opacity is how strong that is
+        //
+        // It moves as its shape does: lazyXform and xformMotionStructs, which every move, turn and resize goes through, move
+        // it by the same map. A corner dragged leaves it where it is. It is never changed in place, so copies share one.
+        const gradAfter = (t, m) => [ // the map t after the map m
+            t[0] * m[0] + t[2] * m[1], t[1] * m[0] + t[3] * m[1],
+            t[0] * m[2] + t[2] * m[3], t[1] * m[2] + t[3] * m[3],
+            t[0] * m[4] + t[2] * m[5] + t[4], t[1] * m[4] + t[3] * m[5] + t[5]
+        ];
+        // One gradient has many maps: a linear one is the same however its bands are slid along or stretched, a round one
+        // however its circle is turned. This gives the plain one, so two can be compared and blended: a linear one's bands
+        // stand square to its way, a radial one's map is a stretch with no turn in it. null when it is squashed to nothing.
+        function gradTidy(type, m, f) {
+            if (!m.every(Number.isFinite))
+                return null;
+            const area = Math.abs(m[0] * m[3] - m[1] * m[2]);
+            if (type === 'linear') {
+                const n = m[2] * m[2] + m[3] * m[3],
+                    k = (m[1] * m[2] - m[0] * m[3]) / n, // along the way, square to the bands
+                    dx = -m[3] * k,
+                    dy = m[2] * k;
+                return area > 1e-18 && dx * dx + dy * dy > 1e-18 ? { m: [dx, dy, -dy, dx, m[4], m[5]], f: null } : null;
+            }
+            // the stretch is the root of the map times its own mirror image, which for two by two is written out
+            const p = m[0] * m[0] + m[2] * m[2],
+                q = m[0] * m[1] + m[2] * m[3],
+                r = m[1] * m[1] + m[3] * m[3],
+                t = Math.sqrt(p + r + 2 * area),
+                a = (p + area) / t,
+                b = q / t,
+                d = (r + area) / t;
+            if (!(area > 1e-18))
+                return null;
+            let g = null;
+            if (f) { // its first colour's place, on the page and back
+                const x = m[0] * f[0] + m[2] * f[1],
+                    y = m[1] * f[0] + m[3] * f[1],
+                    det = a * d - b * b;
+                g = [(d * x - b * y) / det, (a * y - b * x) / det];
+                if (Math.hypot(g[0], g[1]) < 1e-6)
+                    g = null;
+            }
+            return { m: [a, b, b, d, m[4], m[5]], f: g };
+        }
+        function gradMade(type, m, f, stops) {
+            const T = gradTidy(type, m, f);
+            return T ? { type, m: T.m, f: T.f, stops } : null;
+        }
+        const gradMoved = (g, t) => gradMade(g.type, gradAfter(t, g.m), g.f, g.stops);
+        // the map a function of points is, for one that only moves, turns, stretches and leans
+        function mapOfPoints(fx) {
+            const o = fx(0, 0),
+                x = fx(1, 0),
+                y = fx(0, 1);
+            return [x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]];
+        }
+        // a fill for another shape, its gradient moved by the map t if there is one
+        function fillCopy(fill, t) {
+            if (!fill)
+                return null;
+            const c = Object.assign({}, fill);
+            if (c.grad && t)
+                c.grad = gradMoved(c.grad, t);
+            if (!c.grad)
+                delete c.grad;
+            return c;
+        }
+        const gradRgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)),
+            gradHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+        // the colour and opacity a share u of the way along
+        function gradAt(stops, u, before) { // before: at a step, the colour that comes to it
+            let k = 0;
+            while (k < stops.length && (before ? stops[k][0] < u : stops[k][0] <= u))
+                k++;
+            const A = stops[Math.max(0, k - 1)],
+                B = stops[Math.min(stops.length - 1, k)],
+                s = B[0] > A[0] ? Math.max(0, Math.min(1, (u - A[0]) / (B[0] - A[0]))) : 0,
+                a = gradRgb(A[1]),
+                b = gradRgb(B[1]);
+            return [...a.map((v, i) => v + s * (b[i] - v)), A[2] + s * (B[2] - A[2])];
+        }
+        // its middle colour, and how strong it is on the whole: a radial one's outer colours cover more
+        function gradMean(type, stops) {
+            const S = [0, 0, 0, 0];
+            let n = 0;
+            for (let i = 0; i < 64; i++) {
+                const u = (i + 0.5) / 64,
+                    c = gradAt(stops, u),
+                    w = type === 'radial' ? u : 1;
+                n += w;
+                S[3] += w * c[3];
+                for (let j = 0; j < 3; j++)
+                    S[j] += w * c[3] * c[j];
+            }
+            return { color: gradHex(S.slice(0, 3).map(v => S[3] ? v / S[3] : 0)), opacity: S[3] / n };
+        }
+        // A fill of these stops, lying so. All one colour, or squashed to nothing, it is a plain fill, of its last colour (as
+        // an SVG has it); with nothing to see in it, none.
+        function gradFill(type, m, f, stops, opacity) {
+            const top = Math.max(...stops.map(s => s[2]));
+            if (!(top > 0))
+                return null;
+            const S = stops.map(s => [s[0], s[1], s[2] / top]),
+                last = S[S.length - 1],
+                grad = S.some(s => s[1] !== last[1] || s[2] !== last[2]) ? gradMade(type, m, f, S) : null;
+            return grad ? { color: gradMean(type, S).color, opacity: opacity * top, grad }
+                : last[2] > 0 ? { color: last[1], opacity: opacity * top * last[2] } : null;
+        }
+        // the fill as one colour, for whatever knows no gradients
+        const fillFlat = fill => fill && fill.grad ? { color: fill.color, opacity: fill.opacity * gradMean(fill.grad.type, fill.grad.stops).opacity } : fill;
+        // AS TEXT, one line, in a .tvf (#meta gradient, papers/tvf.md §2.12), a scene and the autosave:
+        //   linear x1 y1 x2 y2 | 0 #ff0000, 1 #0000ff 0.5
+        //   radial cx cy r | …           radial cx cy rx ry turn | …  an oval, the turn in degrees
+        //   radial cx cy r focus fx fy | …                            its first colour's place, when that is not the middle
+        // a stop how far along it is, its colour, and its opacity when that is not 1, with the fill's own in it.
+        function gradText(fill, digits) {
+            const g = fill.grad,
+                m = g.m,
+                over = fill.opacity > 0 ? fill.opacity : 1, // (a fill put out of sight keeps its gradient)
+                n = v => String(+(+v).toPrecision(digits || 9)),
+                a = v => +(v * over).toFixed(4);
+            let at;
+            if (g.type === 'linear')
+                at = [m[4], m[5], m[4] + m[0], m[5] + m[1]].map(n);
+            else {
+                const O = gradOval(m);
+                at = [m[4], m[5], ...(O.round ? [O.rx] : [O.rx, O.ry, O.turn])].map(n);
+                if (g.f)
+                    at.push('focus', n(m[0] * g.f[0] + m[2] * g.f[1] + m[4]), n(m[1] * g.f[0] + m[3] * g.f[1] + m[5]));
+            }
+            return g.type + ' ' + at.join(' ') + ' | ' + g.stops.map(s => +s[0].toFixed(5) + ' ' + s[1] + (a(s[2]) !== 1 ? ' ' + a(s[2]) : '')).join(', ');
+        }
+        // the oval a radial one's circle is on the page: its half widths, and its turn in degrees
+        function gradOval(m) {
+            const h = (m[0] - m[3]) / 2,
+                r = Math.hypot(h, m[1]),
+                mid = (m[0] + m[3]) / 2;
+            return { rx: mid + r, ry: mid - r, turn: Math.atan2(m[1], h) * 90 / Math.PI, round: r < 1e-7 * mid };
+        }
+        // …and read back, as a fill; null when it is not one. Its colours go into files as they stand, so they are only
+        // ever #rrggbb.
+        function gradFrom(text) {
+            const [head, tail] = String(text || '').split('|'),
+                w = head.trim().split(/\s+/),
+                type = w.shift(),
+                num = v => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) ? +v : NaN;
+            if (!tail || (type !== 'linear' && type !== 'radial'))
+                return null;
+            const cut = w.indexOf('focus'),
+                p = (cut < 0 ? w : w.slice(0, cut)).map(num),
+                q = cut < 0 ? null : w.slice(cut + 1).map(num),
+                stops = tail.split(',').map(s => s.trim().split(/\s+/)).map(s => [num(s[0]), String(s[1]).toLowerCase(), s.length > 2 ? num(s[2]) : 1]);
+            if (![...p, ...(q || [])].every(Number.isFinite) || (q && q.length !== 2) || stops.length > GRAD_STOPS_MAX
+            || !stops.every((s, i) => s[0] >= (i ? stops[i - 1][0] : 0) && s[0] <= 1 && /^#[0-9a-f]{6}$/.test(s[1]) && s[2] >= 0 && s[2] <= 1))
+                return null;
+            let m;
+            if (type === 'linear') {
+                if (p.length !== 4 || q)
+                    return null;
+                const [dx, dy] = [p[2] - p[0], p[3] - p[1]];
+                m = [dx, dy, -dy, dx, p[0], p[1]];
+            } else {
+                if (p.length !== 3 && p.length !== 5 || !(p[2] > 0) || (p.length === 5 && !(p[3] > 0)))
+                    return null;
+                const [cx, cy, rx, ry = rx, turn = 0] = p,
+                    c = Math.cos(turn * Math.PI / 180),
+                    s = Math.sin(turn * Math.PI / 180);
+                m = [rx * c * c + ry * s * s, (rx - ry) * c * s, (rx - ry) * c * s, rx * s * s + ry * c * c, cx, cy];
+            }
+            let f = null;
+            if (q) {
+                const [x, y] = [q[0] - m[4], q[1] - m[5]],
+                    det = m[0] * m[3] - m[1] * m[2];
+                f = gradHeld([(m[3] * x - m[2] * y) / det, (m[0] * y - m[1] * x) / det]);
+            }
+            return gradFill(type, m, f, stops, 1);
+        }
+        const GRAD_STOPS_MAX = 512;
+        // (a first colour on the rim or past it has no circles round it to draw: it is brought just inside, as SVG does)
+        const gradHeld = f => {
+            const r = Math.hypot(f[0], f[1]);
+            return r > 0.999 ? [f[0] * 0.999 / r, f[1] * 0.999 / r] : f;
+        };
+        // a fill as a file holds it: a colour, an opacity and, with a gradient, the line above
+        function fillFrom(color, opacity, text) {
+            const G = text ? gradFrom(text) : null;
+            if (G && opacity === 0)
+                G.opacity = 0;
+            return G || { color, opacity };
+        }
+        // …and as it is put there, the colour and opacity its middle ones, for a reader that knows no gradients
+        function fillOut(fill) {
+            const f = fillFlat(fill),
+                o = { color: f.color, opacity: f.opacity != null ? +f.opacity : 1 };
+            if (fill.grad) {
+                o.opacity = +o.opacity.toFixed(4);
+                o.gradient = gradText(fill);
+            }
+            return o;
+        }
+        // DRAWN. The canvas takes a linear gradient between two points and a round one from a circle; an oval is drawn round,
+        // in units leaned until it is one. m is the gradient's map onto the canvas's units as they stand.
+        function gradPaint(g2, g, m) {
+            let p;
+            if (g.type === 'linear') {
+                const T = gradTidy('linear', m, null);
+                if (!T)
+                    return g.stops[g.stops.length - 1][1];
+                p = g2.createLinearGradient(T.m[4], T.m[5], T.m[4] + T.m[0], T.m[5] + T.m[1]);
+            } else {
+                const r = Math.hypot(m[0], m[1]),
+                    f = g.f || [0, 0];
+                if (Math.abs(Math.hypot(m[2], m[3]) - r) > 1e-5 * r || Math.abs(m[0] * m[2] + m[1] * m[3]) > 1e-5 * r * r)
+                    return null;
+                p = g2.createRadialGradient(m[0] * f[0] + m[2] * f[1] + m[4], m[1] * f[0] + m[3] * f[1] + m[5], 0, m[4], m[5], r);
+            }
+            for (const s of g.stops)
+                p.addColorStop(s[0], s[2] < 1 ? s[1] + Math.round(255 * s[2]).toString(16).padStart(2, '0') : s[1]);
+            return p;
+        }
+        // fill the path (or the canvas's own, when none is given) with it, even-odd
+        function gradPour(g2, g, m, path) {
+            const p = gradPaint(g2, g, m);
+            if (p) {
+                g2.fillStyle = p;
+                if (path)
+                    g2.fill(path, 'evenodd');
+                else
+                    g2.fill('evenodd');
+                return;
+            }
+            const det = m[0] * m[3] - m[1] * m[2];
+            if (!(Math.abs(det) > 1e-18))
+                return;
+            g2.save();
+            g2.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+            g2.fillStyle = gradPaint(g2, g, [1, 0, 0, 1, 0, 0]);
+            if (path) {
+                let was = path._oval; // the path in those units, kept with it: a shape's stays the same however it is moved
+                if (!was || was.m.some((v, i) => Math.abs(v - m[i]) > 1e-9 * Math.abs(m[i]) + 1e-12)) {
+                    was = path._oval = { m, q: new Path2D() };
+                    was.q.addPath(path, new DOMMatrix(gradBack(m)));
+                }
+                g2.fill(was.q, 'evenodd');
+            } else
+                g2.fill('evenodd');
+            g2.restore();
+        }
+        // the map that undoes m
+        function gradBack(m) {
+            const det = m[0] * m[3] - m[1] * m[2];
+            return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+        }
+        // IN AN SVG: the element for a gradient the map t carries into the file's units, its stops told by `stopOf`
+        function gradSvg(g, t, id, inner) {
+            const G = gradMoved(g, t) || g,
+                m = G.m,
+                n = v => String(+v.toFixed(3)),
+                units = ` id="${id}" gradientUnits="userSpaceOnUse"`,
+                stops = inner != null ? inner : g.stops.map(s => `<stop offset="${+s[0].toFixed(5)}" stop-color="${s[1]}"${s[2] < 1 ? ` stop-opacity="${+s[2].toFixed(4)}"` : ''}/>`).join('');
+            if (G.type === 'linear')
+                return `<linearGradient${units} x1="${n(m[4])}" y1="${n(m[5])}" x2="${n(m[4] + m[0])}" y2="${n(m[5] + m[1])}">${stops}</linearGradient>`;
+            const O = gradOval(m),
+                f = G.f;
+            if (O.round)
+                return `<radialGradient${units} cx="${n(m[4])}" cy="${n(m[5])}" r="${n(O.rx)}"${f ? ` fx="${n(m[0] * f[0] + m[2] * f[1] + m[4])}" fy="${n(m[1] * f[0] + m[3] * f[1] + m[5])}"` : ''}>${stops}</radialGradient>`;
+            return `<radialGradient${units} cx="0" cy="0" r="1"${f ? ` fx="${+f[0].toFixed(5)}" fy="${+f[1].toFixed(5)}"` : ''} gradientTransform="matrix(${m.map(v => +v.toFixed(5)).join(' ')})">${stops}</radialGradient>`;
+        }
+        // The gradients one SVG file needs, each written once however many shapes have it. An id is made from what it says, so
+        // two files set in one page never take each other's.
+        function gradDefs(t) {
+            const ids = new Map(),
+                url = g => {
+                    const body = gradSvg(g, t, '', null);
+                    if (!ids.has(body))
+                        ids.set(body, gradId(body));
+                    return `url(#${ids.get(body)})`;
+                };
+            return {
+                url,
+                paint: fill => fill && fill.color ? `fill="${fill.grad ? url(fill.grad) : fill.color}" fill-opacity="${fill.opacity != null ? fill.opacity : 1}"` : 'fill="none"', // a fill's attributes
+                text(pad) {
+                    return ids.size ? `${pad}<defs>\n` + [...ids].map(([body, id]) => `${pad}  ${body.replace(' id=""', ` id="${id}"`)}\n`).join('') + `${pad}</defs>\n` : '';
+                }
+            };
+        }
+        function gradId(s) {
+            let a = 0x811c9dc5,
+                b = 5381;
+            for (let i = 0; i < s.length; i++) {
+                a = Math.imul(a ^ s.charCodeAt(i), 0x01000193) >>> 0;
+                b = (Math.imul(b, 33) + s.charCodeAt(i)) >>> 0;
+            }
+            return 'g' + a.toString(36) + b.toString(36);
+        }
+        // READ FROM AN SVG: the gradient `v` ("url(#id)", as the browser computes it) names, for a shape `el` that stands under
+        // the map M, as a fill; undefined when it names none here. What a gradient does not say itself is said by the one its
+        // href points at, and so on. One that starts again past its end is written out as far as the shape goes.
+        function svgGradOf(svg, v, el, M, opacity) {
+            const at = /^url\(\s*["']?[^"')#]*#([^"')]+)["']?\s*\)/.exec(v || ''),
+                find = id => {
+                    const q = svg.querySelector('[id="' + CSS.escape(id) + '"]');
+                    return q && /^(linear|radial)Gradient$/.test(q.localName) ? q : null;
+                },
+                own = at && find(at[1]);
+            if (!own)
+                return undefined;
+            const chain = [];
+            for (let q = own; q && !chain.includes(q);) {
+                chain.push(q);
+                const h = (q.getAttribute('href') || q.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '').trim();
+                q = h[0] === '#' ? find(h.slice(1)) : null;
+            }
+            const type = own.localName === 'linearGradient' ? 'linear' : 'radial',
+                says = a => chain.find(q => q.hasAttribute(a) && (/^(gradient|spread)/.test(a) || q.localName === own.localName)),
+                onPage = (says('gradientUnits') || own).getAttribute('gradientUnits') === 'userSpaceOnUse',
+                len = (a, d) => { // a length: a share of the shape's box, or the page's own units
+                    const q = says(a) || own,
+                        L = q[a].baseVal;
+                    return onPage ? L.value : !says(a) ? d : L.unitType === 2 ? L.valueInSpecifiedUnits / 100 : L.valueInSpecifiedUnits;
+                };
+            let from = chain.find(q => [...q.children].some(c => c.localName === 'stop')),
+                last = 0;
+            const stops = (from ? [...from.children].filter(c => c.localName === 'stop') : []).map(c => {
+                const cs = getComputedStyle(c),
+                    q = (/^rgba?\(([^)]+)\)$/.exec(cs.stopColor) || ['', '0,0,0'])[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat),
+                    o = parseFloat(cs.stopOpacity);
+                last = Math.max(last, Math.min(1, c.offset.baseVal || 0));
+                return [last, gradHex(q.slice(0, 3)), Math.max(0, Math.min(1, (isFinite(o) ? o : 1) * (q.length > 3 ? q[3] : 1)))];
+            });
+            if (!stops.length)
+                return null;
+            const plain = () => gradFill(type, [0, 0, 0, 0, 0, 0], null, stops.slice(-1), opacity);
+            let box = [1, 0, 0, 1, 0, 0];
+            const B = el.getBBox();
+            if (!onPage) {
+                if (!(B.width > 0 && B.height > 0))
+                    return null; // a share of nothing: not drawn
+                box = [B.width, 0, 0, B.height, B.x, B.y];
+            }
+            let m,
+                f = null,
+                S = stops;
+            if (type === 'linear') {
+                const [x1, y1, x2, y2] = [len('x1', 0), len('y1', 0), len('x2', 1), len('y2', 0)];
+                m = [x2 - x1, y2 - y1, y1 - y2, x2 - x1, x1, y1];
+            } else {
+                const [cx, cy, r] = [len('cx', 0.5), len('cy', 0.5), len('r', 0.5)],
+                    fx = says('fx') ? len('fx') : cx,
+                    fy = says('fy') ? len('fy') : cy,
+                    fr = says('fr') ? Math.max(0, Math.min(0.999, len('fr') / r)) : 0;
+                m = [r, 0, 0, r, cx, cy];
+                if (r > 0 && (fx !== cx || fy !== cy))
+                    f = gradHeld([(fx - cx) / r / (1 - fr), (fy - cy) / r / (1 - fr)]);
+                if (fr) // from a circle and not from a point: the point it would have come from, its first colour held to the circle
+                    S = stops.map(s => [fr + s[0] * (1 - fr), s[1], s[2]]);
+            }
+            const lean = says('gradientTransform'),
+                L = lean && lean.gradientTransform.baseVal.consolidate(),
+                Lm = L ? [L.matrix.a, L.matrix.b, L.matrix.c, L.matrix.d, L.matrix.e, L.matrix.f] : [1, 0, 0, 1, 0, 0];
+            const local = gradAfter(gradAfter(box, Lm), m);
+            if (!(Math.abs(local[0] * local[3] - local[1] * local[2]) > 0))
+                return plain();
+            const again = (says('spreadMethod') || own).getAttribute('spreadMethod');
+            if (again === 'repeat' || again === 'reflect') {
+                const back = gradBack(local),
+                    c = [[B.x, B.y], [B.x + B.width, B.y], [B.x, B.y + B.height], [B.x + B.width, B.y + B.height]].map(([x, y]) => [back[0] * x + back[2] * y + back[4], back[1] * x + back[3] * y + back[5]]);
+                let lo = 0,
+                    hi = 1;
+                if (type === 'linear') {
+                    lo = Math.floor(Math.min(...c.map(p => p[0])));
+                    hi = Math.ceil(Math.max(...c.map(p => p[0])));
+                } else // (how far along a corner is, from a first colour off the middle, is no more than this)
+                    hi = Math.ceil(Math.max(...c.map(p => f ? Math.hypot(p[0] - f[0], p[1] - f[1]) / (1 - Math.hypot(f[0], f[1])) : Math.hypot(p[0], p[1]))));
+                hi = Math.max(hi, lo + 1);
+                if ((hi - lo) * S.length > GRAD_STOPS_MAX) { // finer than can be seen: its middle colour
+                    const mean = gradMean('linear', S);
+                    return { color: mean.color, opacity: mean.opacity * opacity };
+                }
+                if (S[0][0] > 0)
+                    S = [[0, S[0][1], S[0][2]], ...S];
+                if (S[S.length - 1][0] < 1)
+                    S = [...S, [1, S[S.length - 1][1], S[S.length - 1][2]]];
+                const out = [];
+                for (let k = lo; k < hi; k++) {
+                    const turned = again === 'reflect' && k % 2 !== 0;
+                    for (const s of turned ? S.slice().reverse() : S)
+                        out.push([(k + (turned ? 1 - s[0] : s[0]) - lo) / (hi - lo), s[1], s[2]]);
+                }
+                S = out.filter((s, i) => !i || s.some((v, j) => v !== out[i - 1][j]));
+                m = gradAfter(m, type === 'linear' ? [hi - lo, 0, 0, hi - lo, lo, 0] : [hi, 0, 0, hi, f ? f[0] * (1 - hi) : 0, f ? f[1] * (1 - hi) : 0]);
+            }
+            return gradFill(type, gradAfter(M, gradAfter(gradAfter(box, Lm), m)), f, S, opacity);
+        }
+
         function selectionFillColor() {
             const sel = selectedIndices();
             if (!sel.length)
@@ -16446,6 +16837,7 @@
                 const sp = state.subpaths[i];
                 if (!sp)
                     continue;
+                morphFillSet(sp, {}); // GRADIENTS THAT MORPH
                 if (color == null) {
                     sp.fill = null;
                     continue;
@@ -16540,8 +16932,10 @@
             a = quantAlpha(a);
             for (const i of selectedIndices()) {
                 const sp = state.subpaths[i];
-                if (sp && sp.fill)
+                if (sp && sp.fill) {
+                    morphFillSet(sp, { a }); // GRADIENTS THAT MORPH
                     sp.fill.opacity = a;
+                }
             }
             // Also move the authoring default, so a colour chosen afterwards arrives at the
             // alpha you just dialled in rather than snapping back to 0.6.
@@ -18249,10 +18643,7 @@
                     refLength: 0,
                     source: 'text',
                     dirty: false,
-                    fill: lead.fill ? {
-                        color: lead.fill.color,
-                        opacity: lead.fill.opacity
-                    } : null,
+                    fill: fillCopy(lead.fill),
                     stroke: lead.stroke || null,
                     strokeOpacity: lead.strokeOpacity != null ? lead.strokeOpacity : null,
                     lineWidth: lead.lineWidth != null ? lead.lineWidth : null,
@@ -21241,6 +21632,11 @@
             }
             return Math.min(w, h) * 0.40 * state.view.zoom / (state.hRun || 1);
         }
+        // …and the map from the page's units to the canvas's
+        const pagePxMap = (w, h) => mapOfPoints((x, y) => {
+            const p = worldToPx(x, y, w, h);
+            return [p.x, p.y];
+        });
         // a shape's width in the page's units, or null when its width is in screen pixels; sp._wk is how much a live
         // morph's motion has it scaled just now (a pop), never saved
         function linePageW(sp) {
@@ -21313,9 +21709,9 @@
         }
         // an SVG element's line as the browser works it out: { w, px, opacity, cap, join, miter }, w its width in the units
         // of a map of size k, or in screen pixels (px) when the file says it does not scale. Null when it draws none.
-        function svgLineOf(el, cs, k) {
+        function svgLineOf(el, cs, k, colour) { // colour: what to take its colour for, when a gradient draws it
             const m = /^rgba\(.*,\s*([\d.]+)\)$/.exec(cs.stroke.trim());
-            if (!svgColorOf(cs.stroke))
+            if (!svgColorOf(colour || cs.stroke))
                 return null;
             const len = s => { // a length; a percentage is of the box's diagonal over root 2
                 const vb = /%$/.test(s) && el.ownerSVGElement && el.ownerSVGElement.viewBox.baseVal;
@@ -22230,10 +22626,7 @@
                 lineStyle: lineStyleMade(Object.assign(lineStyleOf(base), { arrows: 0 })),
                 lineWidth: base.lineWidth != null ? base.lineWidth : null,
                 smoothing: base.smoothing != null ? base.smoothing : null,
-                fill: base.fill ? {
-                    color: base.fill.color,
-                    opacity: base.fill.opacity
-                } : null
+                fill: fillCopy(base.fill)
             };
             const fresh = made.map(o => {
                 const sp = Object.assign({
@@ -22898,10 +23291,7 @@
                         lineStyle: lineStyleMade(Object.assign(lineStyleOf(sp), { arrows: 0 })),
                         lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                         smoothing: sp.smoothing != null ? sp.smoothing : null,
-                        fill: sp.fill ? {
-                            color: sp.fill.color,
-                            opacity: sp.fill.opacity
-                        } : null,
+                        fill: fillCopy(sp.fill),
                         gname: sp.gname || null,
                         note: sp.note || null
                     };
@@ -23118,10 +23508,7 @@
                         fill: kind === 'outline' ? {
                             color: sp.stroke || '#d4a052',
                             opacity: 1
-                        } : sp.fill ? {
-                            color: sp.fill.color,
-                            opacity: sp.fill.opacity
-                        } : null,
+                        } : fillCopy(sp.fill),
                         gname: sp.gname || null,
                         note: sp.note || null
                     };
@@ -28466,17 +28853,27 @@
                     const cs = getComputedStyle(el);
                     if (cs.visibility !== 'visible' || isShut(el))
                         continue;
-                    const fill = svgColorOf(cs.fill),
-                        stroke = svgColorOf(cs.stroke),
-                        painted = !!fill || /^url\(/.test(cs.fill); // a gradient or a pattern: no one colour, but an inside
-                    if (!painted && !stroke && !/^url\(/.test(cs.stroke))
-                        continue;
-                    const num = (v, d) => isFinite(parseFloat(v)) ? parseFloat(v) : d,
-                        alpha = /^rgba\(/.test(cs.fill) ? num(cs.fill.split(',')[3], 1) : 1; // what a colour lets through is its own
-                    const over = veilOf(el.parentNode),
-                        op = num(cs.opacity, 1) * over * num(cs.fillOpacity, 1) * alpha;
                     const ctm = placeOf(el);
                     const M = ctm ? [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f] : [1, 0, 0, 1, 0, 0];
+                    const num = (v, d) => isFinite(parseFloat(v)) ? parseFloat(v) : d,
+                        over = veilOf(el.parentNode),
+                        paintOf = (v, o) => { // a colour, or a GRADIENT; true for what is painted with neither (a pattern): an inside, and no colour
+                            const c = svgColorOf(v),
+                                G = c ? null : svgGradOf(svg, v, el, M, o);
+                            if (c) // what a colour lets through is its own
+                                return { color: c, opacity: o * (/^rgba\(/.test(v) ? num(v.split(',')[3], 1) : 1) };
+                            if (G !== undefined || !/^url\(/.test(v))
+                                return G || null;
+                            const other = svgColorOf(v.replace(/^url\([^)]*\)/, '')); // the colour a file gives in case
+                            return other ? { color: other, opacity: o } : /^url\([^)]*\)\s*$/.test(v);
+                        },
+                        filled = paintOf(cs.fill, Math.max(0, Math.min(1, num(cs.opacity, 1) * over * num(cs.fillOpacity, 1)))),
+                        lined = paintOf(cs.stroke, 1), // (a line is one colour here: a gradient's middle one)
+                        fill = filled && filled !== true ? filled : null,
+                        stroke = lined && lined !== true ? lined.color : null,
+                        painted = !!filled;
+                    if (!painted && !lined)
+                        continue;
                     const T = (x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
                     const pd = el.getPathData({
                         normalize: true
@@ -28626,16 +29023,13 @@
                                 if (parent[i] < 0 || area[j] < area[parent[i]])
                                     parent[i] = j;
                             }
-                    const line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2]))); // A LINE AS ITS FILE DRAWS IT
+                    const line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])), stroke); // A LINE AS ITS FILE DRAWS IT
                     if (line)
-                        line.opacity *= over;
+                        line.opacity *= over * (/^url\(/.test(cs.stroke) ? lined.opacity : 1);
                     const name = (el.getAttribute('data-use-id') || el.getAttribute('id') || (el.querySelector('title') && el.querySelector('title').textContent) || '').trim() || null;
                     const style = {
-                        fill: fill ? {
-                            color: fill,
-                            opacity: Math.max(0, Math.min(1, op))
-                        } : null,
-                        stroke: stroke || null,
+                        fill,
+                        stroke,
                         line,
                         name
                     };
@@ -28724,7 +29118,7 @@
                     refLength: 0,
                     source: 'svg',
                     dirty: false,
-                    fill: sh.fill,
+                    fill: fillCopy(sh.fill, Mw),
                     stroke: sh.stroke,
                     fileTag,
                     gname: (typeof cleanGroupName === 'function' ? cleanGroupName(sh.name) : sh.name) || null
@@ -29010,6 +29404,7 @@
                         continue;
                     }
                     lineStyleScale(sp, s);
+                    sp.fill = fillCopy(sp.fill, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     for (let i = 0; i < sp.refX.length; i++) {
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
                         sp.refY[i] = (sp.refY[i] - bcy) * s + ccy;
@@ -29396,6 +29791,8 @@
                 t[0] * m[4] + t[2] * m[5] + t[4], t[1] * m[4] + t[3] * m[5] + t[5]
             ];
             lineStyleScale(sp, Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]))); // A LINE AS ITS FILE DRAWS IT
+            if (sp.fill && sp.fill.grad) // GRADIENTS go where the shape does
+                sp.fill = fillCopy(sp.fill, t);
             lz._x = lz._y = lz._box = lz._h = null;
             lz.sol = lz.solKey = null;
             lz.ver++;
@@ -29695,10 +30092,7 @@
                     fromTvf: sp.fromTvf,
                     dirty: sp.dirty,
                     wav: sp.wav || null,
-                    fill: sp.fill ? {
-                        color: sp.fill.color,
-                        opacity: sp.fill.opacity
-                    } : null,
+                    fill: fillCopy(sp.fill),
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -29749,10 +30143,7 @@
                 fromTvf: sp.fromTvf,
                 dirty: sp.dirty,
                 wav: sp.wav || null,
-                fill: sp.fill ? {
-                    color: sp.fill.color,
-                    opacity: sp.fill.opacity
-                } : null,
+                fill: fillCopy(sp.fill),
                 stroke: sp.stroke || null,
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -40067,7 +40458,7 @@
                         _setScreenTF();
                         ctx.globalAlpha = _fd * (dimmed ? 0.3
                         : (state.showFills && sp.fill && sp.fill.opacity != null ? Math.max(0.4, sp.fill.opacity) : 1));
-                        ctx.fillStyle = (state.showFills && sp.fill) ? sp.fill.color : (sp.stroke || 'rgba(212,160,82,1)');
+                        ctx.fillStyle = (state.showFills && sp.fill) ? sp.fill.color : (sp.stroke || 'rgba(212,160,82,1)'); // (a gradient's middle colour)
                         ctx.fillRect(ax, ay, Math.max(1.2, _wpx), Math.max(1.2, _hpx));
                         ctx.globalAlpha = 1;
                         continue;
@@ -40099,8 +40490,12 @@
                     if (state.showFills && sp.fill && sp.fill.color && !lz.open) {
                         const _a0 = ctx.globalAlpha;
                         ctx.globalAlpha = _fd * (sp.fill.opacity != null ? sp.fill.opacity : 1);
-                        ctx.fillStyle = sp.fill.color;
-                        ctx.fill(p2, 'evenodd');
+                        if (sp.fill.grad) // GRADIENTS: it lies on the page, and the canvas is in the shape's own units
+                            gradPour(ctx, sp.fill.grad, _lm ? gradAfter(gradBack(_lm), sp.fill.grad.m) : sp.fill.grad.m, p2);
+                        else {
+                            ctx.fillStyle = sp.fill.color;
+                            ctx.fill(p2, 'evenodd');
+                        }
                         ctx.globalAlpha = _a0;
                     }
                     linePen(ctx, sp);
@@ -40447,8 +40842,12 @@
                         if (runPath !== 'skip') {
                             const _a0 = ctx.globalAlpha;
                             ctx.globalAlpha = _fd * (sp.fill.opacity != null ? sp.fill.opacity : 1);
-                            ctx.fillStyle = sp.fill.color;
-                            ctx.fill(runPath || p2, 'evenodd');
+                            if (sp.fill.grad)
+                                gradPour(ctx, sp.fill.grad, sp.fill.grad.m, runPath || p2);
+                            else {
+                                ctx.fillStyle = sp.fill.color;
+                                ctx.fill(runPath || p2, 'evenodd');
+                            }
                             ctx.globalAlpha = _a0;
                         }
                     }
@@ -40518,7 +40917,11 @@
                         const _a0 = ctx.globalAlpha;
                         ctx.globalAlpha = _fd * (sp.fill.opacity != null ? sp.fill.opacity : 1);
                         ctx.fillStyle = sp.fill.color;
-                        if (runPath) {
+                        if (sp.fill.grad) {
+                            _setWorldTF();
+                            gradPour(ctx, sp.fill.grad, runPath ? sp.fill.grad.m : gradAfter([1, 0, 0, 1, ddx, ddy], sp.fill.grad.m), runPath);
+                            _setScreenTF();
+                        } else if (runPath) {
                             _setWorldTF();
                             ctx.fill(runPath, 'evenodd');
                             _setScreenTF();
@@ -47613,7 +48016,7 @@
               MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm, morphClipIO, MORPH_CLIP_PRESETS,
               morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor, morphDrawFill, morphCameraOk,
               morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk, morphBeatSpans, morphStopBefore,
-              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
+              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
               morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
               MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig, morphSpringXform, morphLookTurn,
               morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop, morphSetParent, morphSetPath,
@@ -48823,10 +49226,13 @@
                     morphPoseInto(run, t, key.x, key.y, true);
                 }
                 const C = run.cols ? morphColOf(morphColourAt(run, t)) : null, // the colour where you stand, as the new key's
+                    G = run.grads ? morphFillAt(run, t, key) : null, // the gradient
                     Q = run.pens ? morphPenAt(run, t) : null; // and the line
                 run.keys.splice(at, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(at, 0, C);
+                if (run.grads)
+                    run.grads.splice(at, 0, G.grad ? G : null);
                 if (run.pens)
                     run.pens.splice(at, 0, Q);
                 run.spec = null;
@@ -48876,6 +49282,8 @@
                 run.keys.splice(best, 1);
                 if (run.cols)
                     run.cols.splice(best, 1);
+                if (run.grads)
+                    run.grads.splice(best, 1);
                 if (run.pens)
                     run.pens.splice(best, 1);
                 run.spec = null;
@@ -54175,7 +54583,8 @@
             const half = VB / 2;
             const w2svg = (x, y) => [(half + (x - ox) * scale).toFixed(2), (half - (y - oy) * scale).toFixed(2)];
             const clamp255 = v => Math.max(0, Math.min(255, Math.round(v * 255)));
-            const paths = [];
+            const paths = [],
+                defs = gradDefs([scale, 0, 0, -scale, half - ox * scale, half + oy * scale]); // GRADIENTS
             // A text run exports as ONE even-odd path, for the same reason it is filled as one
             // on screen: the counter of an "a" is a separate signal, and only a shared path can
             // make it a hole. The run's subpaths are emitted with the FIRST member and skipped
@@ -54305,9 +54714,7 @@
                         d = mem.map(contourD).join(' ');
                     }
                 }
-                const fill = (sp.fill && sp.fill.color && !(sp._lazy && sp._lazy.open)) // a line is never filled
-                ? `fill="${sp.fill.color}" fill-opacity="${sp.fill.opacity != null ? sp.fill.opacity : 1}"`
-                : 'fill="none"';
+                const fill = defs.paint(sp._lazy && sp._lazy.open ? null : sp.fill); // a line is never filled
                 // Per-leaf colour: when colour display is on, bake the reconstructed boundary colour
                 // into the SVG as native coloured stroke segments (same R,G,B the canvas draws). The
                 // geometry path then carries only the fill; the colour rides standard SVG strokes, so
@@ -54386,7 +54793,7 @@
                     }
                 }
             }
-            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB} ${VB}" width="${VB}" height="${VB}">\n${paths.join('\n')}\n</svg>\n`;
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB} ${VB}" width="${VB}" height="${VB}">\n${defs.text('  ')}${paths.join('\n')}\n</svg>\n`;
             downloadTextFile(svg, safeFileName(state.svgName, 'svg'));
         }
         $('bExportSvg').addEventListener('click', exportSvg);
@@ -54752,10 +55159,10 @@
             const DP = 1;
 
             const xmlEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const toFile = [scale, 0, 0, -scale, hx - ox * scale, hy + oy * scale],
+                defs = gradDefs(toFile); // GRADIENTS
             const styleOf = (sp, ends, always) => { // ends: a line's, or an outline's part drawn; always: a line even when it has no width
-                const fill = (sp.fill && sp.fill.color)
-                ? `fill="${sp.fill.color}" fill-opacity="${sp.fill.opacity != null ? sp.fill.opacity : 1}"`
-                : 'fill="none"';
+                const fill = defs.paint(sp.fill);
                 // exactly as exportSvg writes it — the two files should agree about weight.
                 const sw = lineFileW(sp, scale);
                 return fill + ' ' + (sw > 0 || always ? lineSvg(sp, sw, !!ends) : 'stroke="none" stroke-linejoin="round"');
@@ -54827,20 +55234,125 @@
                     wholeFrames = lvl(needWhole[ri]).ts.length;
                 if (!still && shapeFrames * n + at.length * 3 >= wholeFrames * n)
                     return null; // the whole outline is no bigger: keep it simple
-                return { shapes: still ? [shapes[0]] : shapes, ts: LS.ts, at, deg };
+                return { shapes: still ? [shapes[0]] : shapes, ts: LS.ts, mt: LM.ts, at, deg };
             });
             const f1 = v => Math.round(v * 10) / 10;
             // a run's shape as the loop starts: its line is its first key's there (LINES THAT BLEND), as wide as its motion
             // has it, and has ends to be seen when it is a line or is being drawn on
             const wkOf = (run, t) => morphPenPage(run.sp) ? morphWkAt(run, t) : 1,
                 dashed = run => run.pens ? !!run.pens[0].d : !!lineStyleOf(run.sp).dash,
-                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens);
+                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }, run.grads ? { fill: { color: morphColourAt(run, 0).color, opacity: 1 } } : {}), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens);
             let masks = 0;
+            // GRADIENTS THAT MORPH, in a file: what a run is filled with, in the file's units or, where the run's outline is
+            // written still and moved, in that outline's (G). The element, with what changes in it on the shape's own
+            // schedule; its stops hold its strength. A run that goes from a linear one to a radial one is written once with each,
+            // seen by turns: they change over at the middle colour, which both have there. (An animation of the fill itself
+            // from one to the other is not drawn in Chromium.)
+            function gradMarkup(run, ri, G, begin) {
+                const ts = !G ? tsR(ri) : G.mt.length > G.ts.length ? G.mt : G.ts,
+                    seen = ts.map((t, i) => {
+                        let to = toFile;
+                        if (G) { // the way back from where the outline is to where it is written, between its moves' frames as the file goes
+                            const u = G.at.length > 1 ? i * (G.at.length - 1) / (ts.length - 1) : 0,
+                                j = Math.min(Math.floor(u + 1e-9), G.at.length - 1),
+                                k = Math.min(j + 1, G.at.length - 1),
+                                mix = (a, b) => a + (u - j) * (b - a),
+                                x = mix(G.at[j].x, G.at[k].x),
+                                y = mix(G.at[j].y, G.at[k].y),
+                                d = mix(G.deg[j], G.deg[k]) * Math.PI / 180,
+                                c = Math.cos(d),
+                                s = Math.sin(d);
+                            to = gradAfter([c, -s, s, c, -c * x - s * y, s * x - c * y], toFile);
+                        }
+                        const F = morphFillAt(run, t);
+                        return { F, g: F.grad ? gradMoved(F.grad, to) : null };
+                    }),
+                    made = ['linear', 'radial'].map(kind => gradElement(seen, kind, begin)).filter(Boolean);
+                if (!made.length)
+                    return null;
+                let was = seen.find(q => q.g).g.type;
+                const turns = [was],
+                    at = [0];
+                seen.forEach((q, i) => {
+                    if (q.g && q.g.type !== was) {
+                        turns.push(was = q.g.type);
+                        at.push(+((i - 0.5) / (seen.length - 1)).toFixed(5));
+                    }
+                });
+                const el = '<defs>' + made.map(q => q.el).join('') + '</defs>',
+                    of = path => made.length < 2 ? path : ['linear', 'radial'].map((kind, i) => `<g><animate attributeName="visibility" calcMode="discrete" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}`
+                        + ` keyTimes="${at.join(';')}" values="${turns.map(k => k === kind ? 'visible' : 'hidden').join(';')}"/>${path.split(made[0].id).join(made[i].id).replace(/\bdrawn(\d+)/g, i ? 'drawn$1b' : '$&')}</g>`).join('');
+                return { id: made[0].id, draw: path => el + of(path) };
+            }
+            function gradElement(seen, kind, begin) {
+                const some = seen.find(q => q.g && q.g.type === kind);
+                if (!some)
+                    return null;
+                let last = 0,
+                    was = some;
+                const frames = seen.map(q => {
+                    if (!q.g || q.g.type !== kind) // not seen as this kind here (or shut to a point): it waits where it was, in the one colour
+                        return { g: was.g, s: was.F.grad.stops.map(s => [s[0], q.F.color, fillFlat(q.F).opacity]) };
+                    was = q;
+                    return { g: q.g, s: q.F.grad.stops.map(s => [s[0], s[1], s[2] * q.F.opacity]) };
+                });
+                const linear = kind === 'linear',
+                    n = v => +v.toFixed(2),
+                    A = {};
+                let round = true;
+                const put = (k, v) => (A[k] = A[k] || []).push(v);
+                for (const { g } of frames) {
+                    const m = g.m;
+                    if (linear) {
+                        [['x1', m[4]], ['y1', m[5]], ['x2', m[4] + m[0]], ['y2', m[5] + m[1]]].forEach(([k, v]) => put(k, n(v)));
+                        continue;
+                    }
+                    // an oval is a circle of 1 sized, turned and set in its place, turned the way nearest the frame before
+                    const O = gradOval(m),
+                        q = Math.round((last - O.turn) / 90),
+                        turn = last = O.turn + 90 * q,
+                        [rx, ry] = q % 2 ? [O.ry, O.rx] : [O.rx, O.ry],
+                        c = Math.cos(turn * Math.PI / 180),
+                        s = Math.sin(turn * Math.PI / 180),
+                        f = g.f || [0, 0];
+                    round = round && O.round;
+                    put('at', n(m[4]) + ' ' + n(m[5]));
+                    put('turn', n(turn));
+                    put('size', n(rx) + ' ' + n(ry));
+                    put('fx', +(c * f[0] + s * f[1]).toFixed(4));
+                    put('fy', +(c * f[1] - s * f[0]).toFixed(4));
+                }
+                const far = (a, b) => String(a).split(' ').some((q, i) => Math.abs(q - String(b).split(' ')[i]) > 0.021),
+                    moves = v => v.some(q => q !== v[0]) && (/^#/.test(v[0]) || v.some(q => far(q, v[0])) || !v.some(q => Math.abs(q) > 1.001)), // (not a rounding's worth)
+                    time = `dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}`,
+                    anim = (attr, v) => moves(v) ? `<animate attributeName="${attr}" calcMode="linear" ${time} values="${v.join(';')}"/>` : '',
+                    part = (type, v, i) => `<animateTransform attributeName="gradientTransform" type="${type}" calcMode="linear" ${time}${i ? ' additive="sum"' : ''} values="${v.join(';')}"/>`,
+                    stops = frames[0].s.map((_, i) => {
+                        const o = frames.map(q => +q.s[i][0].toFixed(4)),
+                            c = frames.map(q => q.s[i][1]),
+                            a = frames.map(q => +q.s[i][2].toFixed(3));
+                        return `<stop offset="${o[0]}" stop-color="${c[0]}" stop-opacity="${a[0]}">${anim('offset', o)}${anim('stop-color', c)}${anim('stop-opacity', a)}</stop>`;
+                    }).join('');
+                let el;
+                if (linear)
+                    el = `<linearGradient id="@" gradientUnits="userSpaceOnUse" x1="${A.x1[0]}" y1="${A.y1[0]}" x2="${A.x2[0]}" y2="${A.y2[0]}">${['x1', 'y1', 'x2', 'y2'].map(k => anim(k, A[k])).join('')}${stops}</linearGradient>`;
+                else {
+                    const parts = [['translate', A.at], ['rotate', round && !moves(A.fx) && !moves(A.fy) && !A.fx[0] && !A.fy[0] ? null : A.turn], ['scale', A.size]].filter(q => q[1]),
+                        going = parts.some(q => moves(q[1]));
+                    el = `<radialGradient id="@" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" fx="${A.fx[0]}" fy="${A.fy[0]}" gradientTransform="${parts.map(([k, v]) => k + '(' + v[0] + ')').join(' ')}">`
+                    + (going ? parts.map(([k, v], i) => part(k, v, i)).join('') : '') + anim('fx', A.fx) + anim('fy', A.fy) + stops + '</radialGradient>';
+                }
+                const id = gradId(el);
+                return { id, el: el.replace('id="@"', `id="${id}"`) };
+            }
             // a run's animated shape, its animations begun at `begin` (a trail's lag), in `style`
             function shapeMarkup(run, ri, begin, style, inner) {
                 const anim = (attr, vals) => `<animate attributeName="${attr}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${vals}"/>`;
                 const G = rigidOf[ri];
-                const fillsAt = run.cols ? (G ? G.ts : tsR(ri)).map(t => morphColourAt(run, t)) : null,
+                const grad = run.grads && !run.open ? gradMarkup(run, ri, G, begin) : null; // GRADIENTS THAT MORPH
+                if (grad)
+                    style = style.replace(/fill="[^"]*"/, `fill="url(#${grad.id})"`);
+                const fillsAt = run.cols && !grad ? (G ? G.ts : tsR(ri)).map(t => morphColourAt(run, t)) : null,
                     clears = !!fillsAt && fillsAt.some(c => Math.abs(c.opacity - fillsAt[0].opacity) > 1e-3), // a fill that comes or goes
                     draws = morphDrawFactor(run, 0) !== undefined, // DRAWING A LINE ON has the fill's opacity itself
                     fillAnim = fillsAt ? anim('fill', fillsAt.map(c => c.color).join(';')) + (clears && !draws ? anim('fill-opacity', fillsAt.map(c => +c.opacity.toFixed(3)).join(';')) : '') : '';
@@ -54884,7 +55396,7 @@
                     const sp = run.sp,
                         fs = showTs.map(t => morphDrawFactor(run, t)),
                         fillCol = !run.open && sp.fill && sp.fill.color ? sp.fill.color : null,
-                        fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
+                        fillA = grad ? 1 : sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                         sw = run.pens ? Math.max(...run.pens.map(p => p.w)) : lineWidthOf(sp),
                         hasLine = sw > 0 && (!!sp.stroke || !fillCol);
                     drawAnim = anim('stroke-dashoffset', fs.map(f => +(1 - f).toFixed(4)).join(';'));
@@ -54917,12 +55429,13 @@
                     const tr = (type, vals, add) => `<animateTransform attributeName="transform" type="${type}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}${add ? ' additive="sum"' : ''} values="${vals}"/>`;
                     return `<g>${tr('translate', G.at.map(c => f1(c.x) + ' ' + f1(c.y)).join(';'))}`
                     + `${G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3) ? tr('rotate', G.deg.map(v => +v.toFixed(2)).join(';'), true) : ''}`
-                    + pathOf(d, shapeAnim) + '</g>';
+                    + (grad ? grad.draw(pathOf(d, shapeAnim)) : pathOf(d, shapeAnim)) + '</g>';
                 }
                 const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open, rings) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
                 if (ds.length < 2)
                     return '';
-                return pathOf(ds[0], anim('d', ds.join(';')));
+                const path = pathOf(ds[0], anim('d', ds.join(';')));
+                return grad ? grad.draw(path) : path;
             }
             const lagBegin = back => ` begin="${(-(dur - back * (bounce ? dur / 2 : dur))).toFixed(3)}s"`;
             const trails = [];
@@ -54933,7 +55446,7 @@
                 const sp = run.sp,
                     span = morphTrailSpan(run);
                 if (kind === 'echoes') {
-                    const fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1;
+                    const fillA = run.grads ? 1 : sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1;
                     for (let k = MORPH_ECHOES; k >= 1; k--) {
                         const a = 0.6 * (1 - k / (MORPH_ECHOES + 1));
                         const style = penStyle(run).replace(/ stroke-opacity="[^"]*"/, '').replace(/fill-opacity="[^"]*"/, `fill-opacity="${+(a * fillA).toFixed(3)}"`)
@@ -55025,7 +55538,7 @@
                     camAnim = `  <animate attributeName="viewBox" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite" values="${vals.join(';')}"/>\n`;
             }
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb0}" width="${VW}" height="${VH}">\n`
-            + camAnim + note + '\n' + body.join('\n') + '\n</svg>\n';
+            + camAnim + note + '\n' + defs.text('  ') + body.join('\n') + '\n</svg>\n';
             if (o.noDownload) // the gallery's own playing tiles are written this way (tools/build-animated.mjs)
                 return { paths: body.length, frames: ts.length, bounce, bytes: svg.length, svg, trails: trails.length };
             downloadTextFile(svg, safeFileName((state.svgName || 'morph') + ' animated', 'svg'));
@@ -55262,9 +55775,12 @@
                 lines.push(`#meta sculpted:true`);
             // Optional cosmetic fill — readers may ignore. color is #rrggbb, opacity 0..1.
             if (subpath.fill && subpath.fill.color) {
-                lines.push(`#meta fill:${subpath.fill.color}`);
-                if (subpath.fill.opacity != null)
-                    lines.push(`#meta fillOpacity:${(+subpath.fill.opacity).toFixed(3)}`);
+                const flat = fillFlat(subpath.fill); // (what a reader without gradients paints: its middle colour, as strong as it is on the whole)
+                lines.push(`#meta fill:${flat.color}`);
+                if (flat.opacity != null)
+                    lines.push(`#meta fillOpacity:${(subpath.fill.opacity > 0 && flat !== subpath.fill ? Math.max(0.001, flat.opacity) : +flat.opacity).toFixed(3)}`);
+                if (subpath.fill.grad)
+                    lines.push(`#meta gradient:${gradText(subpath.fill)}`);
             }
             if (subpath.stroke)
                 lines.push(`#meta stroke:${subpath.stroke}`);
@@ -60985,11 +61501,36 @@
             }
             return out;
         }
-        // Make a shape just read from a .tvf exact again, from its corners. Its leaves were
-        // moved (fitted to the page, offset by a paste) after they were read, so the corners
-        // are carried the same way: the map from the leaves as read to the leaves as placed,
-        // by their boxes, a scale and a shift in each direction.
-        function tvfMakeExact(sp, info, readX, readY) {
+        // the gradients a file's curves carry (GRADIENTS; `#meta gradient`, TVF §2.12), one text or null for each curve
+        // parseTvfText returns, read here and not there for the reason above
+        function tvfGradInfo(text) {
+            const out = [];
+            let H = 0,
+                got = null;
+            for (const line of text.split(/\r?\n/)) {
+                const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity)\s*:(.*)$/.exec(line);
+                if (h) {
+                    H = +h[2];
+                    got = {};
+                    for (let r = 0; r < H; r++)
+                        out.push(got);
+                } else if (g && got)
+                    got[g[1]] = g[2].trim();
+            }
+            return out.map(q => q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null);
+        }
+        // a curve's fill as its file says it
+        function tvfFill(fill, G) {
+            const f = G && gradFrom(G.text);
+            if (f && G.gone)
+                f.opacity = 0;
+            return f || fill || null;
+        }
+        // What is read from a .tvf beside a shape's leaves (its corners, its gradient) is in the file's units, and its leaves
+        // were moved (fitted to the page, offset by a paste) after they were read: the map from the leaves as read to
+        // the leaves as placed, by their boxes, a scale and a shift in each direction.
+        function tvfPlaced(readX, readY, leafX, leafY) {
             const box = (X, Y) => {
                 let a = Infinity,
                     b = Infinity,
@@ -61004,9 +61545,15 @@
                 return [a, b, c, d];
             };
             const B0 = box(readX, readY),
-                B1 = box(sp.leafX, sp.leafY);
+                B1 = box(leafX, leafY);
             const sx = (B0[2] - B0[0]) > 1e-12 ? (B1[2] - B1[0]) / (B0[2] - B0[0]) : 1,
                 sy = (B0[3] - B0[1]) > 1e-12 ? (B1[3] - B1[1]) / (B0[3] - B0[1]) : 1;
+            return { B0, B1, sx, sy, m: [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy] };
+        }
+        const tvfFillPlaced = (sp, X, Y) => fillCopy(sp.fill, sp.fill && sp.fill.grad && sp._readX ? tvfPlaced(sp._readX, sp._readY, X, Y).m : null);
+        // Make a shape just read from a .tvf exact again, from its corners.
+        function tvfMakeExact(sp, info, readX, readY) {
+            const { B0, B1, sx, sy } = tvfPlaced(readX, readY, sp.leafX, sp.leafY);
             const X = Float64Array.from(info.x, x => B1[0] + (x - B0[0]) * sx),
                 Y = Float64Array.from(info.y, y => B1[1] + (y - B0[1]) * sy);
             const s = Math.sqrt(Math.abs(sx * sy));
@@ -61062,13 +61609,14 @@
                     return;
                 }
                 console.log('[TVF LOAD]', file.name, '-> blocks:', parsed.blockCount, 'subpaths:', parsed.subpaths.length);
-                const exInfo = tvfExactInfo(text); // EXACT SHAPES IN A .tvf
+                const exInfo = tvfExactInfo(text), // EXACT SHAPES IN A .tvf
+                    gradInfo = tvfGradInfo(text); // GRADIENTS
                 editedElsewhere += tvfExactInfo.edited || 0; // the leaves' check (TVF §2.9)
                 for (const [k, sp] of parsed.subpaths.entries()) {
                     subpaths.push({
                         _ex: exInfo[k] || null,
-                        _readX: exInfo[k] ? Float64Array.from(sp.leafX) : null,
-                        _readY: exInfo[k] ? Float64Array.from(sp.leafY) : null,
+                        _readX: exInfo[k] || gradInfo[k] ? Float64Array.from(sp.leafX) : null,
+                        _readY: exInfo[k] || gradInfo[k] ? Float64Array.from(sp.leafY) : null,
                         refX: sp.leafX.slice(),
                         refY: sp.leafY.slice(),
                         leafX: sp.leafX,
@@ -61082,7 +61630,7 @@
                         // saving it again lost them from the file. Pasting the same text always kept both.
                         // The name is cleaned as an opened SVG's is, and a colour has to look like one: it is
                         // written as it stands into an exported SVG.
-                        fill: sp.fill && isColour(sp.fill.color) ? sp.fill : null,
+                        fill: tvfFill(sp.fill && isColour(sp.fill.color) ? sp.fill : null, gradInfo[k]),
                         stroke: isColour(sp.stroke) ? sp.stroke : null,
                         gname: cleanGroupName(sp.gname) || null,
                         note: cleanNote(sp.note) || null,
@@ -61118,7 +61666,7 @@
                         source: 'tvf',
                         fromTvf: true,
                         dirty: false,
-                        fill: sp.fill || null,
+                        fill: tvfFillPlaced(sp, X, Y),
                         stroke: sp.stroke || null,
                         gname: sp.gname || null,
                         note: sp.note || null,
@@ -61191,7 +61739,7 @@
                 source: 'tvf',
                 fromTvf: true,
                 dirty: false,
-                fill: sp.fill || null,
+                fill: tvfFillPlaced(sp, sp.leafX, sp.leafY),
                 stroke: sp.stroke || null,
                 gname: sp.gname || null,
                 note: sp.note || null,
@@ -63544,7 +64092,8 @@
                 coV: sp.srcCoV != null ? sp.srcCoV : null,
                 fill: sp.fill ? {
                     c: sp.fill.color,
-                    o: sp.fill.opacity
+                    o: sp.fill.opacity,
+                    g: sp.fill.grad ? gradText(sp.fill) : undefined // GRADIENTS
                 } : null,
                 stroke: sp.stroke || null,
                 so: sp.strokeOpacity != null ? sp.strokeOpacity : null,
@@ -63663,10 +64212,7 @@
                 source: sp.src || 'restored',
                 dirty: !!sp.dirty,
                 srcCoV: sp.coV,
-                fill: sp.fill ? {
-                    color: sp.fill.c,
-                    opacity: sp.fill.o
-                } : null,
+                fill: sp.fill ? fillFrom(sp.fill.c, sp.fill.o, sp.fill.g) : null,
                 stroke: sp.stroke || null,
                 strokeOpacity: sp.so != null ? sp.so : null,
                 lineStyle: sp.lst || null,
@@ -64053,7 +64599,7 @@
         }
         function morphTvfScene() {
             const runOf = new Map(morphRuns.map((r, i) => [r.sp, i])),
-                fillOf = f => state.showFills !== false && f && f.color ? { color: f.color, opacity: f.opacity != null ? +f.opacity : 1 } : null,
+                fillOf = f => state.showFills !== false && f && f.color ? fillOut(f) : null,
                 // a line as it is drawn: its width in screen pixels or the page's units, and its ends (a line's) and corners where
                 // they are not a player's own, which are flat and round
                 strokeOf = (sp, open) => {
@@ -64150,6 +64696,7 @@
                 straight: !!r.straight, // STRAIGHT FROM KEY TO KEY
                 trail: r.trail ? { kind: r.trail.kind || '', len: r.trail.len != null ? +r.trail.len : 0.5 } : null,
                 cols: r.cols ? r.cols.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7) })) : null,
+                grads: r.grads ? r.grads.map(F => F ? gradText(F) : null) : undefined, // GRADIENTS THAT MORPH
                 pens: r.pens ? r.pens.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined })) : undefined, // LINES THAT BLEND
                 path: P ? {
                     x: _f32b64(P.src.x),
@@ -64182,6 +64729,10 @@
             run.straight = !!o.straight; // STRAIGHT FROM KEY TO KEY
             run.trail = o.trail ? { kind: MORPH_TRAILS.includes(o.trail.kind) ? o.trail.kind : '', len: +o.trail.len } : null;
             run.cols = Array.isArray(o.cols) && o.cols.length === run.keys.length ? o.cols.map(c => ({ r: +c.r, g: +c.g, b: +c.b, a: +c.a })) : null;
+            run.grads = run.cols && Array.isArray(o.grads) && o.grads.length === run.keys.length ? o.grads.map(g => { // GRADIENTS THAT MORPH
+                const F = g ? gradFrom(g) : null;
+                return F && F.grad ? F : null;
+            }) : null;
             run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0), d: Array.isArray(c.d) ? c.d.map(v => Math.max(0, +v || 0)) : null, o: +c.o || 0 })) : null; // LINES THAT BLEND
             if (run.pens && !run.pens.every(p => p.d && p.d.length && p.d.length % 2 === 0 && p.d.length === run.pens[0].d.length))
                 run.pens.forEach(p => { p.d = null; });

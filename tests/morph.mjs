@@ -737,6 +737,63 @@ T.current = 'dashes';
   await dp.close();
 }
 
+/* GRADIENTS THAT MORPH (25 Dec 2026). A linear one goes to a round one, one colour to one with a hard step, and one turns
+   with its shape. The player draws what the page has, at the keys and between; the animated svg has each kind, seen by
+   turns where it changes over; the scene link and a reload keep every key's; a colour chosen by hand is every key's; and
+   two files of an explainer that call their gradients the same keep their own. */
+T.current = 'gradients that morph';
+{
+  const zlib = await import('node:zlib');
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  gp.on('pageerror', e => failures.push(`[gradients that morph] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 400);
+  const ready = async () => { await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await gp.waitForFunction(() => window.__box && window.__box.morph(), null, { timeout: 15000 }); await gp.waitForTimeout(500); };
+  const go = async href => { await gp.goto('about:blank'); await gp.goto(href, { waitUntil: 'load' }); await ready(); };
+  const stops = '<stop stop-color="#f00"/><stop offset="1" stop-color="#ff0"/>', defs = `<defs><linearGradient id="a">${stops}</linearGradient><radialGradient id="r" fx=".3" fy=".3"><stop stop-color="#fff"/><stop offset="1" stop-color="#060"/></radialGradient>`
+    + '<linearGradient id="h" y2="1"><stop stop-color="#00f"/><stop offset=".5" stop-color="#0ff"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#80f" stop-opacity=".3"/></linearGradient></defs>';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${defs}<path d="M20 20H160V100H20z" fill="url(#a)"/><ellipse cx="300" cy="70" rx="60" ry="50" fill="url(#r)"/>`
+    + '<path d="M20 160H100V240H20z" fill="#0088ff"/><path d="M150 160H230V240H150z" fill="url(#h)"/><path d="M300 170H380V230H300z" fill="url(#h)"/></svg>';
+  const kinds = () => gp.evaluate(() => window.__box.tvfScene().morphs.map(m => (m.own.grads || []).map(g => g ? g.split(' ')[0] + ' ' + g.split('|')[1].split(',').length : '-').join('>')).join(' '));
+  try {
+    await go(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'gradients', play: false, loop: 2, ease: 'linear', exact: true, svg, morphs: [[0, 1], [2, 3], { keys: [4], spin: 1 }] }))).toString('base64url'));
+    const K = await kinds();
+    if (K !== 'linear 2>radial 2 ->linear 4 linear 4') throw new Error('the keys\' gradients: ' + K);
+    // the page's own picture and the player's
+    await gp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const apart = await gp.evaluate(async () => {
+      const cou = URL.createObjectURL; let blob = null; URL.createObjectURL = b => { blob = b; return cou.call(URL, b); }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = () => {};
+      const fit = c => { const n = c.width, d = c.getContext('2d').getImageData(0, 0, n, n).data; let a = n, b = 0, e = n, f = 0; for (let i = 0; i < n * n; i++) if (d[4 * i + 3] > 40) { const x = i % n, y = i / n | 0; a = Math.min(a, x); b = Math.max(b, x + 1); e = Math.min(e, y); f = Math.max(f, y + 1); }
+        const q = document.createElement('canvas'); q.width = q.height = 300; const g = q.getContext('2d'), k = 300 / Math.max(b - a, f - e); g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 300); g.drawImage(c, a, e, b - a, f - e, 0, 0, (b - a) * k, (f - e) * k); return g.getImageData(0, 0, 300, 300).data; };
+      const S = TVFPlayer.load(JSON.parse(JSON.stringify(window.__box.tvfScene()))), out = [], board = () => { const c = document.createElement('canvas'); c.width = c.height = 1000; return c; };
+      for (const t of [0, 0.3, 0.5, 0.7, 0.95]) {
+        window.__box.seek(t); window.__box.select([]); window.__lab.exportSvg();
+        const d = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml').documentElement; d.setAttribute('width', 1000); d.setAttribute('height', 1000);
+        const im = new Image(); im.src = cou.call(URL, new Blob([new XMLSerializer().serializeToString(d)], { type: 'image/svg+xml' })); await im.decode();
+        const A = board(), B = board(); A.getContext('2d').drawImage(im, 0, 0, 1000, 1000); TVFPlayer.draw(B.getContext('2d'), S, t, 1000, 1000);
+        const p = fit(A), q = fit(B); let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 90) n++; out.push(+(400 * n / p.length).toFixed(1));
+      }
+      URL.createObjectURL = cou; HTMLAnchorElement.prototype.click = click; return out;
+    });
+    if (!apart.every(v => v < 4)) throw new Error('the page and the player differ, in % of the picture: ' + apart);
+    const an = await gp.evaluate(() => { const d = new DOMParser().parseFromString(window.__box.morphSvg({}), 'image/svg+xml'), n = q => d.querySelectorAll(q).length; return [n('linearGradient'), n('radialGradient'), n('animate[attributeName="visibility"]'), n('linearGradient > animate[attributeName="x1"]') > 0, n('stop > animate[attributeName="stop-color"]') > 3, [...d.querySelectorAll('path[fill^="url("]')].every(p => d.getElementById(p.getAttribute('fill').slice(5, -1)))]; });
+    if (say(an) !== '[3,1,2,true,true,true]') throw new Error('the animated svg: ' + say(an));
+    const share = (await gp.evaluate(() => window.__sceneShare())).link;
+    await gp.waitForTimeout(1200); await gp.reload(); await ready();
+    if ((await kinds()) !== K) throw new Error('a reload: ' + (await kinds()));
+    await go(share);
+    if ((await kinds()) !== K) throw new Error('the scene link: ' + (await kinds()));
+    const hand = await gp.evaluate(() => { window.__box.select([1]); window.__lab.setSelectionFillColor('#102030'); const m = window.__box.tvfScene().morphs[1]; return [(m.own.grads || []).filter(Boolean).length, m.fill && m.fill.color]; });
+    if (say(hand) !== '[0,"#102030"]') throw new Error('a colour chosen by hand: ' + say(hand));
+    const two = await gp.evaluate(async st => { const f = (a, b) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="a">${a}</linearGradient></defs><path id="q" d="${b}" fill="url(#a)"/></svg>`;
+      await window.__explainer.open([{ name: '1.svg', text: f(st, 'M10 10H90V90H10z') }, { name: '2.svg', text: f(st.replace('#f00', '#00f'), 'M20 20H80V80H20z') }], { name: 'two' }); await new Promise(r => setTimeout(r, 300));
+      const G = window.__box.tvfScene().morphs[0].own.grads.map(g => g.split('| ')[1].slice(0, 9)); return [G[0], G[G.length - 1]]; }, stops);
+    if (say(two) !== '["0 #ff0000","0 #0000ff"]') throw new Error('two files of an explainer: ' + say(two));
+  } catch (e) { failures.push('[gradients that morph] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  gradients that morph: linear to round, one colour to a hard step, turning; the page, the player, the animated svg, a link, a reload, a colour by hand, two files of an explainer');
+  await gp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about

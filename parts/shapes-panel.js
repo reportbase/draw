@@ -684,10 +684,7 @@
                     lineWidth: lead.lineWidth != null ? lead.lineWidth : null,
                     smoothing: lead.smoothing != null ? lead.smoothing : null
                 };
-                const fill = lead.fill ? {
-                    color: lead.fill.color,
-                    opacity: lead.fill.opacity
-                } : null;
+                const fill = fillCopy(lead.fill);
                 const spec = FAMILIES[fam].make(v);
                 const N = Math.max(3, +nEl.value);
                 // `draft` coarsens the SOURCE polyline the leaves are resampled from — not the leaf
@@ -743,10 +740,7 @@
                         if (style[k] != null)
                             sp[k] = style[k];
                     if (fill && !spec.wire)
-                        sp.fill = {
-                            color: fill.color,
-                            opacity: fill.opacity
-                        };
+                        sp.fill = fillCopy(fill);
                     if (runId != null)
                         sp.textRun = runId;
                     if (gid != null) {
