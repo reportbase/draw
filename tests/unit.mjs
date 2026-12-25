@@ -1,6 +1,7 @@
 // Smoke test, part "unit": the library files that read nothing of a page, run in Node with no browser:
 // tvf-core.js (the kernel, the leaf layout, reconstruction, the spectral routines, the shapes) and
-// tvf-reader.js (parseTvfText), and tvf-rows.js (rows that are signals). About a second.
+// tvf-reader.js (parseTvfText), and tvf-rows.js (rows that are signals); and the gallery pages' own .tvf readers,
+// held to tvf-reader.js. About a second.
 //
 //   node tests/unit.mjs              this part alone
 //   npm test                         every part, by tests/smoke.mjs
@@ -197,6 +198,38 @@ step('a miscounted .tvf file: rows that agree are believed over the header, and 
   const rows = text => { try { return ROWS.read(text).map(d => d.N + ':' + d.signals.map(s => s.map(c => Array.from(c).join()).join('|')).join(' ')).join(); } catch (e) { return e.message; } };
   want(rows('TVF 2 2 1\n0 1 2 3\n0 4 5 6\n') === '3:1,2,3 4,5,6', 'signal rows that agree: ' + rows('TVF 2 2 1\n0 1 2 3\n0 4 5 6\n'));
   want(/expected 2 .* got 3/.test(rows('TVF 2 2 1\n0 1 2\n0 4 5 6\n')) && /expected 2 .* got 3/.test(rows('TVF 2 1 1\n0 1 2 3\n')) && /expected 3 .* got 2/.test(rows('TVF 3 2 1\n500 1 2\n600 4 5\n')), 'signal rows that do not');
+});
+
+// The gallery's pages open from disk as one file, so they read a .tvf with small readers of their own: fromTVF on the
+// shape pages, parseTvf in levels and the inspector, over one curveRows (npm run sync keeps the copies). Until 25 Dec
+// 2026 each cut a row that was longer than the header said, without a word. They are held here to the editor's reader.
+const pageReader = async (page, ...names) => {
+  const src = await readFile(ROOT + 'gallery/' + page, 'utf8'), ctx = { Shape: function (x, y) { this.x = x; this.y = y; } };
+  for (const f of names) { const i = src.indexOf('\nfunction ' + f + '('); if (i < 0) throw new Error(`gallery/${page} has no ${f}`); vm.runInNewContext(src.slice(i, src.indexOf('\n}\n', i) + 2), vm.isContext(ctx) ? ctx : vm.createContext(ctx)); }
+  return ctx;
+};
+const G1 = await pageReader('gallery.html', 'curveRows', 'fromTVF'), G2 = await pageReader('levels.html', 'curveRows', 'parseTvf'), G3 = await pageReader('inspect.html', 'curveRows', 'parseTvf', 'depthFromTVF');
+step('the gallery reads a .tvf as the editor does, right or miscounted, and refuses what it refuses', () => {
+  const show = L => L.map(s => Array.from(s[0]).join() + '|' + Array.from(s[1]).join()).join(' ');
+  const of = f => { try { return show(f()); } catch (e) { return 'refused: ' + e.message.replace(/^(block|curve) \d+: /, ''); } };
+  const x = '9 1 2 3 4\n', y = '9 5 6 7 8\n', files = {
+    'a right file': 'TVF 4 1 2\n#meta name:a\n' + x + y, 'more than the header says': 'TVF 3 1 2\n' + x + y, 'fewer': 'TVF 6 1 2\n' + x + y,
+    'x longer than y': 'TVF 4 1 2\n' + x + '9 5 6 7\n', 'y longer, both past the header': 'TVF 3 1 2\n' + x + '9 5 6 7 8 9\n', 'no bands': 'TVF 4 1 2\n500 600 700 800\n10 20 30 40\n',
+    'a word': 'TVF 4 1 2\n' + x + '9 5 x 7 8\n', 'a note after': 'TVF 4 1 2\n9 1 2 3 4 # x\n9 5 6 7 8 # y\n', 'mirror': 'TVF 4 1 2\n#meta ends:mirror\n' + x + y, 'chord, miscounted': 'TVF 5 1 2\n#meta ends:chord\n' + x + y,
+    'two curves, each its own count': 'TVF 4 1 2\n#meta ends:chord\n' + x + y + '\n# --- next subpath ---\nTVF 9 1 2\n0 1 2 3\n0 4 5 6\n', 'a bundle': 'TVF 9 2 2\n0 1 2 3\n0 4 5 6\n' + x + y };
+  for (const [what, text] of Object.entries(files)) {
+    const ed = of(() => parseTvfText(text).subpaths.map(s => [s.leafX, s.leafY]));
+    for (const [who, got] of [['the paste box', of(() => G1.fromTVF(text).map(s => [s.x, s.y]))], ['levels', of(() => G2.parseTvf(text).curves.map(s => [s.x, s.y]))], ['the inspector', of(() => G3.parseTvf(text).curves.map(s => [s.x, s.y]))]])
+      want(got === ed, `${what}: ${who} reads ${got}, the editor ${ed}`);
+  }
+  for (const [who, f] of [['the paste box', G1.fromTVF], ['levels', G2.parseTvf], ['the inspector', G3.parseTvf]]) {
+    const no = text => { try { f(text); return ''; } catch (e) { return e.message; } };
+    want(/unknown ends/.test(no('TVF 4 1 2\n#meta ends:<b>\n' + x + y)) && !/</.test(no('TVF 4 1 2\n#meta ends:<b>\n' + x + y)), who + ' on unknown ends: ' + no('TVF 4 1 2\n#meta ends:<b>\n' + x + y));
+    want(no('TVF 4 2 2\n' + x + y + x) !== '', who + ' took a file that ends early');
+  }
+  // a depth file's row is alone, and has only its header to agree with
+  const depth = row => { try { G3.depthFromTVF('TVF 4 1 1\n#meta type:depth\n#meta address:@\n' + row); return ''; } catch (e) { return e.message; } };
+  want(/expected 4 .* got 5/.test(depth('0 1 2 3 4 5\n')) && /expected 4 .* got 3/.test(depth('0 1 2 3\n')), 'a depth row of the wrong length: ' + depth('0 1 2 3 4 5\n'));
 });
 
 // tvf-flow.js (18 Nov 2026): a scene said in code. What it promises is arithmetic, so it is checked here: seconds

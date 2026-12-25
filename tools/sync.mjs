@@ -11,6 +11,7 @@
 //   the same as an ES module               gallery/gallery.html     gallery/tvf.js
 //   the rest of the bundle (to FORMAT)     gallery/gallery.html     the shape pages
 //   the tile code                          gallery/gallery.html     the shape pages
+//   the .tvf reader (READER_BLOCKS)        gallery/gallery.html     every page that reads a .tvf
 //   the animated examples                  gallery/animated.html    gallery/embedded.html
 //   the depth code and WLS_K               draw.html                inspect, depth, standpoint
 //   each page's "N of M" and next link      gallery/index.html       every gallery page, the cards' numbers
@@ -44,6 +45,9 @@ const EX_START = '// ── THE EXAMPLES (25 Oct 2026';
 const EX_END = '// the settings as one line, the way the other pages show';
 const EX_OPEN = '// >>> copied from animated.html, unchanged: EXAMPLES\n';
 const EX_CLOSE = '// <<< end of EXAMPLES';
+// a page's reader of curve files: how one curve's rows are read, and the reader the bundle ends with. The chart pages
+// carry the bundle too, less of it than the shape pages, so these two are copied by themselves.
+const READER_BLOCKS = ['function curveRows(', 'function fromTVF('];
 const DEPTH_PAGES = ['inspect.html', 'depth.html', 'standpoint.html'];
 const DEPTH_BLOCKS = ['const DEPTH = (function() {', ...['fmtSig', 'rungOfRow', 'depthToTVF', 'depthFromTVF', 'depthLearnedFacing',
     'depthEnterWhereNeeded', 'wlsSlopeRow', 'wlsSolve', 'depthEnterFlat', 'depthEnterFlatWalls'].map(f => 'function ' + f + '(')];
@@ -96,6 +100,23 @@ export async function sync({ write = true } = {}) {
             const b = find(s);
             if (!b) { problems.push(`gallery/${g} has no ${what} to replace`); continue; }
             if (s.slice(b[0], b[1]) !== want) put(p, s.slice(0, b[0]) + want + s.slice(b[1]), what);
+        }
+    }
+
+    // the reader of curve files, with the comment over each function, onto every page that has one
+    for (const start of READER_BLOCKS) {
+        const doc = s => { const i = s.indexOf(start); return i < 0 ? null : [s.lastIndexOf('/**', i), s.indexOf('\n}\n', i) + 2]; };   // each stands at the margin, and so does its last brace
+        const a = doc(src);
+        if (!a) { problems.push('gallery/gallery.html has no ' + start); continue; }
+        const want = src.slice(a[0], a[1]);
+        for (const g of [...pages, 'inspect.html']) {
+            const p = join(G, g), s = await read(p), b = doc(s);
+            if (b && s.slice(b[0], b[1]) !== want) put(p, s.slice(0, b[0]) + want + s.slice(b[1]), 'the .tvf reader');
+            // a page whose reader is from before curveRows: it goes in above
+            else if (!b && start === READER_BLOCKS[0] && s.includes(READER_BLOCKS[1])) {
+                const at = s.lastIndexOf('/**', s.indexOf(READER_BLOCKS[1]));
+                put(p, s.slice(0, at) + want + '\n\n' + s.slice(at), 'the .tvf reader');
+            }
         }
     }
 
