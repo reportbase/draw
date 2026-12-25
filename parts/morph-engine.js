@@ -945,7 +945,7 @@
                 const W = run.pose,
                     was = (W && W.h || []).filter(h => h.o > HOLE_SEEN),
                     now = sp._lazy ? morphHolesOf(sp._lazy) : [];
-                if (!sp._lazy || sp._lazy.x.length !== run.keys[0].x.length || sp._lazy.open || now.length !== was.length || now.some((h, i) => h.x.length !== was[i].x.length))
+                if (!sp._lazy || sp._lazy.x.length !== run.keys[0].x.length || !sp._lazy.open !== !run.open || now.length !== was.length || now.some((h, i) => h.x.length !== was[i].x.length))
                     return 'your edit to morph ' + (morphRuns.indexOf(run) + 1) + ' was not kept: it changed the shape\'s corners, and every key needs as many';
                 key = exactKeyOf(sp);
                 if (W && W.h) { // a shut hole goes where the outline has gone
@@ -1417,20 +1417,21 @@
         // a run of these keys and its live shape, which looks as the first of the shapes in src does
         function morphRunOf(src, keys, o) {
             const N = keys[0].x.length,
+                fills = src.map(sp => !o.open && sp._lazy && sp._lazy.open ? null : sp.fill), // (a line's is not drawn, and must not be if it closes)
                 look = {
                     refLength: 0,
                     source: 'draw',
                     dirty: false,
                     stroke: src[0].stroke || null,
                     lineWidth: src[0].lineWidth,
-                    fill: src[0].fill || null
+                    fill: fills[0] || null
                 };
             return {
                 keys,
                 exact: o.exact, // MORPHS THAT KEEP THEIR CORNERS
                 open: o.open, // DRAWING A LINE ON: a line
                 curved: o.exact ? morphExactCurved(keys) : null,
-                cols: morphColsOf(src.map(sp => sp.fill)), // COLOUR THAT MORPHS
+                cols: morphColsOf(fills), // COLOUR THAT MORPHS
                 // an exact morph's live shape is an exact shape, made again every frame (morphWriteExact)
                 sp: o.exact ? Object.assign(look, {
                     strokeOpacity: src[0].strokeOpacity,
@@ -1564,7 +1565,7 @@
                 mid = D.map(d => d.map(({ box: b }) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }))),
                 size = D.map((d, k) => d.map(({ box: b }) => Math.max(1e-6, Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / box[k].s))),
                 place = (a, b, p) => ({ x: box[b].x + (p.x - box[a].x) * box[b].w / box[a].w, y: box[b].y + (p.y - box[a].y) * box[b].h / box[a].h }),
-                NEVER = 1e6; // a line and an outline, or two lines of different corners, are not one shape
+                NEVER = 1e6; // a line and a filled outline are not one shape
             const round = q => { // 160 places evenly round its outline
                     if (q.round)
                         return q.round;
@@ -1605,7 +1606,9 @@
                                 v = (p.y - mid[k][j].y) / box[k].h,
                                 g = Math.log(size[k][j] / size[q][T.j[q]]),
                                 c = was.col && to.col ? (was.col.r - to.col.r) ** 2 + (was.col.g - to.col.g) ** 2 + (was.col.b - to.col.b) ** 2 : 0;
-                            return was.kind === to.kind ? u * u + v * v + 0.05 * g * g + 0.1 * c + (q < k - 1 ? 0.5 : 0) : NEVER; // one shut before opens again only if there is no other
+                            return T.j.every((i, h) => i < 0 || morphOneKind(D[h][i].kind, to.kind))
+                                ? u * u + v * v + 0.05 * g * g + 0.1 * c + (q < k - 1 ? 0.5 : 0) // one shut before opens again only if there is no other
+                                    + ((was.kind === 'line') !== (to.kind === 'line') ? 0.1 : 0) : NEVER; // a line sooner to a line than to a ring
                         });
                     });
                 // nearest first, then two swapped as long as that helps
@@ -1746,12 +1749,7 @@
             const D = sets.map(s => s.map(i => state.subpaths[i])),
                 corners = state.morphCorners !== false;
             // a piece as the pairing reads it
-            const kindOf = sp => {
-                    const lz = sp && sp._lazy;
-                    if (corners && lz && lz.exact && (lz.open ? lz.x.length >= 2 : exactRingOk(lz.x, lz.ctrl)))
-                        return lz.open ? 'line ' + lz.x.length : 'shape';
-                    return sp && sp.leafX && sp.leafX.length >= 3 ? 'shape' : null;
-                },
+            const kindOf = sp => corners && morphKindOf(sp) || (sp && sp.leafX && sp.leafX.length >= 3 ? 'shape' : null), // LINES THAT MATCH
                 P = D.map(d => d.filter(kindOf).map(sp => {
                     const lz = sp._lazy,
                         line = lineWidthOf(sp) > 0,
@@ -1781,8 +1779,9 @@
                 const on = T.j.map((_, k) => k).filter(k => T.j[k] >= 0),
                     src = on.map(k => P[k][T.j[k]].sp),
                     exact = corners && src.every(sp => sp._lazy && sp._lazy.exact),
-                    open = exact && !!src[0]._lazy.open,
-                    made = open ? src.map(exactKeyOf) : exact ? morphExactKeys(src, true, align) : morphLeafKeys(src, true, align),
+                    lines = exact && src.some(sp => sp._lazy.open) ? morphLineKeys(src, align) : null,
+                    open = !!lines && lines.open,
+                    made = lines ? lines.keys : exact ? morphExactKeys(src, true, align) : morphLeafKeys(src, true, align),
                     near = morphNearest(K, on),
                     keys = P.map((_, k) => T.j[k] >= 0 ? made[near[k]] : morphShutKey(made[near[k]], exact, T.p[k]));
                 if (!inPlace)
@@ -1844,9 +1843,9 @@
             // corners, radii, curve edges and holes blended, unless the panel's switch says leaves. Asked
             // before anything reads their leaves, which would turn them into leaves.
             // DRAWING A LINE ON (28 Oct 2026, Tom: "1-3", for explainers): open lines go live too, as lines,
-            // when every key is one with the same number of corners (an arrow drawn on is one key, a
-            // line bending into another is two). Nothing pairs or rolls their corners: a line's ends are
-            // its ends.
+            // when every key is one (an arrow drawn on is one key, a line bending into another is two). Lines with
+            // the same number of corners go corner to corner as they were drawn, first to first, so whoever draws two
+            // to match has them match; any others are matched (LINES THAT MATCH).
             // o.shut: those of the shapes that only say where a key is shut to a point (a scene's, DRAWINGS OF SEVERAL PIECES)
             const shut = i => !!o.shut && o.shut.includes(i),
                 real = sel.filter(i => !shut(i));
@@ -1857,7 +1856,10 @@
                 return sp && sp._lazy && sp._lazy.exact && sp._lazy.open && sp._lazy.x.length >= 2
                     && sp._lazy.x.length === state.subpaths[real[0]]._lazy.x.length;
             });
-            const exactMode = openMode || (state.morphCorners !== false && real.every(i => {
+            // LINES THAT MATCH: lines of different corners, or a line and an outline nothing fills
+            const kinds = !openMode && state.morphCorners !== false && real.some(i => state.subpaths[i] && state.subpaths[i]._lazy && state.subpaths[i]._lazy.open) ? real.map(i => morphKindOf(state.subpaths[i])) : [],
+                lineMode = kinds.length > 0 && kinds.every((a, k) => a && kinds.every(b => b && morphOneKind(a, b)));
+            const exactMode = openMode || lineMode || (state.morphCorners !== false && real.every(i => {
                 const sp = state.subpaths[i];
                 return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && exactRingOk(sp._lazy.x, sp._lazy.ctrl);
             }));
@@ -1874,9 +1876,12 @@
             const inPlace = inPlaceWanted;
             const lag = Math.max(0, Math.min(MORPH_LAG_MAX, o.lag !== undefined ? +o.lag : (+state.morphLag || 0)));
             const { eaten, members } = morphMembersOf(idx.map(i => state.subpaths[i]));
-            let N, keys;
-            if (openMode) {
-                keys = src.map(exactKeyOf);
+            let N, keys, open = openMode;
+            if (openMode || lineMode) {
+                if (lineMode)
+                    ({ keys, open } = morphLineKeys(src, align));
+                else
+                    keys = src.map(exactKeyOf);
                 if (!inPlace)
                     for (const K of keys) {
                         const c = exactCentre(K);
@@ -1902,7 +1907,7 @@
                     return morphShutKey(made[near[k]], exactMode, { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2 });
                 });
             }
-            const run = morphRunOf(idx.map(i => state.subpaths[i]), keys, { exact: exactMode, open: openMode, inPlace, lag, members });
+            const run = morphRunOf(idx.map(i => state.subpaths[i]), keys, { exact: exactMode, open, inPlace, lag, members });
             morphRunsLive([run], idx, eaten, inPlace, 'morph · live · ' + keys.length + ' keys' + (align ? '' : ' · unaligned'));
             flashStatus('morph live · ' + keys.length + (exactMode ? ' keys of ' + N + ' corners, kept sharp (an exact morph: the lag and the effects act on leaves, so they wait)' : ' keys at N=' + N)
             + (inPlace ? ' · in place — the other ' + (state.subpaths.length - 1) + ' shape'
@@ -2375,6 +2380,15 @@
                 K.c[j] = e ? [e[2], e[3], e[0], e[1]] : null;
             }
         }
+        // CORNERS PAIRED BY HAND: a key's corners turned round some places; an open line has two ends to choose from, so an
+        // odd number swaps them
+        function exactRepair(K, places, open) {
+            const n = K.x.length;
+            if (!open)
+                exactRoll(K, ((places % n) + n) % n);
+            else if (places % 2)
+                exactReverse(K);
+        }
         function exactRoll(K, s) {
             const n = K.x.length,
                 o = exactKeyCopy(K);
@@ -2387,11 +2401,15 @@
             }
         }
         // an exact key's outline walked by its length (roundings left out: they are the corners' own): how far
-        // round each corner is, as a share, and the place a share round, as its edge and how far along the edge
-        function exactWalk(K) {
+        // round each corner is, as a share, and the place a share round, as its edge and how far along the edge.
+        // LINES THAT MATCH: an open line has no edge from its last corner to its first; its length is given EXACT_LINE of
+        // the way round, and the rest is where that edge would be
+        const EXACT_LINE = 0.75;
+        function exactWalk(K, open) {
             const n = K.x.length,
+                m = open ? n - 1 : n,
                 S = 16,
-                len = new Float64Array(n * S + 1);
+                len = new Float64Array(m * S + 1);
             const on = (e, t) => {
                 const f = (e + 1) % n,
                     c = K.c[e],
@@ -2404,7 +2422,7 @@
                     h = t * t * t;
                 return [a * K.x[e] + b * c[0] + g * c[2] + h * K.x[f], a * K.y[e] + b * c[1] + g * c[3] + h * K.y[f]];
             };
-            for (let e = 0; e < n; e++) {
+            for (let e = 0; e < m; e++) {
                 let p = on(e, 0);
                 for (let s = 1; s <= S; s++) {
                     const q = on(e, s / S);
@@ -2412,17 +2430,17 @@
                     p = q;
                 }
             }
-            const L = len[n * S] || 1;
+            const L = (len[m * S] || 1) / (open ? EXACT_LINE : 1);
             const find = v => {
-                const w = (v - Math.floor(v)) * L;
+                const w = Math.min((v - Math.floor(v)) * L, len[m * S]);
                 let lo = 0,
-                    hi = n * S;
+                    hi = m * S;
                 while (hi - lo > 1) {
-                    const m = (lo + hi) >> 1;
-                    if (len[m] <= w)
-                        lo = m;
+                    const q = (lo + hi) >> 1;
+                    if (len[q] <= w)
+                        lo = q;
                     else
-                        hi = m;
+                        hi = q;
                 }
                 const g = len[lo + 1] - len[lo],
                     s = lo % S + (g > 0 ? (w - len[lo]) / g : 0);
@@ -2607,6 +2625,124 @@
                 r = two.cost < one.cost ? two : one;
             return { a: r.path.map(p => (r.i0 + p[0]) / M), b: r.path.map(p => (r.j0 + p[1]) / M) };
         }
+        // ── LINES THAT MATCH (25 Dec 2026, Tom: "Work on lines next") ───────────────────────────────────────
+        // Open lines morphed only with lines of as many corners, corner to corner; any other two went to leaves on their
+        // own, and in a drawing of several pieces each shut to a point while the other opened from one. Icons drawn in
+        // strokes are nearly all such lines. Now two lines are matched along their lengths as outlines are (exactMatch), by
+        // where each place is and which way the line heads there, but an end goes to an end; and an edge is split where the
+        // other line has a corner and it has none (exactPaired). Which end goes to which is whatever matches better.
+        //   a line whose ends meet    is an outline nobody closed (one set of icons writes every circle so), and with
+        //                             others like it, or with an outline that has no fill, it is matched as an outline is;
+        //   an outline with no fill   goes to a line by opening: it is cut at the place, and walked the way round, that
+        //                             matches the line best, and drawn as a line whose ends meet it looks as it did.
+        // An arrow is as it is drawn, since its head says which end is which.
+        //
+        // the places of a line, or of an outline walked round from a cut, there and back: a line is an outline of no width,
+        // so what matches outlines matches lines, over the half of the way that is there
+        function exactLineEven(W, M, from) {
+            const H = M / 2,
+                round = from != null;
+            return exactEven({ at: v => {
+                const i = v * M,
+                    u = (i <= H ? i : M - i) / H;
+                return W.at(round ? from + u * (1 - 1e-9) : u * EXACT_LINE);
+            } }, M);
+        }
+        function exactLineMatch(WA, WB) {
+            const M = 128,
+                r = exactWalker(exactLineEven(WA, M), exactLineEven(WB, M), M).walk(0, 0, M / 2),
+                on = q => r.path.map(p => 2 * EXACT_LINE * p[q] / M).concat(1);
+            return { a: on(0), b: on(1) };
+        }
+        // which way round a line goes, or where an outline is cut and which way it is walked, to match line A best
+        function exactLineTurned(A, K, loop) {
+            const M = 128,
+                E = exactLineEven(exactWalk(A, true), M),
+                back = exactKeyCopy(K);
+            exactReverse(back);
+            const all = [];
+            for (const Q of [K, back]) {
+                const W = exactWalk(Q, !loop);
+                for (let i = 0; i < (loop ? M / 2 : 1); i++) {
+                    const from = loop ? 2 * i / M : null,
+                        F = exactLineEven(W, M, from);
+                    let d = 0;
+                    for (let j = 1; j <= M / 2; j++) {
+                        const ux = E.x[j] - E.x[j - 1], uy = E.y[j] - E.y[j - 1], vx = F.x[j] - F.x[j - 1], vy = F.y[j] - F.y[j - 1];
+                        d += (E.x[j] - F.x[j]) ** 2 + (E.y[j] - F.y[j]) ** 2 + 2 - 2 * (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
+                    }
+                    all.push({ Q, W, F, from, d });
+                }
+            }
+            let best = null;
+            for (const o of all.sort((p, q) => p.d - q.d).slice(0, 6)) {
+                const cost = exactWalker(E, o.F, M).walk(0, 0, M / 2).cost - (o.Q === K ? 1e-6 : 0); // as it is drawn, if it is all one
+                if (!best || cost < best.cost)
+                    best = Object.assign(o, { cost });
+            }
+            return loop ? exactCut(best.Q, best.W, best.from) : best.Q;
+        }
+        // an outline as a line whose ends meet, a share of the way round it, or at its corner if there is one there
+        function exactCut(K, W, from) {
+            const n = K.x.length,
+                off = j => W.corner[j] - from - Math.round(W.corner[j] - from),
+                near = Array.from(W.corner, (_, j) => j).reduce((a, j) => Math.abs(off(j)) < Math.abs(off(a)) ? j : a, 0),
+                first = Array.from(W.corner).findIndex(v => v > from), // the corner after the cut
+                at = Math.abs(off(near)) < 0.02 ? near : -1,
+                turn = Array.from({ length: n }, (_, j) => ({ j: ((at < 0 ? Math.max(first, 0) : at) + j) % n })),
+                R = exactSplitAt(K, W, at < 0 ? [{ v: from }].concat(turn) : turn),
+                end = v => Float64Array.from([...v, v[0]]);
+            R.c.push(null);
+            return { x: end(R.x), y: end(R.y), r: end(R.r), c: R.c };
+        }
+        // a line whose ends meet, as the outline it draws; or null
+        function exactClosed(K) {
+            const n = K.x.length - 1,
+                size = Math.max(Math.max(...K.x) - Math.min(...K.x), Math.max(...K.y) - Math.min(...K.y));
+            if (!exactRingOk({ length: n }, K.c.slice(0, n)) || !(Math.hypot(K.x[n] - K.x[0], K.y[n] - K.y[0]) <= 1e-3 * size))
+                return null;
+            const Q = { x: K.x.slice(0, n), y: K.y.slice(0, n), r: K.r.slice(0, n), c: K.c.slice(0, n) };
+            Q.r[0] = 0; // the two ends met sharp
+            return exactThree(Q, false);
+        }
+        // the keys of a morph some of whose shapes are open lines, and whether it is a line's: { keys, open }
+        function morphLineKeys(src, align) {
+            const own = src.map(exactKeyOf),
+                ring = src.map((sp, k) => !sp._lazy.open ? own[k] : lineStyleOf(sp).arrows ? null : exactClosed(own[k]));
+            if (ring.every(Boolean))
+                return { keys: exactAlike(ring, align), open: false };
+            const keys = [],
+                n = src.length,
+                a = ring.findIndex(R => !R), // the first that is a line and no ring: it stays as it is drawn
+                set = (k, from) => {
+                    if (ring[k] && hasRound(ring[k].r))
+                        exactBakeRounds(ring[k]);
+                    keys[k] = lineStyleOf(src[k]).arrows ? own[k] : exactLineTurned(keys[from], ring[k] || own[k], !!ring[k]);
+                };
+            keys[a] = own[a];
+            for (let k = a - 1; k >= 0; k--)
+                set(k, k + 1);
+            for (let k = a + 1; k < n; k++)
+                set(k, k - 1);
+            if (keys.some(K => K.c.some(Boolean)) && keys.some(K => hasRound(K.r)))
+                keys.forEach(K => exactBakeRounds(K, true));
+            if (keys.every((K, k) => !k || exactSameDrawing(keys[0], K, true)))
+                return { keys, open: true };
+            if (keys.some(K => hasRound(K.r)))
+                keys.forEach(K => exactBakeRounds(K, true));
+            return { keys: exactPaired(keys, true), open: true };
+        }
+        // What an exact shape can morph with (morphOneKind): 'line', 'shape', or 'ring', which is either: an outline that
+        // nothing fills, of which only its line is seen, or a line whose ends meet. Null if it is none of them.
+        function morphKindOf(sp) {
+            const lz = sp && sp._lazy;
+            if (!lz || !lz.exact || !(lz.open ? lz.x.length >= 2 : exactRingOk(lz.x, lz.ctrl)))
+                return null;
+            if (lz.open)
+                return !lineStyleOf(sp).arrows && exactClosed(exactKeyOf(sp)) ? 'ring' : 'line';
+            return !(lz.holes && lz.holes.length) && !(sp.fill && sp.fill.color) && lineWidthOf(sp) > 0 ? 'ring' : 'shape';
+        }
+        const morphOneKind = (a, b) => a === b || a === 'ring' || b === 'ring';
         function exactMove(K, dx, dy) {
             exactCarry(K, (x, y) => [x + dx, y + dy]);
         }
@@ -2615,13 +2751,13 @@
         // every key of a morph that has curve edges, because a rounding is drawn only between two
         // straight edges, and in a blended pose any edge curved in some key is a cubic: left as a
         // radius, a rounded square going to a circle would lose its rounding the moment it moved.
-        function exactBakeRounds(K) {
+        function exactBakeRounds(K, open) { // (an open line's two ends have none)
             const n = K.x.length,
                 X = [], Y = [], C = [];
             let changed = false;
             for (let k = 0; k < n; k++) {
                 const p = (k - 1 + n) % n;
-                const g = K.r[k] > 0 && !K.c[k] && !K.c[p] ? cornerArc(K.x, K.y, k, false, K.r[k]) : null;
+                const g = K.r[k] > 0 && !K.c[k] && !K.c[p] && !(open && (k === 0 || k === n - 1)) ? cornerArc(K.x, K.y, k, false, K.r[k]) : null;
                 if (g) {
                     const h = (4 / 3) * Math.tan((Math.PI - g.phi) / 4) * g.r,
                         ux = (g.t1x - K.x[k]) / g.t,
@@ -2656,9 +2792,15 @@
         // draws the same line. Each key is matched to the one before it. A row is one corner of the morph: the corner
         // of each key that is there (j, or -1 where that key's edge is to be split), how far round each key it is
         // (at), and how sharply it turns.
-        function exactPaired(keys) {
-            const walks = keys.map(exactWalk),
-                turns = keys.map(exactTurns),
+        // LINES THAT MATCH: open lines the same way, but their ends are theirs: first to first, and last to last.
+        function exactPaired(keys, open) {
+            const walks = keys.map(K => exactWalk(K, open)),
+                turns = keys.map(K => {
+                    const T = exactTurns(K);
+                    if (open)
+                        T[0] = T[T.length - 1] = 0;
+                    return T;
+                }),
                 frac = v => v - Math.floor(v),
                 near = v => v - Math.round(v),
                 SHARP = 0.35, // a corner, and not a place on a curve: 20°
@@ -2682,7 +2824,7 @@
             };
             let rows = Array.from(walks[0].corner, (s, j) => ({ j: [j], at: [s], turn: turns[0][j] }));
             for (let k = 1; k < keys.length; k++) {
-                const M = exactMatch(walks[k - 1], walks[k]),
+                const M = open ? exactLineMatch(walks[k - 1], walks[k]) : exactMatch(walks[k - 1], walks[k]),
                     own = walks[k].corner,
                     n = own.length,
                     R = rows.length,
@@ -2711,7 +2853,7 @@
                             pairs.push({ i, j, d });
                     }
                 pairs.sort((p, q) => p.d - q.d);
-                const kept = []; // in the order of the rows
+                const kept = open ? [{ i: 0, j: 0 }, { i: R - 1, j: n - 1 }] : []; // in the order of the rows
                 for (const p of pairs) {
                     if (kept.some(q => {
                         const a = near(rows[p.i].at[k - 1] - rows[q.i].at[k - 1]);
@@ -2883,7 +3025,7 @@
         // keys made alike: as many corners on each, corner for corner
         function exactAlike(keys, align) {
             if (keys.some(K => K.c.some(Boolean)) && keys.some(K => hasRound(K.r)))
-                keys.forEach(exactBakeRounds);
+                keys.forEach(K => exactBakeRounds(K));
             if (align && keys.length > 1) {
                 // WHICH CORNER GOES TO WHICH (25 Dec 2026). Until now a key with fewer corners had its longest
                 // edges split, wherever they were, and the corners were then matched by counting round: a hand's
@@ -2897,7 +3039,7 @@
                         exactReverse(K);
                 if (!keys.every((K, k) => !k || exactSameDrawing(keys[0], K))) {
                     if (keys.some(K => hasRound(K.r))) // a split edge would crowd the roundings beside it
-                        keys.forEach(exactBakeRounds);
+                        keys.forEach(K => exactBakeRounds(K));
                     keys = exactPaired(keys);
                 }
             } else {
@@ -2920,7 +3062,7 @@
         }
         // whether B is A stretched, leaned, turned or moved, to within a hundredth of its size, corner for corner; and
         // if it is, B turned to begin at A's first corner
-        function exactSameDrawing(A, B) {
+        function exactSameDrawing(A, B, open) { // (an open line begins where it begins)
             const n = A.x.length;
             if (B.x.length !== n)
                 return false;
@@ -2928,7 +3070,7 @@
                 cB = exactCentre(B);
             let turn = 0,
                 least = Infinity;
-            for (let s = 0; s < n; s++) {
+            for (let s = 0; s < (open ? 1 : n); s++) {
                 let d = 0;
                 for (let j = 0; j < n && d < least; j++) {
                     const i = (j + s) % n;
@@ -3339,7 +3481,7 @@
             const size = keys.map(Q => Math.sqrt(Math.abs(exactArea(Q))) || 1),
                 area = H.map(h => h.map(q => Math.sqrt(Math.abs(exactArea(q))) || 1e-9)),
                 mid = H.map(h => h.map(exactCentre)),
-                walks = keys.map(exactWalk),
+                walks = keys.map(K => exactWalk(K)),
                 n = keys[0].x.length;
             // the same places on every outline, about 160 of them, an edge's share its longest length on any
             const share = Array.from({ length: n }, (_, j) => Math.max(...walks.map(W => (j + 1 < n ? W.corner[j + 1] : 1) - W.corner[j]))),
@@ -4843,8 +4985,12 @@
             const v = parseInt(m[1], 16);
             return { r: _lin(v >> 16), g: _lin((v >> 8) & 255), b: _lin(v & 255), a: fill.opacity != null ? +fill.opacity : 1 };
         }
+        // A key with no fill, among keys that have one, is one whose fill is clear: the nearest key's colour, at an opacity
+        // of 0, so the fill comes in as the morph does (25 Dec 2026: every key had the first one's, or none).
         function morphColsOf(fills) {
-            const cols = fills.map(morphColOf);
+            const own = fills.map(morphColOf),
+                near = k => own.reduce((b, c, i) => c && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1),
+                cols = own.map((c, k) => c || (fills[k] && fills[k].color) || near(k) < 0 ? c : Object.assign({}, own[near(k)], { a: 0 }));
             if (cols.length < 2 || cols.some(c => !c))
                 return null;
             const same = cols.every(c => Math.abs(c.r - cols[0].r) + Math.abs(c.g - cols[0].g) + Math.abs(c.b - cols[0].b) + Math.abs(c.a - cols[0].a) < 1e-9);
@@ -5488,12 +5634,12 @@
             morphUndoCarry, morphTakeEdit, morphWrite, morphClockStop, morphAbandon, _morphStaleGuard,
             morphCheckStale, morphPoseClone, morphKeep, morphExit, morphStop, morphTick, morphStopsPlayed,
             morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
-            morphPiecesPair, morphKeyMade, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart, MORPH_FX, fxHash, fxSmooth,
+            morphPiecesPair, morphKeyMade, EXACT_LINE, exactLineEven, exactLineMatch, exactLineTurned, exactCut, exactClosed, morphLineKeys, morphKindOf, morphOneKind, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart, MORPH_FX, fxHash, fxSmooth,
             morphApplyFx, morphSetFx, MORPH_EASES, MORPH_BACK, morphBezierEase, morphBezierOk, morphEase,
             morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp, morphWeightsOf, morphWarpOf,
             MORPH_KEY_GAP, morphKeyTimeClamp, morphSetKeyTime, morphSetStepEase, morphEvenTimes, morphSetTiming,
             exactThree, exactRingOk, exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf, exactCentre, exactArea,
-            exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker, exactMatch, exactMove,
+            exactReverse, exactRepair, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker, exactMatch, exactMove,
             exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys, morphExactCurved, exactTangents,
             exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,
             HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn, morphHoleDrawn, morphHoleKey,

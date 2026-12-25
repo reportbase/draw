@@ -240,8 +240,8 @@ several more), so the scene carries a `plan(S, L)` that `openScene` calls once t
 morphs are made: every shape element was given an id `tvfb|file|element|name` on the way in, which says after the load
 which file a shape came from and what it was called, and is put back to the name there.
 The pairing, between each file and the next: the shape of the same name first (the id, or the element's `<title>`; a
-second shape of one element by its place in it), then those with no name by their order, each with the first left
-that is like it (closed with closed, a line with a line of as many corners, exact with exact). A chain of partners is
+second shape of one element by its place in it; closed with closed, a line with a line, exact with exact), then those
+with no name by their order, each with the first left that is like it (a line then with a line of as many corners). A chain of partners is
 one morph, a key a file: on the clip's own clock the first key at 0 and again at its beat's stop, each later key at
 its file's stop, the last again at 0.99 where the clip runs on past it (a clip lays its first key at its start and
 its last at its end, the rule found making the essays' explainers), `straight`, linear where it waits and `inout`

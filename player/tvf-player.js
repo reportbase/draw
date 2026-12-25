@@ -1701,7 +1701,9 @@ function morphColOf(fill) {
     return { r: _lin(v >> 16), g: _lin((v >> 8) & 255), b: _lin(v & 255), a: fill.opacity != null ? +fill.opacity : 1 };
 }
 function morphColsOf(fills) {
-    const cols = fills.map(morphColOf);
+    const own = fills.map(morphColOf),
+        near = k => own.reduce((b, c, i) => c && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1),
+        cols = own.map((c, k) => c || (fills[k] && fills[k].color) || near(k) < 0 ? c : Object.assign({}, own[near(k)], { a: 0 }));
     if (cols.length < 2 || cols.some(c => !c))
         return null;
     const same = cols.every(c => Math.abs(c.r - cols[0].r) + Math.abs(c.g - cols[0].g) + Math.abs(c.b - cols[0].b) + Math.abs(c.a - cols[0].a) < 1e-9);

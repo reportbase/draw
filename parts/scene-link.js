@@ -635,12 +635,12 @@
                 if (has('at'))
                     run.at = o.at != null ? clamp(o.at, 0, 1, 0) : null;
                 // CORNERS PAIRED BY HAND: `pair` per key, a whole number of places to turn its corners
-                // round (negative back), after the pairing the morph found
+                // round (negative back), after the pairing the morph found; 1 swaps a line's ends
                 if (run.exact && Array.isArray(o.pair)) {
                     o.pair.forEach((st, k) => {
                         const Q = run.keys[k];
                         if (Q && Number.isInteger(st) && st)
-                            exactRoll(Q, ((st % Q.x.length) + Q.x.length) % Q.x.length);
+                            exactRepair(Q, st, run.open);
                     });
                     run.curved = morphExactCurved(run.keys);
                 }
@@ -748,7 +748,7 @@
             //     the next;
             //   a shape of one file morphs into its partner in the next: the shape of the same name (an element's id
             //     or <title>), and those left over by their order, a closed shape with a closed one and a line with a
-            //     line of as many corners. A chain of partners through several files is one morph with a key a file,
+            //     line (of as many corners, if it has no name). A chain of partners through several files is one morph with a key a file,
             //     each held at its beat's stop. A shape with no partner fades in during its beat and out in the next;
             //   the first file is drawn on; a label (<text>) is its own clip, swapped for the same words in the next
             //     file without a fade and faded otherwise.
@@ -825,7 +825,7 @@
                                 items[labelBeat[j]].push({ num, label: true, key: 'L:' + (L.parts[j][0] && L.parts[j][0].gname || '') });
                         });
                     // partners between each file and the next: by name, then by order among the like
-                    const like = (a, b) => !a.label && !b.label && a.exact === b.exact && a.open === b.open && (!a.open || a.corners === b.corners);
+                    const like = (a, b) => !a.label && !b.label && a.exact === b.exact && a.open === b.open && (!a.open || !!a.key || a.corners === b.corners); // (lines with a name of their own: LINES THAT MATCH)
                     for (let k = 0; k + 1 < N; k++) {
                         const A = items[k], B = items[k + 1];
                         for (const a of A) {
@@ -1124,10 +1124,10 @@
                             K = it.K,
                             d = it.shut ? 'M' + f2(M[0] * K.x[0] + M[4] - 1) + ' ' + f2(M[3] * K.y[0] + M[5] - 1) + 'h2v2h-2Z' // where it is shut (DRAWINGS OF SEVERAL PIECES)
                                 : it.exact ? [K, ...(K.h || []).filter(h => h.o > 0)] // a shut hole is not written: it is found again when the link is opened
-                                .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, false, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M))).join(' ') : fitD(outs[i]);
+                                .map(R => exactSvgD(BX(R.x), BY(R.y), hasRound(R.r) ? Array.from(R.r, r => r * sc) : null, run.open, null, ctrlMapped(hasCtrl(R.c) ? R.c : null, M))).join(' ') : fitD(outs[i]);
                         const C = run.cols && run.cols[it.k],
                             fill = C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill;
-                        return '<path d="' + d + '" ' + styleOf(run.sp, fill, false) + ' fill-rule="evenodd"/>';
+                        return '<path d="' + d + '" ' + styleOf(run.sp, fill, !!run.open) + ' fill-rule="evenodd"/>';
                     }
                     // a path the morphs ride: a line, so it is written open whatever it came from
                     const O = outs[i];

@@ -68,7 +68,9 @@
    "note": "A key can be a whole drawing: a list of shapes, each going to the shape nearest its place and size in the next drawing, and one with no partner opening from a point or shutting to one. In the editor, select two groups and press the live button. The pieces move as one: a spin, a path or a motion is the drawing's.",
    "ids": [
     "weather",
-    "word-length"
+    "word-length",
+    "line-icons",
+    "line-button"
    ]
   },
   {
@@ -549,6 +551,24 @@
     "letters",
     "morph"
    ]
+  },
+  "line-icons": {
+   "name": "icons drawn in strokes",
+   "note": "Search, bell, home, letter. Each is an outline and one open line: the handle, two points, bends into the clapper, folds into a door and opens into the flap of the letter. Corners are added along a line where the next has one and it has none, so each icon is exactly as it was drawn.",
+   "tags": [
+    "drawings",
+    "lines",
+    "morph"
+   ]
+  },
+  "line-button": {
+   "name": "menu, close, done",
+   "note": "Three bars, two, and one line with a bend. Two of the bars cross and the third shuts to a point; then one arm of the cross bends into the tick and the other shuts.",
+   "tags": [
+    "drawings",
+    "lines",
+    "morph"
+   ]
   }
  },
  "bytes": {
@@ -597,6 +617,8 @@
   "word-pop": 5412,
   "word-holes": 40380,
   "weather": 26937,
-  "word-length": 28862
+  "word-length": 28862,
+  "line-icons": 5872,
+  "line-button": 2247
  }
 }

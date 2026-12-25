@@ -56,7 +56,7 @@ keeping their times, carried back through path, spin, parent and facing (`morphT
 an exact edit that changes the corner count). The strip's **draw path** (DRAWING A PATH WHILE IT PLAYS) plays the
 morph while a stroke on the canvas becomes the selected morphs' own path, taken before the editor sees it.
 **corners ◀ ▶** (CORNERS PAIRED BY HAND) turns the corners of the key you stand on (or the next) a place, faint
-lines showing the pairing; scene link `pair: [places per key]`. A morph can play once (A MORPH THAT PLAYS ONCE,
+lines showing the pairing, and swaps the ends of a line; scene link `pair: [places per key]`. A morph can play once (A MORPH THAT PLAYS ONCE,
 `run.clip = {start, len}`, scene link `clip`): first key to last over its window, holding either side; the
 timeline shows it as a bar to move and stretch, a row's ↻/1× toggles it, **in turn** makes a sequence. Its `show`
 (A CLIP SEEN ONLY WHEN IT PLAYS; the timeline's **shows** select) is '' (always), 'during', 'fade', 'in' or 'out':
@@ -147,8 +147,8 @@ clip's `show: 'draw'` (`morphDrawFactor`, `morphDrawFill`) leaves it unseen befo
 its start over the window like a pen and brings its fill in over the last 30%, an outline it has not got of its own
 (a filled shape with no stroke) drawn in its fill's colour and going as the fill comes (`drawShapeDrawingOn`, called
 from the shape loop while `sp._draw` < 1); the SVG export writes it as `pathLength="1"` and a `stroke-dashoffset`
-animation. Open exact lines now go live as lines (`run.open`, all keys open with the same corner count, no corner
-pairing; `morphExactCubics(P, open)`, `cubicsToPathD(…, open)`), so an arrow drawn on is a one-key morph. A CAMERA:
+animation. Open exact lines now go live as lines (`run.open`; until 25 Dec 2026 only with the same corner count in every key, see
+Lines that match; `morphExactCubics(P, open)`, `cubicsToPathD(…, open)`), so an arrow drawn on is a one-key morph. A CAMERA:
 `state.morphCamera = [{t, box: [x0, y0, x1, y1]}]` in page units (`morphCameraOk`, `morphCameraAt`: eased between
 keys, centre straight, size by a constant ratio, held outside), followed while playing or scrubbing
 (`morphCameraFollow`, `morphViewOfBox`; the timeline's **camera** switch, `state.morphCamFollow`), keyed from the
@@ -280,7 +280,7 @@ as it was: its shapes are keys.
   (`morphRunToolLeads`); times, eases, rate, clip and trail go to every piece. On the timeline a drawing is one row.
 - **Which piece goes to which** (`morphPiecesPair`): the drawings are laid over each other box on box, and a piece goes to
   the one nearest its place, size and colour, nearest pairs first and then partners traded while that shortens the whole. A
-  line goes only to a line with as many corners.
+  line goes to a line, or to an outline that nothing fills (Lines that match, below), never to a filled shape.
 - **A piece left over** opens from a point at its own place, or shuts to one: its key there is the piece at no size
   (`morphShutKey`). At the point it is not drawn at all, line and all, and it comes in over the first tenth of the way
   (`morphOpenAt`).
@@ -291,16 +291,41 @@ as it was: its shapes are keys.
 - **In a scene link** a key may be a list of shapes: `{keys: [[1, 2], [3, 4, 5]]}` is two drawings, and the entry is the lead's (a
   later entry's `parent` or `look` names it so). A `<text>` in the list is all its letters. The editor writes the pieces out one by one, as entries with `piece: true` and
   `parent`, and `shut: [k, …]` for the keys whose shape only marks the point. In the `.tvfs`, `own.piece`.
-- **In the gallery**: `weather` (sun, rain, moon) and `word-length` (DAY into NIGHT).
+- **In the gallery**: `weather` (sun, rain, moon), `word-length` (DAY into NIGHT), and two in strokes, `line-icons` and
+  `line-button`.
 
 Checked on 415 pairs of drawings drawn at random from three open sets (Twemoji, Phosphor's duotone icons, Material Design Icons), each
 end of the morph against the drawing itself: none differed but in the smoothing of its edges, and exit gave every shape back.
 Making a morph took 28 to 66 ms for the middle pair of a set, 167 ms at the most. Before it was built in, the pairing
 was tried by itself on 160 pairs of icons of at most nine pieces (Material Design Icons and Material Symbols): the area where pieces lay over each other, at six moments on the way,
 averaged 2.8% of the larger drawing (5.9% at the worst of the six). Opening a piece as a copy of its neighbour, tried beside it,
-gave 17.9% (34.4%). Not done: lines with different numbers of corners
-(most of an icon set drawn in strokes), which shut and open and do not turn into each other. The scripts and the icons are
-not kept here.
+gave 17.9% (34.4%). The scripts and the icons are not kept here.
+
+## Lines that match
+
+25 Dec 2026 (Tom: "Work on lines next"). Icons drawn in strokes are nearly all open lines: every one of 120 drawn at random
+from Tabler has one, and 116 of 120 from Lucide. A line went only to a line with as many corners, so of the pieces of two
+such icons four in five shut to a point or opened from one. Now a line goes to any line (`morphLineKeys`).
+- **Which corner goes to which** is found as for outlines (`exactMatch`), by where each place is and which way the line
+  heads there, and an edge is split only opposite a corner of the other line. A line is matched as an outline of no
+  width, there and back; its ends are its own, so an end goes to an end (`exactLineMatch`).
+- **Which end goes to which** is whichever matches better, with the first line kept as it is drawn, so drawing it on starts
+  where it did (`exactLineTurned`). The strip's **corners ◀ ▶** swaps a line's two ends (`exactRepair`; `pair: [0, 1]` in a
+  scene link). An arrow is as it is drawn, since its head says which end is which. Two lines by themselves with as many corners go
+  corner to corner as they were drawn, as before; in a drawing of several pieces they are matched like the rest.
+- **An outline that nothing fills** can open into a line: it is cut at the place, and walked the way round, that matches the
+  line best (`exactCut`). A line whose ends meet is an outline nobody closed (Tabler writes its circles so): with others
+  like it, or with an outline, it is matched as an outline and closed (`exactClosed`). `morphKindOf` says which of the three a shape is.
+- **A fill that comes or goes.** Where one key has a fill and another has none, the fill now comes in with the morph, in its
+  own colour (`morphColsOf`); every key had the first one's, or none.
+- **A scene link** wrote the keys of a line's morph as closed outlines, and it opened as one. It writes lines now.
+- **In the gallery**: `line-icons` and `line-button`.
+
+Checked on 300 pairs of icons drawn at random (150 of Lucide, 150 of Tabler), each end of the morph against the drawing: nowhere
+further from it than 0.06% of the icon's width, as before the change. Of the pieces 48% shut or opened at an end, where 81% did
+before, most of them because one icon has more pieces than the other. Making a morph took 27 ms for the middle pair, 131 ms at the most. All 46 examples
+the gallery had are as they were to the last digit. Not done: a scene keeps no stroke widths and no round
+ends, so an icon's strokes are drawn 2 pixels wide and its dots (a line of no length with round ends) do not show. The scripts and the icons are not kept here.
 
 ## The animation's bar and strip
 
