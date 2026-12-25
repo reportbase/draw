@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a sixth time: the drawing tool writes the `ends` tag as well as reading it, so a line may carry its structure and the tag together (§2.11, "Writing one"). A file written before means what it did.*
+
 *Revised 25 December 2026, a fifth time: the format gains one tag, `#meta ends:`, which says what lies past the ends of a row (§2.11): the row's other end, as ever, or its mirror image, with the leaves evenly placed (`mirror`) or gathered towards the ends (`chord`). Recordings, photographs and open curves had each asked for it (§7). A file without the tag means what it always did.*
 
 *Revised 25 December 2026, a fourth time: what TVF gains on smooth curves (§1.3, §7, "Measured on smooth curves"). "+40 to +60 dB over Lanczos" was said of all smooth content. As the format places its leaves it is so only where a curve's end meets its start, and there by 26 to 38 dB on two levels and 65 to 77 on three. An open curve needs its leaves placed by the chord projection (§3), which the format has no tag for. The format is unchanged.*
@@ -920,8 +922,23 @@ a place u from 0 to 1 along the row, is
   leaves are closer together there.
 - An open drawn curve (`TVF N 1 2`) may carry the tag, with `closed:false`. Its 2N
   values trace the curve out and back over itself. A document with structure (§2.9)
-  does not carry it: an open line there has its own tag, `exact:line`.
+  may carry it beside `exact:line`: the structure says what was drawn, the tag how to read
+  the leaves. `leafsum` is then taken over the N values in the file, as §2.9 has it, not the 2N.
 - A value that is none of the three is refused.
+
+**Writing one.** The drawing tool writes the tag for the open curves it saves or copies. (Where the
+drawing keeps an odd number of leaves a shape, a line cannot be halved, and is written as before.)
+- A line drawn or opened as corners is written with `chord`: its N leaves are read at those
+  shares of its length. That is half the numbers the same line took before, when it was
+  written as a closed curve out and back. An arc of radius 1 held by 128 such leaves, in 8
+  digits, is read back from them to within 0.0000001. Even leaves, 256 out and back, stop
+  0.006 short of its ends.
+- A line with sharp corners gains at its ends and not at its corners, which either way are
+  rounded by the leaves. They are what §2.9 is for.
+- Leaves with no structure are written with the tag when they run out and back over themselves,
+  to a part in 10⁹: `chord` if they sit nearer that row's places along the curve, `mirror` if
+  nearer even ones. A curve opened and saved again keeps its numbers and, as a rule, its tag.
+- A line pulled off its own way back has an inside. It is a closed curve, and is written as one.
 
 **A reader that does not know the tag** ignores it, as the format allows, and reads the
 row as wrapped. Every leaf's value is still right. Between them a mirrored row goes wrong near
