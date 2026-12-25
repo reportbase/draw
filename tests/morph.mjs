@@ -300,6 +300,76 @@ T.current = 'pairing';
   await pp.close();
 }
 
+/* HOLES THAT MORPH (25 Dec 2026). A square with a round hole, a tall shape with two holes and a triangle with none, one
+   after another round a loop: each key is drawn with its own holes, the sizes they had; on the way every hole lies in
+   the outline and none jumps in size; the svg file has as many rings in every frame, and the .tvfs says it is
+   version 3. A shape moved at a key takes its holes along, and moved between keys is a key with holes; a kept pose has
+   the holes it was drawn with; and a reload brings them all back. */
+T.current = 'holes';
+{
+  const zlib = await import('node:zlib');
+  const hp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  hp.on('pageerror', e => failures.push(`[holes] ${e.message}`));
+  await hp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  const sq = (x, y, s) => `M${x} ${y}h${s}v${s}h${-s}Z`, ci = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  const paths = [sq(20, 20, 100) + ci(70, 70, 26), 'M170 10h60a30 30 0 0 1 30 30v100a30 30 0 0 1 -30 30h-60Z' + sq(190, 30, 36) + ci(212, 125, 22), 'M330 130L390 20L450 130Z'];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">${paths.map(d => `<path d="${d}" fill="#4f8fd6" fill-rule="evenodd"/>`).join('')}</svg>`;
+  const at = t => hp.evaluate(t => {
+    if (t != null) window.__box.seek(t);
+    window.__box.select([0]);
+    const r = window.__box.rings()[0], s = window.__box.shapes()[0], A = R => Math.abs(R.x.reduce((a, x, i) => { const j = (i + 1) % R.x.length; return a + x * R.y[j] - R.x[j] * R.y[i]; }, 0)) / 2;
+    const inside = (x, y) => { let on = false; for (let i = 0, j = r.x.length - 1; i < r.x.length; j = i++) if (r.y[i] > y !== r.y[j] > y && x < (r.x[j] - r.x[i]) * (y - r.y[i]) / (r.y[j] - r.y[i]) + r.x[i]) on = !on; return on; };
+    return { x: r.x, y: r.y, holes: r.holes, n: r.holes.length, drawn: s.drawn, own: A(r), cut: r.holes.reduce((a, h) => a + A(h), 0), inside: r.holes.every(h => h.x.every((x, i) => inside(x, h.y[i]))) };
+  }, t);
+  const mean = v => v.reduce((a, b) => a + b, 0) / v.length, K = [1 / 6, 1 / 2, 5 / 6];
+  const ready = async () => { await hp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await hp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box.morph(), null, { timeout: 15000 }); await hp.waitForTimeout(700); };
+  const move = async (dx, dy) => { // the live shape, taken by its body, between a corner and the holes
+    const p = await hp.evaluate(() => { const r = window.__box.rings()[0], on = (v, f) => Math.min(...v) + f * (Math.max(...v) - Math.min(...v)); return window.__box.toPx(on(r.x, 0.2), on(r.y, 0.5) - 0.3 * (on(r.y, 1) - on(r.y, 0))); });
+    await hp.mouse.move(p.x, p.y); await hp.mouse.down(); await hp.mouse.move(p.x + dx, p.y + dy, { steps: 6 }); await hp.mouse.up(); await hp.waitForTimeout(250);
+  };
+  try {
+    await hp.goto(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'holes', svg, play: false, loop: 2, morphs: [[0, 1, 2]] }))).toString('base64url'), { waitUntil: 'load' });
+    await ready();
+    const d = await hp.evaluate(() => window.__box.morphDiag()[0]);
+    if (!d.exact || d.K !== 3) throw new Error('shapes with holes did not morph as exact shapes: ' + JSON.stringify(d));
+    const keys = []; for (const t of K) keys.push(await at(t));
+    if (keys.map(k => k.n).join() !== '1,2,0') throw new Error('the keys are drawn with ' + keys.map(k => k.n) + ' holes, not 1, 2 and 0');
+    // drawn, against the square's 10,000: less the holes it had
+    const unit = keys[0].own / 10000, want = [10000 - Math.PI * 26 ** 2, 60 * 160 + 30 * 160 - (2 - Math.PI / 2) * 30 ** 2 - 36 ** 2 - Math.PI * 22 ** 2, 6600];
+    keys.forEach((k, i) => { if (Math.abs(k.drawn / unit / want[i] - 1) > 0.005) throw new Error('key ' + (i + 1) + ' covers ' + (k.drawn / unit).toFixed(0) + ', not ' + want[i].toFixed(0)); });
+    const N = 60, way = []; for (let i = 0; i <= N; i++) way.push(await at(K[0] + (K[2] - K[0]) * i / N));
+    if (way.slice(1, -1).some(p => p.n !== 2 && p.cut > 1e-3 * p.own)) throw new Error('the holes on the way: ' + way.map(p => p.n));
+    if (way.some(p => !p.inside)) throw new Error('a hole lies outside the outline on the way');
+    const step = Math.max(...way.slice(1).map((p, i) => Math.abs(p.cut - way[i].cut))) / Math.max(...way.map(p => p.cut));
+    if (step > 0.1) throw new Error('the holes jump by ' + (100 * step).toFixed(0) + '% of their size in a ' + N + 'th of the way');
+    const out = await hp.evaluate(() => ({ svg: window.__box.morphSvg({}), v: window.__box.tvfScene().v }));
+    const forms = new Set((out.svg.match(/attributeName="d"[^>]*values="([^"]*)"/) || [, ''])[1].split(';').map(f => f.replace(/[^A-Z]/g, '')));
+    if (forms.size !== 1 || ([...forms][0].match(/M/g) || []).length !== 3 || !/fill-rule="evenodd"/.test(out.svg)) throw new Error('the svg\'s frames are not all one outline and two holes: ' + [...forms]);
+    if (out.v !== 3) throw new Error('the .tvfs says it is version ' + out.v);
+    // moved at a key: the hole goes along, and its place in the shape is what it was
+    const place = p => p.holes.map(h => [mean(h.x) - mean(p.x), mean(h.y) - mean(p.y)]).flat(), far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+    await at(K[0]); await move(40, 30);
+    const moved = await at(K[0]), size = Math.sqrt(keys[0].own);
+    if (Math.abs(mean(moved.x) - mean(keys[0].x)) < 0.02 * size || moved.n !== 1 || far(place(moved), place(keys[0])) > 1e-6 * size) throw new Error('a shape moved at a key did not take its hole along');
+    const was = await at(0.3); await move(0, 30);
+    let m = await hp.evaluate(() => window.__box.morph()), now = await at(0.3);
+    if (m.K !== 4 || now.n !== 2 || far(place(now), place(was)) > 1e-3 * size) throw new Error('a shape moved between keys: ' + m.K + ' keys, ' + now.n + ' holes, ' + far(place(now), place(was)) / size);
+    const end = await at(m.runs[0].times[3]); if (end.n) throw new Error('the triangle has a hole after the edits');
+    await at(0.3); await hp.evaluate(() => window.__anim.press('keep')); await hp.waitForTimeout(200);
+    const kept = await hp.evaluate(() => { window.__box.select([1]); const s = window.__box.shapes()[0]; return s && { holes: s.holes.length, drawn: s.drawn }; });
+    if (!kept || kept.holes !== 2 || Math.abs(kept.drawn / now.drawn - 1) > 1e-6) throw new Error('the kept pose: ' + JSON.stringify(kept));
+    const last = await at(0.6);
+    await hp.waitForTimeout(1200); await hp.reload(); await ready();
+    const back = await at(0.6);
+    if (back.n !== last.n || Math.abs(back.drawn / last.drawn - 1) > 1e-6 || far(place(back), place(last)) > 1e-6 * size) throw new Error('the holes did not come back from a reload');
+  } catch (e) {
+    failures.push(`[holes] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} holes morph with their shapes, and open and close`);
+  await hp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about
@@ -339,6 +409,11 @@ T.current = 'examples';
     // word six one-key letters; the written word comes in as the editor's traced letters.
     s = await open('word-morph');
     if (!s || s.runs !== 7 || s.K !== 3 || !s.exact) throw new Error('SUNSET into ZENITH did not open as six exact letters (and the paper) of three keys: ' + JSON.stringify(s));
+    // HOLES THAT MORPH (25 Dec 2026): OPEN into DOOR, four letters of three keys, the holes of all four seen on the way
+    s = await open('word-holes');
+    if (!s || s.runs !== 5 || s.K !== 3 || !s.exact) throw new Error('OPEN into DOOR did not open as four exact letters (and the paper) of three keys: ' + JSON.stringify(s));
+    const eyes = await ep.evaluate(() => [1 / 6, 1 / 2].map(t => { window.__box.seek(t); return window.__box.tvfScene().morphs.map(m => m.keys[0].h ? m.keys.map(k => k.h.filter(h => h.o !== 0).length).join('') : '-').join(); }));
+    if (eyes[0] !== '111,111,010,010') throw new Error('the holes of OPEN and DOOR: ' + eyes);
     s = await open('word-pop');
     if (!s || s.runs !== 7) throw new Error('the popping letters opened as ' + (s && s.runs) + ' shapes');
     s = await open('word-draw');

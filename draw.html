@@ -4174,7 +4174,7 @@
             </label>
         </div>
         <div class="pop-row">
-            <label class="toggle" style="display:flex;align-items:center;gap:6px;font-size:10px;" title="MORPHS THAT KEEP THEIR CORNERS: when every shape selected is an exact shape (closed, no holes), the live morph blends their corners, radii and curve edges and stays an exact shape, so sharp corners stay sharp the whole way. A key with fewer corners is given more by splitting its edges, which draws it the same. The lag and the detail effects act on leaves, so an exact morph goes without them. Off, exact shapes morph as leaves, as before.">
+            <label class="toggle" style="display:flex;align-items:center;gap:6px;font-size:10px;" title="MORPHS THAT KEEP THEIR CORNERS: when every shape selected is an exact closed shape, the live morph blends their corners, radii, curve edges and holes (one the next shape lacks shuts to a point) and stays an exact shape, so sharp corners stay sharp the whole way. A key with fewer corners is given more by splitting its edges, which draws it the same. The lag and the detail effects act on leaves, so an exact morph goes without them. Off, exact shapes morph as leaves, as before.">
                 <input type="checkbox" id="tMorphCorners" checked>
                  keep corners (exact shapes)
             </label>
@@ -47263,8 +47263,10 @@
               exactCentre, exactArea, exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker,
               exactMatch, exactMove, exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys,
               morphExactCurved, exactTangents, exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave,
-              morphHolesLoad, morphAffineOf, morphHolesAt, morphWriteExact, morphExactCubics, exactPathD,
-              morphKeyholeCubics, cubicsToPathD, morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom,
+              morphHolesLoad, morphAffineOf, HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn,
+              morphHoleDrawn, morphHoleKey, morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake,
+              morphHoleRingsAt, morphPoseKey, morphWriteExact, morphExactCubics, exactPathD,
+              morphHoledCubics, morphCubicRings, cubicsToPathD, morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom,
               morphPathBuild, morphPathS, morphPathAt, morphPathOf, morphPathPlace, morphPlace, MORPH_MOTIONS,
               MORPH_MOTION_PIVOTS, MORPH_MOTION_ALONG, morphMotionOk, morphMotionSize, morphShapeBox, spCopyXform,
               morphRand, morphVaryMotion, morphEmitMap, morphEmitExpand, morphEmitRuns, morphMotionOntoBox,
@@ -48464,7 +48466,7 @@
                 // the keys' blend where you stand, without the effect or the path (which act on every key)
                 let key;
                 if (run.exact)
-                    key = morphPoseExact(run, t, true);
+                    key = morphPoseKey(morphPoseExact(run, t, true));
                 else {
                     key = { x: new Float64Array(sp.leafX.length), y: new Float64Array(sp.leafX.length) };
                     morphPoseInto(run, t, key.x, key.y, true);
@@ -54176,16 +54178,13 @@
                     morphWriteRun(run);
                     const sp = morphTargetOf(run);
                     // MORPHS THAT KEEP THEIR CORNERS: the pose as its fixed run of cubics, corners sharp
-                    return sp ? (run.exact ? morphKeyholeCubics(morphExactCubics(run.pose, run.open), morphHolesAt(run, run.pose)) : morphExportRing(sp, runS[ri])) : null;
+                    return sp ? (run.exact ? morphHoledCubics(run, run.pose) : morphExportRing(sp, runS[ri])) : null;
                 });
                 P.bare = morphRuns.map((run, ri) => {
                     if (!split[ri] || !P[ri])
                         return null;
                     if (run.exact)
-                    {
-                        const B = morphPoseExact(run, t, true);
-                        return morphKeyholeCubics(morphExactCubics(B, run.open), morphHolesAt(run, B));
-                    }
+                        return morphHoledCubics(run, morphPoseExact(run, t, true));
                     const B = bareBuf[ri];
                     if (!B)
                         return null;
@@ -54461,7 +54460,8 @@
                 // coming in at the end, and an outline the shape has not got of its own drawn in its fill's
                 // colour and going as the fill comes, as the editor draws it
                 let drawAnim = '';
-                if (run.holes) // HOLES THAT RIDE A STILL: joined by bridges that enclose nothing under this rule
+                const rings = morphCubicRings(run); // HOLES THAT MORPH: each a subpath of its own, under this rule
+                if (rings)
                     style += ' fill-rule="evenodd"';
                 if (run.open)
                     style = style.replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"');
@@ -54482,7 +54482,7 @@
                     style += ' pathLength="1" stroke-dasharray="1 1"';
                 }
                 if (G) {
-                    const pd = S => run.exact ? cubicsToPathD(S, DP, run.open) : ringToPathD(S, DP),
+                    const pd = S => run.exact ? cubicsToPathD(S, DP, run.open, rings) : ringToPathD(S, DP),
                         d = pd(G.shapes[0]),
                         shapeAnim = G.shapes.length > 1 ? anim('d', G.shapes.map(pd).join(';')) : '';
                     const tr = (type, vals, add) => `<animateTransform attributeName="transform" type="${type}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}${add ? ' additive="sum"' : ''} values="${vals}"/>`;
@@ -54490,7 +54490,7 @@
                     + `${G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3) ? tr('rotate', G.deg.map(v => +v.toFixed(2)).join(';'), true) : ''}`
                     + `<path d="${d}" ${style}>${inner || ''}${shapeAnim}${fillAnim}${fadeAnim}${drawAnim}</path></g>`;
                 }
-                const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
+                const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open, rings) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
                 if (ds.length < 2)
                     return '';
                 return `<path d="${ds[0]}" ${style}>${inner || ''}${anim('d', ds.join(';'))}${fillAnim}${fadeAnim}${drawAnim}</path>`;
@@ -58193,11 +58193,15 @@
                                 x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]);
                                 y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]);
                             }
-                            const sc = 40 / Math.max(x1 - x0, y1 - y0, 1e-9), step = Math.max(1, Math.ceil(n / 72));
+                            const sc = 40 / Math.max(x1 - x0, y1 - y0, 1e-9);
                             let d = '';
-                            for (let i = 0; i < n; i += step) // the page's y is up, the tile's down
-                                d += (d ? 'L' : 'M') + (28 + (X[i] - (x0 + x1) / 2) * sc).toFixed(1) + ' ' + (28 - (Y[i] - (y0 + y1) / 2) * sc).toFixed(1);
-                            return '<path d="' + d + (run.open ? '' : 'Z') + '"/>';
+                            for (const R of [O, ...(O.holes || [])]) { // and its holes
+                                const step = Math.max(1, Math.ceil(R.x.length / 72));
+                                for (let i = 0; i < R.x.length; i += step) // the page's y is up, the tile's down
+                                    d += (i ? 'L' : 'M') + (28 + (R.x[i] - (x0 + x1) / 2) * sc).toFixed(1) + ' ' + (28 - (R.y[i] - (y0 + y1) / 2) * sc).toFixed(1);
+                                d += run.open ? '' : 'Z';
+                            }
+                            return '<path d="' + d + '"/>';
                         };
                         for (let k = 0; k < K; k++)
                             animTile(host, { key: String(k) }, 'Key ' + (k + 1), 'key ' + (k + 1), pose(k));
@@ -62985,12 +62989,12 @@
                     lag: +r.lag || 0,
                     fx: r.fx && r.fx.kind ? { kind: r.fx.kind, amount: +r.fx.amount } : null,
                     exact: !!r.exact, // MORPHS THAT KEEP THEIR CORNERS: corners, radii and handles
-                    holes: r.holes ? morphHolesSave(r.holes) : null, // HOLES THAT RIDE A STILL
                     keys: r.keys.map(k => r.exact ? {
                         x: Array.from(k.x, v => +v.toPrecision(9)),
                         y: Array.from(k.y, v => +v.toPrecision(9)),
                         r: Array.from(k.r, v => +v.toPrecision(9)),
-                        c: k.c.map(e => e ? e.map(v => +v.toPrecision(9)) : null)
+                        c: k.c.map(e => e ? e.map(v => +v.toPrecision(9)) : null),
+                        h: k.h && k.h.length ? morphHolesSave(k.h) : undefined // HOLES THAT MORPH
                     } : {
                         x: _f32b64(k.x),
                         y: _f32b64(k.y)
@@ -63594,8 +63598,8 @@
                 return Object.assign({
                     exact: !!r.exact,
                     open: !!r.open, // DRAWING A LINE ON: a line
-                    holes: r.holes ? morphHolesSave(r.holes) : null, // HOLES THAT RIDE A STILL
-                    keys: r.keys.map(k => r.exact ? { x: n9(k.x), y: n9(k.y), r: n9(k.r), c: k.c.map(e => e ? n9(e) : null) } : { x: _f32b64(k.x), y: _f32b64(k.y) }),
+                    holes: r.exact && r.keys.length === 1 && r.keys[0].h ? morphHolesSave(r.keys[0].h) : null, // a one-key morph's, as every player reads them
+                    keys: r.keys.map(k => r.exact ? { x: n9(k.x), y: n9(k.y), r: n9(k.r), c: k.c.map(e => e ? n9(e) : null), h: r.keys.length > 1 && k.h && k.h.length ? morphHolesSave(k.h) : undefined } : { x: _f32b64(k.x), y: _f32b64(k.y) }),
                     // blended colours are posed as it plays; the fill written is where the clock starts, so the
                     // file does not depend on when it was written
                     fill: r.cols && state.showFills !== false ? morphColourAt(r, 0) : fillOf(r.sp && r.sp.fill),
@@ -63608,7 +63612,7 @@
             const P = morphLive.path;
             return {
                 format: 'tvf-scene',
-                v: 1,
+                v: morphs.some(m => m.exact && m.keys[0].h) ? 3 : 1, // HOLES THAT MORPH: a player from before them would fill them in
                 name: state.svgName || 'scene',
                 loop: 1 / morphLive.speed,
                 ease: state.morphEase || '',
@@ -63725,11 +63729,11 @@
                             open = !!sp._lazy.open; // DRAWING A LINE ON: a live line is saved as a line
                         if (n < (open ? 2 : 3) || keys.some(k => k.x.length !== n || k.y.length !== n || k.r.length !== n || k.c.length !== n))
                             continue;
+                        morphHolesTake(keys, m.keys, m.holes); // HOLES THAT MORPH
                         morphRuns.push({
                             keys,
                             exact: true,
                             open,
-                            holes: keys.length === 1 ? morphHolesLoad(m.holes) : null, // HOLES THAT RIDE A STILL
                             curved: morphExactCurved(keys),
                             sp,
                             inPlace: m.inPlace !== false,

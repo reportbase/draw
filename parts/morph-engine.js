@@ -941,17 +941,19 @@
                 K = run.keys.length;
             let key;
             if (run.exact) {
-                if (!sp._lazy || sp._lazy.x.length !== run.keys[0].x.length || sp._lazy.open || sp._lazy.holes)
+                // HOLES THAT MORPH: the holes drawn, as they are on the shape now, and as they were written
+                const W = run.pose,
+                    was = (W && W.h || []).filter(h => h.o > HOLE_SEEN),
+                    now = sp._lazy ? morphHolesOf(sp._lazy) : [];
+                if (!sp._lazy || sp._lazy.x.length !== run.keys[0].x.length || sp._lazy.open || now.length !== was.length || now.some((h, i) => h.x.length !== was[i].x.length))
                     return 'your edit to morph ' + (morphRuns.indexOf(run) + 1) + ' was not kept: it changed the shape\'s corners, and every key needs as many';
                 key = exactKeyOf(sp);
-                for (let j = 0; j < key.x.length; j++) {
-                    [key.x[j], key.y[j]] = back(key.x[j], key.y[j]);
-                    const e = key.c[j];
-                    if (e) {
-                        [e[0], e[1]] = back(e[0], e[1]);
-                        [e[2], e[3]] = back(e[2], e[3]);
-                    }
+                if (W && W.h) { // a shut hole goes where the outline has gone
+                    const [a, b, c, d, e, f] = morphAffineOf(W, key);
+                    let i = 0;
+                    key.h = W.h.map(h => h.o > HOLE_SEEN ? now[i++] : Object.assign(exactCarry(exactKeyCopy(h), (x, y) => [a * x + c * y + e, b * x + d * y + f]), { o: 0 }));
                 }
+                exactCarry(key, back);
             } else {
                 if (!sp.leafX || sp.leafX.length !== run.keys[0].x.length)
                     return '';
@@ -982,21 +984,27 @@
                 if (run.exact) {
                     const W = run.pose; // what was written: corners and handles
                     if (W && W.x.length === old.x.length) {
-                        const nk = exactKeyCopy(old);
-                        for (let j = 0; j < nk.x.length; j++) {
-                            const [wx, wy] = back(W.x[j], W.y[j]);
-                            nk.x[j] += key.x[j] - wx;
-                            nk.y[j] += key.y[j] - wy;
-                            nk.r[j] = key.r[j];
-                            const e = key.c[j],
-                                we = W.c[j];
-                            if (e && we && nk.c[j]) {
-                                const [a0, a1] = back(we[0], we[1]),
-                                    [b0, b1] = back(we[2], we[3]);
-                                nk.c[j] = [nk.c[j][0] + e[0] - a0, nk.c[j][1] + e[1] - a1, nk.c[j][2] + e[2] - b0, nk.c[j][3] + e[3] - b1];
-                            } else
-                                nk.c[j] = e;
-                        }
+                        const and = (old, key, W) => { // a key, or a hole of one, and what was done to it
+                            const nk = exactKeyCopy(old);
+                            for (let j = 0; j < nk.x.length; j++) {
+                                const [wx, wy] = back(W.x[j], W.y[j]);
+                                nk.x[j] += key.x[j] - wx;
+                                nk.y[j] += key.y[j] - wy;
+                                nk.r[j] = key.r[j];
+                                const e = key.c[j],
+                                    we = W.c[j];
+                                if (e && we && nk.c[j]) {
+                                    const [a0, a1] = back(we[0], we[1]),
+                                        [b0, b1] = back(we[2], we[3]);
+                                    nk.c[j] = [nk.c[j][0] + e[0] - a0, nk.c[j][1] + e[1] - a1, nk.c[j][2] + e[2] - b0, nk.c[j][3] + e[3] - b1];
+                                } else
+                                    nk.c[j] = e;
+                            }
+                            return nk;
+                        };
+                        const nk = and(old, key, W);
+                        if (old.h && key.h)
+                            nk.h = old.h.map((h, i) => and(h, key.h[i], W.h[i].o > HOLE_SEEN ? morphHoleDrawn(W.h[i]) : W.h[i]));
                         key = nk;
                     }
                 } else if (run._wx && run._wx.length === old.x.length) {
@@ -1108,7 +1116,7 @@
                         fill: sp.fill ? Object.assign({}, sp.fill) : null,
                         gname: label || null
                     };
-                makeLazy(clone, P.x, P.y, 0, null, { exact: true, round: hasRound(P.r) ? P.r : null, ctrl: hasCtrl(P.c) ? P.c : null });
+                makeLazy(clone, P.x, P.y, 0, null, { exact: true, round: hasRound(P.r) ? P.r : null, ctrl: hasCtrl(P.c) ? P.c : null, holes: morphHolesAt(run, P) });
                 return clone;
             }
             const lx = Float64Array.from(sp.leafX),
@@ -1335,8 +1343,8 @@
                 flashStatus('morph: select one shape to animate, or two or more to blend between');
                 return null;
             }
-            // MORPHS THAT KEEP THEIR CORNERS: exact shapes (closed, no holes) morph as exact shapes, their
-            // corners, radii and curve edges blended, unless the panel's switch says leaves. Asked
+            // MORPHS THAT KEEP THEIR CORNERS: exact shapes (closed) morph as exact shapes, their
+            // corners, radii, curve edges and holes blended, unless the panel's switch says leaves. Asked
             // before anything reads their leaves, which would turn them into leaves.
             // DRAWING A LINE ON (28 Oct 2026, Tom: "1-3", for explainers): open lines go live too, as lines,
             // when every key is one with the same number of corners (an arrow drawn on is one key, a
@@ -1347,10 +1355,9 @@
                 return sp && sp._lazy && sp._lazy.exact && sp._lazy.open && sp._lazy.x.length >= 2
                     && sp._lazy.x.length === state.subpaths[sel[0]]._lazy.x.length;
             });
-            // HOLES THAT RIDE A STILL: one shape with holes goes live exact too, its holes carried by its pose
             const exactMode = openMode || (state.morphCorners !== false && sel.every(i => {
                 const sp = state.subpaths[i];
-                return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && (!sp._lazy.holes || sel.length === 1) && sp._lazy.x.length >= 3;
+                return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && sp._lazy.x.length >= 3;
             }));
             const idx = exactMode ? sel.slice() : sel.filter(i => {
                 const sp = state.subpaths[i];
@@ -1380,7 +1387,7 @@
                 else
                     members.push(sp);
             }
-            let N, keys, holes = null;
+            let N, keys;
             if (openMode) {
                 keys = src.map(exactKeyOf);
                 if (!inPlace)
@@ -1392,18 +1399,6 @@
             } else if (exactMode) {
                 keys = morphExactKeys(src, inPlace, align);
                 N = keys[0].x.length;
-                if (src.length === 1 && src[0]._lazy.holes) { // HOLES THAT RIDE A STILL: in the key's own frame
-                    const lz = src[0]._lazy,
-                        mean = A => A.reduce((q, v) => q + v, 0) / A.length,
-                        dx = mean(keys[0].x) - mean(lz.x),
-                        dy = mean(keys[0].y) - mean(lz.y);
-                    holes = (lzHolesBaked(lz) || []).map(h => ({
-                        x: Float64Array.from(h.x, v => v + dx),
-                        y: Float64Array.from(h.y, v => v + dy),
-                        smooth: h.smooth ? Uint8Array.from(h.smooth) : null,
-                        ctrl: h.ctrl ? h.ctrl.map(q => q ? [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy] : null) : null
-                    }));
-                }
             } else {
                 N = Math.max(...src.map(sp => sp.leafX.length));
                 // Two copies of every key: one centred, one where it stands. The centred set is what
@@ -1471,7 +1466,6 @@
                 keys,
                 exact: exactMode, // MORPHS THAT KEEP THEIR CORNERS
                 open: openMode, // DRAWING A LINE ON: a line
-                holes, // HOLES THAT RIDE A STILL
                 curved: exactMode ? morphExactCurved(keys) : null,
                 cols: morphColsOf(src.map(sp => sp.fill)), // COLOUR THAT MORPHS
                 sp: sp0,
@@ -1869,7 +1863,12 @@
             return { x: X, y: Y, r, c };
         }
         function exactKeyCopy(P) {
-            return { x: Float64Array.from(P.x), y: Float64Array.from(P.y), r: Float64Array.from(P.r), c: P.c.map(e => e ? e.slice() : null) };
+            const K = { x: Float64Array.from(P.x), y: Float64Array.from(P.y), r: Float64Array.from(P.r), c: P.c.map(e => e ? e.slice() : null) };
+            if (P.o != null)
+                K.o = P.o;
+            if (P.h) // HOLES THAT MORPH: a key's holes go with it
+                K.h = P.h.map(exactKeyCopy);
+            return K;
         }
         // how far along each end of a straight edge its corner's rounding reaches (0 if none)
         function exactTangentLen(K, k) {
@@ -2221,17 +2220,7 @@
             return { a: r.path.map(p => (r.i0 + p[0]) / M), b: r.path.map(p => (r.j0 + p[1]) / M) };
         }
         function exactMove(K, dx, dy) {
-            for (let j = 0; j < K.x.length; j++) {
-                K.x[j] += dx;
-                K.y[j] += dy;
-                const e = K.c[j];
-                if (e) {
-                    e[0] += dx;
-                    e[1] += dy;
-                    e[2] += dx;
-                    e[3] += dy;
-                }
-            }
+            exactCarry(K, (x, y) => [x + dx, y + dy]);
         }
         // A rounded corner's arc as an edge of its own: the corner becomes the two points where the
         // rounding meets its edges, and the edge between them the arc's cubic. Drawn the same. Done to
@@ -2503,8 +2492,8 @@
             return out;
         }
         // the keys of an exact morph: as many corners each, wound alike and corner to corner; centred for a solo morph
-        function morphExactKeys(src, inPlace, align) {
-            let keys = src.map(exactKeyOf);
+        // keys made alike: as many corners on each, corner for corner
+        function exactAlike(keys, align) {
             if (keys.some(K => K.c.some(Boolean)) && keys.some(K => hasRound(K.r)))
                 keys.forEach(exactBakeRounds);
             if (align && keys.length > 1) {
@@ -2529,6 +2518,11 @@
                     while (K.x.length < N)
                         exactSplitOne(K);
             }
+            return keys;
+        }
+        function morphExactKeys(src, inPlace, align) {
+            const keys = exactAlike(src.map(exactKeyOf), align);
+            morphHolesPair(keys, src.map(sp => morphHolesOf(sp._lazy))); // HOLES THAT MORPH
             if (!inPlace)
                 for (const K of keys) {
                     const c = exactCentre(K);
@@ -2663,11 +2657,10 @@
             }
             return out;
         }
-        // the pose at t: the keys' corners, radii and handles weighed, then the path
-        function morphPoseExact(run, t, bare) {
-            const K = run.keys.length,
-                w = morphWeightsOf(morphRunT(run, t), K, run),
-                n = run.keys[0].x.length;
+        // keys blended with weights w: the outline's, or one hole's (q is a run, or a hole's own keys)
+        function exactBlend(q, w) {
+            const K = q.keys.length,
+                n = q.keys[0].x.length;
             const x = new Float64Array(n),
                 y = new Float64Array(n),
                 r = new Float64Array(n),
@@ -2676,7 +2669,7 @@
                 const a = w[k];
                 if (a === 0)
                     continue;
-                const Q = run.keys[k];
+                const Q = q.keys[k];
                 for (let j = 0; j < n; j++) {
                     x[j] += a * Q.x[j];
                     y[j] += a * Q.y[j];
@@ -2686,15 +2679,15 @@
             for (let j = 0; j < n; j++) // an ease past a key can carry a rounding below none
                 if (r[j] < 0)
                     r[j] = 0;
-            if (!run._smooth || run._smoothKeys !== run.keys || run._smoothSig !== K * 1e4 + n) {
-                run._smooth = morphExactSmooth(run.keys, run.curved);
-                run._held = run.keys.map(Q => run._smooth.map((s, j) => s && !exactIsSmooth(exactTangents(Q, j)) ? 1 : 0)); // sharp in this key
-                run._smoothKeys = run.keys;
-                run._smoothSig = K * 1e4 + n;
+            if (!q._smooth || q._smoothKeys !== q.keys || q._smoothSig !== K * 1e4 + n) {
+                q._smooth = morphExactSmooth(q.keys, q.curved);
+                q._held = q.keys.map(Q => q._smooth.map((s, j) => s && !exactIsSmooth(exactTangents(Q, j)) ? 1 : 0)); // sharp in this key
+                q._smoothKeys = q.keys;
+                q._smoothSig = K * 1e4 + n;
             }
-            const sm = run._smooth;
+            const sm = q._smooth;
             for (let e = 0; e < n; e++) {
-                if (!run.curved[e])
+                if (!q.curved[e])
                     continue;
                 const f = (e + 1) % n,
                     acc = [0, 0, 0, 0];
@@ -2702,11 +2695,11 @@
                     const a = w[k];
                     if (a === 0)
                         continue;
-                    const Q = run.keys[k],
-                        se = run._held[k][e], sf = run._held[k][f], q = Q.c[e] || [se ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, se ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
+                    const Q = q.keys[k],
+                        se = q._held[k][e], sf = q._held[k][f], h = Q.c[e] || [se ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, se ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
                         sf ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sf ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3];
                     for (let i = 0; i < 4; i++)
-                        acc[i] += a * q[i];
+                        acc[i] += a * h[i];
                 }
                 c[e] = acc;
             }
@@ -2740,86 +2733,148 @@
             for (let j = 0; j < n; j++)
                 if (!(r[j] > 0))
                     r[j] = 0;
-            const P = { x, y, r, c };
+            return { x, y, r, c };
+        }
+        // a pose, its outline and its holes, carried by a map of the plane; s sizes its roundings
+        function exactCarry(P, at, s) {
+            for (const Q of P.h ? [P, ...P.h] : [P])
+                for (let j = 0; j < Q.x.length; j++) {
+                    [Q.x[j], Q.y[j]] = at(Q.x[j], Q.y[j]);
+                    if (s != null)
+                        Q.r[j] *= s;
+                    const e = Q.c[j];
+                    if (e) {
+                        [e[0], e[1]] = at(e[0], e[1]);
+                        [e[2], e[3]] = at(e[2], e[3]);
+                    }
+                }
+            return P;
+        }
+        // the pose at t: the keys' corners, radii and handles weighed, then the path
+        function morphPoseExact(run, t, bare) {
+            const K = run.keys.length,
+                w = morphWeightsOf(morphRunT(run, t), K, run),
+                P = exactBlend(run, w);
+            if (run.keys[0].h && run.keys[0].h.length)
+                P.h = morphHolesBlend(run, t, w); // HOLES THAT MORPH: each hole blended as the outline is
             if ((morphPathOf(run) || run.spin) && !bare) { // MOTION ALONG A PATH and spin: the corners and handles carried
                 const ctr = exactCentre(P),
                     q = morphPlace(run, t, ctr),
                     cs = Math.cos(q.turn),
                     sn = Math.sin(q.turn);
-                const tf = (px, py) => [q.x + cs * (px - ctr.x) - sn * (py - ctr.y), q.y + sn * (px - ctr.x) + cs * (py - ctr.y)];
-                for (let j = 0; j < n; j++) {
-                    [x[j], y[j]] = tf(x[j], y[j]);
-                    const e = c[j];
-                    if (e) {
-                        [e[0], e[1]] = tf(e[0], e[1]);
-                        [e[2], e[3]] = tf(e[2], e[3]);
-                    }
-                }
+                exactCarry(P, (px, py) => [q.x + cs * (px - ctr.x) - sn * (py - ctr.y), q.y + sn * (px - ctr.x) + cs * (py - ctr.y)]);
             }
             const MX = !bare && morphMotionXform(run, t); // PHYSICAL MOTIONS: corners, handles and radii carried
-            if (MX) {
-                const rs = Math.sqrt(Math.abs(MX.det));
-                for (let j = 0; j < n; j++) {
-                    [x[j], y[j]] = MX.at(x[j], y[j]);
-                    r[j] *= rs;
-                    const e = c[j];
-                    if (e) {
-                        [e[0], e[1]] = MX.at(e[0], e[1]);
-                        [e[2], e[3]] = MX.at(e[2], e[3]);
-                    }
-                }
-            }
+            if (MX)
+                exactCarry(P, MX.at, Math.sqrt(Math.abs(MX.det)));
             const PX = !bare && morphParentXform(run, t); // ONE MORPH RIDING ANOTHER
-            if (PX) {
-                for (let j = 0; j < n; j++) {
-                    [x[j], y[j]] = PX.at(x[j], y[j]);
-                    const e = c[j];
-                    if (e) {
-                        [e[0], e[1]] = PX.at(e[0], e[1]);
-                        [e[2], e[3]] = PX.at(e[2], e[3]);
-                    }
-                }
-            }
+            if (PX)
+                exactCarry(P, PX.at);
             const lk = !bare && morphLookTurn(run, t); // FACING another
             if (lk) {
                 const cc = morphCentreAt(run, t),
                     cs = Math.cos(lk),
-                    sn = Math.sin(lk),
-                    rot = (px, py) => [cc.x + cs * (px - cc.x) - sn * (py - cc.y), cc.y + sn * (px - cc.x) + cs * (py - cc.y)];
-                for (let j = 0; j < n; j++) {
-                    [x[j], y[j]] = rot(x[j], y[j]);
-                    const e = c[j];
-                    if (e) {
-                        [e[0], e[1]] = rot(e[0], e[1]);
-                        [e[2], e[3]] = rot(e[2], e[3]);
-                    }
-                }
+                    sn = Math.sin(lk);
+                exactCarry(P, (px, py) => [cc.x + cs * (px - cc.x) - sn * (py - cc.y), cc.y + sn * (px - cc.x) + cs * (py - cc.y)]);
             }
             return P;
         }
-        // HOLES THAT RIDE A STILL (28 Oct 2026, Tom: "1,2,3,4", for labels in scenes: a letter's counters). A one-key
-        // exact morph keeps its key's holes (run.holes, in the key's frame). Every pose of one key is an affine map
-        // of it (its path, spin, motion and parent are all affine), so the map is found from the corners by least
-        // squares and the holes are carried by it: a label that slides, turns, squashes or rides keeps its counters.
+        // HOLES THAT MORPH (25 Dec 2026, Tom: "Work on holes next"). Since 28 Oct a one-key morph kept its shape's
+        // holes, carried by its pose; two shapes with holes could not morph as exact shapes at all, and went to
+        // leaves with their holes gone. Now every key of an exact morph carries its holes with it, `h`: a ring each,
+        // {x, y, r, c} as a key is, and `o`, how open it is: 1 as drawn, 0 shut to a point. Hole i of one key is hole
+        // i of every other. morphHolesPair says which goes to which: a hole goes to the one nearest its own place
+        // in the other outline, and one with no partner opens from, or closes to, that place. A hole's corners are
+        // then paired as an outline's are, and it is blended and carried as the outline is.
+        const HOLE_SEEN = 1e-3; // a hole less open than this is not drawn
+        // a ring of corners as a hole's key
+        function morphHoleKey(X, Y, S, C, o) {
+            const n = X.length;
+            return {
+                x: Float64Array.from(X, Number),
+                y: Float64Array.from(Y, Number),
+                r: new Float64Array(n),
+                c: Array.from({ length: n }, (_, k) => {
+                    const e = edgeCtrl(X, Y, S, false, k, (k + 1) % n, C);
+                    return e ? [e.c1x, e.c1y, e.c2x, e.c2y] : null;
+                }),
+                o: o == null ? 1 : o
+            };
+        }
+        function morphHolesOf(lz) {
+            return (lzHolesBaked(lz) || []).filter(h => h.x.length >= 3).map(h => morphHoleKey(h.x, h.y, h.smooth, h.ctrl));
+        }
         // holes as JSON (numbers to 9 digits) and back, for the autosave and the .tvfs
         function morphHolesSave(H) {
-            return H.map(h => ({
-                x: Array.from(h.x, v => +(+v).toPrecision(9)),
-                y: Array.from(h.y, v => +(+v).toPrecision(9)),
-                smooth: h.smooth ? Array.from(h.smooth, Boolean) : null,
-                ctrl: h.ctrl ? h.ctrl.map(q => q ? q.map(v => +(+v).toPrecision(9)) : null) : null
-            }));
+            const n9 = a => Array.from(a, v => +(+v).toPrecision(9));
+            return H.map(h => ({ x: n9(h.x), y: n9(h.y), smooth: null, ctrl: hasCtrl(h.c) ? h.c.map(e => e ? n9(e) : null) : null, o: h.o < 1 ? +(+h.o).toFixed(6) : undefined })); // (open unless it says)
         }
         function morphHolesLoad(H) {
             if (!Array.isArray(H) || !H.length)
                 return null;
-            const out = H.filter(h => h && Array.isArray(h.x) && Array.isArray(h.y) && h.x.length >= 3 && h.x.length === h.y.length).map(h => ({
-                x: Float64Array.from(h.x, Number),
-                y: Float64Array.from(h.y, Number),
-                smooth: Array.isArray(h.smooth) && h.smooth.length === h.x.length ? Uint8Array.from(h.smooth, Boolean) : null,
-                ctrl: Array.isArray(h.ctrl) && h.ctrl.length === h.x.length ? h.ctrl.map(q => Array.isArray(q) && q.length === 4 ? q.map(Number) : null) : null
-            }));
+            const out = H.filter(h => h && Array.isArray(h.x) && Array.isArray(h.y) && h.x.length >= 3 && h.x.length === h.y.length).map(h => {
+                const n = h.x.length;
+                return morphHoleKey(h.x.map(Number), h.y.map(Number), Array.isArray(h.smooth) && h.smooth.length === n ? Uint8Array.from(h.smooth, Boolean) : null,
+                    Array.isArray(h.ctrl) && h.ctrl.length === n ? h.ctrl.map(q => Array.isArray(q) && q.length === 4 ? q.map(Number) : null) : null,
+                    Number.isFinite(h.o) ? Math.max(0, Math.min(1, h.o)) : 1);
+            });
             return out.length ? out : null;
+        }
+        // saved keys' holes put on the keys: each key's own (`h`), or a one-key morph's (`holes`, as it was saved
+        // until 25 Dec 2026, and still is in a .tvfs, so that a player from before then draws it)
+        function morphHolesTake(keys, saved, holes) {
+            const H = keys.length === 1 && !saved[0].h ? [morphHolesLoad(holes)] : saved.map(k => morphHolesLoad(k.h));
+            if (H.some((h, k) => !h || h.length !== H[0].length || h.some((q, i) => q.x.length !== H[0][i].x.length)))
+                return !H.some(Boolean); // (false: they do not agree)
+            keys.forEach((K, k) => K.h = H[k]);
+            return true;
+        }
+        // the holes of a run at t, each blended with the outline's weights w. How open: between a key and the next
+        // alone, never past open or shut; the leaves' kernel would let a hole of one key show through another's
+        function morphHolesBlend(run, t, w) {
+            const K = run.keys.length;
+            if (!run._holes || run._holesOf !== run._smooth) {
+                run._holesOf = run._smooth;
+                run._holes = run.keys[0].h.map((_, i) => {
+                    const keys = run.keys.map(Q => Q.h[i]);
+                    return { keys, curved: morphExactCurved(keys) };
+                });
+            }
+            let a = 0,
+                b = K === 1 ? 0 : 1,
+                f = K === 1 ? 0 : w[1];
+            if (K > 2) {
+                const u = morphRunT(run, t),
+                    W = morphWarpOf(u, K, run),
+                    v = W.t * K - 0.5;
+                a = W.f != null ? W.k : ((Math.floor(v) % K) + K) % K;
+                b = (a + 1) % K;
+                f = W.f != null ? W.f : v - Math.floor(v);
+            }
+            f = Math.max(0, Math.min(1, f));
+            if (K > 2 && !run.straight) // round the keys without a jolt at each
+                f = f * f * (3 - 2 * f);
+            return run._holes.map(q => Object.assign(exactBlend(q, w), { o: (1 - f) * q.keys[a].o + f * q.keys[b].o }));
+        }
+        // a hole of a pose as it is drawn: drawn in toward its middle by how far it is shut
+        function morphHoleDrawn(h) {
+            const d = exactKeyCopy(h);
+            if (h.o < 1) {
+                const g = exactCentre(h);
+                exactCarry(d, (x, y) => [g.x + h.o * (x - g.x), g.y + h.o * (y - g.y)]);
+            }
+            return d;
+        }
+        // a pose's holes as a shape holds them, or null; all: the shut ones too, for a file that wants as many in every frame
+        function morphHolesAt(run, P, all) {
+            const H = (P && P.h || []).filter(h => all || h.o > HOLE_SEEN).map(morphHoleDrawn);
+            return H.length ? H.map(d => ({ x: d.x, y: d.y, smooth: null, ctrl: hasCtrl(d.c) ? d.c : null })) : null;
+        }
+        // a pose as a key: its holes as drawn, open or shut
+        function morphPoseKey(P) {
+            if (P.h)
+                P.h = P.h.map(h => h.o > HOLE_SEEN ? Object.assign(morphHoleDrawn(h), { o: 1 }) : Object.assign(h, { o: 0 }));
+            return P;
         }
         function morphAffineOf(K, P) {
             const n = Math.min(K.x.length, P.x.length);
@@ -2845,18 +2900,216 @@
                 [b, d, f] = solve([vx, vy, v1]);
             return [a, b, c, d, e, f];
         }
-        function morphHolesAt(run, P) {
-            if (!run.holes || !run.holes.length)
-                return null;
-            const [a, b, c, d, e, f] = morphAffineOf(run.keys[0], P),
-                mx = (x, y) => a * x + c * y + e,
-                my = (x, y) => b * x + d * y + f;
-            return run.holes.map(h => ({
-                x: Float64Array.from(h.x, (x, i) => mx(x, h.y[i])),
-                y: Float64Array.from(h.x, (x, i) => my(x, h.y[i])),
-                smooth: h.smooth || null,
-                ctrl: h.ctrl ? h.ctrl.map(q => q ? [mx(q[0], q[1]), my(q[0], q[1]), mx(q[2], q[3]), my(q[2], q[3])] : null) : null
-            }));
+        // WHICH HOLE GOES TO WHICH. The outlines are already alike, corner for corner, so a place on one is a place
+        // on the next, and a point inside one has its place inside the next: the point that stands to that outline
+        // as it stood to its own (mean value coordinates, Floater 2003: a weight for every place on the outline, by
+        // the angles it is seen under and how far it is). As the weights stay the same while the outline is on its way,
+        // the point keeps its place in it all the way.
+        function exactPlaceIn(P, Q, x, y) {
+            const n = P.x.length,
+                half = i => { // the tangent of half the angle that i and the next are seen under
+                    const j = (i + 1) % n,
+                        ax = P.x[i] - x, ay = P.y[i] - y,
+                        bx = P.x[j] - x, by = P.y[j] - y,
+                        d = Math.hypot(ax, ay) * Math.hypot(bx, by) + ax * bx + ay * by;
+                    return d > 1e-12 * (ax * ax + ay * ay + bx * bx + by * by) ? (ax * by - ay * bx) / d : 0;
+                };
+            let sx = 0, sy = 0, sw = 0,
+                last = half(n - 1);
+            for (let i = 0; i < n; i++) {
+                const t = half(i),
+                    r = Math.hypot(P.x[i] - x, P.y[i] - y);
+                if (r < 1e-9)
+                    return { x: Q.x[i], y: Q.y[i] };
+                const w = (last + t) / r;
+                sx += w * Q.x[i];
+                sy += w * Q.y[i];
+                sw += w;
+                last = t;
+            }
+            return Math.abs(sw) > 1e-12 ? { x: sx / sw, y: sy / sw } : { x: Q.x[0], y: Q.y[0] };
+        }
+        // is (x, y) inside the ring R
+        function exactInside(R, x, y) {
+            let on = false;
+            for (let i = 0, j = R.x.length - 1; i < R.x.length; j = i++)
+                if (R.y[i] > y !== R.y[j] > y && x < (R.x[j] - R.x[i]) * (y - R.y[i]) / (R.y[j] - R.y[i]) + R.x[i])
+                    on = !on;
+            return on;
+        }
+        // the holes H (a list a key) put on keys that are alike, corner for corner: as many on each
+        function morphHolesPair(keys, H) {
+            const K = keys.length;
+            if (!H.some(h => h.length))
+                return;
+            const size = keys.map(Q => Math.sqrt(Math.abs(exactArea(Q))) || 1),
+                area = H.map(h => h.map(q => Math.sqrt(Math.abs(exactArea(q))) || 1e-9)),
+                mid = H.map(h => h.map(exactCentre)),
+                walks = keys.map(exactWalk),
+                n = keys[0].x.length;
+            // the same places on every outline, about 160 of them, an edge's share its longest length on any
+            const share = Array.from({ length: n }, (_, j) => Math.max(...walks.map(W => (j + 1 < n ? W.corner[j + 1] : 1) - W.corner[j]))),
+                out = walks.map(W => {
+                    const X = [], Y = [];
+                    for (let j = 0; j < n; j++) {
+                        const m = Math.max(1, Math.round(160 * share[j])),
+                            to = j + 1 < n ? W.corner[j + 1] : 1;
+                        for (let q = 0; q < m; q++) {
+                            const p = W.at(W.corner[j] + (to - W.corner[j]) * q / m);
+                            X.push(p[0]);
+                            Y.push(p[1]);
+                        }
+                    }
+                    return { x: X, y: Y };
+                });
+            const place = (a, b, p) => exactPlaceIn(out[a], out[b], p.x, p.y),
+                // how much of a hole is outside the outline on its way from key a to key b, at the worst: from about p,
+                // `sp` its size, to about q, `sq`; ring its shape about its own middle
+                astray = (a, b, p, q, ring, sp, sq) => {
+                    let worst = 0;
+                    for (const t of [0.15, 0.3, 0.5, 0.7, 0.85]) {
+                        const R = { x: out[a].x.map((v, i) => v + t * (out[b].x[i] - v)), y: out[a].y.map((v, i) => v + t * (out[b].y[i] - v)) },
+                            cx = p.x + t * (q.x - p.x), cy = p.y + t * (q.y - p.y), s = sp + t * (sq - sp);
+                        let off = 0;
+                        for (const [x, y] of ring)
+                            off += exactInside(R, cx + s * x, cy + s * y) ? 0 : 1;
+                        worst = Math.max(worst, off / ring.length);
+                    }
+                    return worst;
+                },
+                shape = (k, j) => { // 24 places round a hole, about its middle, at size 1
+                    const W = exactWalk(H[k][j]);
+                    return Array.from({ length: 24 }, (_, i) => {
+                        const p = W.at(i / 24);
+                        return [(p[0] - mid[k][j].x) / area[k][j], (p[1] - mid[k][j].y) / area[k][j]];
+                    });
+                },
+                rings = H.map(h => h.map(exactDenseOf)),
+                solid = (k, x, y) => exactInside(out[k], x, y) && !rings[k].some(R => exactInside(R, x, y)),
+                // where a hole of key a, about p, shuts on key b: at its place there, or, where that would lie outside
+                // the outline or in another hole, or take the hole across the outline, at the nearest place that does not
+                shut = (a, b, p, ring, s) => {
+                    const q = place(a, b, p),
+                        O = out[b];
+                    let least = (solid(b, q.x, q.y) ? 0 : 1) + astray(a, b, p, q, ring, s, 0),
+                        best = q;
+                    if (!least)
+                        return q;
+                    const x0 = Math.min(...O.x), x1 = Math.max(...O.x), y0 = Math.min(...O.y), y1 = Math.max(...O.y),
+                        G = 24,
+                        near = [];
+                    for (let i = 0; i < G * G; i++) {
+                        const x = x0 + (x1 - x0) * (i % G + 0.5) / G,
+                            y = y0 + (y1 - y0) * (Math.floor(i / G) + 0.5) / G;
+                        near.push({ x, y, d: 0.1 * Math.hypot(x - q.x, y - q.y) / size[b] });
+                    }
+                    for (const c of near.sort((u, v) => u.d - v.d)) {
+                        if (c.d >= least)
+                            break;
+                        if (!solid(b, c.x, c.y))
+                            continue;
+                        const v = c.d + astray(a, b, p, c, ring, s, 0);
+                        if (v < least) {
+                            least = v;
+                            best = c;
+                        }
+                    }
+                    return best;
+                };
+            // a track is one hole through the keys: at each, which of its holes it is (-1: shut there) and where
+            const tracks = H[0].map((_, j) => ({ j: [j], p: [mid[0][j]] }));
+            for (let k = 1; k < K; k++) {
+                const pairs = [];
+                tracks.forEach((T, i) => {
+                    const from = T.p[k - 1],
+                        was = T.j[k - 1];
+                    H[k].forEach((_, j) => {
+                        const p = place(k - 1, k, from),
+                            q = place(k, k - 1, mid[k][j]),
+                            far = (((p.x - mid[k][j].x) ** 2 + (p.y - mid[k][j].y) ** 2) / size[k] ** 2 + ((q.x - from.x) ** 2 + (q.y - from.y) ** 2) / size[k - 1] ** 2) / 2,
+                            grown = was < 0 ? 0 : Math.log(area[k][j] / size[k] * size[k - 1] / area[k - 1][was]);
+                        const cost = far + 0.02 * grown * grown + (was < 0 ? 0.02 : 0);
+                        pairs.push({ i, j, cost });
+                    });
+                });
+                // the pairing that comes to least, holes with no partner counted at ALONE each: nearest first, then
+                // two swapped as long as that helps
+                const ALONE = 0.15,
+                    mate = new Array(tracks.length).fill(-1),
+                    of = new Array(H[k].length).fill(-1),
+                    at = (i, j) => pairs[i * H[k].length + j].cost;
+                for (const p of pairs.slice().sort((a, b) => a.cost - b.cost))
+                    if (p.cost < 2 * ALONE && mate[p.i] < 0 && of[p.j] < 0) {
+                        mate[p.i] = p.j;
+                        of[p.j] = p.i;
+                    }
+                for (let again = true, g = 0; again && g < 50; g++) {
+                    again = false;
+                    for (let i = 0; i < mate.length; i++)
+                        for (let l = 0; l < i; l++) {
+                            const a = mate[i], b = mate[l],
+                                cost = (i, j) => j < 0 ? 0 : at(i, j) - 2 * ALONE;
+                            if (a !== b && cost(i, b) + cost(l, a) < cost(i, a) + cost(l, b) - 1e-9) {
+                                mate[i] = b;
+                                mate[l] = a;
+                                again = true;
+                            }
+                        }
+                }
+                tracks.forEach((T, i) => {
+                    const j = mate[i],
+                        was = T.j[k - 1];
+                    T.j[k] = j;
+                    T.p[k] = j >= 0 ? mid[k][j] : was < 0 ? place(k - 1, k, T.p[k - 1]) : shut(k - 1, k, T.p[k - 1], shape(k - 1, was), area[k - 1][was]);
+                });
+                H[k].forEach((_, j) => {
+                    if (mate.includes(j))
+                        return;
+                    const T = { j: [], p: [] };
+                    T.j[k] = j;
+                    T.p[k] = mid[k][j];
+                    for (let q = k - 1; q >= 0; q--) {
+                        T.j[q] = -1;
+                        T.p[q] = q === k - 1 ? shut(k, q, T.p[k], shape(k, j), area[k][j]) : place(q + 1, q, T.p[q + 1]);
+                    }
+                    tracks.push(T);
+                });
+            }
+            keys.forEach(Q => Q.h = []);
+            for (const T of tracks) {
+                const open = keys.map((_, k) => k).filter(k => T.j[k] >= 0),
+                    rings = exactAlike(open.map(k => Object.assign(exactKeyCopy(H[k][T.j[k]]), { o: 1 })), true);
+                keys.forEach((Q, k) => {
+                    const i = open.indexOf(k);
+                    if (i >= 0) {
+                        Q.h.push(Object.assign(rings[i], { o: 1 }));
+                        return;
+                    }
+                    // shut: the shape of the nearest key where it is open, as the outline is stretched between them, at its place
+                    let near = 0,
+                        d = Infinity;
+                    open.forEach((q, i) => {
+                        const e = Math.min(Math.abs(q - k), K > 2 ? K - Math.abs(q - k) : Infinity);
+                        if (e < d) {
+                            d = e;
+                            near = i;
+                        }
+                    });
+                    const ring = exactKeyCopy(rings[near]),
+                        g = exactCentre(ring);
+                    let [a, b, c, e] = morphAffineOf(out[open[near]], out[k]);
+                    const det = a * e - b * c,
+                        big = a * a + b * b + c * c + e * e;
+                    if (!(det > 0 && big < 8 * det)) { // folded or drawn out thin: only its size
+                        a = e = size[k] / size[open[near]];
+                        b = c = 0;
+                    }
+                    exactCarry(ring, (x, y) => [T.p[k].x + a * (x - g.x) + c * (y - g.y), T.p[k].y + b * (x - g.x) + e * (y - g.y)]);
+                    const m = exactCentre(ring); // a lean moves the middle a hair
+                    exactMove(ring, T.p[k].x - m.x, T.p[k].y - m.y);
+                    Q.h.push(Object.assign(ring, { o: 0 }));
+                });
+            }
         }
         function morphWriteExact(run, sp, P) {
             // the shape gets copies: run.pose is what was written, and an edit made in place on the shape
@@ -2864,7 +3117,7 @@
             makeLazy(sp, Float64Array.from(P.x), Float64Array.from(P.y), 0, null, {
                 exact: true,
                 open: !!run.open, // DRAWING A LINE ON: a line goes live as a line
-                holes: morphHolesAt(run, P), // HOLES THAT RIDE A STILL
+                holes: morphHolesAt(run, P), // HOLES THAT MORPH
                 round: hasRound(P.r) ? P.r : null,
                 ctrl: hasCtrl(P.c) ? P.c.map(e => e ? e.slice() : null) : null
             });
@@ -2940,41 +3193,47 @@
                 d += ring(hl.x, hl.y, null, false, hl.smooth, hl.ctrl);
             return d;
         }
-        // HOLES THAT RIDE A STILL, in the animated svg: each hole joined to the outline by a straight bridge out and
-        // back, so the pose stays one run of cubics of a fixed count (what SMIL needs to blend frame to frame); with
-        // the even-odd rule the bridge, gone over twice, encloses nothing
-        function morphKeyholeCubics(pts, holes) {
-            if (!holes || !holes.length)
-                return pts;
-            const out = pts.slice(),
-                line = (A, B) => out.push({ x: A.x + (B.x - A.x) / 3, y: A.y + (B.y - A.y) / 3 }, { x: B.x - (B.x - A.x) / 3, y: B.y - (B.y - A.y) / 3 }, { x: B.x, y: B.y });
-            const home = pts[pts.length - 1];
-            for (const h of holes) {
-                const D = exactDense(h.x, h.y, null, false, h.smooth, h.ctrl),
-                    R = Array.from(D.x, (x, i) => ({ x, y: D.y[i] }));
-                line(home, R[0]);
-                for (let i = 1; i <= R.length; i++)
-                    line(R[i - 1], R[i % R.length]);
-                line(R[0], home);
-            }
-            return out;
+        // HOLES THAT MORPH, in the animated svg: the outline's cubics and then each hole's, shut ones too, so every
+        // frame has as many (what SMIL needs to blend frame to frame); each ring a subpath of its own, `rings` its
+        // count of points, under the even-odd rule. (Until 25 Dec 2026 a hole was joined to the outline by a line out
+        // and back, which showed wherever the shape had an outline of its own.)
+        function morphHoledCubics(run, P) {
+            const pts = morphExactCubics(P, run.open);
+            for (const h of morphHolesAt(run, P, true) || [])
+                pts.push(...morphExactCubics({ x: h.x, y: h.y, r: new Float64Array(h.x.length), c: h.ctrl || new Array(h.x.length).fill(null) }));
+            return pts;
         }
-        function cubicsToPathD(pts, dp, open) {
+        function morphCubicRings(run) {
+            const H = run.exact && run.keys[0].h;
+            return H && H.length ? [run.keys[0], ...H].map(K => 6 * K.x.length + 1) : null;
+        }
+        function cubicsToPathD(pts, dp, open, rings) {
             const q = Math.pow(10, dp),
                 f = v => Math.round(v * q) / q;
-            let d = 'M' + f(pts[0].x) + ' ' + f(pts[0].y);
-            for (let i = 1; i + 2 < pts.length; i += 3)
-                d += 'C' + f(pts[i].x) + ' ' + f(pts[i].y) + ' ' + f(pts[i + 1].x) + ' ' + f(pts[i + 1].y) + ' ' + f(pts[i + 2].x) + ' ' + f(pts[i + 2].y);
-            return d + (open ? '' : 'Z');
+            let d = '',
+                at = 0;
+            for (const n of rings || [pts.length]) {
+                d += 'M' + f(pts[at].x) + ' ' + f(pts[at].y);
+                for (let i = at + 1; i + 2 < at + n; i += 3)
+                    d += 'C' + f(pts[i].x) + ' ' + f(pts[i].y) + ' ' + f(pts[i + 1].x) + ' ' + f(pts[i + 1].y) + ' ' + f(pts[i + 2].x) + ' ' + f(pts[i + 2].y);
+                d += open ? '' : 'Z';
+                at += n;
+            }
+            return d;
         }
         // a run's drawn outline at time u, as points (an exact pose's, or the leaves' curve)
+        function morphHoleRingsAt(run, P) { // a pose's holes, as points
+            return (morphHolesAt(run, P) || []).map(h => exactDense(h.x, h.y, null, false, null, h.ctrl));
+        }
         function morphOutlineAt(run, u) {
             if (run.exact && run.open) { // a line, not a ring
                 const K = morphPoseExact(run, u);
                 return exactDense(K.x, K.y, hasRound(K.r) ? K.r : null, true, null, hasCtrl(K.c) ? K.c : null);
             }
-            if (run.exact)
-                return exactDenseOf(morphPoseExact(run, u));
+            if (run.exact) {
+                const P = morphPoseExact(run, u);
+                return Object.assign(exactDenseOf(P), { holes: morphHoleRingsAt(run, P) });
+            }
             const sp = morphTargetOf(run);
             if (!sp)
                 return null;
@@ -2990,20 +3249,21 @@
         // so the end of the window is the shape exactly as it is drawn whole. An arrow's heads come with
         // the last of its line.
         function drawShapeDrawingOn(sp, run, f, fd, w, h) {
-            const h_ = h,
-                O = morphOutlineAt(run, morphLive.t);
+            const O = morphOutlineAt(run, morphLive.t);
             if (!O || O.x.length < 2)
                 return;
             const open = !!run.open,
-                n = O.x.length,
-                P = new Array(n);
-            for (let i = 0; i < n; i++)
-                P[i] = worldToPx(O.x[i], O.y[i], w, h);
-            if (!open)
-                P.push(P[0]);
+                ring = R => { // on screen, and shut unless it is a line
+                    const P = Array.from(R.x, (x, i) => worldToPx(x, R.y[i], w, h));
+                    if (!open)
+                        P.push(P[0]);
+                    return P;
+                },
+                rings = [ring(O), ...(O.holes || []).map(ring)]; // HOLES THAT MORPH: the outline, then each hole
             let L = 0;
-            for (let i = 1; i < P.length; i++)
-                L += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+            for (const P of rings)
+                for (let i = 1; i < P.length; i++)
+                    L += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
             const fillCol = state.showFills && !open && sp.fill && sp.fill.color ? sp.fill.color : null,
                 fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                 ff = morphDrawFill(f),
@@ -3015,20 +3275,8 @@
             ctx.save();
             if (fillCol && ff > 0) {
                 ctx.beginPath();
-                ctx.moveTo(P[0].x, P[0].y);
-                for (let i = 1; i < n; i++)
-                    ctx.lineTo(P[i].x, P[i].y);
-                ctx.closePath();
-                const H = run.holes ? morphHolesAt(run, morphPoseExact(run, morphLive.t)) : null; // HOLES THAT RIDE A STILL
-                for (const h of H || []) {
-                    const D = exactDense(h.x, h.y, null, false, h.smooth, h.ctrl);
-                    for (let i = 0; i < D.x.length; i++) {
-                        const q = worldToPx(D.x[i], D.y[i], w, h_);
-                        if (i)
-                            ctx.lineTo(q.x, q.y);
-                        else
-                            ctx.moveTo(q.x, q.y);
-                    }
+                for (const P of rings) {
+                    P.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
                     ctx.closePath();
                 }
                 ctx.globalAlpha = fd * fillA * ff;
@@ -3043,17 +3291,19 @@
                 ctx.lineJoin = 'round';
                 ctx.lineCap = 'round';
                 ctx.beginPath();
-                ctx.moveTo(P[0].x, P[0].y);
-                let left = f * L;
-                for (let i = 1; i < P.length && left > 0; i++) {
-                    const d = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
-                    if (d <= left) {
-                        ctx.lineTo(P[i].x, P[i].y);
-                        left -= d;
-                    } else {
-                        const u = left / d;
-                        ctx.lineTo(P[i - 1].x + u * (P[i].x - P[i - 1].x), P[i - 1].y + u * (P[i].y - P[i - 1].y));
-                        left = 0;
+                for (const P of rings) { // each from its own start, as the svg's dash does it
+                    ctx.moveTo(P[0].x, P[0].y);
+                    let left = f * L;
+                    for (let i = 1; i < P.length && left > 0; i++) {
+                        const d = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+                        if (d <= left) {
+                            ctx.lineTo(P[i].x, P[i].y);
+                            left -= d;
+                        } else {
+                            const u = left / d;
+                            ctx.lineTo(P[i - 1].x + u * (P[i].x - P[i - 1].x), P[i - 1].y + u * (P[i].y - P[i - 1].y));
+                            left = 0;
+                        }
                     }
                 }
                 ctx.stroke();
@@ -3502,18 +3752,13 @@
                     if (!cp)
                         continue;
                     const keys = run.keys.map(K => {
+                        if (run.exact)
+                            return exactCarry(exactKeyCopy(K), P, k);
                         const X = new Float64Array(K.x.length),
                             Y = new Float64Array(K.x.length);
                         for (let i = 0; i < X.length; i++)
                             [X[i], Y[i]] = P(K.x[i], K.y[i]);
-                        if (!run.exact)
-                            return { x: X, y: Y };
-                        return {
-                            x: X,
-                            y: Y,
-                            r: Float64Array.from(K.r, v => v * k),
-                            c: K.c.map(e => e ? [...P(e[0], e[1]), ...P(e[2], e[3])] : null)
-                        };
+                        return { x: X, y: Y };
                     });
                     state.subpaths.splice(state.subpaths.indexOf(run.sp) + 1, 0, cp);
                     const nr = {
@@ -4724,14 +4969,16 @@
                         if (!g)
                             continue;
                         ctx.beginPath();
-                        for (let i = 0; i < g.x.length; i++) {
-                            const q = worldToPx(g.x[i], g.y[i], w, h);
-                            if (i)
-                                ctx.lineTo(q.x, q.y);
-                            else
-                                ctx.moveTo(q.x, q.y);
+                        for (const R of [g, ...(g.holes || [])]) {
+                            for (let i = 0; i < R.x.length; i++) {
+                                const q = worldToPx(R.x[i], R.y[i], w, h);
+                                if (i)
+                                    ctx.lineTo(q.x, q.y);
+                                else
+                                    ctx.moveTo(q.x, q.y);
+                            }
+                            ctx.closePath();
                         }
-                        ctx.closePath();
                         if (fillCol) {
                             const C = run.cols ? morphColourAt(run, u) : null; // the colour it had then
                             ctx.globalAlpha = a * (C ? C.opacity : fillA);
@@ -4820,7 +5067,9 @@
             exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker, exactMatch, exactMove,
             exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys, morphExactCurved, exactTangents,
             exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,
-            morphHolesAt, morphWriteExact, morphExactCubics, exactPathD, morphKeyholeCubics, cubicsToPathD,
+            HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn, morphHoleDrawn, morphHoleKey,
+            morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake, morphHoleRingsAt, morphPoseKey,
+            morphWriteExact, morphExactCubics, exactPathD, morphHoledCubics, morphCubicRings, cubicsToPathD,
             morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom, morphPathBuild, morphPathS, morphPathAt,
             morphPathOf, morphPathPlace, morphPlace, MORPH_MOTIONS, MORPH_MOTION_PIVOTS, MORPH_MOTION_ALONG,
             morphMotionOk, morphMotionSize, morphShapeBox, spCopyXform, morphRand, morphVaryMotion, morphEmitMap,
