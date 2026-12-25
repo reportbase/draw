@@ -123,6 +123,39 @@ T.current = 'open curves saved';
   await sp.close();
 }
 
+/* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
+   them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
+   is still there, and the drawing wears it. A colour that is not one is left out. */
+T.current = 'names and colours';
+{
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[names and colours] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const says = ['#meta fill:#cc3322\n#meta fillOpacity:0.500\n#meta stroke:#113355\n#meta name:red box\n#meta note:the one on the left\n', '#meta fill:#22aa66\n#meta fillOpacity:1.000\n#meta name:green\n', '#meta stroke:#8844cc\n#meta name:a line\n'];
+    const rows = (x, y) => '0 ' + Array.from({ length: 16 }, (_, k) => x(k).toFixed(4)).join(' ') + '\n0 ' + Array.from({ length: 16 }, (_, k) => y(k).toFixed(4)).join(' ') + '\n';
+    const c = k => Math.cos((k + .5) * Math.PI / 8), s = k => Math.sin((k + .5) * Math.PI / 8);
+    const text = 'TVF 16 1 2\n' + says[0] + '#meta exact:polygon\n#meta corners:-1 -0.5 -0.2 -0.5 -0.2 0.5 -1 0.5\n' + rows(k => k < 8 ? -1 : -.2, k => k % 2 - .5)
+      + '\nTVF 16 1 2\n' + says[1] + rows(k => .5 + .3 * c(k), k => .3 * s(k)) + '\nTVF 16 1 2\n' + says[2] + '#meta exact:line\n#meta corners:-1 0.8 1 0.9\n' + rows(k => k < 8 ? -1 : 1, k => k < 8 ? .8 : .9)
+      + '\nTVF 16 1 2\n#meta fill:red" onload="x\n#meta stroke:<b>\n' + rows(k => .5 + .1 * c(k), k => -.6 + .1 * s(k));
+    await sp.setInputFiles('#fLoadTvf', { name: 'named.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await sp.waitForTimeout(800);
+    const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bSaveTvf').click())]);
+    const got = (await readFile(await dl.path(), 'utf8')).split(/^(?=TVF )/m).map(b => (b.match(/#meta (fill|fillOpacity|stroke|name|note):.*\n/g) || []).join(''));
+    if (JSON.stringify(got) !== JSON.stringify([...says, ''])) throw new Error('opened and saved again: ' + JSON.stringify(got));
+    const [ex] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bExportSvg').click())]);
+    const svg = await readFile(await ex.path(), 'utf8');
+    if (!/#cc3322/.test(svg) || !/#22aa66/.test(svg) || !/#8844cc/.test(svg) || /onload/.test(svg)) throw new Error('the drawing does not wear the file\'s colours');
+  } catch (e){
+    failures.push(`[names and colours] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an opened .tvf keeps its names and colours`);
+  await sp.close();
+}
+
 /* THE AUTOSAVE KEEPS SMOOTH CORNERS (draw.html). An exact shape's smooth corners and a shape's smoothing were
    both saved as `sm`, and the second replaced the first, so a reload lost every smooth corner. A circle has four. */
 T.current = 'autosave smooth';
