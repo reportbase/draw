@@ -40,6 +40,16 @@
 //   "A model can write a shape as TVF from nothing" is held if B and C each get 90% of the described shapes right and 90%
 //   of the things known. "As well as SVG" is held only if, for B and for C, TVF less SVG has zero inside its interval on
 //   both, and side by side has 50% inside its own.
+//
+// WHAT HAPPENED. W1 held (B 92%, C 100%; SVG 100% by both). W2 held: A was 25 points behind SVG as TVF and 4 ahead of it in
+// pairs, and all eight of A's TVF misses are files that disagree with themselves about how many points there are. W3 held
+// for A (15%) and C (none) and failed for B: 15% refused, not 3%. W4 failed for the same reason: B's things as TVF, 79%,
+// five refused and all the rest known; C 100%, A 88%. W5 held (6% and 10%). W6 held.
+//   "A model can write a shape as TVF from nothing" is therefore not held as put: C met it and B did not. B's leaves in
+//   pairs met it (92% and 100%). "As well as SVG" is not held, by side by side for both, and for B by the things too.
+//   Not looked for beforehand: the reader opens a file whose rows are longer than its header says and drops the extra
+//   values without a word, which tore 12 drawings (B's sailboat, umbrella and crown show it).
+// The last lines of the printout, which list the miscounted files, were added after the run, from the same answers.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -190,6 +200,8 @@ say(`\nEach described shape: farthest out as a share of its size, ${ARMS.join(',
 asked.forEach((s, i) => { if (s.P) say(`  ${String(i + 1).padStart(2)} ${s.kind.padEnd(9)}` + MODELS.map((_, w) => ARMS.map(a => { const x = find(w, i, a); return (x.P ? (100 * Math.min(x.miss, 9.99)).toFixed(1) : '-').padStart(6); }).join('')).join('  |')); });
 say(`\nEach thing: what the judge took it for ("yes" when right), ${ARMS.join(', ')}; and how often of two the TVF drawing was better than the SVG`);
 for (const i of things) say(`  ${asked[i].kind.padEnd(11)}` + MODELS.map((_, w) => ARMS.map(a => { const x = find(w, i, a); return (!x.P ? '-' : x.right ? 'yes' : x.seen || '?').slice(0, 10).padEnd(11); }).join('') + (2 * find(w, i, 'rows').better).toFixed(0)).join(' | '));
+say('\nTVF files whose rows are not as long as the header says: header, x row, y row');
+MODELS.forEach((m, w) => { const X = got.filter(x => x.w === w && x.arm === 'rows' && !(x.rows.length === 3 && new Set(x.rows).size === 1)).sort((a, b) => a.i - b.i), on = things.map(i => find(w, i, 'rows')).filter(x => x.P); say(`  ${letter(m)}: ` + (X.map(x => `${x.s.kind} ${x.rows.join(' ')} ${x.refused ? 'refused' : 'opened, the extra values dropped'}`).join('; ') || 'none') + `. Side by side over the ${on.length} things that opened: ${pct(mean(on.map(x => x.better)))}`); });
 if (OUT) appendFileSync(OUT, lines.join('\n') + '\n\n');
 if (SHEET) { mkdirSync(SHEET, { recursive: true }); writeFileSync(join(SHEET, 'drawn.json'), JSON.stringify(got.map(({ m, i, arm, d, text, right, seen, miss, s }) => ({ model: letter(m), i, kind: s.kind, set: s.set, say: s.say, arm, d, text, right, seen, miss, truth: s.P && s.P.filter((_, k) => k % 4 === 0) })))); }
 await browser.close();
