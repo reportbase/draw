@@ -4075,8 +4075,8 @@ const SECTIONS = [
 {
   id: 'patterns', title: 'Patterns',
   note: 'A pattern here is just <code>Shape[]</code> — no scene graph, no layers. Half of these exist ' +
-        'because <b>a morph on this format is a lerp of two arrays</b>: both shapes sit on the same parameter ' +
-        'grid, so there is no correspondence problem to solve and no vertex matching to tune.',
+        'because <b>a morph on this format is a lerp of two arrays</b>: once the second shape starts ' +
+        'where the first does and goes round the same way, each leaf goes to its own number, with no vertex matching to tune.',
   entries: [
     { name: 'morphStrip', wide: true,
       note: 'Seven shapes from two, by arithmetic. <code>align</code> first rolls the second shape\'s leaf order to the offset that minimizes travel — without it, independently-authored shapes morph through a twist.',

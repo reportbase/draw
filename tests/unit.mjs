@@ -323,6 +323,25 @@ step('a flow: a line of terms is laid out from its words\' widths, and says the 
   let why = ''; try { L.left('nine'); } catch (e) { why = e.message; } want(/no term named nine/.test(why), 'a term not in the line: ' + why);
 });
 
+// a pill, two straight sides run smoothly into two round ends, morphing into a turned ring of four curves. Each side's
+// handle has no length in the pill, so all the morph's first instant gives it is a trace of the ring's; it used to be
+// given the same say as the round end's whole handle, and turned that at once (25 Dec 2026, found by
+// tools/measure-blending.mjs: "fix the jump").
+const PLAYER = await (async () => { const ctx = { ...CORE, TVF_CORE: CORE, module: { exports: {} }, performance }; ctx.self = ctx; vm.createContext(ctx); vm.runInContext(await readFile(ROOT + 'player/tvf-player.js', 'utf8'), ctx, { filename: 'tvf-player.js' }); return ctx.module.exports; })();
+step('a morph that keeps its corners leaves a drawing, and comes to the next, without a jump', () => {
+  const k = 4 / 3, h = 4 / 3 * Math.tan(Math.PI / 8), at = (a, r = 1) => [r * Math.cos(a), r * Math.sin(a)], A = [0, 1, 2, 3].map(j => 0.5 + j * TAU / 4 + 0.6);
+  const pill = { x: [-2, 2, 2, -2], y: [-1, -1, 1, 1], r: [0, 0, 0, 0], c: [null, [2 + k, -1, 2 + k, 1], null, [-2 - k, 1, -2 - k, -1]] };
+  const ring = { x: A.map(a => at(a)[0]), y: A.map(a => at(a)[1]), r: [0, 0, 0, 0], c: A.map((a, j) => { const b = A[(j + 1) % 4], p = at(a), q = at(b); return [p[0] - h * p[1], p[1] + h * p[0], q[0] + h * q[1], q[1] - h * q[0]]; }) };
+  for (const keys of [[pill, ring], [ring, pill]]) {
+    const S = PLAYER.load({ format: 'tvf-scene', v: 1, loop: 2, items: [{ morph: 0 }], morphs: [{ exact: true, inPlace: true, keys, fill: { color: '#000000', opacity: 1 } }] });
+    // (corners and round ends: a straight side's own handles may lie anywhere along it)
+    const of = t => { const P = PLAYER.poses(S, t)[0]; return [...P.x, ...P.y, ...P.c.flatMap((c, e) => c && pill.c[e] ? c : [])]; };
+    let far = 0, last = of(0), step = 0;
+    for (let i = 1; i <= 4000; i++) { const q = of(i / 4000), d = worst(q, (v, j) => v - last[j]); if (d > far) { far = d; step = i / 4000; } last = q; }
+    want(far < 0.01, 'the outline moves ' + far.toFixed(3) + ' in a 4,000th of the loop, at ' + step);
+  }
+});
+
 step('a flow refuses what could not be played, and says which thing', () => {
   const why = fn => { try { const F = FLOW.flow({}); fn(F); F.build(); return ''; } catch (e) { return e.message; } };
   want(/two things called a/.test(why(F => { F.shape('a', sq(0, 0)); F.shape('a', sq(1, 1)); })), 'a name used twice');

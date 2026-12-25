@@ -79,6 +79,9 @@
 //   d. The editor's morph that keeps corners jumps as it starts or stops, by more than 0.5% of the size in 65 of the 120
 //      pairs and by 10.5% in the worst. morphPoseExact puts the two handles of a smooth corner in line, giving each the
 //      same say however short it is, so an edge that is straight in one drawing turns its neighbour at once.
+// RUN 2 (the same day, Tom: "yes, merge 187 when green and fix the jump"). Each handle's say is now its length. No pair
+// jumps, by more than 0.2%. The way between is what it was, and so is the verdict: called better than flubber 37% of the
+// time (it was 32%) and than GSAP 56% (it was 50%), neither change more than chance can make.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
