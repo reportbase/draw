@@ -285,6 +285,7 @@ function drawingAt(L, f, note) {
                 if (s.ty === 'st' || s.ty === 'gs') {
                     style.stroke = style.rgb;
                     style.w = +value(s.w, f, 1) || 0;
+                    style.pen = penOf(s);
                 } else
                     style.fill = style.rgb;
                 const paths = [];
@@ -325,6 +326,12 @@ function drawingAt(L, f, note) {
                 out.push({ p, M, round: p.round != null ? p.round : round });
         }
     }
+    // a stroke's ends and corners (`lc`, `lj`, `ml`), as a scene has them (papers/tvf.md §2.10)
+    function penOf(s) {
+        const cap = { 2: 'round', 3: 'square' }[s.lc],
+            join = { 1: 'miter', 3: 'bevel' }[s.lj];
+        return Object.assign({}, cap ? { cap } : {}, join ? { join } : {}, join === 'miter' && s.ml >= 1 && s.ml !== 4 ? { miter: +s.ml } : {});
+    }
     function emit(key, p, M, style, round) {
         const n = p.v.length,
             S = Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])), // the map's size, for a stroke's width and a rounding
@@ -361,7 +368,7 @@ function drawingAt(L, f, note) {
             R.push(round > 0 ? round * S : 0);
         // the map and the outline in its own coordinates, so a path that only moves can be told apart (ONE SHAPE, MOVED)
         const sig = JSON.stringify([p.v, p.i, p.o, closed, round, style.w || 0].map(q => Array.isArray(q) ? q.map(e => Array.isArray(e) ? e.map(r6) : e) : q));
-        ops.push({ key, x: X, y: Y, c: C, r: R, open: !closed, flat, fill: style.fill || null, stroke: style.stroke || null, w: (style.w || 0) * S, a: style.a, M: M.slice(), sig });
+        ops.push({ key, x: X, y: Y, c: C, r: R, open: !closed, flat, fill: style.fill || null, stroke: style.stroke || null, pen: style.pen || null, w: (style.w || 0) * S, a: style.a, M: M.slice(), sig });
     }
     // colours in 0–1, as files from Bodymovin 4.1.9 on write them; older ones wrote 0–255 (lottie-web converts them too)
     const old = (() => {
@@ -626,13 +633,13 @@ function toScene(L, opts) {
         for (const R of runs) {
             const o0 = R[0].o,
                 whole = R.length === N,
-                style = {
+                style = Object.assign({
                     fill: o0.fill ? { color: hexOf(o0.fill), opacity: r3(o0.a) } : null,
                     stroke: o0.stroke ? hexOf(o0.stroke) : null,
                     width: o0.stroke ? r3(o0.w) : 0,
                     strokeOpacity: o0.stroke ? r3(o0.a) : 1,
                     widthUnit: 'page' // a Lottie stroke's width is in the composition's units, so it scales with the drawing
-                };
+                }, o0.stroke ? o0.pen : {});
             const keyOf = q => ({ x: q.o.x.map(r2), y: q.o.y.map(r2), r: q.o.r.map(r2), c: q.o.c.map(e => e ? e.map(r2) : null) });
             if (whole && staticRun(R, tol, ctol)) { // drawn the whole time and never changing: a still
                 const k = keyOf(R[0]);

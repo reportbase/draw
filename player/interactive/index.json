@@ -77,7 +77,7 @@
    "name": "from Lottie",
    "note": "a Lottie file of four layers (lottie-sample.json), read by player/lottie.js: every frame drawn as exact paths and kept as keys where a straight blend cannot stand in",
    "file": "lottie-sample.tvfs",
-   "bytes": 4504,
+   "bytes": 4518,
    "kind": "lottie"
   },
   {
@@ -93,7 +93,7 @@
    "name": "a blob from Lottie",
    "note": "a six-cornered outline breathing between round and a hexagon while its colour changes, inside a turning ring and a dot riding it (lottie-blob.json)",
    "file": "lottie-blob.tvfs",
-   "bytes": 7429,
+   "bytes": 7443,
    "kind": "lottie"
   }
  ]

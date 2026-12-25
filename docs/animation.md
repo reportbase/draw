@@ -324,8 +324,34 @@ such icons four in five shut to a point or opened from one. Now a line goes to a
 Checked on 300 pairs of icons drawn at random (150 of Lucide, 150 of Tabler), each end of the morph against the drawing: nowhere
 further from it than 0.06% of the icon's width, as before the change. Of the pieces 48% shut or opened at an end, where 81% did
 before, most of them because one icon has more pieces than the other. Making a morph took 27 ms for the middle pair, 131 ms at the most. All 46 examples
-the gallery had are as they were to the last digit. Not done: a scene keeps no stroke widths and no round
-ends, so an icon's strokes are drawn 2 pixels wide and its dots (a line of no length with round ends) do not show. The scripts and the icons are not kept here.
+the gallery had are as they were to the last digit. The scripts and the icons are not kept here.
+
+## Strokes
+
+25 Dec 2026 (Tom: "Work on strokes next"). An opened SVG kept a line's colour and nothing else: every line was 2 pixels wide
+at every zoom. The page drew it with round ends, and every file the editor wrote had it with flat ones. A line is now as its
+file draws it (A LINE AS ITS FILE DRAWS IT in `draw.html`):
+- **`lineStyle` on a shape** holds its width in the page's units (`w`), its ends (`cap`), its corners (`join`, `miter`), each
+  only where it is not the editor's own line, which is round. A `lineWidth` on the shape is in screen pixels, as it was, and
+  wins over `w`. `lineWidthOf(sp)` answers in screen pixels for either; `linePen` sets a canvas and `lineSvg` writes an SVG's
+  attributes. A resize takes the width with it, and the width slider keeps the unit and goes as far as a fifth of the drawing.
+- **Read** from the browser's own computed style (`svgLineOf`), so a width on a group, in a stylesheet or under a transform
+  is right; `vector-effect="non-scaling-stroke"` is a width in pixels. Only a file the user opens or pastes: the shapes the
+  editor brings, and what the AI draws, are as they were. A shape with a fill and no stroke still gets the editor's outline.
+- **Written** in the SVGs, a `.tvf` (`#meta width`, `cap`, `join`, `strokeOpacity`), a `.tvfs` (papers/tvf.md §2.10) and a
+  scene link. A link that has them says `strokes: true`; one without it opens as it did, every line 2 pixels wide. What
+  frames a drawing for a file leaves room for half its widest line (`lineOut`).
+- **Lines that blend** (`run.pens`, `morphPensOf`). Each key of a morph has its own line, and its width, colour and strength
+  are blended as the fill is; the line was the first key's all the way. A key with no line has one of no width. Ends and
+  corners are the first key's. Set by hand on a live morph, the line is every key's. A motion that scales its shape scales a
+  width in the page's units too (`morphWkAt`).
+- **In the gallery**: `line-icons` and `line-button`, which say `strokes`.
+
+Checked on four icons and three drawings of every end, corner and unit: the SVG, the link opened again and the `.tvf` opened
+again differ from the browser's picture of the file by 0.5 to 2% of its ink, the edges' smoothing. The gallery's 46 other
+examples are drawn on the page as they were; in their files, and in those of the flows, a line now ends round, as the page
+draws it (`garden`, `explainer` and `bridge` have some). A Lottie file's strokes keep their ends and corners too. Not done: an SVG's own dashes are not read; the ends and corners cannot be changed in the
+editor; a file with a `<use>`, or with 150 shapes or more, is read the older way, which closes its open lines.
 
 ## The animation's bar and strip
 

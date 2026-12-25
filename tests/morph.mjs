@@ -564,6 +564,90 @@ T.current = 'lines';
   await lp.close();
 }
 
+/* STROKES (25 Dec 2026). A file opened keeps its lines as it draws them: their widths, in the drawing's units, so a line is
+   twice as thick on the page at twice the zoom; their ends, corners and strength; a width that the file says does not scale
+   stays in pixels. The svg, the scene link, a .tvf and the .tvfs all carry them; the slider and a resize keep the unit; a
+   scene that does not ask for them (`strokes`) opens with the editor's own line, as every link made before did. Then two
+   lines of different widths and colours morphed: half way the width is half way, on the page, in the svg and in the player,
+   and a link and a reload keep it. */
+T.current = 'strokes';
+{
+  const zlib = await import('node:zlib');
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[strokes] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 400);
+  const ready = async () => { await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await sp.waitForTimeout(700); };
+  const go = async href => { await sp.goto('about:blank'); await sp.goto(href, { waitUntil: 'load' }); await ready(); };
+  const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'strokes', play: false, loop: 2, exact: true }, d)))).toString('base64url');
+  // the lines as the .tvfs has them, each width a share of the first line's length (or in px)
+  const lines = () => sp.evaluate(() => { const S = window.__box.tvfScene().items.filter(i => i.exact), w = Math.max(...S[0].exact.x) - Math.min(...S[0].exact.x);
+    return S.map(i => [i.stroke, i.widthUnit === 'page' ? +(i.width / w).toFixed(4) : i.width + 'px', i.cap || '', i.join || '', i.miter || '', i.strokeOpacity].join(' ')); });
+  // how many pixels thick the page draws the first line, across its middle
+  const thick = () => sp.evaluate(async () => { const c = document.getElementById('cv') || document.querySelector('canvas'), S = window.__box.tvfScene().items[0].exact, r = c.getBoundingClientRect(), k = c.width / r.width,
+    q = window.__box.toPx((S.x[0] + S.x[S.x.length - 1]) / 2, (S.y[0] + S.y[S.y.length - 1]) / 2); await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
+    const d = c.getContext('2d').getImageData(Math.round((q.x - (q.x > r.right ? r.left : 0)) * k), 0, 1, c.height).data; let n = 0, best = 0; for (let i = 0; i < c.height; i++) { n = d[4 * i] > 120 && d[4 * i + 1] < 90 ? n + 1 : 0; best = Math.max(best, n); } return best / k; });
+  const saved = async f => { const [d] = await Promise.all([sp.waitForEvent('download'), sp.evaluate(f)]); return String(await readFile(await d.path())); };
+  const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><g fill="none" stroke="#c03030" stroke-width="20"><path d="M20 20H380"/><path d="M20 70H380" stroke-linecap="square" stroke-linejoin="bevel" stroke-opacity=".5"/>'
+    + '<path d="M20 120H200L300 180" stroke-linecap="round" stroke-linejoin="round" transform="scale(.5)"/><path d="M20 190H380" stroke-width="3" vector-effect="non-scaling-stroke" stroke-miterlimit="8"/><path d="M20 150H60" stroke-width="0"/></g></svg>';
+  const want = '["#c03030 0.0556  miter  1","#c03030 0.0556 square bevel  0.5","#c03030 0.0278 round   1","#c03030 3px  miter 8 1"]';
+  try {
+    await go(new URL('draw.html', base).href);
+    await sp.setInputFiles('#fLoad', { name: 'lines.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(file) }); await sp.waitForTimeout(1000);
+    if (say(await lines()) !== want) throw new Error('an opened file\'s lines: ' + say(await lines()));
+    const a = await thick(); await sp.evaluate(() => { const L = window.__lab; L.state.view.zoom *= 2; L.drawAll(); }); const b = await thick();
+    if (!(a > 8) || Math.abs(b / a - 2) > 0.08) throw new Error('a line at twice the zoom: ' + a + ' to ' + b + ' pixels');
+    await sp.evaluate(() => { const L = window.__lab; L.state.view.zoom /= 2; L.drawAll(); });
+    // every way out and back
+    const svg = await saved(() => window.__lab.exportSvg()), P = [...svg.matchAll(/<path[^>]*>/g)].map(m => (/stroke-width="[^"]*"/.exec(m[0]) || [''])[0] + (/ stroke-linecap="[^"]*"/.exec(m[0]) || [''])[0] + (/ stroke-(linejoin|miterlimit)="[^"]*"/.exec(m[0]) || [''])[0]);
+    if (P.length !== 4 || !/^stroke-width="4\d\.\d+"$/.test(P[0]) || !/ stroke-linecap="square" stroke-linejoin="bevel"$/.test(P[1]) || !/ stroke-linecap="round" stroke-linejoin="round"$/.test(P[2]) || P[3] !== 'stroke-width="3" stroke-miterlimit="8"') throw new Error('the svg: ' + say(P));
+    const tvf = await sp.evaluate(() => { window.__lab.applyShapeSelection(new Set()); return window.__lab.tvfForCurrent().text; });
+    await sp.setInputFiles('#fLoadTvf', { name: 'lines.tvf', mimeType: 'text/plain', buffer: Buffer.from(tvf) }); await sp.waitForTimeout(1000);
+    if (say(await lines()) !== want) throw new Error('a .tvf opened again: ' + say(await lines()));
+    const share = (await sp.evaluate(() => window.__sceneShare())).link;
+    await go(share);
+    if (say(await lines()) !== want) throw new Error('the scene link: ' + say(await lines()));
+    // the slider and a resize keep the unit
+    const set = await sp.evaluate(() => { const el = document.getElementById('spWidth'), w = () => window.__box.tvfScene().items[0].width, a = w(); window.__box.select([0]); document.getElementById('linePop').classList.add('open'); window.syncStylePop(); const max = +el.max, v = +el.value; el.value = String(v * 1.5); el.dispatchEvent(new Event('input')); const b = w(), unit = window.__box.tvfScene().items[0].widthUnit; window.__lab.scaleActive(0.5); return { max, grew: b / a, unit, half: w() / b }; });
+    if (!(set.max > 5) || Math.abs(set.grew - 1.5) > 0.03 || set.unit !== 'page' || Math.abs(set.half - 0.5) > 1e-6) throw new Error('the slider and a resize: ' + say(set));
+    // a scene that does not ask
+    const two = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><g fill="none"><path d="M20 40H380" stroke="#c03030" stroke-width="40"/><path d="M20 160H380" stroke="#c03030" stroke-width="10" stroke-opacity=".5"/><path d="M20 190H380" stroke="#c03030" stroke-width="10"/></g></svg>';
+    await go(link({ svg: two, morphs: [] }));
+    if (await sp.evaluate(() => window.__box.tvfScene().items.some(i => i.widthUnit || i.width !== 2))) throw new Error('a scene that does not ask for its lines has them');
+    // lines that blend
+    const blue = two.replace('d="M20 160H380" stroke="#c03030"', 'd="M20 160H380" stroke="#2050c0"');
+    const pens = () => sp.evaluate(() => { const m = window.__box.tvfScene().morphs[0], x = m.keys[0].x, w = Math.max(...x) - Math.min(...x); return (m.own.pens || []).map(p => [+(p.w / w).toFixed(4), +p.a.toFixed(3), +(p.b - p.r).toFixed(2)]).concat(m.widthUnit || 'px'); });
+    await go(link({ svg: blue, strokes: true, morphs: [[0, 1]] }));
+    const ps = say(await pens());
+    if (ps !== '[[0.1111,1,-0.5],[0.0278,0.5,0.51],"page"]') throw new Error('the keys\' lines: ' + ps);
+    const at = await sp.evaluate(async () => { window.__box.seek(0.5); const s = window.__box.morphSvg({}), g = a => { const m = new RegExp('attributeName="' + a + '"[^>]*values="([^"]*)"').exec(s); return m ? m[1].split(';') : []; }; return { w: g('stroke-width').map(Number), a: g('stroke-opacity').map(Number), c: g('stroke') }; });
+    const hi = Math.max(...at.w), lo = Math.min(...at.w), mid = at.w.reduce((p, v) => Math.abs(v - 0.625 * hi) < Math.abs(p - 0.625 * hi) ? v : p, 0);
+    if (Math.abs(lo / hi - 0.25) > 0.01 || Math.abs(mid / hi - 0.625) > 0.05 || Math.min(...at.a) !== 0.5 || new Set(at.c).size < 5) throw new Error('the svg\'s line: ' + say(at));
+    // the player, at both keys and between
+    await sp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const play = await sp.evaluate(() => { const S = TVFPlayer.load(JSON.parse(JSON.stringify(window.__box.tvfScene()))); return [0, 0.5, 1].map(t => { const c = document.createElement('canvas'); c.width = c.height = 600; const g = c.getContext('2d'); TVFPlayer.draw(g, S, t, 600, 600);
+      const d = g.getImageData(300, 0, 1, 600).data; let best = 0, n = 0; for (let i = 0; i < 600; i++) { n = d[4 * i + 3] > 60 && i < 480 ? n + 1 : 0; best = Math.max(best, n); } return best; }); });
+    if (Math.abs(play[1] / play[0] - 0.625) > 0.05 || Math.abs(play[2] / play[0] - 0.25) > 0.05) throw new Error('the player\'s line: ' + play);
+    const l2 = (await sp.evaluate(() => window.__sceneShare())).link;
+    await sp.waitForTimeout(1200); await sp.reload(); await ready();
+    if (say(await pens()) !== ps) throw new Error('a reload: ' + say(await pens()));
+    await go(l2);
+    if (say(await pens()) !== ps) throw new Error('the link of the morph: ' + say(await pens()));
+    // set by hand, it is every key's
+    const hand = await sp.evaluate(() => { window.__box.select([0]); document.getElementById('linePop').classList.add('open'); window.syncStylePop(); const el = document.getElementById('spWidth'); el.value = '9'; el.dispatchEvent(new Event('input')); const p = window.__box.tvfScene().morphs[0].own.pens; return p.length === 2 && Math.abs(p[0].w - p[1].w) < 1e-9 && p[0].b < p[1].b; });
+    if (!hand) throw new Error('a width set by hand is not every key\'s');
+    // a crowded file, read the older way: each line as wide as it says, and the slider over all of them says they differ
+    const crowd = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><g fill="none" stroke="#c03030" stroke-width="6">'
+      + Array.from({ length: 200 }, (_, i) => `<path d="M${20 + (i % 20) * 48} ${20 + Math.floor(i / 20) * 90}h30v${20 + i % 7}"${i % 2 ? ' stroke-width="12"' : ''}/>`).join('') + '</g></svg>';
+    await go(new URL('draw.html', base).href); await sp.evaluate(() => { if (window.__box.morph()) window.__anim.press('exit'); });
+    const many = await sp.evaluate(crowd => { const L = window.__lab, S = L.state; L.loadSvg(crowd, 'crowd', false, true); L.applyShapeSelection(new Set(S.subpaths.map((_, i) => i)));
+      document.getElementById('linePop').classList.add('open'); window.syncStylePop(); const w = S.subpaths.map(s => s.lineStyle && s.lineStyle.w); return [w.length, new Set(w.map(v => (v / w[0]).toFixed(3))).size, +(w[1] / w[0]).toFixed(3), +document.getElementById('spWidth').max > 5]; }, crowd);
+    if (say(many) !== '[200,2,2,true]') throw new Error('a crowded file: ' + say(many));
+  } catch (e) { failures.push('[strokes] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  strokes: an opened file\'s widths, ends, corners and strength, on the page, in the svg, a .tvf, the .tvfs and a link; the slider and a resize; lines that blend, on the page, in the svg and the player');
+  await sp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about

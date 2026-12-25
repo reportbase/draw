@@ -12152,8 +12152,12 @@
                 d
             };
         }
+        // how near its middle a click is on a shape's line, in pixels: 8, or half its width when that is more
+        function lineReach(sp, w, h) {
+            const W = linePageW(sp);
+            return W != null ? Math.max(8, W * pagePx(w, h) / 2) : 8;
+        }
         function shapesUnder(px, py, w, h) {
-            const OUTLINE_TOL = 8;
             const inside = [],
                 near = [];
             for (let spi = state.subpaths.length - 1; spi >= 0; spi--) {
@@ -12165,6 +12169,7 @@
                 const OPEN = !!(sp && sp._lazy && sp._lazy.open); // a line: no inside, no closing edge (EXACT SHAPES)
                 if (!sp || !LX || LX.length < (OPEN ? 2 : 3))
                     continue;
+                const OUTLINE_TOL = lineReach(sp, w, h);
                 const N = LX.length;
                 const xs = new Float64Array(N),
                     ys = new Float64Array(N);
@@ -13098,6 +13103,7 @@
                         sp.refY[k] = cy + (sp.refY[k] - cy) * s;
                     }
                 xformMotionStructs(sp, (x, y) => [cx + (x - cx) * s, cy + (y - cy) * s]);
+                lineStyleScale(sp, s);
                 sp.dirty = true;
             }
         }
@@ -15768,6 +15774,7 @@
                         sp.refY[k] = cy + (sp.refY[k] - cy) * fy;
                     }
                 xformMotionStructs(sp, (x, y) => [cx + (x - cx) * fx, cy + (y - cy) * fy]);
+                lineStyleScale(sp, Math.sqrt(Math.abs(fx * fy)));
                 sp.dirty = true;
             }
             return true;
@@ -16397,11 +16404,13 @@
             if (!sel.length)
                 return {
                     value: state.lineWidth,
-                    mixed: false
+                    mixed: false,
+                    max: WIDTH_MAX
                 };
             const vals = sel.map(i => lineWidthOf(state.subpaths[i]));
-            const uniform = vals.every(v => v === vals[0]);
+            const uniform = vals.every(v => Math.abs(v - vals[0]) < 1e-6);
             return {
+                max: lineWidthMax(sel.map(i => state.subpaths[i])),
                 value: vals[0],
                 mixed: !uniform,
                 lo: Math.min(...vals),
@@ -16409,12 +16418,12 @@
             };
         }
         function setSelectionLineWidth(v) {
-            v = Math.max(WIDTH_MIN, Math.min(WIDTH_MAX, Math.round(v / WIDTH_STEP) * WIDTH_STEP));
             const sel = selectedIndices();
+            v = Math.max(WIDTH_MIN, Math.min(lineWidthMax(sel.map(i => state.subpaths[i])), Math.round(v / WIDTH_STEP) * WIDTH_STEP));
             for (const i of sel) {
                 const sp = state.subpaths[i];
                 if (sp)
-                    sp.lineWidth = v;
+                    setLineWidthOf(sp, v);
             }
             if (!sel.length)
                 state.lineWidth = v; // nothing selected: move the default
@@ -16563,8 +16572,10 @@
             a = quantAlpha(a);
             for (const i of selectedIndices()) {
                 const sp = state.subpaths[i];
-                if (sp)
+                if (sp) {
                     sp.strokeOpacity = a;
+                    morphPenSet(sp, { a });
+                }
             }
             return a;
         }
@@ -16572,8 +16583,10 @@
         function setSelectionStrokeColor(color) {
             for (const i of selectedIndices()) {
                 const sp = state.subpaths[i];
-                if (sp)
+                if (sp) {
                     sp.stroke = color;
+                    morphPenSet(sp, { color });
+                }
             }
             const s = $('inStroke');
             if (color && s)
@@ -21186,12 +21199,164 @@
         // in arrowheads: sp.lineStyle = {dash: null | 'dash' | 'dot', arrows: 0 none, 1 at the
         // end, 2 at both ends, 3 at the start}. Dashes and heads are sized by the line's width,
         // so a heavier line gets longer dashes and bigger heads, on screen and in the SVG alike.
+        //
+        // A LINE AS ITS FILE DRAWS IT (25 Dec 2026, Tom: "Work on strokes next"). An opened SVG kept a line's colour and
+        // nothing else: every line was 2 pixels wide whatever the file said, at every zoom, with round ends and corners.
+        // lineStyle holds the rest, each only where the file says something other than the editor's own line:
+        //   w      its width in the page's units, so it grows and shrinks with the drawing, as the file's does
+        //   cap    its ends, 'butt' or 'square' (without one, round)
+        //   join   its corners, 'miter' or 'bevel' (without one, round), and miter, how far a sharp corner may reach
+        //          before it is cut off, in widths (without one, 4)
+        // A shape's lineWidth is still a width in screen pixels, and wins over w: whatever sets one has set the line.
         function lineStyleOf(sp) {
+            const L = sp && sp.lineStyle,
+                o = {
+                    dash: L && (L.dash === 'dash' || L.dash === 'dot') ? L.dash : null,
+                    arrows: L && L.arrows >= 1 && L.arrows <= 4 ? L.arrows : 0 // 4: a measure line (exactMeasure)
+                };
+            if (L && (L.cap === 'butt' || L.cap === 'square'))
+                o.cap = L.cap;
+            if (L && (L.join === 'miter' || L.join === 'bevel'))
+                o.join = L.join;
+            if (o.join === 'miter' && L.miter >= 1 && L.miter !== 4)
+                o.miter = +L.miter;
+            if (L && L.w > 0 && isFinite(L.w))
+                o.w = +L.w;
+            return o;
+        }
+        // the record as a shape keeps it, or null for the editor's own line
+        function lineStyleMade(L) {
+            return L.dash || L.arrows || L.cap || L.join || L.w ? L : null;
+        }
+        // screen pixels to one of the page's units, on a canvas w by h (the editor's, if not said)
+        function pagePx(w, h) {
+            if (w == null) {
+                const r = cv.getBoundingClientRect();
+                w = r.width;
+                h = r.height;
+            }
+            return Math.min(w, h) * 0.40 * state.view.zoom / (state.hRun || 1);
+        }
+        // a shape's width in the page's units, or null when its width is in screen pixels; sp._wk is how much a live
+        // morph's motion has it scaled just now (a pop), never saved
+        function linePageW(sp) {
+            const L = sp && sp.lineWidth == null && sp.lineStyle;
+            return L && L.w > 0 ? L.w * (sp._wk != null ? sp._wk : 1) : null;
+        }
+        // a shape's width set in screen pixels, kept in the unit it had
+        function setLineWidthOf(sp, v) {
+            const L = sp.lineStyle;
+            if (L && L.w > 0) {
+                sp.lineWidth = v > 0 ? null : 0;
+                if (v > 0)
+                    sp.lineStyle = Object.assign({}, L, { w: v / pagePx() / (sp._wk > 0 ? sp._wk : 1) });
+            } else
+                sp.lineWidth = v;
+            morphPenSet(sp, { w: v > 0 && sp.lineStyle && sp.lineStyle.w > 0 ? sp.lineStyle.w : v });
+        }
+        // a shape resized by k takes its width with it, when the width is the page's
+        function lineStyleScale(sp, k) {
+            if (sp.lineStyle && sp.lineStyle.w > 0 && Math.abs(k - 1) > 1e-12)
+                sp.lineStyle = Object.assign({}, sp.lineStyle, { w: sp.lineStyle.w * k });
+        }
+        // How far the page's own widths reach outside the shapes they run round: half the widest. What frames a drawing for a
+        // file adds it all round, or a wide line would be cut off at the edge.
+        function lineOut(sps) {
+            return sps.reduce((most, sp) => {
+                const run = sp && morphPenPage(sp) ? morphRuns.find(r => r.sp === sp) : null;
+                if (!run)
+                    return Math.max(most, (linePageW(sp) || 0) / 2);
+                const big = run.motion || run.parent ? Math.max(...Array.from({ length: 24 }, (_, i) => morphWkAt(run, i / 24))) : 1; // at a pop's biggest
+                return Math.max(most, big * (run.pens ? Math.max(...run.pens.map(p => p.w)) : sp.lineWidth === 0 ? 0 : sp.lineStyle.w) / 2);
+            }, 0);
+        }
+        // the ends and corners a shape's line is drawn with, given to a canvas
+        function linePen(c, sp) {
             const L = sp && sp.lineStyle;
-            return {
-                dash: L && (L.dash === 'dash' || L.dash === 'dot') ? L.dash : null,
-                arrows: L && L.arrows >= 1 && L.arrows <= 4 ? L.arrows : 0 // 4: a measure line (exactMeasure)
-            };
+            c.lineCap = L && L.cap || 'round';
+            c.lineJoin = L && L.join || 'round';
+            if (L && L.join === 'miter')
+                c.miterLimit = L.miter || 4; // an SVG's own limit (a canvas starts at 10)
+        }
+        // and in an SVG: the line's attributes, its width given in the file's units. `ends`: the line has ends to be seen
+        function lineSvg(sp, width, ends) {
+            const L = lineStyleOf(sp),
+                so = strokeOpacityOf(sp);
+            return `stroke="${sp.stroke || STROKE_DEFAULT}" stroke-width="${width}"` + (so < 1 ? ` stroke-opacity="${so}"` : '')
+            + (ends && L.cap !== 'butt' ? ` stroke-linecap="${L.cap || 'round'}"` : '')
+            + (L.join !== 'miter' ? ` stroke-linejoin="${L.join || 'round'}"` : L.miter ? ` stroke-miterlimit="${L.miter}"` : '');
+        }
+        // a shape's width in the units of a file that has `scale` of them to one of the page's: the page's own scaled, a
+        // screen width as it is
+        function lineFileW(sp, scale) {
+            const w = linePageW(sp);
+            return w != null ? +(w * scale).toFixed(3) : lineWidthOf(sp);
+        }
+        // an SVG element's line as the browser works it out: { w, px, opacity, cap, join, miter }, w its width in the units
+        // of a map of size k, or in screen pixels (px) when the file says it does not scale. Null when it draws none.
+        function svgLineOf(el, cs, k) {
+            const m = /^rgba\(.*,\s*([\d.]+)\)$/.exec(cs.stroke.trim());
+            if (!svgColorOf(cs.stroke))
+                return null;
+            let w = parseFloat(cs.strokeWidth);
+            if (/%$/.test(cs.strokeWidth)) { // of the box's diagonal over root 2
+                const vb = el.ownerSVGElement && el.ownerSVGElement.viewBox.baseVal;
+                w *= (vb && vb.width ? Math.hypot(vb.width, vb.height) / Math.SQRT2 : 1000) / 100;
+            }
+            if (!isFinite(w))
+                w = 1;
+            const px = cs.vectorEffect === 'non-scaling-stroke',
+                num = v => isFinite(parseFloat(v)) ? Math.max(0, Math.min(1, parseFloat(v))) : 1,
+                o = { w: px ? w : w * k, px, opacity: (m ? +m[1] : 1) * num(cs.strokeOpacity) * (num(cs.opacity) || 1) };
+            if (cs.strokeLinecap !== 'round')
+                o.cap = cs.strokeLinecap === 'square' ? 'square' : 'butt';
+            if (cs.strokeLinejoin !== 'round')
+                o.join = cs.strokeLinejoin === 'bevel' ? 'bevel' : 'miter';
+            if (o.join === 'miter' && parseFloat(cs.strokeMiterlimit) >= 1 && parseFloat(cs.strokeMiterlimit) !== 4)
+                o.miter = parseFloat(cs.strokeMiterlimit);
+            return o;
+        }
+        // that line given to a shape, the file's units scaled by k into the page's
+        function lineFromSvg(sp, l, k) {
+            if (!l)
+                return;
+            const w = l.w * (l.px ? 1 : k);
+            sp.lineWidth = !(w > 0) ? 0 : l.px ? w : null;
+            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: { cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w } }));
+            if (l.opacity < 1)
+                sp.strokeOpacity = +l.opacity.toFixed(4);
+        }
+        // the lines of a file read the old way (parseSvgToPolyline, which has no place for them), by its elements' numbers
+        function svgLinesOf(svgText) {
+            const out = [];
+            let svg = null;
+            try {
+                const root = new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement;
+                svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svgInert(root);
+                for (const a of ['width', 'height', 'viewBox', 'preserveAspectRatio'])
+                    if (root.hasAttribute(a))
+                        svg.setAttribute(a, root.getAttribute(a));
+                for (const a of ['width', 'height'])
+                    if (!svg.hasAttribute(a))
+                        svg.setAttribute(a, '1000');
+                svg.style.cssText = 'position:absolute;left:-99999px;top:-99999px;pointer-events:none;color:#000';
+                for (const c of root.children)
+                    svg.appendChild(c.cloneNode(true));
+                document.body.appendChild(svg);
+                expandUseReferences(svg);
+                let id = 0;
+                for (const el of svg.querySelectorAll('path,polygon,polyline,rect,circle,ellipse,line')) {
+                    const m = el.getCTM();
+                    out[++id] = svgLineOf(el, getComputedStyle(el), m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1);
+                }
+            } catch (_) {
+                return [];
+            } finally {
+                if (svg)
+                    svg.remove();
+            }
+            return out;
         }
         // the dash pattern for a line w wide (in whatever units w is in), or [] for solid
         function dashPattern(dash, w) {
@@ -21312,7 +21477,7 @@
             for (const sp of sel) {
                 const L = lineStyleOf(sp);
                 L.arrows = n;
-                sp.lineStyle = (L.dash || L.arrows) ? L : null;
+                sp.lineStyle = lineStyleMade(L);
                 sp._lazyP2d = null;
             }
             pushHistory();
@@ -21328,7 +21493,7 @@
             for (const sp of sel) {
                 const L = lineStyleOf(sp);
                 L.dash = d;
-                sp.lineStyle = (L.dash || L.arrows) ? L : null;
+                sp.lineStyle = lineStyleMade(L);
                 sp._lazyP2d = null;
             }
             pushHistory();
@@ -21354,7 +21519,7 @@
                     L.dash = next;
                 else
                     L.arrows = next;
-                sp.lineStyle = (L.dash || L.arrows) ? L : null;
+                sp.lineStyle = lineStyleMade(L);
                 sp._lazyP2d = null;
             }
             pushHistory();
@@ -21976,10 +22141,7 @@
             const style = {
                 stroke: base.stroke || null,
                 strokeOpacity: base.strokeOpacity != null ? base.strokeOpacity : null,
-                lineStyle: base.lineStyle ? {
-                    dash: base.lineStyle.dash,
-                    arrows: 0
-                } : null,
+                lineStyle: lineStyleMade(Object.assign(lineStyleOf(base), { arrows: 0 })),
                 lineWidth: base.lineWidth != null ? base.lineWidth : null,
                 smoothing: base.smoothing != null ? base.smoothing : null,
                 fill: base.fill ? {
@@ -21987,8 +22149,6 @@
                     opacity: base.fill.opacity
                 } : null
             };
-            if (style.lineStyle && !style.lineStyle.dash)
-                style.lineStyle = null;
             const fresh = made.map(o => {
                 const sp = Object.assign({
                     refLength: 0,
@@ -22649,10 +22809,7 @@
                         dirty: false,
                         stroke: sp.stroke || null,
                         strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
-                        lineStyle: sp.lineStyle && sp.lineStyle.dash ? {
-                            dash: sp.lineStyle.dash,
-                            arrows: 0
-                        } : null,
+                        lineStyle: lineStyleMade(Object.assign(lineStyleOf(sp), { arrows: 0 })),
                         lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                         smoothing: sp.smoothing != null ? sp.smoothing : null,
                         fill: sp.fill ? {
@@ -22869,11 +23026,8 @@
                         dirty: false,
                         stroke: sp.stroke || null,
                         strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
-                        lineStyle: sp.lineStyle && sp.lineStyle.dash ? {
-                            dash: sp.lineStyle.dash,
-                            arrows: 0
-                        } : null,
-                        lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
+                        lineStyle: lineStyleMade(Object.assign(lineStyleOf(sp), { arrows: 0 })),
+                        lineWidth: kind === 'outline' && linePageW(sp) != null ? 0 : sp.lineWidth != null ? sp.lineWidth : null, // the line made a shape: a wide one is not drawn round itself again
                         smoothing: sp.smoothing != null ? sp.smoothing : null,
                         fill: kind === 'outline' ? {
                             color: sp.stroke || '#d4a052',
@@ -28332,6 +28486,7 @@
                                 if (parent[i] < 0 || area[j] < area[parent[i]])
                                     parent[i] = j;
                             }
+                    const line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2]))); // A LINE AS ITS FILE DRAWS IT
                     const name = (el.getAttribute('id') || (el.querySelector('title') && el.querySelector('title').textContent) || '').trim() || null;
                     const style = {
                         fill: fill ? {
@@ -28339,6 +28494,7 @@
                             opacity: Math.max(0, Math.min(1, op))
                         } : null,
                         stroke: stroke || null,
+                        line,
                         name
                     };
                     rings.forEach((r, i) => {
@@ -28387,8 +28543,10 @@
                 W.shift();
             console.warn('scene: ' + msg);
         }
-        function loadSvgExact(svgText, name, append) {
+        function loadSvgExact(svgText, name, append, lines) {
             const ex = parseSvgExact(svgText);
+            if (ex && lines) // what is only a line of no width is not drawn at all
+                ex.shapes = ex.shapes.filter(sh => sh.fill || !sh.line || sh.line.w > 0);
             if (ex && ex.shapes.length >= LAZY_MIN_SHAPES)
                 sceneWarn(`${ex.shapes.length} shapes (a label's letters each count) is past ${LAZY_MIN_SHAPES}: the drawing opens as leaves, not exact`);
             if (!ex || !ex.shapes.length || ex.shapes.length >= LAZY_MIN_SHAPES)
@@ -28430,6 +28588,8 @@
                     fileTag,
                     gname: (typeof cleanGroupName === 'function' ? cleanGroupName(sh.name) : sh.name) || null
                 };
+                if (lines)
+                    lineFromSvg(sp, sh.line, sc);
                 const R = mx(sh.ring.x, sh.ring.y);
                 makeLazy(sp, R.x, R.y, 0, null, {
                     exact: true,
@@ -28476,9 +28636,13 @@
         }
         // asExact: the call is a file the user opened or pasted (SVG AS EXACT SHAPES). The presets,
         // the AI's drawings and the startup maple stay leaves: they are there to be sculpted.
-        function loadSvg(svgText, name, append, asExact) {
+        // `lines`: its lines are drawn as the file has them, their widths, ends and corners (A LINE AS ITS FILE DRAWS IT);
+        // for a file the user opened, unless said otherwise.
+        function loadSvg(svgText, name, append, asExact, lines) {
             closeMenu();
-            if (asExact && state.svgExact && loadSvgExact(svgText, name, append))
+            if (lines === undefined)
+                lines = !!asExact;
+            if (asExact && state.svgExact && loadSvgExact(svgText, name, append, lines))
                 return; // SVG AS EXACT SHAPES
             if (!append)
                 resetSheetView();
@@ -28494,6 +28658,20 @@
             // becomes its reference; leaves are populated below by
             // resampleFromReference using the current N.
             const fittedSubpaths = fitSubpathsToWorld(poly.subpaths);
+            const fileLines = lines ? svgLinesOf(svgText) : null; // A LINE AS ITS FILE DRAWS IT
+            const sizeOf = S => Math.max(...['x', 'y'].map(a => {
+                let lo = Infinity,
+                    hi = -Infinity;
+                for (const q of S)
+                    for (const v of q[a]) {
+                        if (v < lo)
+                            lo = v;
+                        if (v > hi)
+                            hi = v;
+                    }
+                return hi - lo;
+            }));
+            const fileScale = fileLines ? sizeOf(fittedSubpaths) / (sizeOf(poly.subpaths) || 1) : 1;
             const doAppend = append && state.subpaths.length > 0;
             const fileTag = (name || 'svg') + '#' + (state._fileSeq = (state._fileSeq || 0) + 1);
             const newSubs = fittedSubpaths.map(sp => ({
@@ -28543,6 +28721,8 @@
                 }
             }
             for (const sp of newSubs) {
+                if (fileLines && sp.stroke)
+                    lineFromSvg(sp, fileLines[sp._elemId], fileScale);
                 delete sp._elemId;
                 delete sp._elemParts;
             }
@@ -28571,9 +28751,9 @@
             // gaps: the detail the artwork is made of fills in solid, and the more the file
             // has to say the less of it survives the import.
             //
-            // So the pen is chosen from the shape count. Only state.lineWidth moves — the
-            // per-shape sp.lineWidth stays null, so anything the SVG declared a width for
-            // keeps it, and one drag of the slider still overrides the lot.
+            // So the pen is chosen from the shape count. Only state.lineWidth moves: a shape
+            // whose line the file gave a width keeps that width (A LINE AS ITS FILE DRAWS IT),
+            // and one drag of the slider still overrides the lot.
             {
                 const n = state.subpaths.length;
                 const pen = n >= 400 ? 0.4
@@ -28683,6 +28863,7 @@
                         lazyXform(sp, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                         continue;
                     }
+                    lineStyleScale(sp, s);
                     for (let i = 0; i < sp.refX.length; i++) {
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
                         sp.refY[i] = (sp.refY[i] - bcy) * s + ccy;
@@ -29065,6 +29246,7 @@
                 t[0] * m[2] + t[2] * m[3], t[1] * m[2] + t[3] * m[3],
                 t[0] * m[4] + t[2] * m[5] + t[4], t[1] * m[4] + t[3] * m[5] + t[5]
             ];
+            lineStyleScale(sp, Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]))); // A LINE AS ITS FILE DRAWS IT
             lz._x = lz._y = lz._box = lz._h = null;
             lz.sol = lz.solKey = null;
             lz.ver++;
@@ -39719,12 +39901,15 @@
                     const bxx = _cx + (bx[2] * _invHR - _vpx) * drawScale;
                     const ay = _cy - (bx[3] * _invHR - _vpy) * drawScale;
                     const byy = _cy - (bx[1] * _invHR - _vpy) * drawScale;
-                    const marg = state.lineWidth + 8;
+                    const spLW = lineWidthOf(sp, _worldA);
+                    const marg = Math.max(state.lineWidth, 2 * spLW) + 8; // (a sharp corner reaches past half the width)
                     if (bxx < -marg || ax > w + marg || byy < -marg || ay > h + marg)
                         continue;
                     const _wpx = bxx - ax,
                         _hpx = byy - ay;
-                    if (CHROME && _wpx < 4 && _hpx < 4 && !(state.activeSet && state.activeSet.has(spi))) {
+                    // (a line too short to see is still seen by its width: an icon's dots are lines of no length)
+                    if (CHROME && _wpx < 4 && _hpx < 4 && !(lz.exact && lz.open && spLW > 0) && !(spLW >= 2 && linePageW(sp) != null)
+                    && !(state.activeSet && state.activeSet.has(spi))) {
                         const dimmed = state.activeSet && state.activeSet.size > 0;
                         _setScreenTF();
                         ctx.globalAlpha = _fd * (dimmed ? 0.3
@@ -39765,7 +39950,7 @@
                         ctx.fill(p2, 'evenodd');
                         ctx.globalAlpha = _a0;
                     }
-                    const spLW = (sp.lineWidth != null) ? sp.lineWidth : state.lineWidth;
+                    linePen(ctx, sp);
                     // the selection halo, as the Path2D fast path draws it
                     if (CHROME && !state.playing && state.activeSet && state.activeSet.has(spi) && sp.gid == null) {
                         ctx.strokeStyle = 'rgba(212,160,82,0.30)';
@@ -39974,8 +40159,9 @@
                 // already there — which is the opposite of the claim. The shape is still there
                 // and still sculptable; it is only not stroked. See drawSeenShape.
                 const spLW = (state.seenShape && state.editMode && !isPlaying()) ? 0
-                : (sp.lineWidth != null) ? sp.lineWidth : state.lineWidth;
+                : lineWidthOf(sp, _worldA);
                 ctx.lineWidth = spLW;
+                linePen(ctx, sp);
                 let curveX,
                     curveY,
                     ddx,
@@ -40356,6 +40542,7 @@
                 }
             ctx.lineJoin = 'miter';
             ctx.lineCap = 'butt';
+            ctx.miterLimit = 10;
         }
 
         // ── drawAll, pass 2 of 2 extracted: THE LEAF FIELD IN THE EDIT VIEW ────────
@@ -40830,9 +41017,8 @@
         // (cheap, close enough to the rendered bridge for picking). Only runs on
         // mousedown, so the per-shape cost is fine.
         function findShapeAt(px, py, w, h) {
-            const OUTLINE_TOL = 8;
             let nearHit = -1,
-                nearD = OUTLINE_TOL;
+                nearD = Infinity;
             for (let spi = state.subpaths.length - 1; spi >= 0; spi--) {
                 const sp = state.subpaths[spi];
                 // An unconverted shape is hit on its imported outline (CONVERT ON TOUCH): this
@@ -40842,6 +41028,7 @@
                 const OPEN = !!(sp && sp._lazy && sp._lazy.open); // a line: no inside, no closing edge (EXACT SHAPES)
                 if (!LX || LX.length < (OPEN ? 2 : 3))
                     continue;
+                const OUTLINE_TOL = lineReach(sp, w, h);
                 const N = LX.length;
                 const xs = new Float64Array(N),
                     ys = new Float64Array(N);
@@ -40877,7 +41064,7 @@
                 const HH = holesHitPx(sp, px, py, w, h);
                 if (inside && !OPEN && !HH.inHole)
                     return spi;
-                if (HH.d < nearD) {
+                if (HH.d < Math.min(nearD, OUTLINE_TOL)) {
                     nearD = HH.d;
                     nearHit = spi;
                 }
@@ -40888,7 +41075,7 @@
                     // so it wins as a ring's inside would (EXACT SHAPES)
                     if (OPEN && d < OUTLINE_TOL)
                         return spi;
-                    if (d < nearD) {
+                    if (d < Math.min(nearD, OUTLINE_TOL)) {
                         nearD = d;
                         nearHit = spi;
                     }
@@ -40955,7 +41142,7 @@
             if (!set || set.size === 0)
                 return false;
             for (const spi of set) {
-                if (shapeContainsPx(state.subpaths[spi], px, py, w, h, 8))
+                if (shapeContainsPx(state.subpaths[spi], px, py, w, h, lineReach(state.subpaths[spi], w, h)))
                     return true;
             }
             return false;
@@ -47276,7 +47463,8 @@
               MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm, morphClipIO, MORPH_CLIP_PRESETS,
               morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor, morphDrawFill, morphCameraOk,
               morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk, morphBeatSpans, morphStopBefore,
-              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphApplyPath, morphBareCentre,
+              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphPensOf, morphPensTold, morphPenPage,
+              morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
               MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig, morphSpringXform, morphLookTurn,
               morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop, morphSetParent, morphSetPath,
               morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions, drawMorphPath,
@@ -48484,10 +48672,13 @@
                     key = { x: new Float64Array(sp.leafX.length), y: new Float64Array(sp.leafX.length) };
                     morphPoseInto(run, t, key.x, key.y, true);
                 }
-                const C = run.cols ? morphColOf(morphColourAt(run, t)) : null; // the colour where you stand, as the new key's
+                const C = run.cols ? morphColOf(morphColourAt(run, t)) : null, // the colour where you stand, as the new key's
+                    Q = run.pens ? morphPenAt(run, t) : null; // and the line
                 run.keys.splice(at, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(at, 0, C);
+                if (run.pens)
+                    run.pens.splice(at, 0, Q);
                 run.spec = null;
                 run.freq = null;
                 run._centres = null;
@@ -48535,6 +48726,8 @@
                 run.keys.splice(best, 1);
                 if (run.cols)
                     run.cols.splice(best, 1);
+                if (run.pens)
+                    run.pens.splice(best, 1);
                 run.spec = null;
                 run.freq = null;
                 run._centres = null;
@@ -51860,23 +52053,51 @@
         // to anything that has never been given one. The slider writes to whatever the
         // selection targets (the same rule the fill controls use), so setting one shape's
         // outline to 0 leaves the rest of the scene alone.
-        function lineWidthOf(sp) {
-            return (sp && sp.lineWidth != null) ? sp.lineWidth : state.lineWidth;
+        function lineWidthOf(sp, px) {
+            const w = linePageW(sp); // a width in the page's units, as wide as it is on the screen now (px of them to a unit)
+            return w != null ? w * (px || pagePx()) : (sp && sp.lineWidth != null) ? sp.lineWidth : state.lineWidth;
+        }
+        // How wide the sliders go: 5 pixels, or, over a shape whose width is the page's, a fifth of what the shapes span
+        // on the screen, and always as wide as they are.
+        function lineWidthMax(shapes) {
+            const P = shapes.filter(sp => sp && sp.lineStyle && sp.lineStyle.w > 0);
+            if (!P.length)
+                return WIDTH_MAX;
+            const px = pagePx(),
+                lo = [Infinity, Infinity],
+                hi = [-Infinity, -Infinity];
+            let wide = 0;
+            for (const sp of P) {
+                const b = sp._lazy && sp._lazy.box; // [x0, y0, x1, y1]; a shape still being opened has its reference alone
+                (b ? [[b[0], b[2]], [b[1], b[3]]] : [sp.leafX || sp.refX || [], sp.leafY || sp.refY || []]).forEach((A, k) => {
+                    for (const v of A) {
+                        lo[k] = Math.min(lo[k], v);
+                        hi[k] = Math.max(hi[k], v);
+                    }
+                });
+                wide = Math.max(wide, lineWidthOf(sp, px));
+            }
+            return Math.ceil(Math.max(WIDTH_MAX, 0.2 * Math.max(0, hi[0] - lo[0], hi[1] - lo[1]) * px, wide));
         }
 
         // The two sliders (toolbar + settings) show the selection's width. When the
         // selection disagrees, the readout says so rather than silently picking one.
         function syncLineWidth() {
             const targets = fillTargetIndices().map(i => state.subpaths[i]).filter(Boolean);
-            const vals = targets.map(lineWidthOf);
+            const vals = targets.map(sp => lineWidthOf(sp));
             const uniform = vals.length ? vals.every(v => v === vals[0]) : true;
             const shown = vals.length ? vals[0] : state.lineWidth;
             const bar = $('inLineW'),
-                menu = $('selLine');
-            if (bar)
+                menu = $('selLine'),
+                top = String(lineWidthMax(targets));
+            if (bar) {
+                bar.max = top;
                 bar.value = String(shown);
-            if (menu)
+            }
+            if (menu) {
+                menu.max = top;
                 menu.value = String(shown);
+            }
             const txt = uniform ? shown.toFixed(2)
             : Math.min(...vals).toFixed(2) + '–' + Math.max(...vals).toFixed(2);
             const a = $('vLineW');
@@ -51890,17 +52111,17 @@
         }
 
         function setLineWidth(v, from, silent) {
-            v = Math.max(0, Math.min(5, isFinite(v) ? v : LINE_WIDTH_DEFAULT));
             const targets = fillTargetIndices();
+            v = Math.max(0, Math.min(lineWidthMax(targets.map(i => state.subpaths[i])), isFinite(v) ? v : LINE_WIDTH_DEFAULT));
             for (const i of targets) {
                 const sp = state.subpaths[i];
                 if (sp)
-                    sp.lineWidth = v;
+                    setLineWidthOf(sp, v);
             }
             // With nothing selected the targets are every shape, so this is also the moment to
             // move the default that new shapes will inherit.
             if (!(state.activeSet && state.activeSet.size) && state.activeSp < 0)
-                state.lineWidth = v;
+                state.lineWidth = Math.min(5, v);
             const txt = v.toFixed(2);
             const bar = $('inLineW'),
                 menu = $('selLine');
@@ -53788,10 +54009,11 @@
                 oy = 0,
                 scale = (VB / 2) / 1.2;
             {
-                const bnd = artworkBounds(null);
+                const bnd = artworkBounds(null),
+                    lo = 2 * lineOut(state.subpaths);
                 if (bnd) {
-                    const bw = Math.max(bnd.maxx - bnd.minx, 1e-9),
-                        bh = Math.max(bnd.maxy - bnd.miny, 1e-9);
+                    const bw = Math.max(bnd.maxx - bnd.minx + lo, 1e-9),
+                        bh = Math.max(bnd.maxy - bnd.miny + lo, 1e-9);
                     const fit = (VB * 0.90) / Math.max(bw, bh);
                     if (isFinite(fit) && fit > 0) {
                         scale = fit;
@@ -53974,17 +54196,19 @@
                     // Export the shape's own outline colour and the current line weight, not the
                     // app default — otherwise every export came back gold at width 2 regardless
                     // of what was on screen. Width 0 exports as stroke="none".
-                    const sw = lineWidthOf(sp);
+                    // A width in the page's units is written in the file's, and the ends and corners as
+                    // the page draws them.
+                    const sw = lineFileW(sp, scale);
                     const so = strokeOpacityOf(sp);
                     // LINE STYLE: an exact shape's dashes as stroke-dasharray, an exact line's
                     // arrowheads as filled triangles beside it, sized by the line as on screen
                     const LS = (sp._lazy && sp._lazy.exact) ? lineStyleOf(sp) : null;
                     const dashAttr = (LS && LS.dash && sw > 0)
-                    ? ` stroke-dasharray="${dashPattern(LS.dash, sw).map(v => +v.toFixed(3)).join(' ')}"` + (LS.dash === 'dot' ? ' stroke-linecap="round"' : '')
+                    ? ` stroke-dasharray="${dashPattern(LS.dash, sw).map(v => +v.toFixed(3)).join(' ')}"`
                     : '';
+                    const penOf = LS && LS.dash === 'dot' && LS.cap ? { stroke: sp.stroke, strokeOpacity: sp.strokeOpacity, lineStyle: Object.assign({}, LS, { cap: null }) } : sp; // dots are round
                     const strokeAttr = sw > 0
-                    ? `stroke="${sp.stroke || '#d4a052'}" stroke-width="${sw}"`
-                    + (so < 1 ? ` stroke-opacity="${so}"` : '') + dashAttr
+                    ? lineSvg(penOf, sw, !!(LS && (LS.dash || sp._lazy.open))) + dashAttr
                     : 'stroke="none"';
                     paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} ${strokeAttr} fill-rule="evenodd"/>`));
                     if (LS && LS.arrows === 4 && sp._lazy.open && sw > 0) { // A MEASURE LINE: its ticks and its length
@@ -54356,6 +54580,11 @@
             // The frame takes the drawing's own shape (26 Oct 2026): 1000 units along its longer side and
             // in proportion along the other, so a wide scene is not a strip in a square of empty margin.
             const VB = 1000;
+            const lo = lineOut(state.subpaths);
+            minx -= lo;
+            maxx += lo;
+            miny -= lo;
+            maxy += lo;
             const bw = Math.max(maxx - minx, 1e-9),
                 bh = Math.max(maxy - miny, 1e-9);
             const scale = (VB * 0.94) / Math.max(bw, bh),
@@ -54376,18 +54605,13 @@
             const DP = 1;
 
             const xmlEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const styleOf = sp => {
+            const styleOf = (sp, ends, always) => { // ends: a line's, or an outline's part drawn; always: a line even when it has no width
                 const fill = (sp.fill && sp.fill.color)
                 ? `fill="${sp.fill.color}" fill-opacity="${sp.fill.opacity != null ? sp.fill.opacity : 1}"`
                 : 'fill="none"';
-                const sw = lineWidthOf(sp),
-                    so = strokeOpacityOf(sp);
-                // Raw, exactly as exportSvg writes it — the two files should agree about weight.
-                const stroke = sw > 0
-                ? `stroke="${sp.stroke || '#d4a052'}" stroke-width="${sw}"`
-                + (so < 1 ? ` stroke-opacity="${so}"` : '')
-                : 'stroke="none"';
-                return fill + ' ' + stroke + ' stroke-linejoin="round"';
+                // exactly as exportSvg writes it — the two files should agree about weight.
+                const sw = lineFileW(sp, scale);
+                return fill + ' ' + (sw > 0 || always ? lineSvg(sp, sw, !!ends) : 'stroke="none" stroke-linejoin="round"');
             };
 
             const body = [];
@@ -54399,7 +54623,7 @@
                         return '';
                     const title = sp.gname ? `<title>${xmlEsc(sp.gname)}</title>` : '';
                     const rule = sp._lazy && sp._lazy.holes ? ' fill-rule="evenodd"' : '';
-                    return `    <path d="${d}" ${sp._lazy && sp._lazy.open ? styleOf(sp).replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"') : styleOf(sp)}${rule}>${title}</path>`;
+                    return `    <path d="${d}" ${sp._lazy && sp._lazy.open ? styleOf(sp, true).replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"') : styleOf(sp)}${rule}>${title}</path>`;
                 }).filter(Boolean);
                 if (bits.length)
                     body.push('  <g id="scene">\n' + bits.join('\n') + '\n  </g>');
@@ -54459,6 +54683,10 @@
                 return { shapes: still ? [shapes[0]] : shapes, ts: LS.ts, at, deg };
             });
             const f1 = v => Math.round(v * 10) / 10;
+            // a run's shape as the loop starts: its line is its first key's there (LINES THAT BLEND), as wide as its motion
+            // has it, and has ends to be seen when it is a line or is being drawn on
+            const wkOf = (run, t) => morphPenPage(run.sp) ? morphWkAt(run, t) : 1,
+                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }), run.open || morphDrawFactor(run, 0) !== undefined, !!run.pens);
             // a run's animated shape, its animations begun at `begin` (a trail's lag), in `style`
             function shapeMarkup(run, ri, begin, style, inner) {
                 const anim = (attr, vals) => `<animate attributeName="${attr}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${vals}"/>`;
@@ -54472,6 +54700,19 @@
                     io = morphClipIO(run.clip),
                     fadeAnim = io || morphShuts(run) // DRAWINGS OF SEVERAL PIECES: one shut to a point is out of sight
                     ? `<animate attributeName="opacity" calcMode="${io && io.i !== 'fade' && io.o !== 'fade' ? 'discrete' : 'linear'}" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${showTs.map(t => +morphShowFactor(run, t).toFixed(3)).join(';')}"/>` : '';
+                // LINES THAT BLEND: the line's colour, strength and width, each on that schedule where it changes
+                const penAnim = (() => {
+                    const pens = run.pens ? showTs.map(t => morphPenAt(run, t)) : null,
+                        wks = morphPenPage(run.sp) ? showTs.map(t => morphWkAt(run, t)) : null,
+                        k = morphPenPage(run.sp) ? scale : 1,
+                        ws = pens || wks ? showTs.map((t, i) => +((pens ? pens[i].w : run.sp.lineStyle.w) * k * (wks ? wks[i] : 1)).toFixed(3)) : [],
+                        cs = pens ? pens.map(morphPenHex) : [],
+                        as = pens && !begin ? pens.map(p => +p.a.toFixed(3)) : [], // (a trail's strength is its own)
+                        moves = v => v.some(q => q !== v[0]);
+                    if (!(pens ? pens.some(p => p.w > 0) : lineWidthOf(run.sp) > 0))
+                        return '';
+                    return (moves(cs) ? anim('stroke', cs.join(';')) : '') + (moves(as) ? anim('stroke-opacity', as.join(';')) : '') + (moves(ws) ? anim('stroke-width', ws.join(';')) : '');
+                })();
                 // DRAWING A LINE ON: the outline as a dash as long as the share drawn (pathLength 1), the fill
                 // coming in at the end, and an outline the shape has not got of its own drawn in its fill's
                 // colour and going as the fill comes, as the editor draws it
@@ -54486,13 +54727,13 @@
                         fs = showTs.map(t => morphDrawFactor(run, t)),
                         fillCol = !run.open && sp.fill && sp.fill.color ? sp.fill.color : null,
                         fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
-                        sw = lineWidthOf(sp),
+                        sw = run.pens ? Math.max(...run.pens.map(p => p.w)) : lineWidthOf(sp),
                         hasLine = sw > 0 && (!!sp.stroke || !fillCol);
                     drawAnim = anim('stroke-dashoffset', fs.map(f => +(1 - f).toFixed(4)).join(';'));
                     if (fillCol)
                         drawAnim += anim('fill-opacity', fs.map((f, i) => +((clears ? fillsAt[i].opacity : fillA) * morphDrawFill(f)).toFixed(3)).join(';'));
                     if (!hasLine) {
-                        style = style.replace(/ ?stroke="[^"]*"( stroke-width="[^"]*")?( stroke-opacity="[^"]*")?/, '') + ` stroke="${fillCol || '#d4a052'}" stroke-width="${Math.max(1.5, state.lineWidth || 2)}" stroke-linecap="round"`;
+                        style = style.replace(/ ?stroke="[^"]*"( stroke-[a-z]+="[^"]*")*/, '') + ` stroke="${fillCol || '#d4a052'}" stroke-width="${Math.max(1.5, state.lineWidth || 2)}" stroke-linecap="round" stroke-linejoin="round"`;
                         drawAnim += anim('stroke-opacity', fs.map(f => +(1 - morphDrawFill(f)).toFixed(3)).join(';'));
                     }
                     style += ' pathLength="1" stroke-dasharray="1 1"';
@@ -54504,12 +54745,12 @@
                     const tr = (type, vals, add) => `<animateTransform attributeName="transform" type="${type}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}${add ? ' additive="sum"' : ''} values="${vals}"/>`;
                     return `<g>${tr('translate', G.at.map(c => f1(c.x) + ' ' + f1(c.y)).join(';'))}`
                     + `${G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3) ? tr('rotate', G.deg.map(v => +v.toFixed(2)).join(';'), true) : ''}`
-                    + `<path d="${d}" ${style}>${inner || ''}${shapeAnim}${fillAnim}${fadeAnim}${drawAnim}</path></g>`;
+                    + `<path d="${d}" ${style}>${inner || ''}${shapeAnim}${fillAnim}${penAnim}${fadeAnim}${drawAnim}</path></g>`;
                 }
                 const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open, rings) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
                 if (ds.length < 2)
                     return '';
-                return `<path d="${ds[0]}" ${style}>${inner || ''}${anim('d', ds.join(';'))}${fillAnim}${fadeAnim}${drawAnim}</path>`;
+                return `<path d="${ds[0]}" ${style}>${inner || ''}${anim('d', ds.join(';'))}${fillAnim}${penAnim}${fadeAnim}${drawAnim}</path>`;
             }
             const lagBegin = back => ` begin="${(-(dur - back * (bounce ? dur / 2 : dur))).toFixed(3)}s"`;
             const trails = [];
@@ -54523,7 +54764,7 @@
                     const fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1;
                     for (let k = MORPH_ECHOES; k >= 1; k--) {
                         const a = 0.6 * (1 - k / (MORPH_ECHOES + 1));
-                        const style = styleOf(sp).replace(/ stroke-opacity="[^"]*"/, '').replace(/fill-opacity="[^"]*"/, `fill-opacity="${+(a * fillA).toFixed(3)}"`)
+                        const style = penStyle(run).replace(/ stroke-opacity="[^"]*"/, '').replace(/fill-opacity="[^"]*"/, `fill-opacity="${+(a * fillA).toFixed(3)}"`)
                         + ` stroke-opacity="${+a.toFixed(3)}"`;
                         const m = shapeMarkup(run, ri, lagBegin(span * k / MORPH_ECHOES), style);
                         if (m)
@@ -54569,7 +54810,7 @@
                 // exactly what an even t schedule wants, and leaving it out keeps the file smaller
                 // and removes a second list that could disagree with the first. COLOUR THAT MORPHS:
                 // the fill is a second animation on the same schedule.
-                const m = shapeMarkup(run, ri, '', styleOf(run.sp), title);
+                const m = shapeMarkup(run, ri, '', penStyle(run), title);
                 if (m)
                     body.push('  ' + m);
             });
@@ -54705,8 +54946,9 @@
                         const w = r.width || 1,
                             h = r.height || 1;
                         const hR = state.hRun || 1;
-                        const bw = Math.max((b.maxx - b.minx) / hR, 1e-9),
-                            bh = Math.max((b.maxy - b.miny) / hR, 1e-9);
+                        const lo = 2 * lineOut(o.only ? state.subpaths.filter((_, i) => o.only.has(i)) : state.subpaths);
+                        const bw = Math.max((b.maxx - b.minx + lo) / hR, 1e-9),
+                            bh = Math.max((b.maxy - b.miny + lo) / hR, 1e-9);
                         const base = Math.min(w, h) * 0.40;
                         state.view.zoom = Math.min(w * 0.90 / bw, h * 0.90 / bh) / base;
                         state.view.panX = (b.minx + b.maxx) / 2 / hR;
@@ -54880,6 +55122,18 @@
                     lines.push(`#meta dash:${LS.dash}`);
                 if (LS.arrows)
                     lines.push(`#meta arrows:${['', 'end', 'both', 'start', 'measure'][LS.arrows]}`);
+                // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
+                // ends and its corners
+                if (subpath.lineWidth != null)
+                    lines.push(`#meta width:${fmtSig(subpath.lineWidth, 8)}px`);
+                else if (LS.w)
+                    lines.push(`#meta width:${fmtSig(LS.w, 8)}`);
+                if (LS.cap)
+                    lines.push(`#meta cap:${LS.cap}`);
+                if (LS.join)
+                    lines.push(`#meta join:${LS.join}${LS.miter ? ' ' + fmtSig(LS.miter, 6) : ''}`);
+                if (subpath.strokeOpacity != null && subpath.strokeOpacity < 1)
+                    lines.push(`#meta strokeOpacity:${(+subpath.strokeOpacity).toFixed(3)}`);
                 // THE LEAVES' CHECK (24 Oct 2026, Tom: "yes, do both"; TVF §2.9). The structure
                 // above wins over the leaves below only while the leaves are the ones written with
                 // it. Another tool that edits the leaves and carries these tags through would
@@ -55782,7 +56036,7 @@
                 loadExactShape(wpts, state.subpaths.length > 0, true);
                 const k = state.subpaths.length - 1, sp = state.subpaths[k];
                 if (sp && (arrowCfg || dashCfg)) {
-                    sp.lineStyle = { dash: dashCfg, arrows: arrowCfg };
+                    sp.lineStyle = { dash: dashCfg, arrows: arrowCfg }; // a line drawn here, so the editor's own otherwise
                     sp._lazyP2d = null;
                 }
                 pushHistory();
@@ -60508,10 +60762,17 @@
                             smooth,
                             ctrl,
                             holes,
-                            lineStyle: (da || ar) ? {
+                            // A LINE AS ITS FILE DRAWS IT: a width in px is the screen's, one without in the corners' units
+                            lineWidth: /px$/.test(meta.width || '') && parseFloat(meta.width) >= 0 ? parseFloat(meta.width) : null,
+                            strokeOpacity: meta.strokeOpacity != null && +meta.strokeOpacity >= 0 && +meta.strokeOpacity < 1 ? +meta.strokeOpacity : null,
+                            lineStyle: lineStyleMade(lineStyleOf({ lineStyle: {
                                 dash: da,
-                                arrows: ar
-                            } : null
+                                arrows: ar,
+                                w: /px$/.test(meta.width || '') ? 0 : +meta.width,
+                                cap: meta.cap,
+                                join: (meta.join || '').split(' ')[0],
+                                miter: +(meta.join || '').split(' ')[1]
+                            } }))
                         };
                     }
                 }
@@ -60562,8 +60823,14 @@
                     ctrl: ctrlMapped(h.ctrl, [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy])
                 })) : null
             });
-            if (info.lineStyle)
+            if (info.lineStyle) {
                 sp.lineStyle = info.lineStyle;
+                lineStyleScale(sp, Math.sqrt(Math.abs(sx * sy))); // its width, carried by the same map
+            }
+            if (info.lineWidth != null)
+                sp.lineWidth = info.lineWidth;
+            if (info.strokeOpacity != null)
+                sp.strokeOpacity = info.strokeOpacity;
         }
 
         function loadTvfFiles(files, append) {
@@ -63584,7 +63851,16 @@
         function morphTvfScene() {
             const runOf = new Map(morphRuns.map((r, i) => [r.sp, i])),
                 fillOf = f => state.showFills !== false && f && f.color ? { color: f.color, opacity: f.opacity != null ? +f.opacity : 1 } : null,
-                strokeOf = sp => lineWidthOf(sp) > 0 ? { stroke: sp.stroke || STROKE_DEFAULT, width: lineWidthOf(sp), strokeOpacity: strokeOpacityOf(sp) } : { stroke: null, width: 0 },
+                // a line as it is drawn: its width in screen pixels or the page's units, and its ends (a line's) and corners where
+                // they are not a player's own, which are flat and round
+                strokeOf = (sp, open) => {
+                    const L = lineStyleOf(sp),
+                        page = sp.lineWidth == null && L.w > 0,
+                        w = page ? L.w : lineWidthOf(sp);
+                    return w > 0 ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: strokeOpacityOf(sp) },
+                        page ? { widthUnit: 'page' } : {}, open && L.cap !== 'butt' ? { cap: L.cap || 'round' } : {},
+                        L.join ? { join: L.join } : {}, L.miter ? { miter: L.miter } : {}) : { stroke: null, width: 0 };
+                },
                 n9 = a => Array.from(a, v => +(+v).toPrecision(9)),
                 ringOf = (x, y, r, smooth, ctrl) => ({ x: n9(x), y: n9(y), r: r ? n9(r) : null, smooth: smooth ? Array.from(smooth, Boolean) : null, ctrl: ctrl ? ctrl.map(e => e ? n9(e) : null) : null });
             const items = [];
@@ -63595,7 +63871,7 @@
                     items.push({ morph: runOf.get(sp) });
                     continue;
                 }
-                const it = Object.assign({ fill: fillOf(sp.fill) }, strokeOf(sp)),
+                const it = Object.assign({ fill: fillOf(sp.fill) }, strokeOf(sp, !!(sp._lazy && sp._lazy.open))),
                     lz = sp._lazy;
                 if (lz) { // a held shape as it is drawn, never turned into leaves to be written
                     it.open = !!lz.open;
@@ -63623,7 +63899,7 @@
                     lag: +r.lag || 0,
                     fx: r.fx && r.fx.kind ? { kind: r.fx.kind, amount: +r.fx.amount } : null,
                     own
-                }, r.sp ? strokeOf(r.sp) : {});
+                }, r.sp ? strokeOf(r.pens ? morphPenned(r, 0) : r.sp, r.open) : {});
             });
             const P = morphLive.path;
             return {
@@ -63668,6 +63944,7 @@
                 straight: !!r.straight, // STRAIGHT FROM KEY TO KEY
                 trail: r.trail ? { kind: r.trail.kind || '', len: r.trail.len != null ? +r.trail.len : 0.5 } : null,
                 cols: r.cols ? r.cols.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7) })) : null,
+                pens: r.pens ? r.pens.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7) })) : undefined, // LINES THAT BLEND
                 path: P ? {
                     x: _f32b64(P.src.x),
                     y: _f32b64(P.src.y),
@@ -63699,6 +63976,7 @@
             run.straight = !!o.straight; // STRAIGHT FROM KEY TO KEY
             run.trail = o.trail ? { kind: MORPH_TRAILS.includes(o.trail.kind) ? o.trail.kind : '', len: +o.trail.len } : null;
             run.cols = Array.isArray(o.cols) && o.cols.length === run.keys.length ? o.cols.map(c => ({ r: +c.r, g: +c.g, b: +c.b, a: +c.a })) : null;
+            run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0) })) : null; // LINES THAT BLEND
             if (o.path) {
                 try {
                     const px = _b64f32(o.path.x),
@@ -63917,7 +64195,7 @@
             // (so nothing changes appearance), and put the default back where it belongs.
             if (d.lineWidth != null && d.lineWidth !== LINE_WIDTH_DEFAULT) {
                 for (const sp of state.subpaths)
-                    if (sp && sp.lineWidth == null)
+                    if (sp && sp.lineWidth == null && !(sp.lineStyle && sp.lineStyle.w > 0)) // (one as wide as its file says inherits none)
                         sp.lineWidth = d.lineWidth;
             }
             state.lineWidth = LINE_WIDTH_DEFAULT;

@@ -55,8 +55,10 @@ that ignores them draws the scene as before:
   (`touchMapped`), riders carried by their parent's, the morph's clock going on from where it was taken.
   `ctl.whereIs(k)` gives a morph's box in page pixels for tests.
 - **`widthUnit: "page"`** on a morph or a still: its line's width in page units, scaled with the view.
+- **`cap`, `join`, `miter`** on either: how its line ends and turns (`penOf`, `setPen`); without them its ends are flat and its
+  corners round, as every line was before 25 Dec 2026. **`own.pens`**: a morph's line where its keys' differ (`lineOf`).
 - **Lottie**: `player/lottie.js` (`TVFLottie.isLottie`, `toScene`) reads Bodymovin's JSON (shape layers with
-  paths, rectangles, ellipses, stars, fills, strokes, groups, rounded corners; solids, nulls, parenting,
+  paths, rectangles, ellipses, stars, fills, strokes with their ends and corners, groups, rounded corners; solids, nulls, parenting,
   precompositions) by drawing each frame as exact paths, following each path from frame to frame and keeping the
   frames a straight blend cannot stand in for (Douglas–Peucker in time, 0.2 px), coordinates to a hundredth.
   What it cannot read (masks, mattes, effects, text, images, gradients, trim paths, repeaters, merged paths,
