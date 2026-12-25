@@ -50,6 +50,11 @@
 //   Not looked for beforehand: the reader opens a file whose rows are longer than its header says and drops the extra
 //   values without a word, which tore 12 drawings (B's sailboat, umbrella and crown show it).
 // The last lines of the printout, which list the miscounted files, were added after the run, from the same answers.
+//
+// THE SAME ANSWERS, READ AGAIN (the same day, Tom: "yes, merge 184 and fix the reader"). The reader now goes by the rows
+// where they agree and refuses the file where they do not (papers/tvf.md §2.1), so this script, run again, gives the
+// second printout. Of the 26 miscounted files it opens 8, whole, and refuses 18; before, it opened 12, torn, and refused
+// 14. The predictions are judged on the first printout.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -201,7 +206,7 @@ asked.forEach((s, i) => { if (s.P) say(`  ${String(i + 1).padStart(2)} ${s.kind.
 say(`\nEach thing: what the judge took it for ("yes" when right), ${ARMS.join(', ')}; and how often of two the TVF drawing was better than the SVG`);
 for (const i of things) say(`  ${asked[i].kind.padEnd(11)}` + MODELS.map((_, w) => ARMS.map(a => { const x = find(w, i, a); return (!x.P ? '-' : x.right ? 'yes' : x.seen || '?').slice(0, 10).padEnd(11); }).join('') + (2 * find(w, i, 'rows').better).toFixed(0)).join(' | '));
 say('\nTVF files whose rows are not as long as the header says: header, x row, y row');
-MODELS.forEach((m, w) => { const X = got.filter(x => x.w === w && x.arm === 'rows' && !(x.rows.length === 3 && new Set(x.rows).size === 1)).sort((a, b) => a.i - b.i), on = things.map(i => find(w, i, 'rows')).filter(x => x.P); say(`  ${letter(m)}: ` + (X.map(x => `${x.s.kind} ${x.rows.join(' ')} ${x.refused ? 'refused' : 'opened, the extra values dropped'}`).join('; ') || 'none') + `. Side by side over the ${on.length} things that opened: ${pct(mean(on.map(x => x.better)))}`); });
+MODELS.forEach((m, w) => { const X = got.filter(x => x.w === w && x.arm === 'rows' && !(x.rows.length === 3 && new Set(x.rows).size === 1)).sort((a, b) => a.i - b.i), on = things.map(i => find(w, i, 'rows')).filter(x => x.P); say(`  ${letter(m)}: ` + (X.map(x => `${x.s.kind} ${x.rows.join(' ')} ${x.refused ? 'refused' : x.n < Math.min(x.rows[1], x.rows[2]) ? 'opened, the extra values dropped' : 'opened whole'}`).join('; ') || 'none') + `. Side by side over the ${on.length} things that opened: ${pct(mean(on.map(x => x.better)))}`); });
 if (OUT) appendFileSync(OUT, lines.join('\n') + '\n\n');
 if (SHEET) { mkdirSync(SHEET, { recursive: true }); writeFileSync(join(SHEET, 'drawn.json'), JSON.stringify(got.map(({ m, i, arm, d, text, right, seen, miss, s }) => ({ model: letter(m), i, kind: s.kind, set: s.set, say: s.say, arm, d, text, right, seen, miss, truth: s.P && s.P.filter((_, k) => k % 4 === 0) })))); }
 await browser.close();

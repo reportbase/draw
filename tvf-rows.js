@@ -76,23 +76,29 @@ const TVF_ROWS = (function () {
       const h = lines[i].match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)$/);
       if (!h) { if (docs.length) break; throw new Error('not a TVF file (expected "TVF W H C" header)'); }
       i++;
-      const N = +h[1], H = +h[2], C = +h[3], meta = {}, signals = [];
+      const H = +h[2], C = +h[3], meta = {}, signals = [], rows = [];
+      let N = +h[1];
       while (next() && lines[i].startsWith('#')) {
         const m = lines[i++].match(/^#meta\s+([^:]+?)\s*:\s*(.*)$/);
         if (m) meta[m[1]] = m[2];
       }
       const ends = known(meta.ends || 'wrap'), L = +((/(?:^|,)\s*L=(\d+)/.exec(meta.cascade || '') || [])[1] || 1);
       if (!N || !H || !C || !L || H % L) throw new Error(`${H} rows do not make stacks of ${L} levels`);
-      for (let r = 0; r < H; r++) {
-        if (r % L === 0) signals.push(Array.from({ length: C }, () => new Float64Array(N)));
-        for (let c = 0; c < C; c++) {
-          if (!next()) throw new Error(`the file ends early, at row ${r} channel ${c}`);
-          const v = lines[i++].split(/\s+/).slice(1).map(Number);      // the first number is the row's band (§2.2)
-          if (v.length < N || !v.slice(0, N).every(Number.isFinite)) throw new Error(`row ${r} channel ${c}: expected ${N} numbers after the band`);
-          const sum = signals[signals.length - 1][c];
-          for (let k = 0; k < N; k++) sum[k] += v[k];
-        }
+      for (let r = 0; r < H; r++) for (let c = 0; c < C; c++) {
+        if (!next()) throw new Error(`the file ends early, at row ${r} channel ${c}`);
+        rows.push(lines[i++].split(/\s+/).map(Number));                // the first number is the row's band (§2.2)
       }
+      // Rows that all agree on how many leaves they hold are believed over the header (§2.1). A row alone has only
+      // the header to agree with, and rows with no band are each a leaf short.
+      const n = rows[0].length - 1;
+      if (rows.length > 1 && n > 0 && rows.every(v => v.length === n + 1 && Number.isInteger(v[0]) && Math.abs(v[0]) <= 128)) N = n;
+      rows.forEach((v, j) => {
+        const r = Math.floor(j / C), c = j % C;
+        if (v.length !== N + 1 || !v.every(Number.isFinite)) throw new Error(`row ${r} channel ${c}: expected ${N} numbers after the band, got ${v.slice(1).filter(Number.isFinite).length}`);
+        if (r % L === 0 && c === 0) signals.push(Array.from({ length: C }, () => new Float64Array(N)));
+        const sum = signals[signals.length - 1][c];
+        for (let k = 0; k < N; k++) sum[k] += v[k + 1];
+      });
       docs.push({ N, ends, meta, signals });
     }
     if (!docs.length) throw new Error('empty file');
