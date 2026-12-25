@@ -21706,9 +21706,63 @@
         }
         // a shape's width in the units of a file that has `scale` of them to one of the page's: the page's own scaled, a
         // screen width as it is
-        function lineFileW(sp, scale) {
+        function lineFileW(sp, scale, open) {
+            if (lineLeftOut(sp, open))
+                return 0;
             const w = linePageW(sp);
             return w != null ? +(w * scale).toFixed(3) : lineWidthOf(sp);
+        }
+        // THE EDITOR'S OWN OUTLINE (25 Dec 2026, Tom: "yes, fix the gold outline next"). A filled shape that nobody gave a line,
+        // no colour, width, strength or style (nor set new shapes to be drawn wider), is drawn on the page with a gold one, there
+        // to work by. It is not the drawing's: it went out in every export, so a red square came back with a gold edge, and it
+        // stood round what an opened file only fills. docs/animation.md, The editor's own outline.
+        // A shape with no fill has nothing else to be seen by, so its gold line is its line.
+        function lineGuide(sp, open) {
+            return !!(sp && sp.fill && sp.fill.color && sp.fill.opacity !== 0 && !(open != null ? open : sp._lazy && sp._lazy.open)
+            && !sp.stroke && sp.lineWidth == null && !(state.lineWidth > LINE_WIDTH_DEFAULT) && sp.strokeOpacity == null && !lineStyleMade(lineStyleOf(sp)));
+        }
+        // Is a colour too near the page's own ground to be seen on it? (a contrast under 1.4, by WCAG's measure: about #2a2a2a)
+        const PAGE_GROUND = '#08080a';
+        function colourUnseen(color, opacity) {
+            const C = typeof color === 'string' ? morphColOf({ color }) : color, // in linear light
+                light = c => 0.05 + 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+            if (!C)
+                return false;
+            const G = light(morphColOf({ color: PAGE_GROUND })),
+                k = 1 + (opacity != null ? opacity : 1) * (light(C) / G - 1);
+            return Math.max(k, 1 / k) < 1.4;
+        }
+        // Would a shape with no line be lost on the page: too dark to be seen there, and not lying on a shape that is seen? (a
+        // face's eyes lie on it; black letters beside a mark do not) `subs`: the drawing, in the order it is drawn
+        function lostOnPage(sp, subs) {
+            const seen = s => s && s.fill && s.fill.color && !(s._lazy && s._lazy.open) && !colourUnseen(s.fill.color, s.fill.opacity),
+                outline = s => s._lazy ? lzOutlinePts(s._lazy) : { x: s.leafX || s.refX || [], y: s.leafY || s.refY || [] };
+            if (!sp.fill || seen(sp))
+                return false;
+            const P = outline(sp),
+                n = P.x.length,
+                step = Math.max(1, Math.floor(n / 12)),
+                under = subs.slice(0, Math.max(0, subs.indexOf(sp))).filter(seen).map(s => [outline(s), ...(s._lazy && lzHolesBaked(s._lazy) || [])]);
+            for (let i = 0; i < n; i += step)
+                if (!under.some(rings => rings.reduce((on, R) => on !== exactInside(R, P.x[i], P.y[i]), false)))
+                    return true;
+            return false;
+        }
+        // What leaves the editor goes without that outline. `page`: it is seen on the page's dark ground (a picture with the ground in
+        // it, a link, a preview), so a shape that would be lost there keeps it. A morph is asked of all its keys' colours and not of
+        // where it is, so that its line does not come and go.
+        function lineLeftOut(sp, open, page) {
+            if (!lineGuide(sp, open))
+                return false;
+            const run = page ? morphRuns.find(r => r.sp === sp && r.cols) : null;
+            return !(page && (run ? run.cols.every(c => colourUnseen(c, c.a)) : lostOnPage(sp, state.subpaths)));
+        }
+        // An opened file's shapes: one that is only filled has no line, unless it would be lost on the page.
+        // (In a crowded file none has it: they were a third of the time a frame took.)
+        function fileLinesOnly(subs, crowded) {
+            for (const sp of subs)
+                if (sp.fill && !sp.stroke && sp.lineWidth == null && (crowded || !lostOnPage(sp, subs)))
+                    sp.lineWidth = 0;
         }
         // an SVG element's line as the browser works it out: { w, px, opacity, cap, join, miter }, w its width in the units
         // of a map of size k, or in screen pixels (px) when the file says it does not scale. Null when it draws none.
@@ -29806,7 +29860,7 @@
                 };
                 if (lines)
                     lineFromSvg(sp, sh.line, sc);
-                if (sh.bare || crowded && sh.fill && !sh.stroke) // no outline of the editor's own (NO DEFAULT OUTLINE ON A HELD FILLED SHAPE)
+                if (sh.bare) // a piece of a shape whose line is a piece of its own (CLIPS AND MASKS)
                     sp.lineWidth = 0;
                 const R = mx(sh.ring.x, sh.ring.y);
                 makeLazy(sp, R.x, R.y, 0, null, {
@@ -29826,6 +29880,7 @@
                 });
                 return sp;
             });
+            fileLinesOnly(newSubs, crowded); // THE EDITOR'S OWN OUTLINE
             if (doAppend) {
                 state.subpaths = state.subpaths.concat(newSubs);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (name || 'svg');
@@ -29970,6 +30025,8 @@
                 delete sp._elemId;
                 delete sp._elemParts;
             }
+            if (asExact) // (a file someone opened; the AI's drawings and the presets are there to be worked on)
+                fileLinesOnly(newSubs, newSubs.length >= LAZY_MIN_SHAPES);
             if (doAppend) {
                 state.subpaths = state.subpaths.concat(newSubs);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (name || 'svg');
@@ -40038,7 +40095,7 @@
             if (state.exportMode && state.exportMode.transparent) {
                 ctx.clearRect(0, 0, w, h);
             } else {
-                ctx.fillStyle = '#08080a';
+                ctx.fillStyle = PAGE_GROUND;
                 ctx.fillRect(0, 0, w, h);
             }
 
@@ -41127,7 +41184,7 @@
                     const bxx = _cx + (bx[2] * _invHR - _vpx) * drawScale;
                     const ay = _cy - (bx[3] * _invHR - _vpy) * drawScale;
                     const byy = _cy - (bx[1] * _invHR - _vpy) * drawScale;
-                    const spLW = lineWidthOf(sp, _worldA);
+                    const spLW = lineWidthSeen(sp, _worldA);
                     const marg = Math.max(state.lineWidth, 2 * spLW) + 8; // (a sharp corner reaches past half the width)
                     if (bxx < -marg || ax > w + marg || byy < -marg || ay > h + marg)
                         continue;
@@ -41382,7 +41439,7 @@
                 // already there — which is the opposite of the claim. The shape is still there
                 // and still sculptable; it is only not stroked. See drawSeenShape.
                 const spLW = (state.seenShape && state.editMode && !isPlaying()) ? 0
-                : lineWidthOf(sp, _worldA);
+                : lineWidthSeen(sp, _worldA);
                 ctx.lineWidth = spLW;
                 linePen(ctx, sp);
                 let curveX,
@@ -53297,6 +53354,10 @@
             const w = linePageW(sp); // a width in the page's units, as wide as it is on the screen now (px of them to a unit)
             return w != null ? w * (px || pagePx()) : (sp && sp.lineWidth != null) ? sp.lineWidth : state.lineWidth;
         }
+        // …and as it is drawn: a picture of the drawing leaves out the editor's own outline (THE EDITOR'S OWN OUTLINE)
+        function lineWidthSeen(sp, px) {
+            return state.exportMode && state.showFills !== false && lineLeftOut(sp, null, !state.exportMode.transparent) ? 0 : lineWidthOf(sp, px);
+        }
         // How wide the sliders go: 5 pixels, or, over a shape whose width is the page's, a fifth of what the shapes span
         // on the screen, and always as wide as they are.
         function lineWidthMax(shapes) {
@@ -55843,10 +55904,10 @@
             const xmlEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const toFile = [scale, 0, 0, -scale, hx - ox * scale, hy + oy * scale],
                 defs = gradDefs(toFile); // GRADIENTS
-            const styleOf = (sp, ends, always) => { // ends: a line's, or an outline's part drawn; always: a line even when it has no width
+            const styleOf = (sp, ends, always, open) => { // ends: a line's, or an outline's part drawn; always: a line even when it has no width
                 const fill = defs.paint(sp.fill);
                 // exactly as exportSvg writes it — the two files should agree about weight.
-                const sw = lineFileW(sp, scale);
+                const sw = lineFileW(sp, scale, open);
                 return fill + ' ' + (sw > 0 || always ? lineSvg(sp, sw, !!ends) : 'stroke="none" stroke-linejoin="round"');
             };
 
@@ -55923,7 +55984,7 @@
             // has it, and has ends to be seen when it is a line or is being drawn on
             const wkOf = (run, t) => morphPenPage(run.sp) ? morphWkAt(run, t) : 1,
                 dashed = run => run.pens ? !!run.pens[0].d : !!lineStyleOf(run.sp).dash,
-                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }, run.grads ? { fill: { color: morphColourAt(run, 0).color, opacity: 1 } } : {}), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens);
+                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }, run.grads ? { fill: { color: morphColourAt(run, 0).color, opacity: 1 } } : {}), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens, !!run.open);
             let masks = 0;
             // GRADIENTS THAT MORPH, in a file: what a run is filled with, in the file's units or, where the run's outline is
             // written still and moved, in that outline's (G). The element, with what changes in it on the shape's own
@@ -65296,7 +65357,8 @@
                 }
             return d + (closed ? 'Z' : '');
         }
-        function morphTvfScene() {
+        // onPage: it will be seen on the page's own ground (lineLeftOut)
+        function morphTvfScene(onPage) {
             const runOf = new Map(morphRuns.map((r, i) => [r.sp, i])),
                 fillOf = f => state.showFills !== false && f && f.color ? fillOut(f) : null,
                 // a line as it is drawn: its width in screen pixels or the page's units, and its ends (a line's) and corners where
@@ -65307,7 +65369,7 @@
                         w = page ? L.w : lineWidthOf(sp),
                         D = w > 0 && L.dash ? dashPattern(L.dash, w) : [],
                         cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
-                    return w > 0 ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: strokeOpacityOf(sp) },
+                    return w > 0 && !(state.showFills !== false && lineLeftOut(sp, open, onPage)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: strokeOpacityOf(sp) },
                         page ? { widthUnit: 'page' } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
                         D.length ? { dash: D.map(v => +v.toPrecision(7)) } : {}, D.length && L.dashAt ? { dashOffset: +(L.dashAt * w).toPrecision(7) } : {},
                         L.join ? { join: L.join } : {}, L.miter ? { miter: L.miter } : {}) : { stroke: null, width: 0 };
@@ -65651,12 +65713,16 @@
             // when the default was 1 kept handing 1 to every new shape, in every later session,
             // for good. Give the inherited value to the shapes that were actually relying on it
             // (so nothing changes appearance), and put the default back where it belongs.
-            if (d.lineWidth != null && d.lineWidth !== LINE_WIDTH_DEFAULT) {
-                for (const sp of state.subpaths)
-                    if (sp && sp.lineWidth == null && !(sp.lineStyle && sp.lineStyle.w > 0)) // (one as wide as its file says inherits none)
-                        sp.lineWidth = d.lineWidth;
-            }
             state.lineWidth = LINE_WIDTH_DEFAULT;
+            if (d.lineWidth != null && d.lineWidth !== LINE_WIDTH_DEFAULT) {
+                const finer = d.lineWidth > 0 && d.lineWidth < LINE_WIDTH_DEFAULT; // (a finer pen for a crowded page, which the editor's own
+                // outline keeps as that: given a width it would be a line of the shape's, and go out in every export)
+                for (const sp of state.subpaths)
+                    if (sp && sp.lineWidth == null && !(sp.lineStyle && sp.lineStyle.w > 0) && !(finer && lineGuide(sp))) // (one as wide as its file says inherits none)
+                        sp.lineWidth = d.lineWidth;
+                if (finer && state.subpaths.some(sp => lineGuide(sp)))
+                    crowdPen();
+            }
             if (d.smoothing != null)
                 state.smoothing = d.smoothing;
             if (d.textOutline != null) {

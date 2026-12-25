@@ -373,6 +373,63 @@ T.current = 'clips and masks';
   await cp.close();
 }
 
+/* THE EDITOR'S OWN OUTLINE (25 Dec 2026, Tom: "yes, fix the gold outline next"). The gold line round a filled shape that nobody
+   gave a line is there to work by, and it went out in every export. It stays on the page and in nothing else: not in the svg,
+   the picture or the .tvfs. On the dark ground a black shape has nothing else to be seen by, so it keeps it in a picture with
+   that ground in it and in a link, unless it lies on a shape that is seen. An unfilled shape's line, and one that was set, are the
+   drawing's. An opened file's filled shapes have none on the page either; a reload keeps all of this. */
+T.current = 'the editor\'s own outline';
+{
+  const gp = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  gp.on('pageerror', e => failures.push(`[the editor's own outline] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await gp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await gp.waitForFunction(() => window.__animSketch && window.__animSketch(), null, { timeout: 60000 });
+    const down = async id => { const [dl] = await Promise.all([gp.waitForEvent('download', { timeout: 30000 }), gp.evaluate(i => document.getElementById(i).click(), id)]); return readFile(await dl.path()); };
+    // is the gold in: the svg, a clear picture, one with the ground, the scene file, a link
+    const gold = async () => {
+      const svg = /#d4a052/.test(String(await down('bExportSvg'))), seen = [];
+      for (const clear of [true, false]) {
+        await gp.evaluate(c => { document.getElementById('tPngTransparent').checked = c; document.getElementById('tExportFit').checked = true; }, clear);
+        const png = await down('bExportPng');
+        seen.push(await gp.evaluate(async b => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+          const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 212) + Math.abs(d[i + 1] - 160) + Math.abs(d[i + 2] - 82) < 30) return true; return false; }, png.toString('base64')));
+      }
+      const [file, link] = await gp.evaluate(async () => [JSON.stringify(window.__box.tvfScene()).includes('#d4a052'), (await window.__sceneShare()).d.svg.includes('#d4a052')]);
+      return [svg, ...seen, file, link].map(v => v ? 'gold' : '-').join(' ');
+    };
+    const load = async s => { await gp.setInputFiles('#fLoad', { name: 'g.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${s}</svg>`) }); await gp.waitForTimeout(700); };
+    const expect = async (what, want) => { const got = await gold(); if (got !== want) throw new Error(`${what}: ${got}, not ${want}`); };
+    await gp.evaluate(() => window.__animApply({ copies: [{ of: 0, dx: 300 }], morphs: [{ keys: [0, 1] }] })); // the maple the page starts with, black
+    await expect('the maple', '- - gold - gold');
+    await load('<path d="M10 10H50V50H10Z" fill="#cc0000"/>');
+    await expect('a red square', '- - - - -');
+    await load('<path d="M0 0H60V60H0Z" fill="#ffcc00"/><path d="M20 20H30V30H20Z"/>');
+    await expect('a black eye on a face', '- - - - -');
+    await load('<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M50 10H90V30H50Z"/>');
+    await expect('black letters beside a mark', '- - gold - gold');
+    await load('<path d="M0 0H100V100H0ZM10 10V90H90V10Z" fill="#ffffff"/><path d="M40 40H60V60H40Z"/>');
+    await expect('a black sign in a ring', '- - gold - gold');
+    await gp.evaluate(() => window.__box.select([0, 1])); // an edit and its undo, so that the page saves itself
+    await gp.keyboard.press('ArrowRight');
+    await gp.keyboard.press('ControlOrMeta+z');
+    await gp.evaluate(() => window.__box.select([]));
+    await gp.waitForTimeout(1500);
+    await gp.reload({ waitUntil: 'load' });
+    await gp.waitForFunction(() => window.__box && document.querySelector('#bExportSvg'), null, { timeout: 60000 });
+    await gp.waitForTimeout(800);
+    await expect('that, after a reload', '- - gold - gold');
+    await load('<path d="M10 10H50V50H10Z" fill="none" stroke="#d4a052" stroke-width="2"/><path d="M60 10H90V50H60Z" fill="#cc0000"/>');
+    await expect('a line that is the file\'s, and that colour', 'gold gold gold gold gold');
+  } catch (e){
+    failures.push(`[the editor's own outline] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the editor's own outline stays in the editor`);
+  await gp.close();
+}
+
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
    is still there, and the drawing wears it. A colour that is not one is left out. So is its line, whichever way it is held: its

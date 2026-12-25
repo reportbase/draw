@@ -337,7 +337,8 @@ file draws it (A LINE AS ITS FILE DRAWS IT in `draw.html`):
   attributes. A resize takes the width with it, and the width slider keeps the unit and goes as far as a fifth of the drawing.
 - **Read** from the browser's own computed style (`svgLineOf`), so a width on a group, in a stylesheet or under a transform
   is right; `vector-effect="non-scaling-stroke"` is a width in pixels. Only a file the user opens or pastes: the shapes the
-  editor brings, and what the AI draws, are as they were. A shape with a fill and no stroke still gets the editor's outline.
+  editor brings, and what the AI draws, are as they were. A shape with a fill and no stroke got the editor's outline
+  until the same evening (**The editor's own outline**, below).
 - **Written** in the SVGs, a `.tvf` (`#meta width`, `cap`, `join`, `strokeOpacity`; for a shape held as leaves too, since later
   the same day: `tvfPaintInfo` reads them and `tvfLineSet` gives them to the shape), a `.tvfs` (papers/tvf.md §2.10) and a
   scene link. A link that has them says `strokes: true`; one without it opens as it did, every line 2 pixels wide. What
@@ -403,7 +404,7 @@ each shape's leaf count, 4 ms a shape), and an exact shape has no such search. T
 What came with it, since files go by the exact reader now that did not:
 - **No gold outline** on a shape that has only a fill, in a file of `LAZY_MIN_SHAPES` or more, as such files were drawn before:
   its line has no width (`lineWidth` 0), so the SVG saved has none either. The finer pen of a crowded file (`crowdPen`) is
-  kept too. A smaller file's shapes still get the editor's outline.
+  kept too. (A smaller file's shapes had the editor's outline until **The editor's own outline**, below.)
 - **What a file hides stays hidden.** A layer put away (`display: none` on a group) came in as shapes, since only the element's own
   style was asked; so did what is `visibility: hidden`. A colour that is part see-through (`rgba`) keeps that. A shape filled by a
   gradient, which has no one colour, was left out if it had no line; it is kept, with no fill, as the older importer keeps it.
@@ -477,6 +478,27 @@ gradient or edits one; and Lottie's are still left out (`docs/player.md`). The r
 (`svg-import.js`) still gives none.
 
 Tests: "gradients" in `tests/exact.mjs`, "gradients that morph" in `tests/morph.mjs`.
+
+## The editor's own outline
+
+25 Dec 2026 (Tom: "yes, fix the gold outline next"). A filled shape that nobody gave a line is drawn on the page with a gold
+one, there to work by. It is the editor's and not the drawing's, but it went out in every export: a red square saved as an SVG came
+back with a gold edge. `lineGuide(sp)` (`draw.html`) says when a shape's line is only that: it has a fill, and no line colour, width,
+strength or style of its own.
+- **It is in no export**: the SVG, the animated SVG, the scene file and so the player, pictures, videos, links and embeds.
+- **A shape that would be lost keeps it, on the dark page.** A picture or a video with the page's ground in it, a scene link, an
+  embed and an explainer's preview are seen on `#08080a`, where a black shape with no line cannot be. `lostOnPage` asks: is its fill within a contrast
+  of 1.4 of the ground, and is it not lying on a shape that is seen? Black letters beside a mark keep the line, black eyes on a face do not.
+  A morph is asked of all its keys' colours, so that its line does not come and go.
+- **An opened file's filled shapes have none on the page either** (`fileLinesOnly`), but for one that would be lost there. That was so
+  only of files of `LAZY_MIN_SHAPES` or more.
+- **What is not changed**: an unfilled shape's gold line, which is all there is to see of it, and a line whose colour, width or dashes
+  were set, or that new shapes were set to have (a pen wider than 2). A shape drawn here still has the gold outline on the page.
+- A morph from a shape with only the editor's outline to one with a line of its own starts from no line, and the line grows in.
+- The autosave gave each shape the page's finer pen as a width of its own, which made the outline a line; it does not now.
+
+Of 51 files (flags, plots, an equation), 38 had gold in the SVG saved from them and none has; their pictures were 1.87% off the
+files' own on average and are 1.43%.
 
 ## Clips and masks
 
