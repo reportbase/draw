@@ -4579,8 +4579,8 @@
         <div class="mr-keys" id="mrKeys" title="KEYS AT CHOSEN TIMES: the morph's keys on its own clock, one loop end to end. Drag a key to put it at a time of its own; click the stretch between two keys to give it an ease of its own (none follows the bar's, then linear, in and out, in, out)"><span class="mr-head" id="mrHead"></span></div>
         <button type="button" id="mrEven" title="the keys evenly spaced again, every stretch on the bar's ease">even</button>
         <span class="lab" id="mrPairLab">corners</span>
-        <button type="button" id="mrPairPrev" title="CORNERS PAIRED BY HAND: the key you stand on (or the next one) takes its corners round one place backward, so each goes to a different corner of the keys either side of it">◀</button>
-        <button type="button" id="mrPairNext" title="the key you stand on (or the next one) takes its corners round one place forward">▶</button>
+        <button type="button" id="mrPairPrev" title="CORNERS PAIRED BY HAND: the key you stand on (or the next one) takes its corners round one place backward, so each goes to a different corner of the keys either side of it; a line's two ends are swapped">◀</button>
+        <button type="button" id="mrPairNext" title="the key you stand on (or the next one) takes its corners round one place forward; a line's two ends are swapped">▶</button>
         <span class="lab">rate</span>
         <input type="number" id="mrRate" min="1" max="64" step="1" title="how many times round its keys (and its effect) this morph goes each loop: a whole number, so the loop still closes">
         <span class="lab">phase</span>
@@ -47256,12 +47256,12 @@
               morphAbsorbEdits, morphUndoCarry, morphTakeEdit, morphWrite, morphClockStop, morphAbandon,
               _morphStaleGuard, morphCheckStale, morphPoseClone, morphKeep, morphExit, morphStop, morphTick,
               morphStopsPlayed, morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
-              morphPiecesPair, morphKeyMade, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart,
+              morphPiecesPair, morphKeyMade, EXACT_LINE, exactLineEven, exactLineMatch, exactLineTurned, exactCut, exactClosed, morphLineKeys, morphKindOf, morphOneKind, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart,
               MORPH_FX, fxHash, fxSmooth, morphApplyFx, morphSetFx, MORPH_EASES, MORPH_BACK, morphBezierEase,
               morphBezierOk, morphEase, morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp,
               morphWeightsOf, morphWarpOf, MORPH_KEY_GAP, morphKeyTimeClamp, morphSetKeyTime, morphSetStepEase,
               morphEvenTimes, morphSetTiming, exactThree, exactRingOk, exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf,
-              exactCentre, exactArea, exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker,
+              exactCentre, exactArea, exactReverse, exactRepair, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker,
               exactMatch, exactMove, exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys,
               morphExactCurved, exactTangents, exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave,
               morphHolesLoad, morphAffineOf, HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn,
@@ -47551,9 +47551,8 @@
             if (!run.exact || run.keys.length < 2)
                 return -1;
             const k = morphPairKey(run),
-                Q = run.keys[k],
-                n = Q.x.length;
-            exactRoll(Q, how < 0 ? n - 1 : 1);
+                Q = run.keys[k];
+            exactRepair(Q, how, run.open);
             delete Q._ghost;
             run.curved = morphExactCurved(run.keys);
             run._smooth = null;
@@ -47605,7 +47604,7 @@
                     k = morphPairTurn(r, how);
                 morphRunToolApply(() => {});
                 pushHistory();
-                flashStatus('key ' + (k + 1) + '\'s corners turned a place ' + (how < 0 ? 'back' : 'on') + ' · the morph either side of it pairs them anew');
+                flashStatus('key ' + (k + 1) + (runs.every(r => r.open) ? '\'s ends swapped' : '\'s corners turned a place ' + (how < 0 ? 'back' : 'on')) + ' · the morph either side of it pairs them anew');
             };
             const b1 = $('mrPairPrev'),
                 b2 = $('mrPairNext');
@@ -54464,7 +54463,10 @@
             function shapeMarkup(run, ri, begin, style, inner) {
                 const anim = (attr, vals) => `<animate attributeName="${attr}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${vals}"/>`;
                 const G = rigidOf[ri];
-                const fillAnim = run.cols ? anim('fill', (G ? G.ts : tsR(ri)).map(t => morphColourAt(run, t).color).join(';')) : '';
+                const fillsAt = run.cols ? (G ? G.ts : tsR(ri)).map(t => morphColourAt(run, t)) : null,
+                    clears = !!fillsAt && fillsAt.some(c => Math.abs(c.opacity - fillsAt[0].opacity) > 1e-3), // a fill that comes or goes
+                    draws = morphDrawFactor(run, 0) !== undefined, // DRAWING A LINE ON has the fill's opacity itself
+                    fillAnim = fillsAt ? anim('fill', fillsAt.map(c => c.color).join(';')) + (clears && !draws ? anim('fill-opacity', fillsAt.map(c => +c.opacity.toFixed(3)).join(';')) : '') : '';
                 // A CLIP SEEN ONLY WHEN IT PLAYS: its opacity on the same schedule (in steps for 'during')
                 const showTs = G ? G.ts : tsR(ri),
                     io = morphClipIO(run.clip),
@@ -54479,7 +54481,7 @@
                     style += ' fill-rule="evenodd"';
                 if (run.open)
                     style = style.replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"');
-                if (morphDrawFactor(run, 0) !== undefined) {
+                if (draws) {
                     const sp = run.sp,
                         fs = showTs.map(t => morphDrawFactor(run, t)),
                         fillCol = !run.open && sp.fill && sp.fill.color ? sp.fill.color : null,
@@ -54488,7 +54490,7 @@
                         hasLine = sw > 0 && (!!sp.stroke || !fillCol);
                     drawAnim = anim('stroke-dashoffset', fs.map(f => +(1 - f).toFixed(4)).join(';'));
                     if (fillCol)
-                        drawAnim += anim('fill-opacity', fs.map(f => +(fillA * morphDrawFill(f)).toFixed(3)).join(';'));
+                        drawAnim += anim('fill-opacity', fs.map((f, i) => +((clears ? fillsAt[i].opacity : fillA) * morphDrawFill(f)).toFixed(3)).join(';'));
                     if (!hasLine) {
                         style = style.replace(/ ?stroke="[^"]*"( stroke-width="[^"]*")?( stroke-opacity="[^"]*")?/, '') + ` stroke="${fillCol || '#d4a052'}" stroke-width="${Math.max(1.5, state.lineWidth || 2)}" stroke-linecap="round"`;
                         drawAnim += anim('stroke-opacity', fs.map(f => +(1 - morphDrawFill(f)).toFixed(3)).join(';'));

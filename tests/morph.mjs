@@ -499,6 +499,71 @@ T.current = 'pieces';
   await pp.close();
 }
 
+/* LINES THAT MATCH (25 Dec 2026). Open lines with different numbers of corners, drawn opposite ways: one line all the way,
+   each end of the morph the line as drawn, its left end the left end throughout. A line into an outline with no fill: open,
+   its ends meeting at the outline. Two icons in strokes, a ring and a handle, a square and a flap: two morphs and nothing
+   shut, though no line has as many corners as its partner. The strip's corners buttons swap a line's ends. The scene link,
+   the .tvfs, the svg and a reload keep a line a line, and exit puts the lines back. An outline with no fill into a filled
+   one: the fill comes in with the morph. */
+T.current = 'lines';
+{
+  const zlib = await import('node:zlib');
+  const lp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  lp.on('pageerror', e => failures.push(`[lines] ${e.message}`));
+  await lp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 300);
+  const ink = d => `<path d="${d}" fill="none" stroke="#334466" stroke-width="2"/>`, solid = d => `<path d="${d}" fill="#c04030"/>`;
+  const go = async (href, live) => {
+    await lp.goto('about:blank'); await lp.goto(href, { waitUntil: 'load' });
+    await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    await lp.waitForFunction(live => !/scene=/.test(location.hash) && window.__box.count() && (!live || window.__box.morph()), live, { timeout: 15000 }); await lp.waitForTimeout(500);
+  };
+  const open = (paths, morphs) => go(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'lines', play: false, loop: 2, exact: true, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">${paths.join('')}</svg>`, morphs }))).toString('base64url'), morphs.length > 0);
+  // the live morphs' keys, as the .tvfs has them: whether a line, whether shut, and each key's first and last corner and its box
+  const keys = () => lp.evaluate(() => window.__box.tvfScene().morphs.map(m => !m.exact ? { keys: [], leaves: true } : ({ open: m.open, exact: m.exact, n: m.keys[0].x.length, keys: m.keys.map(k => ({ a: [k.x[0], k.y[0]], b: [k.x[k.x.length - 1], k.y[k.y.length - 1]], w: Math.max(...k.x) - Math.min(...k.x), x: [...k.x], last: k.c[k.c.length - 1] })) })));
+  const zig = 'M20 150L60 50L100 150', wave = 'M340 150L300 60L260 150L220 60L180 150', ring = 'M400 100a40 40 0 1 0 80 0a40 40 0 1 0 -80 0Z';
+  const near = (p, q, w) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.02 * w;
+  try {
+    // three corners into five, the second line drawn from its right end
+    await open([ink(zig), ink(wave)], [[0, 1]]);
+    let [m] = await keys();
+    if (!m.open || !m.exact || m.n !== 5 || m.keys.some(k => k.last)) throw new Error('three corners into five: ' + say(m));
+    if (!m.keys.every(k => k.a[0] < k.b[0] && Math.abs(k.b[0] - k.a[0] - k.w) < 1e-6 * k.w)) throw new Error('the lines go to each other end for end the wrong way: ' + say(m.keys));
+    // by hand, the other way
+    const was = m.keys, on = await lp.evaluate(() => { window.__box.seek(1); window.__box.select([0]); document.getElementById('mrPairNext').click(); return document.getElementById('mrPairNext').disabled; });
+    [m] = await keys();
+    if (on || !near(m.keys[0].a, was[0].a, 1e-3) || !near(m.keys[1].a, was[1].b, 1e-3) || !near(m.keys[1].b, was[1].a, 1e-3) || m.keys.some(k => k.last)) throw new Error('its ends swapped by hand: ' + say(m.keys));
+    // everywhere it goes, a line
+    const poses = () => lp.evaluate(() => [0, 0.3, 0.7, 1].map(t => window.__box.morphPoses(t)[0])).then(P => { const x0 = Math.min(...P[0].x), s = Math.max(...P[0].x) - x0, y0 = Math.min(...P[0].y); return P.map(p => [...p.x].map((v, i) => [(v - x0) / s, (p.y[i] - y0) / s])); });
+    const apart = (U, V) => Math.max(...U.flatMap((P, i) => P.map((p, j) => V[i][j] ? Math.hypot(p[0] - V[i][j][0], p[1] - V[i][j][1]) : Infinity)));
+    const P0 = await poses(), out = await lp.evaluate(async () => ({ svg: window.__box.morphSvg({}), link: (await window.__sceneShare()).link }));
+    const d = await lp.evaluate(s => [...new DOMParser().parseFromString(s, 'image/svg+xml').querySelectorAll('path')].map(p => p.getAttribute('fill') + ' ' + /z/i.test(p.getAttribute('d'))), out.svg);
+    if (d.join() !== 'none false') throw new Error('the svg: ' + d);
+    await lp.waitForTimeout(1200); await lp.reload(); await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await lp.waitForTimeout(700);
+    if (apart(P0, await poses()) > 1e-6) throw new Error('a reload changed it');
+    await go(out.link, true);
+    [m] = await keys();
+    if (!m.open || m.n !== 5 || apart(P0, await poses()) > 0.01) throw new Error('the scene link: ' + (m.open ? 'a line, ' : 'an outline, ') + apart(P0, await poses()) + ' apart');
+    await lp.evaluate(() => window.__anim.press('exit')); await lp.waitForTimeout(200);
+    const back = await lp.evaluate(() => window.__box.count());
+    if (back !== 2) throw new Error('exit left ' + back + ' shapes');
+    // a line into an outline that nothing fills
+    await open([ink(zig), ink(ring)], [[0, 1]]);
+    [m] = await keys();
+    if (!m.open || !m.exact || near(m.keys[0].a, m.keys[0].b, m.keys[0].w) || !(Math.hypot(m.keys[1].a[0] - m.keys[1].b[0], m.keys[1].a[1] - m.keys[1].b[1]) < 1e-9)) throw new Error('a line into a ring: ' + say(m));
+    // two icons: a ring and its handle, a square and a flap
+    await open([ink('M20 80a50 50 0 1 0 100 0a50 50 0 1 0 -100 0Z'), ink('M106 116L160 170'), ink('M300 40h140v120h-140Z'), ink('M304 50L370 110L436 50')], [{ keys: [[0, 1], [2, 3]] }]);
+    const two = await keys();
+    if (two.length !== 2 || two.some(q => !q.exact || q.keys.some(k => !(k.w > 0.01))) || two.map(q => q.open).sort().join() !== 'false,true') throw new Error('two icons in strokes: ' + say(two));
+    // an outline with no fill into a filled one
+    await open([ink(ring), solid('M200 60h80v80h-80Z')], [[0, 1]]);
+    const fill = await lp.evaluate(() => [0, 0.5, 1].map(t => { window.__box.seek(t); const s = window.__box.tvfScene(); const m = s.morphs[0]; return m.own.cols && m.own.cols.map(c => c.a); })), seen = await lp.evaluate(() => /attributeName="fill-opacity"[^>]* values="0;/.test(window.__box.morphSvg({})));
+    if (say(fill[0]) !== '[0,1]' || !seen) throw new Error('no fill into a fill: ' + say(fill) + ', in the svg ' + seen);
+  } catch (e) { failures.push('[lines] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  lines: three corners into five end for end, swapped by hand, into a ring, two icons in strokes with nothing shut; svg, link, reload and exit; a fill that comes in');
+  await lp.close();
+}
+
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
    a leaf still with an effect); the showpieces do what they say (gears spinning in the ratio of their teeth about
