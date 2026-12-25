@@ -28175,7 +28175,7 @@
                 return null; // the old importer expands these, or they have no outline to read
             const host = document.createElement('div');
             host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden;';
-            const svg = document.importNode(root, true);
+            const svg = document.importNode(svgInert(root), true); // no scripts or handlers (svg-import.js)
             host.appendChild(svg);
             document.body.appendChild(host);
             try {
@@ -28487,7 +28487,7 @@
                 poly = parseSvgToPolyline(svgText);
             }
             catch (e) {
-                $('status').innerHTML = '<span style="color:var(--red)">' + e.message + '</span>';
+                $('status').innerHTML = '<span style="color:var(--red)">' + statusText(e.message) + '</span>';
                 return;
             }
             // Fit all subpaths to a shared bounding box. Each subpath's polyline
@@ -30024,6 +30024,12 @@
             state.selected = newSelected;
         }
 
+        // WHAT IS SHOWN IN THE STATUS LINE FROM OUTSIDE (25 Dec 2026): a file's name, a scene's name (a link carries
+        // one) and what a reader says of a file it refuses. The line is set as HTML, so these go in as text.
+        function statusText(v) {
+            return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        }
+
         function updateStatus() {
             if (typeof syncEaseUI === 'function')
                 syncEaseUI();
@@ -30186,7 +30192,7 @@
             }
             // Only touch the DOM when the rendered string actually changes — otherwise a
             // fresh innerHTML parse + reflow ran on every frame during pan/hover.
-            const _html = '<span class="name">' + state.svgName + '</span> · <span class="stat">' + nStr + '</span>' + selInfo + covInfo + hInfo + extra;
+            const _html = '<span class="name">' + statusText(state.svgName) + '</span> · <span class="stat">' + nStr + '</span>' + selInfo + covInfo + hInfo + extra;
             if (_statusEl._html !== _html) {
                 _statusEl.innerHTML = _html;
                 _statusEl._html = _html;
@@ -55073,7 +55079,7 @@
             // document reads back as N shapes rather than as the first one.
             downloadTextFile(blocks.join('\n\n# --- next subpath ---\n'), `${baseName}.tvf`);
 
-            $('status').innerHTML = '<span class="name">' + state.svgName + '</span> · '
+            $('status').innerHTML = '<span class="name">' + statusText(state.svgName) + '</span> · '
             + '<span style="color:var(--green)">saved ' + S + ' shapes to one .tvf</span>';
         });
 
@@ -60559,7 +60565,7 @@
                 catch (e) {
                     console.log('[TVF LOAD] parse error in', file.name, ':', e.message);
                     $('status').innerHTML = '<span style="color:var(--red)">'
-                    + file.name + ': ' + e.message + '</span>';
+                    + statusText(file.name + ': ' + e.message) + '</span>';
                     return;
                 }
                 console.log('[TVF LOAD]', file.name, '-> blocks:', parsed.blockCount, 'subpaths:', parsed.subpaths.length);
@@ -61415,7 +61421,7 @@
                 const buf = await file.arrayBuffer();
                 audio = await wavCtx().decodeAudioData(buf.slice(0));
             } catch (e) {
-                wavStatus('<span style="color:var(--red)">' + file.name + ': could not decode — ' + e.message + '</span>');
+                wavStatus('<span style="color:var(--red)">' + statusText(file.name + ': could not decode — ' + e.message) + '</span>');
                 return;
             }
             const len = audio.length,
@@ -61486,7 +61492,7 @@
             resetHistory();
             const secs = mode === 'whole' ? (len / audio.sampleRate).toFixed(2) + ' s folded to ' + N + ' leaves'
             : N + ' samples (' + (N / audio.sampleRate * 1000).toFixed(1) + ' ms) as ' + N + ' leaves';
-            wavStatus(file.name + ' · ' + (audio.sampleRate / 1000).toFixed(1) + ' kHz' + (extra || '') + ' · ' + secs);
+            wavStatus(statusText(file.name) + ' · ' + (audio.sampleRate / 1000).toFixed(1) + ' kHz' + (extra || '') + ' · ' + secs);
         }
 
         // The shape to play or export — the one the editor itself considers current, in the

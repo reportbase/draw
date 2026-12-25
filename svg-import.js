@@ -693,6 +693,23 @@ const REF_SAMPLES = 768;
             };
         }
 
+        // WHAT A FILE MAY NOT BRING (25 Dec 2026). An outline is measured by the browser, so for a moment the file's own
+        // elements stand in the page, and an SVG can carry scripts, handlers (`onload` and the like) and HTML of its own,
+        // which would run there. An SVG can come in a scene's link, from anyone. None of the three is drawing, so they
+        // are taken out of the parsed file before any of it is put in the page.
+        function svgInert(root) {
+            for (const el of [root, ...root.querySelectorAll('*')]) {
+                if (el !== root && (el.namespaceURI === 'http://www.w3.org/1999/xhtml' || el.localName.toLowerCase() === 'script')) {
+                    el.remove();
+                    continue;
+                }
+                for (const a of [...el.attributes])
+                    if (/^on/i.test(a.localName))
+                        el.removeAttributeNode(a);
+            }
+            return root;
+        }
+
         function parseSvgToPolyline(svgText) {
             const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
             if (doc.querySelector('parsererror')) {
@@ -702,6 +719,7 @@ const REF_SAMPLES = 768;
             if (!svgRoot || svgRoot.nodeName.toLowerCase() !== 'svg') {
                 throw new Error('not an SVG document (root: ' + (svgRoot ? svgRoot.nodeName : 'none') + ')');
             }
+            svgInert(svgRoot);
             const SVG_NS = 'http://www.w3.org/2000/svg';
             const tmpSvg = document.createElementNS(SVG_NS, 'svg');
             for (const attr of ['width', 'height', 'viewBox', 'preserveAspectRatio']) {

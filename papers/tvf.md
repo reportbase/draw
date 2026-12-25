@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, an eighth time: what a reader does when a file has miscounted its own values (§2.1, "When the count is wrong"). Rows that agree with each other are believed over the header, and rows that do not are refused. The readers used to refuse some of these files and drop values from the others. A file whose count is right means what it did.*
+
 *Revised 25 December 2026, a seventh time: language models asked for the first time to write shapes from nothing as TVF (§1.2, §6, "What a model writes from nothing"). The largest of three got all 48 right. The two smaller ones could not always count their own points, and a file whose rows are not as long as its header says is refused or cut short. SVG took about a third of the writing or less and made the better drawing. The format is unchanged.*
 
 *Revised 25 December 2026, a sixth time: the drawing tool writes the `ends` tag as well as reading it, so a line may carry its structure and the tag together (§2.11, "Writing one"). A file written before means what it did.*
@@ -271,6 +273,20 @@ concatenated (§2.8).
 
 Multi-channel: `channels` lines per row in canonical channel order (RGB: red
 row 0, green row 0, blue row 0, red row 1, …).
+
+**When the count is wrong.** A writer gives every row exactly `width` coefficients. A
+file written by hand or by a language model may not (§6), and a reader then goes by the
+rows:
+
+- Rows that all have the same number of coefficients are believed over the header, and
+  that number is N. For a curve the rows compared are its x and its y.
+- Rows that differ are refused, with the length of each. Nothing says which coefficient
+  is missing, and past the gap every x would be paired with the wrong y.
+- A row with no other to agree with has only the header, and is refused if the two
+  differ.
+- Before it believes the rows over the header, a reader checks that each starts with a
+  band. Rows written without one would otherwise lose their first coefficient in its
+  place, and agree.
 
 ### 2.2 The band byte
 
@@ -1212,9 +1228,14 @@ What it had to write to get there (tokens, median, working included):
   smaller models' 96 files the three did not agree. All ten of the described shapes
   they missed are among those 26, and so are all five of the things the middle model
   missed. With each x beside its y there is nothing to count.
-- **The reader is hard on a miscount.** It refuses a file with too few values in a
-  row (14 of the 26). One with too many it opens, dropping the extra values without a
-  word (12), and part of the outline is gone.
+- **The reader was hard on a miscount.** It refused a file with too few values in a
+  row (14 of the 26). One with too many it opened, dropping the extra values without a
+  word (12), and part of the outline was gone. The figures above are with that reader.
+  It has since been changed to go by the rows (§2.1). Given the same 26 files, it opens
+  the 8 whose rows agree, all of them whole, and refuses the 18 whose rows do not, saying
+  how long each is. That is more refusals than before. The described shapes come to 67% and
+  96% for the smaller two models, and the things to 83% and 71%, the judge having been
+  able to name some of the torn ones.
 - **SVG made the better drawing.** Shown the two side by side, both ways round, the
   largest model preferred the TVF drawing 25% of the time for the smallest model's
   (95% interval 8 to 42), 6% for the middle one's (0 to 17) and 10% for its own (2 to
@@ -1628,7 +1649,8 @@ inner wall).
 - **Measured:** the same three models, asked for 48 shapes in words, 24 described
   exactly and 24 everyday things, in the same four forms (§6).
 - **Result:** the largest got all of them right as TVF. The smaller two miscounted
-  their own points in 26 files of 96, which the reader refuses or cuts short. SVG
+  their own points in 26 files of 96, which the reader refused or cut short; it now
+  opens the 8 whose rows agree, and refuses the rest (§2.1). SVG
   took about a third of the writing or less and made the better drawing.
 - **Not done:** other makers' models; a judge that wrote none of the drawings; corners
   carried as structure (§2.9); pictures and sounds.

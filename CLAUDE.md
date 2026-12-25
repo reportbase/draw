@@ -36,13 +36,17 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   with their paint out. Its lines are the editor's, cut out unchanged and at the editor's indent;
   it declares its names (and `REF_SAMPLES`, which the editor reads too) as globals, and reads
   `tvf` from the library when called. The exact importer (`parseSvgExact`, `loadSvgExact`) is
-  the editor's own and stays in the page. `npm test` fails if `draw.html` grows its own copy.
+  the editor's own and stays in the page. `npm test` fails if `draw.html` grows its own copy. Both importers put the
+  file's elements in the page to measure them, so `svgInert` first takes out its scripts, handlers and HTML (25 Dec 2026):
+  an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). A row tagged `#meta ends:mirror` or `chord` (an open curve,
   `papers/tvf.md` §2.11) comes out as itself and its mirror image, 2N leaves (25 Dec 2026). The editor writes the tag too (the same day, Tom:
   "yes, make draw save open curves with the tag"): `encodeSubpathAsTVF` asks `openEndsOf` whether the leaves run out and
-  back, and writes half of them if so; `tvfSubject` samples a drawn line at `chordPlaces`. What the editor does with the curves
+  back, and writes half of them if so; `tvfSubject` samples a drawn line at `chordPlaces`. A curve has as many leaves as its
+  rows hold (§2.1; the same day, Tom: "fix the reader"): x and y rows of one length are believed over the header, and rows of
+  different lengths are refused. What the editor does with the curves
   (`tvfFitToWorld`, the exact corners a file carries) stays in the page. `npm test` fails if
   `draw.html` grows its own copy.
 - `tvf-rows.js`: **rows that are signals** (25 Dec 2026, Tom: "add the tag"): the reference for the `ends` tag of

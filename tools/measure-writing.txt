@@ -202,3 +202,207 @@ TVF files whose rows are not as long as the header says: header, x row, y row
   B: slice 92 91 91 refused; arrow 166 166 165 refused; bird 108 111 112 opened, the extra values dropped; bottle 114 115 115 opened, the extra values dropped; car 137 132 137 refused; crown 160 178 178 opened, the extra values dropped; elephant 130 126 126 refused; fish 90 91 91 opened, the extra values dropped; guitar 196 173 170 refused; hand 100 117 116 opened, the extra values dropped; house 188 184 185 refused; key 144 162 162 opened, the extra values dropped; rabbit 104 106 106 opened, the extra values dropped; sailboat 144 187 187 opened, the extra values dropped; T-shirt 126 104 106 refused; umbrella 134 157 159 opened, the extra values dropped. Side by side over the 19 things that opened: 8%
   C: none. Side by side over the 24 things that opened: 10%
 
+RUN 1 READ AGAIN, 25 December 2026: the same answers, with the reader that goes by the rows (papers/tvf.md §2.1).
+tools/measure-writing.mjs: 24 described shapes from seed 1 and 24 things. Models A, B and C, smallest first; the judge is C. Calls that gave no answer at all: 0 of 576.
+
+MODEL A (thinking in 192 of 192 calls)
+  smooth (12)                     right   not opened  points  tokens   farthest out, median
+    TVF file                        67%            4      28    5257       0.6%
+    leaves, each x beside its y    100%            0      28    2063       0.1%
+    SVG path                        83%            0       8     836       0.0%
+    plain list of points           100%            0      27    1733       0.5%
+      rows less svg: -17 points (95%: -50 to 25)
+      pairs less svg: 17 points (95%: 0 to 42)
+      pairs less rows: 33 points (95%: 8 to 58)
+      rows less list: -33 points (95%: -58 to -8)
+      tokens, rows over svg: 4.15 times (95%: 2.36 to 8.28)
+      tokens, pairs over svg: 1.56 times (95%: 0.74 to 4.88)
+  with corners (12)               right   not opened  points  tokens   farthest out, median
+    TVF file                        67%            4      43    3570       0.8%
+    leaves, each x beside its y     92%            0      36    2067       1.2%
+    SVG path                       100%            0       8     510       0.0%
+    plain list of points           100%            0      11     764       0.1%
+      rows less svg: -33 points (95%: -58 to -8)
+      pairs less svg: -8 points (95%: -25 to 0)
+      pairs less rows: 25 points (95%: -8 to 58)
+      rows less list: -33 points (95%: -58 to -8)
+      tokens, rows over svg: 8.24 times (95%: 4.45 to 10.45)
+      tokens, pairs over svg: 3.73 times (95%: 2.4 to 5.48)
+  all described (24)              right   not opened  points  tokens   farthest out, median
+    TVF file                        67%            8      34    4243       0.8%
+    leaves, each x beside its y     96%            0      31    2067       0.3%
+    SVG path                        92%            0       8     606       0.0%
+    plain list of points           100%            0      17    1081       0.3%
+      rows less svg: -25 points (95%: -50 to 0)
+      pairs less svg: 4 points (95%: -8 to 17)
+      pairs less rows: 29 points (95%: 8 to 50)
+      rows less list: -33 points (95%: -54 to -17)
+      tokens, rows over svg: 6.54 times (95%: 3.63 to 8.72)
+      tokens, pairs over svg: 3.41 times (95%: 1.98 to 5.14)
+  things (24)                     known   not opened  points  tokens
+    TVF file                        83%            2      44    3700
+    leaves, each x beside its y     96%            0      42    1976
+    SVG path                        92%            0      16    1173
+    plain list of points           100%            0      30    1575
+      rows less svg: -8 points (95%: -25 to 8)
+      pairs less svg: 4 points (95%: -8 to 17)
+      pairs less rows: 13 points (95%: 0 to 25)
+      rows less list: -17 points (95%: -33 to -4)
+      tokens, rows over svg: 2.63 times (95%: 1.97 to 3.95)
+      tokens, pairs over svg: 1.42 times (95%: 1.17 to 1.73)
+      side by side, the TVF drawing was the better one 25% of the time (95%: 8 to 42)
+  TVF files refused by the reader: 10 of 48; header and both rows agree on N in 38. Described shapes right as read 16, and 17 if a row too long is cut to the shorter one, of 24
+
+MODEL B (thinking in 146 of 192 calls)
+  smooth (12)                     right   not opened  points  tokens   farthest out, median
+    TVF file                       100%            0      40     865       0.1%
+    leaves, each x beside its y     92%            0      38     675       0.1%
+    SVG path                       100%            0       8     214       0.0%
+    plain list of points            92%            0      44     632       0.1%
+      rows less svg: 0 points (95%: 0 to 0)
+      pairs less svg: -8 points (95%: -25 to 0)
+      pairs less rows: -8 points (95%: -25 to 0)
+      rows less list: 8 points (95%: 0 to 25)
+      tokens, rows over svg: 3.85 times (95%: 1 to 5)
+      tokens, pairs over svg: 1.82 times (95%: 0.92 to 2.74)
+  with corners (12)               right   not opened  points  tokens   farthest out, median
+    TVF file                        92%            1      97    1293       0.3%
+    leaves, each x beside its y     92%            0      92     812       0.3%
+    SVG path                       100%            0       8     203       0.0%
+    plain list of points           100%            0      12     267       0.1%
+      rows less svg: -8 points (95%: -25 to 0)
+      pairs less svg: -8 points (95%: -25 to 0)
+      pairs less rows: 0 points (95%: -25 to 25)
+      rows less list: -8 points (95%: -25 to 0)
+      tokens, rows over svg: 5.43 times (95%: 4 to 7.31)
+      tokens, pairs over svg: 4 times (95%: 2.47 to 5.2)
+  all described (24)              right   not opened  points  tokens   farthest out, median
+    TVF file                        96%            1      62    1078       0.2%
+    leaves, each x beside its y     92%            0      54     795       0.2%
+    SVG path                       100%            0       8     210       0.0%
+    plain list of points            96%            0      36     403       0.1%
+      rows less svg: -4 points (95%: -13 to 0)
+      pairs less svg: -8 points (95%: -21 to 0)
+      pairs less rows: -4 points (95%: -21 to 8)
+      rows less list: 0 points (95%: -13 to 13)
+      tokens, rows over svg: 4.66 times (95%: 3.72 to 5.19)
+      tokens, pairs over svg: 2.51 times (95%: 2.07 to 4.07)
+  things (24)                     known   not opened  points  tokens
+    TVF file                        71%            7      90    1062
+    leaves, each x beside its y    100%            0     103     718
+    SVG path                       100%            0      21     349
+    plain list of points           100%            0      64     472
+      rows less svg: -29 points (95%: -50 to -13)
+      pairs less svg: 0 points (95%: 0 to 0)
+      pairs less rows: 29 points (95%: 13 to 50)
+      rows less list: -29 points (95%: -50 to -13)
+      tokens, rows over svg: 2.99 times (95%: 1.77 to 4.18)
+      tokens, pairs over svg: 2.04 times (95%: 1.45 to 2.6)
+      side by side, the TVF drawing was the better one 4% of the time (95%: 0 to 10)
+  TVF files refused by the reader: 8 of 48; header and both rows agree on N in 32. Described shapes right as read 23, and 24 if a row too long is cut to the shorter one, of 24
+
+MODEL C (thinking in 110 of 192 calls)
+  smooth (12)                     right   not opened  points  tokens   farthest out, median
+    TVF file                       100%            0      36     918       0.1%
+    leaves, each x beside its y    100%            0      32     772       0.1%
+    SVG path                       100%            0       8     235       0.0%
+    plain list of points           100%            0      66     938       0.1%
+      rows less svg: 0 points (95%: 0 to 0)
+      pairs less svg: 0 points (95%: 0 to 0)
+      pairs less rows: 0 points (95%: 0 to 0)
+      rows less list: 0 points (95%: 0 to 0)
+      tokens, rows over svg: 2.72 times (95%: 0.98 to 4.03)
+      tokens, pairs over svg: 2.6 times (95%: 0.85 to 3.64)
+  with corners (12)               right   not opened  points  tokens   farthest out, median
+    TVF file                       100%            0      63     982       0.4%
+    leaves, each x beside its y    100%            0      59     810       0.5%
+    SVG path                       100%            0       8     206       0.0%
+    plain list of points           100%            0      12     305       0.1%
+      rows less svg: 0 points (95%: 0 to 0)
+      pairs less svg: 0 points (95%: 0 to 0)
+      pairs less rows: 0 points (95%: 0 to 0)
+      rows less list: 0 points (95%: 0 to 0)
+      tokens, rows over svg: 4.24 times (95%: 3.42 to 5.32)
+      tokens, pairs over svg: 3.57 times (95%: 2.93 to 4.52)
+  all described (24)              right   not opened  points  tokens   farthest out, median
+    TVF file                       100%            0      49     982       0.3%
+    leaves, each x beside its y    100%            0      49     810       0.3%
+    SVG path                       100%            0       8     209       0.0%
+    plain list of points           100%            0      38     640       0.1%
+      rows less svg: 0 points (95%: 0 to 0)
+      pairs less svg: 0 points (95%: 0 to 0)
+      pairs less rows: 0 points (95%: 0 to 0)
+      rows less list: 0 points (95%: 0 to 0)
+      tokens, rows over svg: 3.8 times (95%: 2.54 to 4.5)
+      tokens, pairs over svg: 3.29 times (95%: 2.43 to 3.93)
+  things (24)                     known   not opened  points  tokens
+    TVF file                       100%            0      81    1227
+    leaves, each x beside its y    100%            0      82     941
+    SVG path                       100%            0      23     360
+    plain list of points           100%            0      81     445
+      rows less svg: 0 points (95%: 0 to 0)
+      pairs less svg: 0 points (95%: 0 to 0)
+      pairs less rows: 0 points (95%: 0 to 0)
+      rows less list: 0 points (95%: 0 to 0)
+      tokens, rows over svg: 3.34 times (95%: 3.04 to 3.84)
+      tokens, pairs over svg: 2.11 times (95%: 1.71 to 2.74)
+      side by side, the TVF drawing was the better one 10% of the time (95%: 2 to 21)
+  TVF files refused by the reader: 0 of 48; header and both rows agree on N in 48. Described shapes right as read 24, and 24 if a row too long is cut to the shorter one, of 24
+
+Each described shape: farthest out as a share of its size, rows, pairs, svg, list; models A | B | C
+   1 circle      0.1   0.1   0.0   0.4  |   0.1   0.1   0.0   0.1  |   0.1   0.1   0.0   0.1
+   2 ellipse     0.1   0.1  15.7   1.1  |   0.1   0.1   0.0   6.7  |   0.1   0.1   0.0   0.1
+   3 flower      1.1   0.1   0.4   0.3  |   0.1   0.1   0.2   0.4  |   0.1   0.1   0.2   0.2
+   4 capsule       -   0.1   0.0   0.3  |   0.1   0.1   0.0   0.1  |   0.1   0.1   0.0   0.1
+   5 rounded       -   0.1   0.0   0.2  |   0.1   0.1   0.0   0.1  |   0.1   0.1   0.0   0.1
+   6 wavy        0.1   0.1   0.6   0.6  |   0.1   0.1   0.2   0.6  |   0.1   0.1   0.1   0.2
+   7 star        0.7   1.2   0.1   0.1  |   0.3   0.3   0.1   0.1  |   0.4   0.4   0.1   0.1
+   8 polygon     0.9   1.3   0.1   0.1  |   0.2   0.3   0.1   0.1  |   0.4   0.4   0.1   0.1
+   9 plus          -   1.7   0.0   0.0  |   0.4   0.4   0.0   0.0  |   0.4   0.4   0.0   0.0
+  10 half          -   1.0   0.0   0.4  |   0.3   0.4   0.0   0.1  |   0.6   0.7   0.0   0.1
+  11 slice         -   1.0   0.1   0.2  |   0.4   0.7   0.1   0.2  |   0.7   0.7   0.1   0.1
+  12 arrow       0.5   2.2   0.0   0.0  |   0.3   0.2   0.0   0.0  |   0.4   0.5   0.0   0.0
+  13 circle      0.1   0.1   0.0   0.2  |   0.1   0.1   0.0   0.1  |   0.1   0.1   0.0   0.1
+  14 ellipse     0.1   0.1   0.1   0.5  |   0.1   5.2   0.1   0.1  |   0.1   0.1   0.1   0.2
+  15 flower      1.3   0.1   2.3   0.8  |   0.3   0.1   0.2   0.4  |   0.3   0.3   0.2   0.4
+  16 capsule       -   0.1   0.0   0.5  |   0.0   0.1   0.0   0.2  |   0.1   0.1   0.0   0.1
+  17 rounded       -   0.1   0.0   0.5  |   0.1   0.1   0.0   0.1  |   0.1   0.1   0.0   0.1
+  18 wavy        0.1   0.1   0.4   0.4  |   0.1   0.1   0.2   0.4  |   0.1   0.1   0.1   0.2
+  19 star        0.7   1.7   0.1   0.1  |   0.4   0.4   0.1   0.1  |   0.4   0.4   0.1   0.1
+  20 polygon     0.4   0.6   0.1   0.1  |   0.3   0.4   0.1   0.1  |   0.4   0.4   0.1   0.1
+  21 plus        0.4   0.5   0.0   0.0  |   0.2   0.2   0.0   0.0  |   0.4   0.5   0.0   0.0
+  22 half        0.4   0.4   0.0   0.5  |   0.3   0.3   0.0   0.1  |   0.5   0.5   0.0   0.1
+  23 slice       1.1   1.1   0.1   0.2  |   1.4   5.0   0.1   0.1  |   0.6   0.6   0.1   0.1
+  24 arrow         -   1.6   0.0   0.0  |     -   0.3   0.0   0.0  |   0.4   0.5   0.0   0.0
+
+Each thing: what the judge took it for ("yes" when right), rows, pairs, svg, list; and how often of two the TVF drawing was better than the SVG
+  apple      heart      heart      yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  bird       yes        yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        0
+  boot       yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  bottle     yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  butterfly  yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  car        yes        yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        0
+  cat        yes        yes        yes        yes        0 | yes        yes        yes        yes        1 | yes        yes        yes        yes        1
+  crown      yes        yes        yes        yes        2 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  duck       bird       yes        bird       yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  elephant   yes        yes        yes        yes        2 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  fish       yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  guitar     yes        yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        1
+  hammer     yes        yes        yes        yes        2 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  hand       -          yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        2
+  heart      yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  house      -          yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        0
+  key        yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  mushroom   yes        yes        yes        yes        2 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  pine tree  yes        yes        yes        yes        2 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  rabbit     yes        yes        elephant   yes        2 | yes        yes        yes        yes        1 | yes        yes        yes        yes        1
+  sailboat   yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+  T-shirt    yes        yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        0
+  umbrella   yes        yes        yes        yes        0 | -          yes        yes        yes        0 | yes        yes        yes        yes        0
+  wine glass yes        yes        yes        yes        0 | yes        yes        yes        yes        0 | yes        yes        yes        yes        0
+
+TVF files whose rows are not as long as the header says: header, x row, y row
+  A: capsule 52 52 53 refused; rounded 68 68 67 refused; plus 52 52 51 refused; half 58 58 57 refused; slice 84 85 84 refused; capsule 40 40 39 refused; rounded 78 76 78 refused; arrow 50 50 49 refused; hand 68 69 68 refused; house 59 58 59 refused. Side by side over the 22 things that opened: 27%
+  B: slice 92 91 91 opened whole; arrow 166 166 165 refused; bird 108 111 112 refused; bottle 114 115 115 opened whole; car 137 132 137 refused; crown 160 178 178 opened whole; elephant 130 126 126 opened whole; fish 90 91 91 opened whole; guitar 196 173 170 refused; hand 100 117 116 refused; house 188 184 185 refused; key 144 162 162 opened whole; rabbit 104 106 106 opened whole; sailboat 144 187 187 opened whole; T-shirt 126 104 106 refused; umbrella 134 157 159 refused. Side by side over the 17 things that opened: 6%
+  C: none. Side by side over the 24 things that opened: 10%
+

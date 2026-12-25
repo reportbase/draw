@@ -184,6 +184,21 @@ step('what is not a curve file is refused, and says why', () => {
   want(why('TVF 4 1 2\n0 1 2 3 4\n') !== '', 'a curve with no y row was accepted');
 });
 
+step('a miscounted .tvf file: rows that agree are believed over the header, and rows that do not are refused', () => {
+  const read = text => { try { return parseTvfText(text).subpaths.map(s => Array.from(s.leafX).join() + '|' + Array.from(s.leafY).join()).join(' '); } catch (e) { return e.message; } };
+  want(read('TVF 3 1 2\n9 1 2 3 4\n9 5 6 7 8\n') === '1,2,3,4|5,6,7,8', 'more than the header says: ' + read('TVF 3 1 2\n9 1 2 3 4\n9 5 6 7 8\n'));
+  want(read('TVF 6 1 2\n9 1 2 3 4\n9 5 6 7 8\n') === '1,2,3,4|5,6,7,8', 'fewer than the header says');
+  want(read('TVF 3 1 2\n#meta ends:chord\n9 1 2\n9 5 6\n') === '1,2,2,1|5,6,6,5', 'an open curve: ' + read('TVF 3 1 2\n#meta ends:chord\n9 1 2\n9 5 6\n'));
+  want(read('TVF 9 2 2\n0 1 2 3\n0 4 5 6\n1 7 8\n1 1 1\n') === '1,2,3|4,5,6 7,8|1,1', 'each curve of a bundle by its own rows');
+  for (const N of [3, 4, 5]) want(/x row has 4 values and its y row 3/.test(read(`TVF ${N} 1 2\n9 1 2 3 4\n9 5 6 7\n`)), `x and y of different lengths, header ${N}: ` + read(`TVF ${N} 1 2\n9 1 2 3 4\n9 5 6 7\n`));
+  want(/band/.test(read('TVF 4 1 2\n500 600 700 800\n10 20 30 40\n')), 'rows with no band lost their first leaf: ' + read('TVF 4 1 2\n500 600 700 800\n10 20 30 40\n'));
+  want(/value 2 of its y row is not a number/.test(read('TVF 3 1 2\n9 1 2 3\n9 5 x 7\n')) && read('TVF 3 1 2\n9 1 2 3 # x\n9 5 6 7 # y\n') === '1,2,3|5,6,7', 'a word among the values, and a note after them');
+  // the reference for rows that are signals keeps the same rule; a row alone has only the header to agree with
+  const rows = text => { try { return ROWS.read(text).map(d => d.N + ':' + d.signals.map(s => s.map(c => Array.from(c).join()).join('|')).join(' ')).join(); } catch (e) { return e.message; } };
+  want(rows('TVF 2 2 1\n0 1 2 3\n0 4 5 6\n') === '3:1,2,3 4,5,6', 'signal rows that agree: ' + rows('TVF 2 2 1\n0 1 2 3\n0 4 5 6\n'));
+  want(/expected 2 .* got 3/.test(rows('TVF 2 2 1\n0 1 2\n0 4 5 6\n')) && /expected 2 .* got 3/.test(rows('TVF 2 1 1\n0 1 2 3\n')) && /expected 3 .* got 2/.test(rows('TVF 3 2 1\n500 1 2\n600 4 5\n')), 'signal rows that do not');
+});
+
 // tvf-flow.js (18 Nov 2026): a scene said in code. What it promises is arithmetic, so it is checked here: seconds
 // become shares of the loop, things said in turn happen in turn, a pose holds between moves and to the end, words
 // light the morphs of the things they name, and what cannot be played is refused when it is written.

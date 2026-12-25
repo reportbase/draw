@@ -156,6 +156,40 @@ T.current = 'names and colours';
   await sp.close();
 }
 
+/* WHAT A FILE OR A LINK BRINGS IS SHOWN, NEVER RUN (25 Dec 2026). A name and a reader's refusal go into the status line as
+   text, and an SVG leaves its scripts, handlers and HTML at the door (svgInert, svg-import.js). And a miscounted .tvf
+   (TVF §2.1): rows that agree are believed over the header, rows that do not are refused, saying how long each is. */
+T.current = 'nothing runs';
+{
+  const zlib = await import('node:zlib');
+  const before = failures.length, mark = '<img src=x onerror=window.__ran=1>', svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><image href="x" onerror="window.__ran=2"/><foreignObject width="9" height="9"><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="window.__ran=3"/></foreignObject><path fill="#48c" d="M10 10 H60 V60 H10 Z"/></svg>';
+  const link = o => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1 }, o)))).toString('base64url');
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[nothing runs] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  try {
+    await sp.goto(link({ name: mark, svg, morphs: [] }), { waitUntil: 'load' });
+    await sp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box, null, { timeout: 60000 });
+    await sp.waitForTimeout(1500);
+    const status = () => sp.evaluate(() => [window.__ran || 0, document.getElementById('status').innerText]);
+    const open = async (id, name, text) => { await sp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await sp.waitForTimeout(900); return status(); };
+    let [ran, said] = await status();
+    if (ran || !said.includes(mark)) throw new Error('a scene link ran code (' + ran + '), or its name is not shown as it is: ' + said);
+    [ran] = await open('#fLoad', 'a.svg', svg);
+    if (ran) throw new Error('an opened SVG ran code: ' + ran);
+    const ring = (N, n, m = n, tag = '') => `TVF ${N} 1 2\n${tag}0 ${Array.from({ length: n }, (_, k) => Math.cos(2 * Math.PI * k / n).toFixed(5)).join(' ')}\n0 ${Array.from({ length: m }, (_, k) => Math.sin(2 * Math.PI * k / m).toFixed(5)).join(' ')}\n`;
+    [ran, said] = await open('#fLoadTvf', 'tag.tvf', ring(8, 8, 8, `#meta ends:${mark}\n`));
+    if (ran || !said.includes(mark)) throw new Error('a refused .tvf ran code (' + ran + '), or is not quoted as it is: ' + said);
+    for (const N of [40, 90]) if (!/N=64/.test((await open('#fLoadTvf', 'wrong.tvf', ring(N, 64)))[1])) throw new Error('64 leaves under a header of ' + N + ': ' + (await status())[1]);
+    [, said] = await open('#fLoadTvf', 'uneven.tvf', ring(64, 64, 63));
+    if (!/x row has 64 values and its y row 63/.test(said)) throw new Error('rows of 64 and 63: ' + said);
+  } catch (e){
+    failures.push(`[nothing runs] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} nothing a file or a link brings is run, and a miscounted .tvf opens whole or says why not`);
+  await sp.close();
+}
+
 /* THE AUTOSAVE KEEPS SMOOTH CORNERS (draw.html). An exact shape's smooth corners and a shape's smoothing were
    both saved as `sm`, and the second replaced the first, so a reload lost every smooth corner. A circle has four. */
 T.current = 'autosave smooth';
