@@ -1842,11 +1842,11 @@
         // blended (an edge curved in any key is a cubic in all of them, a straight edge being the
         // cubic with its handles at the thirds, which draws the same line). Sharp corners stay sharp.
         //
-        // Keys need as many corners each. A key with fewer is given more by splitting its edges:
-        // a curved edge at its middle (de Casteljau, so it draws the same curve), a straight one
-        // between its rounded ends (so no radius has less room than it had); the edge with most to
-        // give first. Then every key is wound the way the first is, and turned (which corner is
-        // first) to the one that moves the corners least, measured about each key's centre.
+        // Keys need as many corners each, and the right ones opposite one another. Every key is wound the
+        // way the first is; the outlines are matched along their lengths, by where each place is and
+        // which way the line heads there (exactMatch); corners that fall together are one corner of the
+        // morph; and a key's edge is split (de Casteljau, so it draws the same line) only where another
+        // key has a corner and it has none (exactPaired).
         //
         // The lag and the detail effects work on a shape's harmonics, which an exact morph does not
         // have, so they wait for a leaf morph; the path, the trails, the timeline and the
@@ -1999,6 +1999,227 @@
                 K.c[j] = o.c[i];
             }
         }
+        // an exact key's outline walked by its length (roundings left out: they are the corners' own): how far
+        // round each corner is, as a share, and the place a share round, as its edge and how far along the edge
+        function exactWalk(K) {
+            const n = K.x.length,
+                S = 16,
+                len = new Float64Array(n * S + 1);
+            const on = (e, t) => {
+                const f = (e + 1) % n,
+                    c = K.c[e],
+                    u = 1 - t;
+                if (!c)
+                    return [u * K.x[e] + t * K.x[f], u * K.y[e] + t * K.y[f]];
+                const a = u * u * u,
+                    b = 3 * u * u * t,
+                    g = 3 * u * t * t,
+                    h = t * t * t;
+                return [a * K.x[e] + b * c[0] + g * c[2] + h * K.x[f], a * K.y[e] + b * c[1] + g * c[3] + h * K.y[f]];
+            };
+            for (let e = 0; e < n; e++) {
+                let p = on(e, 0);
+                for (let s = 1; s <= S; s++) {
+                    const q = on(e, s / S);
+                    len[e * S + s] = len[e * S + s - 1] + Math.hypot(q[0] - p[0], q[1] - p[1]);
+                    p = q;
+                }
+            }
+            const L = len[n * S] || 1;
+            const find = v => {
+                const w = (v - Math.floor(v)) * L;
+                let lo = 0,
+                    hi = n * S;
+                while (hi - lo > 1) {
+                    const m = (lo + hi) >> 1;
+                    if (len[m] <= w)
+                        lo = m;
+                    else
+                        hi = m;
+                }
+                const g = len[lo + 1] - len[lo],
+                    s = lo % S + (g > 0 ? (w - len[lo]) / g : 0);
+                return { e: Math.floor(lo / S), t: s / S };
+            };
+            return { n, len: L, corner: Float64Array.from({ length: n }, (_, k) => len[k * S] / L), find, at: v => { const q = find(v); return on(q.e, q.t); } };
+        }
+        // M places evenly round an outline from a share of the way round it, about their middle and in their own size
+        function exactEven(W, M, from) {
+            const x = new Float64Array(M),
+                y = new Float64Array(M);
+            let cx = 0,
+                cy = 0,
+                r = 0;
+            for (let i = 0; i < M; i++) {
+                const p = W.at((from || 0) + i / M);
+                cx += (x[i] = p[0]) / M;
+                cy += (y[i] = p[1]) / M;
+            }
+            for (let i = 0; i < M; i++)
+                r += ((x[i] -= cx) ** 2 + (y[i] -= cy) ** 2) / M;
+            r = Math.sqrt(r) || 1;
+            for (let i = 0; i < M; i++) {
+                x[i] /= r;
+                y[i] /= r;
+            }
+            return { x, y };
+        }
+        // where round it an outline that is its own mirror image, left and right (or up and down), crosses its middle
+        // line, as a share; or -1. E is its M even places.
+        function exactMirror(W, E, M, up) {
+            const u = up ? -1 : 1,
+                off = (E, o, most) => { // how far, squared, the places are from the others mirrored
+                    let s = 0;
+                    for (let i = 0; i < M && s < most; i++) {
+                        const j = (o - i + M) & (M - 1);
+                        s += (E.x[j] + u * E.x[i]) ** 2 + (E.y[j] - u * E.y[i]) ** 2;
+                    }
+                    return s;
+                };
+            let at = -1,
+                least = 0.01 * M;
+            for (let o = 0; o < M; o++) {
+                const s = off(E, o, least);
+                if (s < least) {
+                    least = s;
+                    at = o;
+                }
+            }
+            if (at < 0)
+                return -1;
+            let share = -1; // and closer than the places are to one another
+            least = 0.0004 * M;
+            for (let h = -4; h <= 4; h++) {
+                const v = (at + h / 8) / (2 * M),
+                    s = off(exactEven(W, M, v), 0, least);
+                if (s < least) {
+                    least = s;
+                    share = v;
+                }
+            }
+            return share;
+        }
+        // the ways a match may go on, in places of the one and of the other
+        const EXACT_STEPS = [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1], [2, 3], [3, 2]];
+        // two outlines' even places walked together from i0 and j0, L places each, one let run ahead of the other a
+        // little, for the least of three things: how far apart the places are, how far apart the ways they head
+        // (counted twice), and how unevenly the two are walked. (Matching curves so is an old idea: Sederberg and
+        // Greenwood 1992 for shapes blended by their corners, Sebastian, Klein and Kimia 2003 for curves.)
+        function exactWalker(A, B, M) {
+            const BAND = M >> 2,
+                WIDE = 2 * BAND + 1,
+                m = i => i & (M - 1);
+            // the way each heads, over the last 1, 2 or 3 places
+            const ways = E => [1, 2, 3].map(d => {
+                const x = new Float64Array(M),
+                    y = new Float64Array(M);
+                for (let i = 0; i < M; i++) {
+                    const u = E.x[i] - E.x[m(i - d)],
+                        v = E.y[i] - E.y[m(i - d)],
+                        l = Math.hypot(u, v) || 1;
+                    x[i] = u / l;
+                    y[i] = v / l;
+                }
+                return { x, y };
+            });
+            const wa = ways(A),
+                wb = ways(B),
+                steps = EXACT_STEPS.map(([di, dj]) => ({ di, dj, a: wa[di - 1], b: wb[dj - 1], w: (di + dj) / 2, odd: 2 + Math.log(dj / di) ** 2 })),
+                apart = (i, j, S) => (A.x[i] - B.x[j]) ** 2 + (A.y[i] - B.y[j]) ** 2 + S.odd - 2 * (S.a.x[i] * S.b.x[j] + S.a.y[i] * S.b.y[j]);
+            const walk = (i0, j0, L) => {
+                const F = new Float64Array((L + 1) * WIDE).fill(Infinity),
+                    from = new Int8Array((L + 1) * WIDE);
+                F[BAND] = 0;
+                for (let i = 1; i <= L; i++)
+                    for (let b = i === L ? 0 : Math.max(-BAND, 1 - i), top = i === L ? 0 : Math.min(BAND, L - 1 - i); b <= top; b++) { // the two come home together
+                        const j = i + b,
+                            ia = m(i0 + i),
+                            jb = m(j0 + j),
+                            d = (A.x[ia] - B.x[jb]) ** 2 + (A.y[ia] - B.y[jb]) ** 2;
+                        let best = Infinity,
+                            who = 0;
+                        for (let s = 0; s < 7; s++) {
+                            const S = steps[s],
+                                pb = b - S.dj + S.di;
+                            if (i < S.di || j < S.dj || pb < -BAND || pb > BAND)
+                                continue;
+                            const g = F[(i - S.di) * WIDE + pb + BAND] + S.w * (d + S.odd - 2 * (S.a.x[ia] * S.b.x[jb] + S.a.y[ia] * S.b.y[jb]));
+                            if (g < best) {
+                                best = g;
+                                who = s;
+                            }
+                        }
+                        F[i * WIDE + b + BAND] = best;
+                        from[i * WIDE + b + BAND] = who;
+                    }
+                const path = [[L, L]];
+                for (let i = L, j = L; i > 0;) {
+                    const s = EXACT_STEPS[from[i * WIDE + j - i + BAND]];
+                    i -= s[0];
+                    j -= s[1];
+                    path.push([i, j]);
+                }
+                return { cost: F[L * WIDE + BAND], i0, j0, path: path.reverse() };
+            };
+            return { walk, apart: (i, j) => apart(i, j, steps[0]) };
+        }
+        // which place of B's outline each place of A's goes to, as knots, rising: a share of the way round A, and of B
+        function exactMatch(WA, WB) {
+            const M = 128,
+                m = i => i & (M - 1),
+                A = exactEven(WA, M),
+                B = exactEven(WB, M);
+            // two drawings that are each their own mirror image stay so on the way: walked down one side only, from
+            // the middle line to the middle line, and the other side is that one's mirror image
+            let half = null;
+            for (const up of [false, true]) {
+                const a = exactMirror(WA, A, M, up),
+                    b = a < 0 ? -1 : exactMirror(WB, B, M, up);
+                if (b < 0)
+                    continue;
+                const go = exactWalker(exactEven(WA, M, a), exactEven(WB, M, b), M);
+                for (const j0 of [0, M / 2]) {
+                    const r = go.walk(0, j0, M / 2);
+                    if (!half || r.cost < half.cost)
+                        half = Object.assign(r, { a, b: b + j0 / M });
+                }
+            }
+            if (half) {
+                const P = half.path.concat(half.path.slice(0, -1).reverse().map(p => [M - p[0], M - p[1]]));
+                return { a: P.map(p => half.a + p[0] / M), b: P.map(p => half.b + p[1] / M) };
+            }
+            // the turn that brings the two nearest, walked evenly: how leaves are lined up (morphAlignPlan)
+            let turn = 0,
+                least = Infinity;
+            for (let o = 0; o < M; o++) {
+                let s = 0;
+                for (let i = 0; i < M && s < least; i++) {
+                    const j = m(i + o);
+                    s += (A.x[i] - B.x[j]) ** 2 + (A.y[i] - B.y[j]) ** 2;
+                }
+                if (s < least) {
+                    least = s;
+                    turn = o;
+                }
+            }
+            // walked from where the two agree best, and again from half way round what that found, so that nothing
+            // hangs on where it was begun
+            const go = exactWalker(A, B, M);
+            let i0 = 0,
+                near = Infinity;
+            for (let i = 0; i < M; i++) {
+                const d = go.apart(i, m(i + turn));
+                if (d < near) {
+                    near = d;
+                    i0 = i;
+                }
+            }
+            const one = go.walk(i0, i0 + turn, M),
+                h = one.path[one.path.length >> 1],
+                two = go.walk(m(i0 + h[0]), i0 + turn + h[1], M),
+                r = two.cost < one.cost ? two : one;
+            return { a: r.path.map(p => (r.i0 + p[0]) / M), b: r.path.map(p => (r.j0 + p[1]) / M) };
+        }
         function exactMove(K, dx, dy) {
             for (let j = 0; j < K.x.length; j++) {
                 K.x[j] += dx;
@@ -2047,69 +2268,324 @@
             K.r = new Float64Array(X.length);
             K.c = C;
         }
-        // the keys of an exact morph: as many corners each, wound and turned alike; centred for a solo morph
+        // how sharply an exact key turns at each corner, in radians, signed
+        function exactTurns(K) {
+            return Float64Array.from(K.x, (_, j) => {
+                const T = exactTangents(K, j);
+                return Math.atan2(-T.ix * T.oy + T.iy * T.ox, -T.ix * T.ox - T.iy * T.oy);
+            });
+        }
+        // the keys given each other's corners: where a key has none opposite another's, its edge is split there and
+        // draws the same line. Each key is matched to the one before it. A row is one corner of the morph: the corner
+        // of each key that is there (j, or -1 where that key's edge is to be split), how far round each key it is
+        // (at), and how sharply it turns.
+        function exactPaired(keys) {
+            const walks = keys.map(exactWalk),
+                turns = keys.map(exactTurns),
+                frac = v => v - Math.floor(v),
+                near = v => v - Math.round(v),
+                SHARP = 0.35, // a corner, and not a place on a curve: 20°
+                FAR = 0.05, // corner goes to corner when the match puts them this near, as a share of the way round
+                CLEAR = 0.6, // and the next nearest is further than this makes it
+                ANY = 0.008; // and a place to a place, this near
+            // a map given by its knots, both rising and both once round, read at v
+            const read = (X, Y, v) => {
+                const turn = Math.floor(v - X[0]),
+                    u = v - turn;
+                let lo = 0,
+                    hi = X.length - 1;
+                while (hi - lo > 1) {
+                    const m = (lo + hi) >> 1;
+                    if (X[m] <= u)
+                        lo = m;
+                    else
+                        hi = m;
+                }
+                return turn + Y[lo] + (X[hi] > X[lo] ? (u - X[lo]) / (X[hi] - X[lo]) * (Y[hi] - Y[lo]) : 0);
+            };
+            let rows = Array.from(walks[0].corner, (s, j) => ({ j: [j], at: [s], turn: turns[0][j] }));
+            for (let k = 1; k < keys.length; k++) {
+                const M = exactMatch(walks[k - 1], walks[k]),
+                    own = walks[k].corner,
+                    n = own.length,
+                    R = rows.length,
+                    back = Array.from(own, s => frac(read(M.b, M.a, s))); // this key's corners, on the key before
+                // corner to corner: the nearest first, none crossing another. A corner about as near to two is
+                // matched to neither (a heart's point, halfway between a star's two feet, would lean to one)
+                const pairs = [],
+                    both = (i, j) => Math.abs(rows[i].turn) > SHARP && Math.abs(turns[k][j]) > SHARP && rows[i].turn * turns[k][j] > 0,
+                    far = (i, j) => Math.abs(near(back[j] - rows[i].at[k - 1]));
+                for (let j = 0; j < n; j++)
+                    for (let i = 0; i < R; i++) {
+                        const d = far(i, j);
+                        if (d > FAR)
+                            continue;
+                        if (both(i, j)) {
+                            let next = Infinity;
+                            for (let q = 0; q < R; q++)
+                                if (q !== i && both(q, j))
+                                    next = Math.min(next, far(q, j));
+                            for (let q = 0; q < n; q++)
+                                if (q !== j && both(i, q))
+                                    next = Math.min(next, far(i, q));
+                            if (d <= CLEAR * next)
+                                pairs.push({ i, j, d: d - FAR });
+                        } else if (d <= ANY)
+                            pairs.push({ i, j, d });
+                    }
+                pairs.sort((p, q) => p.d - q.d);
+                const kept = []; // in the order of the rows
+                for (const p of pairs) {
+                    if (kept.some(q => {
+                        const a = near(rows[p.i].at[k - 1] - rows[q.i].at[k - 1]);
+                        return q.i === p.i || q.j === p.j || Math.abs(a) < 0.25 && a * near(own[p.j] - own[q.j]) <= 0;
+                    }))
+                        continue;
+                    let h = kept.findIndex(q => q.i > p.i);
+                    if (h < 0)
+                        h = kept.length;
+                    const u = kept[(h - 1 + kept.length) % kept.length],
+                        w = kept[h % kept.length];
+                    if (kept.length > 1 && (p.j - u.j + n) % n > (w.j - u.j + n) % n)
+                        continue; // it would cross one
+                    kept.splice(h, 0, p);
+                }
+                if (!kept.length) { // nothing to hold on to: this key's first corner has a row of its own
+                    const s = back[0],
+                        g = rows.findIndex((o, i) => frac(s - o.at[k - 1]) < (frac(rows[(i + 1) % R].at[k - 1] - o.at[k - 1]) || 1));
+                    rows.splice(g + 1, 0, exactRowBetween(rows[g], rows[(g + 1) % R], k - 1, s));
+                    kept.push({ i: g + 1, j: 0 });
+                }
+                // between one pair and the next, the rows and this key's corners each in their order, merged by
+                // where the match, bent to pass through the two pairs, puts them
+                const next = [];
+                kept.forEach((p, h) => {
+                    const q = kept[(h + 1) % kept.length],
+                        alone = kept.length === 1,
+                        a0 = rows[p.i].at[k - 1],
+                        aw = alone ? 1 : frac(rows[q.i].at[k - 1] - a0),
+                        b0 = own[p.j],
+                        bw = alone ? 1 : frac(own[q.j] - b0),
+                        d0 = near(back[p.j] - a0),
+                        d1 = near(back[q.j] - rows[q.i].at[k - 1]),
+                        A = [], // the rows between, and this key's corners between, by how far round the key before
+                        B = [],
+                        T = rows.length;
+                    for (let i = (p.i + 1) % T; i !== q.i; i = (i + 1) % T)
+                        A.push({ row: rows[i], s: frac(rows[i].at[k - 1] - a0) });
+                    for (let j = (p.j + 1) % n; j !== q.j; j = (j + 1) % n) {
+                        const s = back[j] - d0 - (d1 - d0) * frac(own[j] - b0) / (bw || 1) - a0;
+                        B.push({ j, s: aw / 2 + near(s - aw / 2) });
+                    }
+                    let last = 0;
+                    for (const o of B)
+                        last = o.s = Math.min(aw, Math.max(last, o.s)); // kept in order, and between the two
+                    Object.assign(rows[p.i], { turn: Math.abs(turns[k][p.j]) > Math.abs(rows[p.i].turn) ? turns[k][p.j] : rows[p.i].turn });
+                    rows[p.i].j[k] = p.j;
+                    rows[p.i].at[k] = b0;
+                    next.push(rows[p.i]);
+                    const all = [],
+                        mid = [];
+                    let x = 0,
+                        y = 0;
+                    while (x < A.length || y < B.length)
+                        all.push(y >= B.length || x < A.length && A[x].s <= B[y].s ? A[x++] : B[y++]);
+                    // a row's place on this key: how far it is between this key's corners either side, by the same rule
+                    all.forEach((o, i) => {
+                        if (o.row) {
+                            o.row.j[k] = -1;
+                            mid.push(o.row);
+                            const v = read(M.a, M.b, a0 + o.s) - b0,
+                                e0 = near(read(M.a, M.b, a0) - b0),
+                                e1 = near(read(M.a, M.b, a0 + aw) - own[q.j]);
+                            o.v = bw / 2 + near(v - e0 - (e1 - e0) * o.s / aw - bw / 2);
+                        } else
+                            o.v = frac(own[o.j] - b0);
+                    });
+                    // in order, each row held between this key's corners either side
+                    for (let i = 0; i < all.length;) {
+                        if (!all[i].row) {
+                            i++;
+                            continue;
+                        }
+                        let e = i;
+                        while (e < all.length && all[e].row)
+                            e++;
+                        const lo = i ? all[i - 1].v : 0,
+                            hi = e < all.length ? all[e].v : bw,
+                            step = (hi - lo) * Math.min(1e-3, 0.5 / (e - i + 1));
+                        let l = lo;
+                        for (let g = i; g < e; g++) {
+                            l = all[g].v = Math.max(l + step, Math.min(hi - step * (e - g), all[g].v));
+                            all[g].row.at[k] = frac(b0 + l);
+                        }
+                        i = e;
+                    }
+                    // this key's corners the others have not: a row each, between its neighbours on every key before
+                    for (let i = 0; i < all.length;) {
+                        if (all[i].row) {
+                            next.push(all[i++].row);
+                            continue;
+                        }
+                        let e = i;
+                        while (e < all.length && !all[e].row)
+                            e++;
+                        const lo = i ? all[i - 1].s : 0,
+                            hi = e < all.length ? all[e].s : aw,
+                            L = i ? all[i - 1].row : rows[p.i],
+                            H = e < all.length ? all[e].row : rows[q.i],
+                            step = (hi - lo) * Math.min(1e-3, 0.5 / (e - i + 1));
+                        let l = lo;
+                        for (let g = i; g < e; g++) {
+                            l = Math.max(l + step, Math.min(hi - step * (e - g), all[g].s));
+                            const o = exactRowBetween(L, H, k - 1, frac(a0 + l));
+                            o.j[k] = all[g].j;
+                            o.at[k] = own[all[g].j];
+                            o.turn = turns[k][all[g].j];
+                            next.push(o);
+                        }
+                        i = e;
+                    }
+                });
+                // the first key's first corner stays the first
+                const f = next.findIndex(o => o.j[0] === 0);
+                rows = next.slice(f).concat(next.slice(0, f));
+            }
+            return keys.map((K, k) => exactSplitAt(K, walks[k], rows.map(o => o.j[k] >= 0 ? { j: o.j[k] } : { v: o.at[k] })));
+        }
+        // a new row between two, at s on key k, and as far between them on every key before it
+        function exactRowBetween(L, H, k, s) {
+            const frac = v => v - Math.floor(v),
+                w = frac(s - L.at[k]) / (frac(H.at[k] - L.at[k]) || 1);
+            return { j: L.at.map(() => -1), at: L.at.map((v, q) => q === k ? s : frac(v + w * (frac(H.at[q] - v) || 1))), turn: 0 };
+        }
+        // an exact key with a corner at each of the places given in order: a corner of its own ({ j }), or a share of
+        // the way round ({ v }), where its edge is split
+        function exactSplitAt(K, X, at) {
+            const N = at.length,
+                out = { x: new Float64Array(N), y: new Float64Array(N), r: new Float64Array(N), c: new Array(N).fill(null) },
+                n = K.x.length,
+                place = at.map(p => p.j != null ? { e: p.j, t: 0 } : X.find(p.v));
+            const mix = (p, q, t) => [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])];
+            for (let i = 0; i < N; i++) {
+                const p = place[i],
+                    q = place[(i + 1) % N],
+                    e = p.e,
+                    f = (e + 1) % n,
+                    t0 = p.t,
+                    t1 = q.e === e && q.t > t0 ? q.t : 1,
+                    P = [[K.x[e], K.y[e]], null, null, [K.x[f], K.y[f]]],
+                    c = K.c[e];
+                if (at[i].j != null)
+                    out.r[i] = K.r[e];
+                if (!c) {
+                    [out.x[i], out.y[i]] = mix(P[0], P[3], t0);
+                    continue;
+                }
+                // the piece of the cubic from t0 to t1
+                P[1] = [c[0], c[1]];
+                P[2] = [c[2], c[3]];
+                const cut = (P, t) => {
+                    const a = mix(P[0], P[1], t),
+                        b = mix(P[1], P[2], t),
+                        d = mix(P[2], P[3], t),
+                        g = mix(a, b, t),
+                        h = mix(b, d, t),
+                        m = mix(g, h, t);
+                    return [[P[0], a, g, m], [m, h, d, P[3]]];
+                };
+                let R = t0 > 0 ? cut(P, t0)[1] : P;
+                if (t1 < 1)
+                    R = cut(R, (t1 - t0) / (1 - t0))[0];
+                [out.x[i], out.y[i]] = R[0];
+                out.c[i] = [R[1][0], R[1][1], R[2][0], R[2][1]];
+            }
+            return out;
+        }
+        // the keys of an exact morph: as many corners each, wound alike and corner to corner; centred for a solo morph
         function morphExactKeys(src, inPlace, align) {
-            const base = src.map(exactKeyOf);
-            if (base.some(K => K.c.some(Boolean)) && base.some(K => hasRound(K.r)))
-                base.forEach(exactBakeRounds);
-            const n0 = Math.max(...base.map(K => K.x.length));
-            // The keys at N corners each, wound and turned like the first; with the mean squared
-            // distance the corners travel, relative to the first key's size.
-            const at = N => {
-                const keys = base.map(exactKeyCopy);
+            let keys = src.map(exactKeyOf);
+            if (keys.some(K => K.c.some(Boolean)) && keys.some(K => hasRound(K.r)))
+                keys.forEach(exactBakeRounds);
+            if (align && keys.length > 1) {
+                // WHICH CORNER GOES TO WHICH (25 Dec 2026). Until now a key with fewer corners had its longest
+                // edges split, wherever they were, and the corners were then matched by counting round: a hand's
+                // finger could go to the middle of a leg, and of 60 pairs of icons with corners 24 lay over
+                // themselves on the way (tools/measure-blending.txt). Now the outlines are matched first
+                // (exactMatch) and an edge is split only opposite another key's corner (exactPaired). A drawing and
+                // a stretched, leaned or turned copy of it, corner for corner, are not split at all.
+                const wind = Math.sign(exactArea(keys[0]));
+                for (const K of keys)
+                    if (Math.sign(exactArea(K)) !== wind)
+                        exactReverse(K);
+                if (!keys.every((K, k) => !k || exactSameDrawing(keys[0], K))) {
+                    if (keys.some(K => hasRound(K.r))) // a split edge would crowd the roundings beside it
+                        keys.forEach(exactBakeRounds);
+                    keys = exactPaired(keys);
+                }
+            } else {
+                const N = Math.max(...keys.map(K => K.x.length));
                 for (const K of keys)
                     while (K.x.length < N)
                         exactSplitOne(K);
-                const c0 = exactCentre(keys[0]),
-                    wind = Math.sign(exactArea(keys[0]));
-                let total = 0;
-                for (let k = 1; k < keys.length; k++) {
-                    const K = keys[k];
-                    if (!align)
-                        continue;
-                    if (Math.sign(exactArea(K)) !== wind)
-                        exactReverse(K);
-                    const ck = exactCentre(K);
-                    let best = 0,
-                        bestCost = Infinity;
-                    for (let s = 0; s < N; s++) {
-                        let cost = 0;
-                        for (let j = 0; j < N; j++) {
-                            const i = (j + s) % N,
-                                dx = (K.x[i] - ck.x) - (keys[0].x[j] - c0.x),
-                                dy = (K.y[i] - ck.y) - (keys[0].y[j] - c0.y);
-                            cost += dx * dx + dy * dy;
-                        }
-                        if (cost < bestCost) {
-                            bestCost = cost;
-                            best = s;
-                        }
-                    }
-                    if (best)
-                        exactRoll(K, best);
-                    total += bestCost / N;
-                }
-                return { keys, cost: total / Math.max(1e-12, Math.abs(exactArea(keys[0]))) };
-            };
-            // WHICH CORNER GOES TO WHICH (25 Oct 2026). A square and a circle drawn from 0° have four
-            // corners each, but the square's are at 45° and the circle's at 0°, 90°…: matched one to one
-            // the square turns and leans on its way. With every edge split once more both have a corner
-            // at 45° and the match is right. So twice the corners is tried too, and kept when the
-            // corners travel much less (under half as far, squared): more corners are not free, every
-            // pose carries them, so a morph that matches well already keeps the count it had.
-            let pick = at(n0);
-            if (align && base.length > 1 && pick.cost > 1e-6) {
-                const twice = at(2 * n0);
-                if (twice.cost < 0.5 * pick.cost)
-                    pick = twice;
             }
-            const keys = pick.keys;
             if (!inPlace)
                 for (const K of keys) {
                     const c = exactCentre(K);
                     exactMove(K, -c.x, -c.y);
                 }
             return keys;
+        }
+        // whether B is A stretched, leaned, turned or moved, to within a hundredth of its size, corner for corner; and
+        // if it is, B turned to begin at A's first corner
+        function exactSameDrawing(A, B) {
+            const n = A.x.length;
+            if (B.x.length !== n)
+                return false;
+            const cA = exactCentre(A),
+                cB = exactCentre(B);
+            let turn = 0,
+                least = Infinity;
+            for (let s = 0; s < n; s++) {
+                let d = 0;
+                for (let j = 0; j < n && d < least; j++) {
+                    const i = (j + s) % n;
+                    d += (B.x[i] - cB.x - A.x[j] + cA.x) ** 2 + (B.y[i] - cB.y - A.y[j] + cA.y) ** 2;
+                }
+                if (d < least) {
+                    least = d;
+                    turn = s;
+                }
+            }
+            // every corner and handle, about its mean, and the map that takes A's nearest B's
+            const P = [];
+            for (let j = 0; j < n; j++) {
+                const i = (j + turn) % n,
+                    a = A.c[j],
+                    b = B.c[i];
+                if (!a !== !b)
+                    return false;
+                P.push([A.x[j], A.y[j], B.x[i], B.y[i]]);
+                if (a)
+                    P.push([a[0], a[1], b[0], b[1]], [a[2], a[3], b[2], b[3]]);
+            }
+            const c = [0, 1, 2, 3].map(q => P.reduce((s, p) => s + p[q], 0) / P.length),
+                sum = (q, r) => P.reduce((s, p) => s + (p[q] - c[q]) * (p[r] - c[r]), 0),
+                xx = sum(0, 0),
+                xy = sum(0, 1),
+                yy = sum(1, 1),
+                det = xx * yy - xy * xy;
+            if (!(det > 1e-9 * xx * yy))
+                return false;
+            const row = q => [(sum(0, q) * yy - sum(1, q) * xy) / det, (sum(1, q) * xx - sum(0, q) * xy) / det],
+                X = row(2),
+                Y = row(3),
+                size = Math.sqrt((sum(2, 2) + sum(3, 3)) / P.length);
+            if (P.some(p => Math.hypot(X[0] * (p[0] - c[0]) + X[1] * (p[1] - c[1]) - p[2] + c[2], Y[0] * (p[0] - c[0]) + Y[1] * (p[1] - c[1]) - p[3] + c[3]) > 0.02 * size))
+                return false;
+            if (turn)
+                exactRoll(B, turn);
+            return true;
         }
         // which edges are curved in some key (they are cubics in every pose)
         function morphExactCurved(keys) {
@@ -2212,6 +2688,7 @@
                     r[j] = 0;
             if (!run._smooth || run._smoothKeys !== run.keys || run._smoothSig !== K * 1e4 + n) {
                 run._smooth = morphExactSmooth(run.keys, run.curved);
+                run._held = run.keys.map(Q => run._smooth.map((s, j) => s && !exactIsSmooth(exactTangents(Q, j)) ? 1 : 0)); // sharp in this key
                 run._smoothKeys = run.keys;
                 run._smoothSig = K * 1e4 + n;
             }
@@ -2226,8 +2703,8 @@
                     if (a === 0)
                         continue;
                     const Q = run.keys[k],
-                        q = Q.c[e] || [sm[e] ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, sm[e] ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
-                        sm[f] ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sm[f] ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3];
+                        se = run._held[k][e], sf = run._held[k][f], q = Q.c[e] || [se ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, se ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
+                        sf ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sf ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3];
                     for (let i = 0; i < 4; i++)
                         acc[i] += a * q[i];
                 }
@@ -4340,7 +4817,8 @@
             morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp, morphWeightsOf, morphWarpOf,
             MORPH_KEY_GAP, morphKeyTimeClamp, morphSetKeyTime, morphSetStepEase, morphEvenTimes, morphSetTiming,
             exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf, exactCentre, exactArea,
-            exactReverse, exactRoll, exactMove, exactBakeRounds, morphExactKeys, morphExactCurved, exactTangents,
+            exactReverse, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker, exactMatch, exactMove,
+            exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys, morphExactCurved, exactTangents,
             exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,
             morphHolesAt, morphWriteExact, morphExactCubics, exactPathD, morphKeyholeCubics, cubicsToPathD,
             morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom, morphPathBuild, morphPathS, morphPathAt,

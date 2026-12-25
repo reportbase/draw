@@ -799,6 +799,7 @@ function morphPoseExact(run, t, bare) {
             r[j] = 0;
     if (!run._smooth || run._smoothKeys !== run.keys || run._smoothSig !== K * 1e4 + n) {
         run._smooth = morphExactSmooth(run.keys, run.curved);
+        run._held = run.keys.map(Q => run._smooth.map((s, j) => s && !exactIsSmooth(exactTangents(Q, j)) ? 1 : 0)); // sharp in this key
         run._smoothKeys = run.keys;
         run._smoothSig = K * 1e4 + n;
     }
@@ -813,8 +814,8 @@ function morphPoseExact(run, t, bare) {
             if (a === 0)
                 continue;
             const Q = run.keys[k],
-                q = Q.c[e] || [sm[e] ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, sm[e] ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
-                sm[f] ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sm[f] ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3];
+                se = run._held[k][e], sf = run._held[k][f], q = Q.c[e] || [se ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, se ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
+                sf ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sf ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3];
             for (let i = 0; i < 4; i++)
                 acc[i] += a * q[i];
         }
