@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 25 December 2026, a seventh time: language models asked for the first time to write shapes from nothing as TVF (§1.2, §6, "What a model writes from nothing"). The largest of three got all 48 right. The two smaller ones could not always count their own points, and a file whose rows are not as long as its header says is refused or cut short. SVG took about a third of the writing or less and made the better drawing. The format is unchanged.*
+
 *Revised 25 December 2026, a sixth time: the drawing tool writes the `ends` tag as well as reading it, so a line may carry its structure and the tag together (§2.11, "Writing one"). A file written before means what it did.*
 
 *Revised 25 December 2026, a fifth time: the format gains one tag, `#meta ends:`, which says what lies past the ends of a row (§2.11): the row's other end, as ever, or its mirror image, with the leaves evenly placed (`mirror`) or gathered towards the ends (`chord`). Recordings, photographs and open curves had each asked for it (§7). A file without the tag means what it always did.*
@@ -169,10 +171,12 @@ Two that are open:
 4. **AI generation.** A model can write a TVF file token by token, and the consumer
    reconstructs by applying the kernel. A model with no training in TVF, asked to
    widen a shape, got its leaves right 23 times in 24 (§6). But an SVG path is text
-   that models write too, and that it got right 24 times in 24. No model has been asked to
-   write a shape, a picture or a sound from nothing as TVF. Earlier versions called
-   it the one media format a model can write natively. That was wrong and is
-   withdrawn.
+   that models write too, and that it got right 24 times in 24. Asked to write 48
+   shapes from words alone, the largest of three models got all 48 right as TVF and
+   the two smaller ones 77% and 85%, against 92% and 100% as SVG, which also took
+   about a third of the writing or less and made the better drawing (§6). No model has been asked for a picture or
+   a sound as TVF. Earlier versions called it the one media format a model can write
+   natively. That was wrong and is withdrawn.
 
 **Why text.** AI pipelines move in token space; a format that lives there
 natively has access properties binary formats reach only through tool-mediated
@@ -1171,6 +1175,60 @@ this. A first try at the straight-off questions is in the output too and is not
 used: told not to think, the models did so anyway in 230 of 384 calls, more on
 some forms than on others.
 
+**What a model writes from nothing, measured (25 December 2026).** The same three
+sizes of model were given words and no shape to copy, and asked for the outline
+as text: as a TVF file, as the same leaves with each x beside its y, as an SVG
+path, and as a plain list of points. They chose how many points to use, and could
+work it out first. Of the 48 shapes, 24 were described exactly ("a star with five
+points, the tips 400 from the centre") and count as right when nowhere more than
+2% of their size out. The other 24 were everyday things, such as a fish, a key and
+a guitar. Each was drawn as a black silhouette, and the largest model, not told how
+it was written, had to say which of the 24 it was. The script, its predictions and
+its output are `tools/measure-writing.mjs` and `.txt`.
+
+Right as described, and known for what it is:
+
+| Written as | Smallest model: described, things | Middle model: described, things | Largest model: described, things |
+|---|---|---|---|
+| TVF file | 67%, 88% | 92%, 79% | 100%, 100% |
+| Leaves, each x beside its y | 96%, 96% | 92%, 100% | 100%, 100% |
+| SVG path | 92%, 92% | 100%, 100% | 100%, 100% |
+| Plain list of points | 100%, 100% | 96%, 100% | 100%, 100% |
+
+What it had to write to get there (tokens, median, working included):
+
+| Written as | Smallest model: described, things | Middle model: described, things | Largest model: described, things |
+|---|---|---|---|
+| TVF file | 4,243, 3,700 | 1,078, 1,062 | 982, 1,227 |
+| Leaves, each x beside its y | 2,067, 1,976 | 795, 718 | 810, 941 |
+| SVG path | 606, 1,173 | 210, 349 | 209, 360 |
+| Plain list of points | 1,081, 1,575 | 403, 472 | 640, 445 |
+
+- **A large model can write TVF from nothing.** Its 48 files all opened and were all
+  right. The bar set beforehand asked the same of the middle model, 90% on both kinds
+  of shape, and it missed that on the things.
+- **What goes wrong is the counting.** A file says how many points it has before
+  it gives them, and then gives them twice, the x's and the y's. In 26 of the two
+  smaller models' 96 files the three did not agree. All ten of the described shapes
+  they missed are among those 26, and so are all five of the things the middle model
+  missed. With each x beside its y there is nothing to count.
+- **The reader is hard on a miscount.** It refuses a file with too few values in a
+  row (14 of the 26). One with too many it opens, dropping the extra values without a
+  word (12), and part of the outline is gone.
+- **SVG made the better drawing.** Shown the two side by side, both ways round, the
+  largest model preferred the TVF drawing 25% of the time for the smallest model's
+  (95% interval 8 to 42), 6% for the middle one's (0 to 17) and 10% for its own (2 to
+  21). Leaves ripple along straight sides and round off corners.
+- **The leaves themselves are not the trouble.** In pairs they were right as often as
+  SVG, within what 48 shapes can show. They still cost more to write: shape by shape,
+  1.4 to 3.4 times SVG at the median, where the TVF file took 2.6 to 6.5. The pairs
+  were not judged side by side.
+
+Limits: one maker's models, and one of them the judge; one closed outline at a time;
+the corners not offered as structure (§2.9), which might mend the ripples; SVG
+common in what models are trained on and TVF not. Nobody asked for a picture or a
+sound.
+
 ---
 
 ## 7. Operating envelope
@@ -1565,6 +1623,15 @@ inner wall).
   beside its y take about as little writing as a plain list of points.
 - **Not done:** other makers' models; a model trained on TVF; sounds and pictures;
   shapes with their corners carried as structure (§2.9).
+
+**Writing shapes from nothing, 25 December 2026:**
+- **Measured:** the same three models, asked for 48 shapes in words, 24 described
+  exactly and 24 everyday things, in the same four forms (§6).
+- **Result:** the largest got all of them right as TVF. The smaller two miscounted
+  their own points in 26 files of 96, which the reader refuses or cuts short. SVG
+  took about a third of the writing or less and made the better drawing.
+- **Not done:** other makers' models; a judge that wrote none of the drawings; corners
+  carried as structure (§2.9); pictures and sounds.
 
 **Photographs, 24 December 2026:**
 - **Measured:** 24 real photographs, against Lanczos, JPEG and PNG (§7).

@@ -188,7 +188,8 @@ them. The editor says a scene's quiet fallbacks aloud (`window.__sceneWarnings`)
   run the audio test"; it fetches its recordings), and on smooth curves from `tools/measure-smooth.py`, output in `tools/measure-smooth.txt`
   (25 Dec 2026, Tom: "yes, merge 179 and correct the claim"); and its figures on what a language model
   makes of a shape as text from `tools/measure-reasoning.mjs`, output in `tools/measure-reasoning.txt` (25 Dec 2026, Tom:
-  "run the reasoning test"; it calls the `claude` command line, so a run costs tokens). Replace a file when the owner sends a new revision.
+  "run the reasoning test"; it calls the `claude` command line, so a run costs tokens), and on what one writes from nothing
+  from `tools/measure-writing.mjs`, output in `tools/measure-writing.txt` (25 Dec 2026, Tom: "yes, run the writing test"; the same). Replace a file when the owner sends a new revision.
   Claude may edit them too, in their voice: when a change here builds or measures something a
   paper lists as open, say so in the paper (its status section and a dated revision line).
   Their vocabulary is the current one (28 Oct 2026, Tom: "it uses terms like atom that have been long abandoned"):
