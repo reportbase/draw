@@ -32938,8 +32938,10 @@
         // committed change (and once at load). Truncates any redo branch.
         function pushHistory() {
             ringsTidy(); // LEAVES OF A SHAPE WITH HOLES
-            if (typeof morphAbsorbEdits === 'function' && _morphReady)
+            if (typeof morphAbsorbEdits === 'function' && _morphReady) {
+                morphCheckStale(); // A MORPH GOES WITH ITS SHAPE: see resetHistory
                 morphAbsorbEdits(); // EDITING A KEY ON THE CANVAS: an edit to a live shape lands in its keys first
+            }
             if (history.index < history.stack.length - 1) {
                 history.stack.length = history.index + 1; // drop redo branch
             }
@@ -32951,7 +32953,13 @@
         }
 
         // Reset history to a single baseline entry (called on a fresh load).
+        // A MORPH GOES WITH ITS SHAPE (26 Dec 2026, Tom: "fix the leftover morph bar next"). A live morph whose shape has been
+        // taken off the page ends, and that was asked only where shapes are picked (applyShapeSelection), which opening a file, a new
+        // scene and deleting the shape do not go through: its bar and its keys stayed up over the next drawing. Every
+        // change to the drawing comes here or to pushHistory, so it is asked in both, before what is there is put down.
         function resetHistory() {
+            if (typeof morphCheckStale === 'function' && _morphReady)
+                morphCheckStale();
             history.stack = [snapshotState()];
             history.index = 0;
             syncUndoButtons();
@@ -34367,13 +34375,18 @@
         }
 
         // every tile of the drawing's strip fits across it, so it lies as a centred row and does not turn
+        // THE STRIP'S WIDTH, OR THE LAST IT HAD: while a morph's bar has its place it is display:none and measures 0, and a row
+        // laid out then was laid out for 600 and stood off the middle when it was shown again (A MORPH GOES WITH ITS SHAPE)
+        let _stripWide = 600;
+        function stripWide() {
+            const strip = $('shapeScroller');
+            return _stripWide = (strip && strip.clientWidth) || _stripWide;
+        }
         function stripFits(n, W) {
             if (n == null)
                 n = browseEntries().length;
-            if (W == null) {
-                const strip = $('shapeScroller');
-                W = (strip && strip.clientWidth) || 600;
-            }
+            if (W == null)
+                W = stripWide();
             const w = ITEM_W() - 16; // the tile's own width: side by side with 4px between and at each end
             return n * w + (n - 1) * 4 <= W - 8;
         }
@@ -34389,7 +34402,7 @@
             strip.classList.toggle('turns', n > 1 && !stripFits(n));
             if (n < 1)
                 return;
-            const W = strip.clientWidth || 600;
+            const W = stripWide();
             const halfWidth = W / 2;
             const itemExtent = ITEM_W();
 
@@ -34942,6 +34955,16 @@
             if (typeof scheduleAutoRungResolve === 'function')
                 scheduleAutoRungResolve();
         });
+        // the window may have changed while the strip was put away (stripWide): it is laid out again when its width arrives
+        if (typeof ResizeObserver === 'function' && $('shapeScroller')) {
+            let last = -1;
+            new ResizeObserver(() => {
+                const w = $('shapeScroller').clientWidth;
+                if (w && w !== last)
+                    layoutCarousel();
+                last = w;
+            }).observe($('shapeScroller'));
+        }
 
         // Tap selects (with modifiers); press-and-drag pans the carousel (continuous angle).
         // Handlers are bound to the TILE, not to a shape index: a pooled tile shows whatever

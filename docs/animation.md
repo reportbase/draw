@@ -943,3 +943,21 @@ every shape's leaves and that turns an exact shape into leaves. A scene with a c
 the foot was put away read the fallback width of 600px, and came back centred on 300: the foot brought back lays the browser out
 again (`__foot.set`). The checks that predated 1 Dec (the canvas no longer gains room when the bar goes) and 6 and 7 Dec (a click
 on the empty drawing puts the foot away; several held have the rotate grip) were brought up to date.
+
+## 26 Dec 2026: a morph goes with its shape
+
+Tom: "fix the leftover morph bar next". With a morph live, opening a file left the old morph's bar and its keys on screen over the new
+drawing, and hid the shape browser. A new scene and deleting the morph's shape did the same.
+
+- **Why.** A live morph whose shape has been taken off the page ends (`morphCheckStale`), and that was asked only where shapes are
+  picked (`applyShapeSelection`) and by the timeline. Opening a file, a new scene and a delete do not go through there.
+- **Now** it is asked in `pushHistory` and `resetHistory` too, one of which every change to the drawing comes to, before what is there
+  is put down. With no morph live it costs nothing. Of two morphs only the one whose shape has gone ends. Deleting a morph's shape and
+  undoing brings the morph back live, as it did.
+- **The shape browser came back 200 px left of the middle.** While the bar has its place the strip is `display: none` and has no width, so a
+  row laid out then was laid out for 600 px. It is laid out for the last width it had (`stripWide`), and again when its width arrives,
+  since the window may have changed meanwhile. Laying it out again when shown was not enough by itself: a bar that comes and goes within one
+  frame is a change the page never sees, which a busy machine showed.
+
+`tests/morph.mjs`, "a morph goes with its shape", does each of these with a still morph, and opens an svg and a `.tvf` over one that plays;
+and deletes a morph's shape in the frame its bar comes up.
