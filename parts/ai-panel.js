@@ -886,6 +886,7 @@
                     fill: fillCopy(sp.fill),
                     eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
+                    lineGrad: lineGradOf(sp),
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null,
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -973,6 +974,7 @@
                         fill: fillCopy(sh.fill, Mw),
                         eff: effCopy(sh.eff, Mw), // EFFECTS
                         stroke: sh.stroke,
+                        lineGrad: lineGradOf(sh, Mw),
                         fileTag,
                         gname: sh.name || null
                     };
@@ -1786,6 +1788,7 @@
                         }
                         if (e.stroke) {
                             sp.stroke = e.stroke;
+                            sp.lineGrad = null;
                             touched++;
                         }
                     }

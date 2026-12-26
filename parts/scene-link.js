@@ -1166,7 +1166,7 @@
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
                         sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !(state.showFills !== false && lineLeftOut(sp, open, true)) ? lineWidthOf(sp) : 0;
-                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true) + (page ? '' : ' vector-effect="non-scaling-stroke"') : '');
+                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') : '');
                 };
                 const els = items.map((it, i) => {
                     if (it.sp) {
@@ -1206,7 +1206,7 @@
                             return !O ? [0, 0, 0, 0] : [Math.min(...O.x) - half, Math.min(...O.y) - half, Math.max(...O.x) + half, Math.max(...O.y) + half];
                         }),
                         box = boxes.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]),
-                        solid = run.every(it => it.sp ? effSolid(it.sp) : !(it.run.cols && it.run.cols[it.k].a < 1) && effSolid({ fill: it.run.grads && it.run.grads[it.k] }));
+                        solid = run.every(it => it.sp ? effSolid(it.sp) : !(it.run.cols && it.run.cols[it.k].a < 1) && effSolid({ fill: it.run.grads && it.run.grads[it.k], strokeOpacity: it.run.pens && it.run.pens[it.k].a, lineGrad: it.run.pens && it.run.pens[it.k].grad }));
                     withEffs.push('<g' + defs.eff(E, box, solid) + '>', ...els.slice(i, i + n), '</g>');
                     i += n;
                 }

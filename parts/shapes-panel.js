@@ -679,6 +679,7 @@
                 };
                 const style = {
                     stroke: lead.stroke || null,
+                    lineGrad: lineGradOf(lead),
                     strokeOpacity: lead.strokeOpacity != null ? lead.strokeOpacity : null,
                     lineStyle: lead.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     eff: lead.eff || null, // EFFECTS

@@ -28,7 +28,7 @@ const ROOTS = ['morphPoseInto', 'morphPoseExact', 'morphExactCubics', 'morphColo
     'morphRestoreOwn', 'MORPH_EASES', 'morphTrailOf', 'morphTrailSpan', 'morphTrailTime', 'morphCentreAt', 'MORPH_ECHOES',
     'exactDenseOf', 'morphDrawFactor', 'morphDrawFill', 'morphCameraOk', 'morphCameraAt', 'morphStopsOk',
     'morphStopCrossed', 'morphStopBefore', 'morphHolesTake', 'morphHolesAt', 'morphHoleRingsAt', 'exactCarry', 'exactKeyCopy',
-    'morphPenAt', 'morphPenHex', 'morphWkAt', 'morphFillAt', 'fillFrom', 'gradPour', 'gradAfter',
+    'morphPenAt', 'morphPenHex', 'morphWkAt', 'morphFillAt', 'fillFrom', 'gradPour', 'gradAfter', 'gradFrom', 'gradStroke', 'lineCovers', 'morphBoxOf',
     'effIn', 'effRun', 'effPour', 'effBox', 'effSolid', 'morphEffAt'];
 
 // names the player provides itself (the shim), so they are never taken from the editor

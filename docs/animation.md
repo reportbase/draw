@@ -473,18 +473,44 @@ the gradient's own points and colours; a run that has both kinds is in it twice,
 **An explainer's files** are put in one drawing, and an editor numbers its gradients from 1 in every file, so each
 file's are given names of their own first (`explainerIds`; clips and masks too).
 
-Not done: a line drawn with a gradient is its middle colour; a pattern is no fill; there is no control that makes a
+Not done: a pattern is no fill; there is no control that makes a
 gradient or edits one; and Lottie's are still left out (`docs/player.md`). The reader for crowded or odd files
 (`svg-import.js`) still gives none.
 
 Tests: "gradients" in `tests/exact.mjs`, "gradients that morph" in `tests/morph.mjs`.
+
+### Gradients along lines
+
+26 Dec 2026 (Tom: "yes, work on line gradients next"). A line drawn with a gradient came in as its middle colour. Of 34,711 public
+icons and flags 2,448 have one, 2,350 of them in one emoji set. On 277 that do not move (250 of the emoji and the octopus, and all 26 others) the
+saved SVG was 0.50% and 1.38% off the browser's picture, and is 0.36% and 0.44% off; none got worse. The octopus, which the
+blurs had made worse, was 6.4% off and is 0.3%.
+
+**What it is.** `sp.lineGrad`, what `sp.fill.grad` is and never changed in place either; `sp.stroke` is then its middle colour, and
+`sp.strokeOpacity` how strong its strongest stop is. Copy it with `lineGradOf(sp, map)`; `linePaintOf(sp)` is the two together, as a fill is.
+Whoever sets a line's colour sets it null. As text it is `strokeGradient` (`papers/tvf.md` §2.12), `sg` in the autosave.
+
+**How it is drawn** (`gradStroke`). A canvas has no gradient on an oval that leans, and the pen must not lean with it, so
+such a one is painted on a tile and the line is drawn with that. In an SVG it is `stroke="url(#…)"` (`lineSvg`).
+
+**A morph** has it in each key's pen (`run.pens[k].grad`), so whatever puts pens in order keeps it, and the pens are blended by the
+fills' own code (`morphPenFills`, `morphFillAt`'s last argument). A straight line does not say how it has moved sideways, so there
+`morphFrameOf` leans on the turn and size that fit best. Echoes and a line being drawn on have it; the player runs the same code.
+
+Two older faults were found by it and put right. A shape kept as its outline and made half as big had a line a quarter as wide on the page (its
+file was right): it was drawn under the shape's own map. And a morph from no line to one had a hair of a line in the player,
+as its scene did not say that its widths were the page's.
+
+Not done: a control that makes one; Lottie's; a pattern along a line. `svg-import.js` gives none.
+
+Tests: "gradients along lines" in `tests/exact.mjs`, "lines' gradients that morph" in `tests/morph.mjs`.
 
 ## Blurs and shadows
 
 26 Dec 2026 (Tom: "yes", to blurs and shadows next). What a file's filters did was left out of it. Of 34,711 public icons and flags
 3,093 have one: 2,986 are one emoji set, whose shapes get their roundness from shadows inside their edges. On 357 of them (all the others, and
 250 of the emoji) the saved SVG was 3.20% and 1.23% off the browser's picture, and is 0.48% and 0.43% off. The worst of them, an inbox logo, was 42% off and is 0.15%.
-One got worse, the octopus (4.2% to 6.4%), by a glow round a line that fades, which here has one colour.
+One got worse, the octopus (4.2% to 6.4%), by a glow round a line that fades, which here had one colour; it is 0.3% since the line has its own (Gradients along lines, above).
 
 **What it is** (EFFECTS in `draw.html`, after GRADIENTS). `sp.eff` is what the filter comes to, and not its steps: `blur`; `cast`, the shadows,
 each `in` or behind; `only`, for shadows with no shape; `clip`, what cuts it once it is made; and `one`, a number that neighbours drawn together

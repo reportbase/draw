@@ -793,6 +793,63 @@ T.current = 'gradients that morph';
   if (failures.length === before) console.log('  ok  gradients that morph: linear to round, one colour to a hard step, turning; the page, the player, the animated svg, a link, a reload, a colour by hand, two files of an explainer');
   await gp.close();
 }
+/* LINES' GRADIENTS THAT MORPH (26 Dec 2026). A line's linear gradient goes to a round one, a straight line's to a bent one's (a
+   line is no wider one way than it is long, so how it has moved is not all there to be seen), and one comes from no line at
+   all. The page, the player and the animated svg have the same; the scene link and a reload keep every key's; a player that
+   does not know them has each key's middle colour; and a colour chosen by hand is every key's. */
+T.current = "lines' gradients that morph";
+{
+  const zlib = await import('node:zlib');
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  gp.on('pageerror', e => failures.push(`[lines' gradients that morph] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 500);
+  const ready = async () => { await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await gp.waitForFunction(() => window.__box && window.__box.morph(), null, { timeout: 15000 }); await gp.waitForTimeout(500); };
+  const go = async href => { await gp.goto('about:blank'); await gp.goto(href, { waitUntil: 'load' }); await ready(); };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="a"><stop stop-color="#e00"/><stop offset=".5" stop-color="#fc0"/><stop offset=".5" stop-color="#0af"/><stop offset="1" stop-color="#008"/></linearGradient><radialGradient id="r"><stop stop-color="#fff"/><stop offset=".6" stop-color="#0a4"/><stop offset="1" stop-color="#204"/></radialGradient></defs>'
+    + '<path d="M20 20H150V90H20z" fill="#ffe" stroke="url(#a)" stroke-width="14"/><path d="M200 60L270 15L340 60L270 105z" fill="#48f" stroke="url(#r)" stroke-width="8"/>'
+    + '<path d="M20 130L150 180" fill="none" stroke="url(#a)" stroke-width="14"/><path d="M200 160C240 90 300 230 340 150" fill="none" stroke="url(#r)" stroke-width="8"/>'
+    + '<path d="M20 220H120V280H20z" fill="#fa8"/><path d="M200 215H330V285H200z" fill="#8af" stroke="url(#a)" stroke-width="12"/></svg>';
+  const kinds = () => gp.evaluate(() => window.__box.tvfScene().morphs.map(m => (m.own.pens || []).map(p => (p.grad ? p.grad.split(' ')[0] : 'none') + ' ' + p.w.toFixed(3)).join('>')).join(', '));
+  try {
+    await go(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'lines', play: false, loop: 2, ease: 'linear', exact: true, strokes: true, svg, morphs: [[0, 1], [2, 3], [4, 5]] }))).toString('base64url'));
+    const K = await kinds();
+    if (!/^linear 0\.\d+>radial 0\.\d+, linear 0\.\d+>radial 0\.\d+, none 0\.000>linear 0\.\d+$/.test(K)) throw new Error("the keys' lines: " + K);
+    const scene = await gp.evaluate(() => window.__box.tvfScene().morphs.map(m => [m.stroke, m.width > 0, m.widthUnit]));
+    if (!scene.every(m => /^#[0-9a-f]{6}$/.test(m[0]) && m[2] === 'page') || scene.map(m => m[1]).join() !== 'true,true,false') throw new Error('the scene: ' + say(scene));
+    await gp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    // at the keys and between: the page's svg, the player and the animated svg, in % of the picture
+    const apart = await gp.evaluate(async () => {
+      const cou = URL.createObjectURL; let blob = null; URL.createObjectURL = b => { blob = b; return cou.call(URL, b); }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = () => {};
+      const board = () => { const c = document.createElement('canvas'); c.width = c.height = 1000; return c; }, fit = c => { const n = c.width, d = c.getContext('2d').getImageData(0, 0, n, n).data; let a = n, b = 0, e = n, f = 0; for (let i = 0; i < n * n; i++) if (d[4 * i + 3] > 40) { const x = i % n, y = i / n | 0; a = Math.min(a, x); b = Math.max(b, x + 1); e = Math.min(e, y); f = Math.max(f, y + 1); }
+        const q = document.createElement('canvas'); q.width = q.height = 300; const g = q.getContext('2d'), k = 300 / Math.max(b - a, f - e); g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 300); g.drawImage(c, a, e, b - a, f - e, 0, 0, (b - a) * k, (f - e) * k); return g.getImageData(0, 0, 300, 300).data; };
+      const draw = async text => { const d = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement; d.setAttribute('width', 1000); d.setAttribute('height', 1000); const im = new Image(); im.src = cou.call(URL, new Blob([new XMLSerializer().serializeToString(d)], { type: 'image/svg+xml' })); await im.decode(); const c = board(); c.getContext('2d').drawImage(im, 0, 0, 1000, 1000); return fit(c); };
+      const off = (p, q) => { let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 90) n++; return +(400 * n / p.length).toFixed(1); };
+      const S = TVFPlayer.load(JSON.parse(JSON.stringify(window.__box.tvfScene()))), out = [];
+      for (const t of [0, 0.15, 0.35, 0.5, 0.8]) {
+        window.__box.seek(t); window.__box.select([]); window.__lab.exportSvg(); const A = await draw(await blob.text()), B = board(); TVFPlayer.draw(B.getContext('2d'), S, t, 1000, 1000);
+        // the animated svg as it is at t: every animated thing given its value there
+        const d = new DOMParser().parseFromString(window.__box.morphSvg({}), 'image/svg+xml').documentElement, h = document.createElement('div'); h.append(document.importNode(d, true)); document.body.append(h);
+        const s = h.firstChild; s.pauseAnimations(); s.setCurrentTime(t * 2); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const seen = [...s.querySelectorAll('path')].filter(p => getComputedStyle(p).visibility !== 'hidden' && /^url/.test(getComputedStyle(p).stroke)).length; h.remove();
+        out.push([off(A, fit(B)), seen]);
+      }
+      URL.createObjectURL = cou; HTMLAnchorElement.prototype.click = click; return out;
+    });
+    if (!apart.every(([d, seen]) => d < 3 && seen >= 2)) throw new Error('the page and the player differ, in % of the picture, and the lines the animated svg has with a gradient: ' + say(apart));
+    const an = await gp.evaluate(() => { const d = new DOMParser().parseFromString(window.__box.morphSvg({}), 'image/svg+xml'), n = q => d.querySelectorAll(q).length; return [n('linearGradient'), n('radialGradient'), n('stop > animate[attributeName="stop-color"]') > 3, [...d.querySelectorAll('[stroke^="url("]')].every(p => d.getElementById(p.getAttribute('stroke').slice(5, -1)))]; });
+    if (say(an) !== '[3,2,true,true]') throw new Error('the animated svg: ' + say(an));
+    const share = (await gp.evaluate(() => window.__sceneShare())).link;
+    await gp.waitForTimeout(1200); await gp.reload(); await ready();
+    if ((await kinds()) !== K) throw new Error('a reload: ' + (await kinds()));
+    await go(share);
+    if ((await kinds()) !== K) throw new Error('the scene link: ' + (await kinds()));
+    const hand = await gp.evaluate(() => { window.__box.select([0]); window.__lab.setSelectionStrokeColor('#102030'); const m = window.__box.tvfScene().morphs[0]; return [(m.own.pens || []).filter(p => p.grad).length, m.stroke, m.strokeGradient || '-']; });
+    if (say(hand) !== '[0,"#102030","-"]') throw new Error('a colour chosen by hand: ' + say(hand));
+  } catch (e) { failures.push("[lines' gradients that morph] " + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log("  ok  lines' gradients that morph: linear to round, straight to bent, from no line; the page, the player, the animated svg, a link, a reload, a colour by hand");
+  await gp.close();
+}
 /* EFFECTS THAT MORPH (26 Dec 2026). A shadow inside two shapes that are one goes to one behind two others that are, a sharp
    shape goes out of focus, one turns while its shadow falls as it did, and one stands beside them blurred. The player draws what the page
    has, at the keys and between; the animated svg has a filter for each and carries it along; the scene link and a reload keep
