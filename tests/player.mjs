@@ -532,8 +532,8 @@ await step('text in a scene, and beats', async () => {
     const pv = await pp.evaluate(() => [window.__explained.beats, window.__explained.titles.slice(0, 3).join()]);
     if (pv[0] !== 4 || pv[1] !== 'one,Step 2,second') throw new Error('the preview\'s beats: ' + JSON.stringify(pv));
     // (version 2, 29 Oct 2026, adds a morph's xform, version 3, 25 Dec 2026, a key's own holes: the player reads 1 to 3, and refuses 4)
-    const refused = await pp.evaluate(() => { try { TVFPlayer.load({ format: 'tvf-scene', v: 4, items: [], morphs: [] }); return false; } catch (e) { return /version 4/.test(e.message); } });
-    if (!refused) throw new Error('the player read a version 4 scene');
+    const refused = await pp.evaluate(() => { try { TVFPlayer.load({ format: 'tvf-scene', v: 5, items: [], morphs: [] }); return false; } catch (e) { return /version 5/.test(e.message); } });
+    if (!refused) throw new Error('the player read a version 5 scene');
     await pp.close();
     await bp.bringToFront();
     await bp.click('#bUndo');
