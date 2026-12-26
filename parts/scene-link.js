@@ -1556,8 +1556,8 @@
                 });
             // after the saved scene has restored, as the shape link waits
             if (document.readyState === 'complete')
-                setTimeout(boot, 300);
+                setTimeout(() => _sceneBack.then(boot), 300);
             else
-                window.addEventListener('load', () => setTimeout(boot, 300));
+                window.addEventListener('load', () => setTimeout(() => _sceneBack.then(boot), 300));
             window.addEventListener('hashchange', () => boot());
 };

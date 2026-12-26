@@ -417,7 +417,7 @@
             // After the saved scene has restored, for the same reason ?lab= waits: a load that
             // replaces the page must not race the restore of the page it is replacing.
             if (document.readyState === 'complete')
-                setTimeout(boot, 300);
+                setTimeout(() => _sceneBack.then(boot), 300);
             else
-                window.addEventListener('load', () => setTimeout(boot, 300));
+                window.addEventListener('load', () => setTimeout(() => _sceneBack.then(boot), 300));
 };

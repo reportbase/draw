@@ -433,8 +433,8 @@ What came with it, since files go by the exact reader now that did not:
 - **Arrange** leaves shapes exact, in a drawing of any size: the captions it writes asked every shape for its leaves (an exact
   shape's caption gives its corners now).
 
-(A gradient is kept since later that day: Gradients, below.) Not done: a drawing too large for the browser's storage
-(about 4.4 million characters, somewhere past the world map) is still not saved between visits, and says so.
+(A gradient is kept since later that day: Gradients, below; and so is a drawing too large for `localStorage`, about 4.4 million
+characters, since the day after: Opening a file saves it, below.)
 
 ### Many shapes made live at once
 
@@ -463,8 +463,8 @@ sets of icons by their corners, no two further apart than rounding (1e-13 of the
   stretches where none is open.
 
 Not done: past some 500 shapes the page is still held for seconds. Every key has a corner for every corner of every other, so the
-work grows faster than the number of shapes, and what is left is spread over the matching, the undo's copy and the autosave. A morph too large for
-the browser's storage turns the autosave off until the page is loaded again, as it did.
+work grows faster than the number of shapes, and what is left is spread over the matching, the undo's copy and the autosave. (A morph too large
+for `localStorage` turned the autosave off; it is saved since later that day: Opening a file saves it, below.)
 
 ## Shapes used again
 
@@ -619,6 +619,23 @@ touch and the wheel. Opening a file starts the history again (`resetHistory`) an
 the next click or touch, and a reload before one brought back what had been there before it. `resetHistory` asks for a save now. The shape
 a new page starts with is still not saved until something is done with it, nor is the one "new scene" brings, which clears the save last.
 So a file just opened is the user's drawing to a link too, which asks before it takes its place; it used to take it without a word.
+
+**A drawing too large for `localStorage`** (26 Dec 2026, Tom: "fix the autosave next"). A browser gives a whole site about five million
+characters there. A map of 261 shapes made live is 5.9 million and 400 shapes of the arms of Mexico are 29, so such a morph was not
+saved; and the page then stopped saving until it was loaded again, however small the drawing became. Now one too
+large goes to the browser's database (IndexedDB), whole, and the next save goes where it fits (A DRAWING TOO LARGE FOR localStorage
+in `draw.html`; `saveSmall`, `saveLarge`). The database answers a moment later, so:
+- `tangent.scene.large` in `localStorage` names the save the database was given last and the one before it that it is known to have.
+  While it is there the drawing is the database's. A small save takes it away and empties the database.
+- At load the page keeps its canvas and shape browser out of sight until the drawing is there: 0.5 s for the map, 1 s for 300 shapes
+  of Mexico. Nothing is saved meanwhile, and a link, a lab or a bucket's file waits for it (`_sceneBack`).
+- It is written in pieces of 30,000 characters, in one transaction. In one piece, a save made as the page went was often lost, since Chrome
+  fetches a value of more than 64 KB from the page after the write is asked for. In pieces, 16 reloads of 16 kept it.
+- A save that takes long to write is written less often: eight times as long is left between two.
+
+With no database, or no room in it, the page says so once, keeps the last drawing that fitted, and goes on trying. Checked: the map
+and 300 shapes of Mexico come back with their keys, clock and view, and so does
+a change made a moment before the reload, going live among them.
 
 ## Shapes that touch
 

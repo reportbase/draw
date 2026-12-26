@@ -3004,6 +3004,7 @@
                        like a plate. The margin is gone; the canvas has the whole window in a morph as it has out of
                        one, and the bar and the strip stand over the drawing. */
                     body.morphing #shapeBar { display: none; }
+                    body.scene-waits :is(#cv, #shapeScroller) { visibility: hidden; } /* A DRAWING TOO LARGE FOR localStorage is on its way */
                     /* a tile of the strips is a picture with its word over it (1 Dec 2026, Tom: "On the bottom toolbar, show
                        name above icon, not belo": the word was under the picture, where a finger pressing the tile covers it) */
                     .add-strip > .controls > .anim-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--fg); }
@@ -67004,6 +67005,121 @@
         const SAVE_BUDGET = 4_400_000; // chars; leaves headroom under the usual 5 MB cap
         let _saveTimer = null;
         let _saveDisabled = false;
+        // A DRAWING TOO LARGE FOR localStorage (26 Dec 2026, Tom: "fix the autosave next"). It takes about five million characters
+        // from the whole site, and a live morph of a few hundred shapes is more. Such a drawing was not saved, and nothing
+        // after it was until the page was loaded again, however small. Now it goes to the browser's database, which has room for
+        // hundreds of times that, and the next save goes where it fits. The database answers later, not at once, so
+        // SAVE_LARGE in localStorage says what it holds: [the save it was given last, the one before that it is known to have].
+        // While that is there the drawing is the database's; a save small enough for localStorage takes it away.
+        const SAVE_LARGE = 'tangent.scene.large',
+            SAVE_PIECE = 30000; // it is written in pieces this long: Chrome fetches a value of more than 64 KB from the page after
+        // the write is asked for, and a page on its way out is gone by then
+        let _saveDb = null, // the database, a promise of it, or of null where there is none
+            _largeNow = null, // the save it was given last
+            _largeHas = null, // and the last it is known to have
+            _largeSaid = false,
+            _sceneWaits = false, // the page is starting and its drawing is on its way from there: nothing is saved over it
+            _saveCost = 0, // how long the last save took to write, in ms, and when it was done
+            _saveDone = 0;
+        function saveDb() {
+            return _saveDb || (_saveDb = new Promise(done => {
+                try {
+                    const q = indexedDB.open('tangent', 1);
+                    q.onupgradeneeded = () => q.result.createObjectStore('scene');
+                    q.onsuccess = () => done(q.result);
+                    q.onerror = q.onblocked = () => done(null);
+                } catch (_) {
+                    done(null);
+                }
+            }));
+        }
+        // in localStorage, and not in the database any more: whether it was small enough
+        function saveSmall(payload) {
+            if (payload.length > SAVE_BUDGET)
+                return false;
+            try {
+                localStorage.setItem(SAVE_KEY, payload);
+            } catch (err) {
+                if (err && /quota/i.test(err.name)) // (the site's other pages keep things there too)
+                    return false;
+                throw err;
+            }
+            largeGone();
+            return true;
+        }
+        function largeGone() {
+            _largeNow = _largeHas = null;
+            _largeSaid = false;
+            if (localStorage.getItem(SAVE_LARGE) == null)
+                return;
+            localStorage.removeItem(SAVE_LARGE);
+            saveDb().then(db => db && db.transaction('scene', 'readwrite').objectStore('scene').clear()).catch(() => {});
+        }
+        function saveLarge(payload) {
+            const now = _largeNow = Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+                no = () => { // no database, or no room in it: without its reference curves it may fit after all
+                    if (_largeNow !== now)
+                        return;
+                    _lastSaved = null;
+                    try {
+                        if (_largeHas)
+                            localStorage.setItem(SAVE_LARGE, JSON.stringify([_largeHas]));
+                        else
+                            localStorage.removeItem(SAVE_LARGE);
+                        if (saveSmall(serializeScene(true)))
+                            return;
+                    } catch (_) {}
+                    if (!_largeSaid)
+                        flashStatus('this drawing is too large for the browser to keep — a reload brings back the last one that fitted. Use save .tvf.');
+                    _largeSaid = true;
+                };
+            try {
+                localStorage.setItem(SAVE_LARGE, JSON.stringify([now, _largeHas]));
+            } catch (_) {
+                return no();
+            }
+            saveDb().then(db => {
+                if (_largeNow !== now) // a later one is on its way
+                    return;
+                const tx = db.transaction('scene', 'readwrite'),
+                    kept = tx.objectStore('scene');
+                kept.clear();
+                kept.put({ now, of: Math.ceil(payload.length / SAVE_PIECE) }, 0);
+                for (let i = 0; i * SAVE_PIECE < payload.length; i++)
+                    kept.put(payload.slice(i * SAVE_PIECE, (i + 1) * SAVE_PIECE), i + 1);
+                tx.oncomplete = () => {
+                    if (_largeNow === now)
+                        _largeHas = now;
+                    _largeSaid = false;
+                };
+                tx.onabort = no;
+                if (tx.commit) // at once: the page may be on its way out
+                    tx.commit();
+            }).catch(() => {
+                _saveDb = null; // (a phone can drop it while the page is out of sight: asked for again next time)
+                no();
+            });
+        }
+        // the drawing the database holds for this page, as it was saved, or null
+        function largeSaved() {
+            let at = null;
+            try {
+                at = JSON.parse(localStorage.getItem(SAVE_LARGE));
+            } catch (_) {}
+            if (!Array.isArray(at))
+                return Promise.resolve(null);
+            return saveDb().then(db => new Promise(done => {
+                const q = db.transaction('scene').objectStore('scene').getAll(); // (in the order of their numbers)
+                q.onerror = () => done(null);
+                q.onsuccess = () => {
+                    const [head, ...pieces] = q.result;
+                    if (!head || !at.includes(head.now) || head.of !== pieces.length) // (one left from before a small save is older than that)
+                        return done(null);
+                    _largeNow = _largeHas = head.now;
+                    done(pieces.join(''));
+                };
+            })).catch(() => null);
+        }
 
         function _f32b64(arr) {
             if (!arr || !arr.length)
@@ -67217,28 +67333,31 @@
         function saveScene() {
             if (EMBED) // nor writes it
                 return false;
-            if (_saveDisabled)
+            if (_saveDisabled || _sceneWaits)
                 return false;
+            const t0 = performance.now();
+            saveDb(); // open by the time a drawing is too large, which may be as the page goes
             try {
-                let payload = serializeScene(false);
-                if (payload.length > SAVE_BUDGET)
-                    payload = serializeScene(true);
-                if (payload.length > SAVE_BUDGET)
-                    throw new Error('scene too large to autosave');
+                const payload = serializeScene(false);
                 // localStorage.setItem is synchronous and can be slow on a large payload. Clicks
                 // and camera moves schedule a save whether or not anything actually changed, so
                 // skip the write when the bytes are identical.
                 if (payload === _lastSaved)
                     return true;
-                localStorage.setItem(SAVE_KEY, payload);
                 _lastSaved = payload;
+                if (!saveSmall(payload))
+                    saveLarge(payload);
                 return true;
             } catch (err) {
-                // Quota, private browsing, disabled storage — all end here. Say it once and stop
-                // trying, rather than throwing on every edit for the rest of the session.
+                // Private browsing, disabled storage — both end here (a drawing too large does not:
+                // the next one may fit). Say it once and stop trying, rather than throwing on every
+                // edit for the rest of the session.
                 _saveDisabled = true;
-                flashStatus('autosave off — ' + (err && err.name === 'QuotaExceededError' ? 'the scene is too large for browser storage' : 'browser storage is unavailable') + '. Use save .tvf.');
+                flashStatus('autosave off — browser storage is unavailable. Use save .tvf.');
                 return false;
+            } finally {
+                _saveDone = performance.now();
+                _saveCost = _saveDone - t0;
             }
         }
 
@@ -67250,7 +67369,7 @@
             _saveTimer = setTimeout(() => {
                 _saveTimer = null;
                 saveScene();
-            }, SAVE_DEBOUNCE_MS);
+            }, Math.max(SAVE_DEBOUNCE_MS, _saveDone + 8 * _saveCost - performance.now())); // (one that takes long to write is not written at every click)
         }
         // A tab closing mid-debounce would lose the last edit; flush on the way out.
         window.addEventListener('pagehide', () => {
@@ -67272,6 +67391,7 @@
             _lastSaved = null;
             try {
                 localStorage.removeItem(SAVE_KEY);
+                largeGone();
             } catch (_) {}
         }
 
@@ -67994,9 +68114,9 @@
 
         // The whole restore, kept from stopping the page: what it had done when it threw stays (the shapes come first),
         // and the page goes on starting. A page that starts whole has its bars and its foot.
-        function restoreSceneSafely() {
+        function restoreSceneSafely(large) { // (large: as the database had it)
             try {
-                return restoreScene();
+                return restoreScene(large);
             } catch (e) {
                 console.warn('the saved session was only partly restored:', e);
                 window.__restoreThrew = String(e && e.message || e);
@@ -68004,10 +68124,10 @@
             }
         }
 
-        function restoreScene() {
+        function restoreScene(large) {
             let raw;
             try {
-                raw = localStorage.getItem(SAVE_KEY);
+                raw = large || localStorage.getItem(SAVE_KEY);
             } catch (_) {
                 return false;
             }
@@ -68017,7 +68137,8 @@
             try {
                 d = JSON.parse(raw);
             } catch (_) {
-                clearSavedScene();
+                if (!large)
+                    clearSavedScene();
                 return false;
             }
             if (!d || d.v !== 1 || !Array.isArray(d.subpaths) || !d.subpaths.length)
@@ -68268,17 +68389,7 @@
 
         // Boot: last session if there is one, otherwise a moderate-complexity shape so the
         // first run shows something interesting immediately.
-        const _restored = EMBED ? false : restoreSceneSafely(); // THE EMBED never reads the saved scene
-        if (!_restored) {
-            loadSvg(PRESETS.find(p => p.name === 'maple (hand-drawn)').svg, 'maple (hand-drawn)');
-            // The boot document settles onto the rung its own contour justifies (loadSvg →
-            // resampleFromReference has already solved it), instead of a hard-coded 512 that
-            // happened to look fine on a maple leaf. Auto off falls back to that old default.
-            if (state.autoRung)
-                syncNReadout();
-            else
-                setN(512);
-        } else {
+        const sceneRestored = () => {
             applyShapeSelection(new Set());
             rebuildSignalSelect();
             rebuildScroller();
@@ -68289,7 +68400,37 @@
             updateStatus();
             drawAll();
             flashStatus('restored your last session · ' + state.subpaths.length + ' shapes — "new scene" in settings starts fresh');
-        }
+        };
+        // A DRAWING TOO LARGE FOR localStorage is a moment on its way, so the page starts as a new one, out of sight, until it is there.
+        // Whatever opens a link waits for it (_sceneBack), or the link's shapes would be taken for the page's and replaced.
+        try {
+            _sceneWaits = !EMBED && localStorage.getItem(SAVE_LARGE) != null;
+        } catch (_) {}
+        const _restored = EMBED || _sceneWaits ? false : restoreSceneSafely(), // THE EMBED never reads the saved scene
+            _sceneBack = !_sceneWaits ? Promise.resolve() : Promise.race([largeSaved(), new Promise(done => setTimeout(done, 8000))]).then(large => { // (or a database that never answers)
+                if (large && restoreSceneSafely(large) || restoreSceneSafely()) {
+                    sceneRestored();
+                    syncRung();
+                    clearTimeout(_saveTimer); // it is saved
+                    _saveTimer = null;
+                    _lastSaved = large;
+                }
+            }).catch(e => console.warn('the saved session was not restored:', e)).then(() => {
+                _sceneWaits = false;
+                document.body.classList.remove('scene-waits');
+            });
+        document.body.classList.toggle('scene-waits', _sceneWaits);
+        if (!_restored) {
+            loadSvg(PRESETS.find(p => p.name === 'maple (hand-drawn)').svg, 'maple (hand-drawn)');
+            // The boot document settles onto the rung its own contour justifies (loadSvg →
+            // resampleFromReference has already solved it), instead of a hard-coded 512 that
+            // happened to look fine on a maple leaf. Auto off falls back to that old default.
+            if (state.autoRung)
+                syncNReadout();
+            else
+                setN(512);
+        } else
+            sceneRestored();
         syncRung();
 
         // EDIT-MODE REFIT ON WINDOW CHANGE — DISABLED.
@@ -70046,9 +70187,9 @@
             // scene must not race the restore of the saved one, or the undo it pushes would put
             // back a page that never finished loading.
             if (document.readyState === 'complete')
-                setTimeout(boot, 250);
+                setTimeout(() => _sceneBack.then(boot), 250);
             else
-                window.addEventListener('load', () => setTimeout(boot, 250));
+                window.addEventListener('load', () => setTimeout(() => _sceneBack.then(boot), 250));
         })();
 
     })();

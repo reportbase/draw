@@ -590,6 +590,82 @@ T.current = 'opening a file saves it';
   await ap.close();
 }
 
+/* A DRAWING TOO LARGE FOR localStorage IS SAVED TOO (26 Dec 2026, Tom: "fix the autosave next"). Two hundred and forty shapes made one
+   morph by their leaves are more than it takes: the morph was not saved, and nothing after it was. Now a reload brings the
+   morph back as it was, its keys, its pose and the view; so does one a moment after a change, or after going live; a link waits for it, and
+   asks. Undone, the drawing is small and is kept where it was before. With no database the page says so, keeps the last drawing that
+   fitted, and saves the next one that does. */
+T.current = 'a large drawing is saved';
+{
+  const before = failures.length, file = (n, c) => ({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480">${Array.from({ length: n }, (_, i) => {
+    const x = 30 + 40 * (i % 24), y = 30 + 40 * Math.floor(i / 24), m = i === 5 ? 180 : 6 + 2 * (i % 5);
+    return i % 4 === 3 ? `<path d="M${x - 15} ${y}l12 -10l18 ${8 + i % 5}" fill="none" stroke="${c}" stroke-width="2"/>` : `<path d="M${Array.from({ length: m }, (_, j) => `${(x + (j % 2 ? 8 : 17) * Math.cos(2 * Math.PI * j / m)).toFixed(2)} ${(y + (j % 2 ? 8 : 17) * Math.sin(2 * Math.PI * j / m)).toFixed(2)}`).join('L')}Z" fill="${c}"/>`; }).join('')}</svg>`) });
+  const open = async none => { // a page of its own; none: with no database
+    const cx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), p = await cx.newPage();
+    p.on('pageerror', e => failures.push(`[a large drawing is saved] ${e.message}`));
+    await p.route(/fonts\.g/, r => r.abort());
+    if (none) await p.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: { open() { throw new Error('none'); } } }); });
+    await p.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await up(p);
+    return p;
+  };
+  const up = async p => { await p.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await p.waitForFunction(() => window.__box && !document.body.classList.contains('scene-waits'), null, { timeout: 60000 }); };
+  const kept = p => p.evaluate(async () => { // what is in localStorage, and in the database
+    const s = JSON.parse(localStorage.getItem('tangent.scene.v1') || 'null'), at = JSON.parse(localStorage.getItem('tangent.scene.large') || 'null');
+    const big = at && await new Promise(done => { const q = indexedDB.open('tangent', 1); q.onsuccess = () => { const g = q.result.transaction('scene').objectStore('scene').getAll(); g.onsuccess = () => { q.result.close(); const [head, ...pieces] = g.result; done(head && { now: head.now, scene: pieces.join('') }); }; }; });
+    return { small: s && [s.subpaths.length, s.morphs.length].join(), large: at ? big && big.now === at[0] ? [JSON.parse(big.scene).subpaths.length, JSON.parse(big.scene).morphs[0].keys.length].join() : 'none' : null };
+  });
+  const until = async (p, what, want) => { let got; for (let i = 0; i < 40; i++) { got = JSON.stringify(await kept(p)); if (got === JSON.stringify(want)) return; await p.waitForTimeout(250); } throw new Error(`${what}: ${got} is kept, not ${JSON.stringify(want)}`); };
+  const live = async p => { await p.evaluate(() => { window.__box.select(Array.from({ length: window.__box.count() }, (_, i) => i)); document.getElementById('bMorphLive').click(); }); await p.waitForFunction(() => window.__box.morph(), null, { timeout: 30000 }); };
+  const look = p => p.evaluate(() => { const M = window.__box.morph(); return M ? { K: M.K, t: +M.t.toFixed(6), at: window.__box.morphPoses(0.3021)[0].x.filter((_, i) => i % 64 === 0).map(v => +v.toFixed(4)), view: Object.values(window.__box.viewBox()).map(v => +(+v).toFixed(3)) } : window.__box.count(); });
+  let p;
+  try {
+    p = await open();
+    await p.setInputFiles('#fLoad', file(240, '#cc0000'));
+    await until(p, 'the drawing', { small: '240,0', large: null });
+    await live(p);
+    await p.reload({ waitUntil: 'load' }); await up(p);
+    if ((await look(p)).K !== 240) throw new Error('made live a moment before a reload, the drawing came back without its morph');
+    await p.evaluate(() => { window.__box.seek(0.25); window.dispatchEvent(new MouseEvent('mouseup')); });
+    await until(p, 'the morph', { small: '240,0', large: '1,240' });
+    let was = await look(p);
+    await p.reload({ waitUntil: 'load' }); await up(p);
+    let now = await look(p);
+    if (JSON.stringify(now) !== JSON.stringify(was)) throw new Error(`the morph came back as ${JSON.stringify(now).slice(0, 160)}, not ${JSON.stringify(was).slice(0, 160)}`);
+    // the last thing done a moment before the page goes
+    await p.evaluate(() => { window.__box.seek(0.75); window.dispatchEvent(new MouseEvent('mouseup')); });
+    await p.reload({ waitUntil: 'load' }); await up(p);
+    now = await look(p);
+    if (now.t !== 0.75) throw new Error(`a change a moment before a reload: the clock is at ${now.t}`);
+    // a link: the drawing is there first, and it asks
+    const zlib = await import('node:zlib'), code = zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'one', play: false, loop: 2, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H50V50H10Z" fill="#00cc00"/></svg>' }))).toString('base64url');
+    await p.goto('about:blank'); await p.goto(new URL('draw.html', base).href + '#scene=z' + code, { waitUntil: 'load' }); await up(p);
+    await p.waitForSelector('#confirmScrim.open', { timeout: 10000 });
+    if ((await look(p)).K !== 240) throw new Error('a link opened over a large drawing before it was there');
+    await p.evaluate(() => document.getElementById('confirmNo').click());
+    // small again: where it was before, and the database is empty
+    await p.setInputFiles('#fLoad', file(3, '#0000cc'));
+    await until(p, 'a small drawing after it', { small: '3,0', large: null });
+    if (await p.evaluate(() => new Promise(done => { const q = indexedDB.open('tangent', 1); q.onsuccess = () => { const g = q.result.transaction('scene').objectStore('scene').count(); g.onsuccess = () => done(g.result); }; }))) throw new Error('the large one is still in the database');
+    await p.reload({ waitUntil: 'load' }); await up(p);
+    if (await look(p) !== 3) throw new Error('the small drawing came back as ' + JSON.stringify(await look(p)).slice(0, 100));
+    await p.context().close();
+    // no database
+    p = await open(true);
+    await p.setInputFiles('#fLoad', file(240, '#cc0000'));
+    await until(p, 'the drawing, with no database', { small: '240,0', large: null });
+    await live(p);
+    await p.waitForFunction(() => /too large/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+    await until(p, 'the morph, with no database', { small: '240,0', large: null });
+    await p.setInputFiles('#fLoad', file(3, '#0000cc'));
+    await until(p, 'the next drawing that fits', { small: '3,0', large: null });
+  } catch (e) {
+    failures.push(`[a large drawing is saved] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a drawing too large for localStorage is saved too, and the next one after it`);
+  if (p) await p.context().close();
+}
+
 /* THE EDITOR'S OWN OUTLINE (25 Dec 2026, Tom: "yes, fix the gold outline next"). The gold line round a filled shape that nobody
    gave a line is there to work by, and it went out in every export. It stays on the page and in nothing else: not in the svg,
    the picture or the .tvfs. On the dark ground a black shape has nothing else to be seen by, so it keeps it in a picture with
