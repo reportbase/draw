@@ -170,9 +170,10 @@ in its order, a live morph's place taken by its keys as they are now (exact keys
 with cubics, each key's own colour), then the paths ridden, and every run's own settings as its entry; all 22
 gallery examples round-trip with identical settings. Not carried: corners paired by hand, and `parentAt`. A field
 added to the scene link belongs in `sceneOfEditor` as well as in `applySceneMorphs` and `SYS_ANIM`.
-The animated SVG export (EXPORTING A MORPH) takes as many frames as each morph's motion needs (doubling from the
-panel's count to 240 until a straight blend between frames is within 0.2% of the scene), each morph its own count,
-writes a morph that moves and turns as its outline plus a translate and rotate (a still: one outline), and writes
+The animated SVG export (EXPORTING A MORPH) looks at each morph as often as its motion needs (doubling from the
+panel's count until a straight blend between frames is within 0.2% of the scene), writes the fewest of those frames that
+draw it (THE FEWEST FRAMES, 26 Dec 2026, at the end of this file),
+writes a morph that moves and turns as its outline plus a translate and rotate (a still: one outline, sized as well), and writes
 echoes and ribbons as the same animations begun earlier, in a frame of the drawing's own proportions (1000 on its
 longer side); `__box.morphSvg(o)` returns the text. Opening one replaces the drawing, asking first when the tab
 holds the user's; shapes the SVG gave no stroke get no editor outline. The editor's menu links it ("animations ↗").
@@ -969,7 +970,7 @@ leaves and pull. The key the clock is on takes the pull; between two keys it mak
 - **Saved** as the format has it (`papers/tvf.md` §2.10, `push` and `p`, version 4), in the `.tvfs` and in the autosave.
 
 339 icons' largest shapes, each with a copy pushed in one place, all go live exact, and each key draws as the still did, to 0.08% of the picture's pixels at the most.
-None did before. The scene is 1,388 bytes in the median for 6,077, the animated SVG 58 KB for 105.
+None did before. The scene is 1,388 bytes in the median for 6,077, the animated SVG 58 KB for 105 (2.1 since the fewest frames, below).
 
 Not done: a live shape with holes is not pulled by its leaves (push it before it goes live; the status bar says so). With a lag or an effect set, a pushed shape still goes by its leaves. Unpush is with the
 selection's buttons, which are put away while a morph is live, so a pull there comes off by undo or by pulling it back.
@@ -993,3 +994,40 @@ drawing, and hid the shape browser. A new scene and deleting the morph's shape d
 
 `tests/morph.mjs`, "a morph goes with its shape", does each of these with a still morph, and opens an svg and a `.tvf` over one that plays;
 and deletes a morph's shape in the frame its bar comes up.
+
+## 26 Dec 2026: an animated SVG is the fewest frames that draw it
+
+Tom: "yes" to working on smaller animated SVGs. Every morph was written as 47 outlines at the least, 24 each way, evenly apart, even one that goes
+straight from a key to the next, which two outlines draw. Outlines were 94% of every file.
+
+- **Written** (`smilPlaces`, `smilEase`, `smilList`). The motion is looked at as closely as before, or closer, and from each place the list goes on to the
+  furthest one that a straight stretch reaches, or one straight in shape and eased in time: what an ease, a hold and a swing are. The
+  times are SMIL's `keyTimes`, the eases its `keySplines`. An outline or a place left out is drawn within half a unit of where it was, in
+  a drawing 1000 long (`SMIL_OFF`). Colours, line widths, dashes, strengths, gradients, effects and the camera go the same way, to a five-hundredth of how far
+  each goes, looked at 480 times a loop, since a shape that comes or goes is a jump its outline says nothing of.
+- **An outline's text** (`cubicFramesD`). Every corner was a cubic of no length and every straight edge a cubic. A cubic is now written as the least it is in all of
+  a shape's frames: nothing, a line, one that carries on from the last (`s`), or a cubic; each place told from the one before.
+- **A shape that only moves, turns and sizes** is its outline once and those three. Sized only where it has no line and no gradient, which would be sized with it.
+  Where its x and its y are shorter apart they are two lists: an orbit is two swings, each a few eased stretches.
+- **Looked at** each morph on its own, doubling as before, but past 240 as long as that brings it nearer (to about 1,000): fifteen
+  pendulums at 240 were a hundredth of the drawing off.
+- `morphSvg({frames: n})` writes that many, all of them.
+
+| | before | now | gzip before | gzip now |
+| --- | --- | --- | --- | --- |
+| the gallery's 49 scenes, in all | 22.6 MB | 1.94 MB | 3.93 MB | 0.48 MB |
+| their median | 111 KB | 11.6 KB | 12.8 KB | 2.2 KB |
+| 28 pairs of icons, one into the other, median | 65 KB | 3.4 KB | 13.2 KB | 1.5 KB |
+| 30 pairs, eased, median | 67 KB | 4.8 KB | 15.3 KB | 1.7 KB |
+| 339 icons, each to itself pushed in one place, median | 58 KB | 2.1 KB | | |
+| 29 loops of three icons, median | 58 KB | 29.8 KB | 16.5 KB | 12.1 KB |
+
+Against the poses the page has, at 240 times of the loop, the outlines are on the whole nearer than they were: 0.29 of a unit off in the mean for 0.37 over the gallery
+(1.4 at the worst for 11), 0.22 for 0.30 over the icons (0.8 for 2.7). The camera is ten times nearer. Simple straight morphs are further off than before, by
+up to 0.4 of a unit, where they were all but exact (0.5 at the worst for 0.1).
+
+Not much smaller: a loop of three keys or more, whose way is a curve in all its numbers at once, so it needs its frames (8 of the 29 are a little bigger zipped).
+Two gallery scenes are bigger: the pendulums, 42 KB to 112, which were drawn wrong, and the procession, 36 to 39. The `.tvfs` scenes had been a seventeenth of
+their animated SVGs in the median; they are now two thirds, and 12 of the 49 are smaller as an SVG. Played in Chromium only; other browsers are not tried.
+
+Tests: "an animated svg is the fewest frames that draw it" in `tests/morph.mjs`. Five older checks read the lists by position; they now count corners, or ask the browser where things are at a given time.

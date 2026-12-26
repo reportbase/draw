@@ -1086,7 +1086,8 @@ two keys and blends between them. Holes that lie on each other, or outside the o
   The drawing tool does, with one cubic for several leaves where that is within a twenty-thousandth of the shape's size: about 18 corners for
   a shape pushed in one place.
 - **What it saves.** The largest shape of each of 339 public icons and flags was made a morph with a copy of itself pushed in one place. The
-  median scene is 1,388 bytes, and was 6,077 by its leaves; compressed 686 and 2,508. The animated SVG of it is 58 KB, and was 105.
+  median scene is 1,388 bytes, and was 6,077 by its leaves; compressed 686 and 2,508. The animated SVG of it was 105 KB, then 58,
+  and is 2.1 since it has the fewest frames that draw it (26 Dec 2026).
 - **Holes.** A morph with holes in its keys has no `push`. A version-3 reader would look for corners in keys that give none, which is why this is version 4.
 
 **Drawings of several pieces** (`own.piece`). A morph from one drawing of several shapes to another is a morph a piece: one
