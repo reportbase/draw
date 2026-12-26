@@ -84,13 +84,17 @@
         // applied to whichever copy the caller actually wants to blend. Searching on the
         // uncentred pair would rank every offset by the translation they share, which is the
         // same for all of them and swamps the term that carries the answer.
+        // Every offset against every leaf is N² for each key, and at 2,048 leaves that was a seventh of a second of the freeze
+        // MANY SHAPES AT ONCE tells of. The costs of all the offsets come together from one transform (morphAlignNear);
+        // those that are least by it, to within its rounding, are then compared as they always were.
         function morphAlignPlan(a, b) {
             const N = a.N;
-            const flip = b.clone().reverse();
+            const flip = b.clone().reverse(),
+                near = morphAlignNear(a);
             const scan = (cand) => {
                 let bestOff = 0,
                     bestCost = Infinity;
-                for (let off = 0; off < N; off++) {
+                for (const off of near(cand)) {
                     let cost = 0;
                     for (let i = 0; i < N; i++) {
                         const j = (i + off) % N;
@@ -121,6 +125,29 @@
                 flip: false,
                 off: f.bestOff,
                 cost: f.bestCost
+            };
+        }
+        // the offsets worth trying of a shape against a: Σ|a[i] − c[i + off]|² is what the two are by themselves less twice
+        // their correlation, which for all offsets at once is one product between two transforms
+        function morphAlignNear(a) {
+            const N = a.N,
+                every = Array.from({ length: N }, (_, i) => i);
+            if (!isPow2(N) || N < 64)
+                return () => every;
+            const A = morphFwd(Float64Array.from(a.x), Float64Array.from(a.y)),
+                own = S => S.x.reduce((s, v, i) => s + v * v + S.y[i] * S.y[i], 0),
+                aa = own(a);
+            return c => {
+                const C = morphFwd(Float64Array.from(c.x), Float64Array.from(c.y));
+                for (let h = 0; h < N; h++) { // conj(A)·C
+                    const re = A.re[h] * C.re[h] + A.im[h] * C.im[h];
+                    C.im[h] = A.re[h] * C.im[h] - A.im[h] * C.re[h];
+                    C.re[h] = re;
+                }
+                const most = morphInv(C.re, C.im).re,
+                    top = most.reduce((m, v) => Math.max(m, v), -Infinity),
+                    slip = 1e-10 * (aa + own(c));
+                return every.filter(off => most[off] >= top - slip);
             };
         }
         function morphApplyPlan(S, plan) {
@@ -715,6 +742,7 @@
         // The pose a run shows at time t, written into X and Y: the keys blended, the effect on the
         // detail, then the path (MOTION ALONG A PATH). morphWriteRun writes it into the live shape at
         // the clock's t; a trail asks for it at earlier times without touching the shape.
+        const MORPH_NONE = 1e-14; // at a key every other key weighs nothing but its rounding, and is passed over
         function morphPoseInto(run, t, X, Y, bare) { // bare: the keys' blend alone, no effect or path
             const K = run.keys.length,
                 N = X.length,
@@ -735,7 +763,7 @@
                 Y.fill(0);
                 for (let k = 0; k < K; k++) {
                     const a = w[k];
-                    if (a === 0)
+                    if (Math.abs(a) < MORPH_NONE)
                         continue;
                     const kx = run.keys[k].x,
                         ky = run.keys[k].y;
@@ -1411,6 +1439,30 @@
             }
             return { eaten, members };
         }
+        // MANY SHAPES AT ONCE (26 Dec 2026, Tom: "yes, fix the freeze next"). Sixty shapes made live by their leaves froze the page
+        // for seven seconds, and two hundred for half a minute: each was brought to the finest one's number of leaves by weighing
+        // every one of its leaves for every new one, twice over. The curve through N leaves is N harmonics (tvf-core.js), so
+        // n leaves of it are one transform there and one back, here for both coordinates in one. The same points, to
+        // rounding. (x + iy, leaves at the middles of their arcs, N and n powers of two and n the larger.)
+        function morphLeavesFine(X, Y, n) {
+            const N = X.length,
+                Z = morphFwd(Float64Array.from(X), Float64Array.from(Y)),
+                out = { re: new Float64Array(n), im: new Float64Array(n) },
+                put = (h, k, half) => { // harmonic h, bin k of the N: from the old leaves' middles to the new ones'
+                    const a = Math.PI * h * (1 / n - 1 / N),
+                        c = Math.cos(a) * half * n / N,
+                        s = Math.sin(a) * half * n / N,
+                        i = (h + n) % n;
+                    out.re[i] += Z.re[k] * c - Z.im[k] * s;
+                    out.im[i] += Z.re[k] * s + Z.im[k] * c;
+                };
+            for (let k = 0; k < N; k++)
+                if (k !== N / 2)
+                    put(k < N / 2 ? k : k - N, k, 1);
+            put(N / 2, N / 2, 0.5); // the top one is half each way round
+            put(-N / 2, N / 2, 0.5);
+            return morphInv(out.re, out.im);
+        }
         // the shapes' leaves as a morph's keys: as many on each, and lined up
         function morphLeafKeys(src, inPlace, align) {
             const hR = state.hRun || 1,
@@ -1436,7 +1488,11 @@
                 Float64Array.from(sp.leafY, v => v / hR));
                 let C = new tvf.Shape(Float64Array.from(sp.leafX, v => (v - cx) / hR),
                 Float64Array.from(sp.leafY, v => (v - cy) / hR));
-                if (R.N !== N) {
+                if (R.N !== N && isPow2(R.N) && isPow2(N)) {
+                    const F = morphLeavesFine(C.x, C.y, N);
+                    C = new tvf.Shape(F.re, F.im);
+                    R = new tvf.Shape(F.re.map(v => v + cx / hR), F.im.map(v => v + cy / hR));
+                } else if (R.N !== N) {
                     R = R.resample(N);
                     C = C.resample(N);
                 }
@@ -2883,8 +2939,14 @@
                 // corner to corner: the nearest first, none crossing another. A corner about as near to two is
                 // matched to neither (a heart's point, halfway between a star's two feet, would lean to one)
                 const pairs = [],
-                    both = (i, j) => Math.abs(rows[i].turn) > SHARP && Math.abs(turns[k][j]) > SHARP && rows[i].turn * turns[k][j] > 0,
-                    far = (i, j) => Math.abs(near(back[j] - rows[i].at[k - 1]));
+                    side = v => Math.abs(v) > SHARP ? Math.sign(v) : 0, // which way a corner turns, if it is one
+                    ways = rows.map(o => side(o.turn)),
+                    mine = Array.from(turns[k], side),
+                    put = Float64Array.from(rows, o => o.at[k - 1]),
+                    corners = ways.flatMap((s, i) => s ? [i] : []), // (a corner is compared with corners alone)
+                    others = mine.flatMap((s, j) => s ? [j] : []),
+                    both = (i, j) => ways[i] !== 0 && ways[i] === mine[j],
+                    far = (i, j) => Math.abs(near(back[j] - put[i]));
                 for (let j = 0; j < n; j++)
                     for (let i = 0; i < R; i++) {
                         const d = far(i, j);
@@ -2892,10 +2954,10 @@
                             continue;
                         if (both(i, j)) {
                             let next = Infinity;
-                            for (let q = 0; q < R; q++)
+                            for (const q of corners)
                                 if (q !== i && both(q, j))
                                     next = Math.min(next, far(q, j));
-                            for (let q = 0; q < n; q++)
+                            for (const q of others)
                                 if (q !== j && both(i, q))
                                     next = Math.min(next, far(i, q));
                             if (d <= CLEAR * next)
@@ -3248,7 +3310,7 @@
                 c = new Array(n).fill(null);
             for (let k = 0; k < K; k++) {
                 const a = w[k];
-                if (a === 0)
+                if (Math.abs(a) < MORPH_NONE)
                     continue;
                 const Q = q.keys[k];
                 for (let j = 0; j < n; j++) {
@@ -3260,30 +3322,35 @@
             for (let j = 0; j < n; j++) // an ease past a key can carry a rounding below none
                 if (r[j] < 0)
                     r[j] = 0;
-            if (!q._smooth || q._smoothKeys !== q.keys || q._smoothSig !== K * 1e4 + n) {
+            if (!q._smooth || q._smoothKeys.length !== K || q._smoothKeys.some((Q, k) => Q !== q.keys[k])) { // (whoever changes a key itself sets _smooth null)
                 q._smooth = morphExactSmooth(q.keys, q.curved);
-                q._held = q.keys.map(Q => q._smooth.map((s, j) => s && !exactIsSmooth(exactTangents(Q, j)) ? 1 : 0)); // sharp in this key
-                q._smoothKeys = q.keys;
-                q._smoothSig = K * 1e4 + n;
+                // each key's handles, an edge straight in it given a third of itself each way, or none at a corner sharp there
+                q._hands = q.keys.map(Q => {
+                    const held = q._smooth.map((s, j) => s && !exactIsSmooth(exactTangents(Q, j)) ? 1 : 0),
+                        H = new Float64Array(4 * n);
+                    for (let e = 0; e < n; e++) {
+                        if (!q.curved[e])
+                            continue;
+                        const f = (e + 1) % n, se = held[e], sf = held[f];
+                        H.set(Q.c[e] || [se ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, se ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
+                            sf ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sf ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3], 4 * e);
+                    }
+                    return H;
+                });
+                q._smoothKeys = q.keys.slice();
             }
-            const sm = q._smooth;
-            for (let e = 0; e < n; e++) {
-                if (!q.curved[e])
-                    continue;
-                const f = (e + 1) % n,
-                    acc = [0, 0, 0, 0];
-                for (let k = 0; k < K; k++) {
-                    const a = w[k];
-                    if (a === 0)
-                        continue;
-                    const Q = q.keys[k],
-                        se = q._held[k][e], sf = q._held[k][f], h = Q.c[e] || [se ? Q.x[e] : Q.x[e] + (Q.x[f] - Q.x[e]) / 3, se ? Q.y[e] : Q.y[e] + (Q.y[f] - Q.y[e]) / 3,
-                        sf ? Q.x[f] : Q.x[f] - (Q.x[f] - Q.x[e]) / 3, sf ? Q.y[f] : Q.y[f] - (Q.y[f] - Q.y[e]) / 3];
-                    for (let i = 0; i < 4; i++)
-                        acc[i] += a * h[i];
-                }
-                c[e] = acc;
+            const sm = q._smooth,
+                hands = new Float64Array(4 * n);
+            for (let k = 0; k < K; k++) {
+                const a = w[k],
+                    H = q._hands[k];
+                if (Math.abs(a) >= MORPH_NONE)
+                    for (let i = 0; i < 4 * n; i++)
+                        hands[i] += a * H[i];
             }
+            for (let e = 0; e < n; e++)
+                if (q.curved[e])
+                    c[e] = [hands[4 * e], hands[4 * e + 1], hands[4 * e + 2], hands[4 * e + 3]];
             for (let j = 0; j < n; j++) { // the smooth corners' two handles put in line
                 if (!sm[j])
                     continue;
@@ -3440,7 +3507,7 @@
                 f = W.f != null ? W.f : v - Math.floor(v);
             }
             f = Math.max(0, Math.min(1, f));
-            const room = K > 1 && f > 0 && f < 1 ? morphHolesRoom(run, a, b) : null;
+            const room = K > 1 && f > 1e-9 && f < 1 - 1e-9 ? morphHolesRoom(run, a, b) : null;
             return run._holes.map((q, i) => Object.assign(exactBlend(q, w),
                 { o: morphHoleOpen(run, q, a, b, f) * (room && room[i] ? Math.max(0, Math.min(1, morphRoomAt(room[i], f))) : 1) }));
         }
@@ -3462,11 +3529,13 @@
             HOLE_WALL = 0.06; // what is left between them half way, as a share of their size
         // for the stretch from key a to key b: null, or for each hole null or how far it is drawn in at each place
         function morphHolesRoom(run, a, b) {
-            const key = a + (run.straight ? ' straight' : '');
+            const key = a + (run.straight ? ' straight' : ''),
+                H = run._holes;
             if (run._room.has(key))
                 return run._room.get(key);
+            if (!H.some(h => h.keys[a].o || h.keys[b].o)) // no hole is open on this stretch
+                return run._room.set(key, null), null;
             const K = run.keys.length,
-                H = run._holes,
                 n = HOLE_STEPS,
                 at = q => {
                     const f = (1 - Math.cos(Math.PI * q / n)) / 2;
@@ -3961,6 +4030,8 @@
                 return null;
             const B = morphTrailBuf(sp.leafX.length);
             morphPoseInto(run, u, B.x, B.y);
+            if (isPow2(B.x.length) && B.x.length > 256) // the same 256 places, by one transform
+                return { x: reconstructFFT(B.x, 256), y: reconstructFFT(B.y, 256) };
             return new tvf.Shape(B.x, B.y).sample(256);
         }
 
@@ -6265,13 +6336,13 @@
 
         // what the page takes back (see the head of this file)
         return {
-            morphAlignPlan, morphApplyPlan, morphAlign, MORPH_LAG_MAX, _morphTrig, morphTrigTable, morphSlowFT,
+            morphAlignPlan, morphAlignNear, morphApplyPlan, morphAlign, MORPH_LAG_MAX, _morphTrig, morphTrigTable, morphSlowFT,
             morphFwd, morphInv, morphSpectra, morphFreqScale, morphLagTime, morphBlendSpectral, MORPH_STEPS,
             morphLadder, morphRuns, _morphReady, morphLive, morphRunning, morphWeights, morphBarSync, morphTargetOf,
-            morphTarget, morphPoseInto, morphWriteRun, morphNoteWritten, _morphAbsorbing, morphAbsorbEdits,
+            morphTarget, MORPH_NONE, morphPoseInto, morphWriteRun, morphNoteWritten, _morphAbsorbing, morphAbsorbEdits,
             morphUndoCarry, morphTakeEdit, morphWrite, morphClockStop, morphAbandon, _morphStaleGuard,
             morphCheckStale, morphPoseClone, morphKeep, morphExit, morphStop, morphTick, morphStopsPlayed,
-            morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
+            morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeavesFine, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
             morphPiecesPair, morphKeyMade, EXACT_LINE, exactLineEven, exactLineMatch, exactLineTurned, exactCut, exactClosed, morphLineKeys, morphKindOf, morphOneKind, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart, MORPH_FX, fxHash, fxSmooth,
             morphApplyFx, morphSetFx, MORPH_EASES, MORPH_BACK, morphBezierEase, morphBezierOk, morphEase,
             morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp, morphWeightsOf, morphWarpOf,

@@ -436,6 +436,36 @@ What came with it, since files go by the exact reader now that did not:
 (A gradient is kept since later that day: Gradients, below.) Not done: a drawing too large for the browser's storage
 (about 4.4 million characters, somewhere past the world map) is still not saved between visits, and says so.
 
+### Many shapes made live at once
+
+26 Dec 2026 (Tom: "yes, fix the freeze next"). Selecting many shapes of a drawing and pressing live, which makes them one morph
+with a key a shape, held the page for half a minute or more. From the press to the picture, main against this:
+
+| | main | now |
+| --- | --- | --- |
+| a tiger, 60 shapes of 239 | 7.5 s | 0.4 s |
+| a tiger, all 239 | over 25 s | 1.8 s |
+| a map of the states, all 261 | 38 s | 1.0 s |
+| the coat of arms of Mexico, 400 shapes of 778 | 23 s | 3.4 s |
+| the same, all 778 | over 25 s | 14 s |
+| a world map, 400 shapes of 2,318 | 21 s | 2.6 s |
+
+The morphs are the ones main makes: keys and poses compared number for number, 174 sets by their leaves and four drawings and 90
+sets of icons by their corners, no two further apart than rounding (1e-13 of the size). What it was (MANY SHAPES AT ONCE, `parts/morph-engine.js`):
+- **By their leaves**, as a selection with an open line beside closed shapes goes, every shape is brought to the finest
+  one's number of leaves. Each new leaf weighed all of the old ones, and all of it was done twice. It is one transform there and one
+  back now (`morphLeavesFine`), for numbers that are powers of two, as leaves nearly always are; others go the old way.
+- **Lining two shapes up** compared every turn of one with the other. One transform says which turns are nearest
+  (`morphAlignNear`), and those alone are compared, so a tie is settled as it was.
+- **By their corners**, every pose made anew the handles of each straight edge of every key. They are made once
+  now, and a key that weighs nothing is passed over, which is all but one of them wherever a pose is a key.
+- **Matching corners** looked at every corner, sharp or not, for each pair of sharp ones; and holes were given room on
+  stretches where none is open.
+
+Not done: past some 500 shapes the page is still held for seconds. Every key has a corner for every corner of every other, so the
+work grows faster than the number of shapes, and what is left is spread over the matching, the undo's copy and the autosave. A morph too large for
+the browser's storage turns the autosave off until the page is loaded again, as it did.
+
 ## Shapes used again
 
 25 Dec 2026 (Tom: "yes, work on reused shapes next"). An SVG can draw a shape once and point at it wherever it is wanted again
