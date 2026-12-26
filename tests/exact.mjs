@@ -1412,6 +1412,56 @@ T.current = 'leaves with holes';
   await hp.close();
 }
 
+/* WORDS AND DONUTS IN A .tvf (26 Dec 2026, Tom: "yes, fix words and donuts next"). A donut from the library and a word are
+   leaves in several rings filled as one, and a file has them as shapes with holes: the donut one, a word one a letter, a
+   bullseye two. Opened, each looks as it did and is saved again the same; a mandala, whose petals cross, is the shapes that are
+   seen, none crossing, and made exact it is too; a word with no holes is its leaves. */
+T.current = 'words and donuts saved';
+{
+  const wp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  wp.on('pageerror', e => failures.push(`[words and donuts saved] ${e.message}`));
+  await wp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    const go = async () => { await wp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await wp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await wp.waitForTimeout(500);
+      await wp.keyboard.press('ControlOrMeta+a'); await wp.keyboard.press('Delete'); await wp.waitForTimeout(300); };
+    const save = async () => { const [d] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(() => document.getElementById('bSaveTvf').click())]);
+      return (await readFile(await d.path(), 'utf8')).replace(/#meta source:.*\n/, ''); };
+    const open = async text => { await wp.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await wp.waitForTimeout(600); };
+    const add = async key => { await wp.evaluate(key => { window.__strip.open('add'); document.querySelector(`#addRing .add-pick[data-shape="${key}"]`).click(); window.__strip.open(null); }, key); await wp.waitForTimeout(500); };
+    const word = async text => { await wp.evaluate(() => window.dispatchEvent(new Event('tangent:edit-text'))); await wp.fill('#textPopInput', text); await wp.click('#textPopAdd'); await wp.waitForTimeout(1000); await wp.keyboard.press('Escape'); await wp.waitForTimeout(300); };
+    const holes = text => blocksOf(text).map(b => { const m = b.match(/^#meta holes:(.*)$/m); return m ? m[1].split(' | ').length : 0; }).sort().join();
+    // the page with nothing picked, on black (a pixel hardly there has no colour to speak of), and how many of its pixels are not what they were the last time
+    const seen = async () => { await wp.keyboard.press('Escape'); await wp.waitForTimeout(300); return wp.evaluate(async () => { const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
+      const b = g.getImageData(0, 0, c.width, c.height).data, a = window.__seen; window.__seen = b; let n = 0; if (a) for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 160) n++; return n; }); };
+    // saved, opened and saved again: the same picture and the same file. (The page's own thin line on a filled shape is not in a file: line, how many pixels it is.)
+    const kept = async (what, want, line = 800) => { await seen(); const text = await save(); if (holes(text) !== want) throw new Error(`${what} is saved with ${holes(text) || 'no shape'}, not ${want} holes`);
+      await open(text); const off = await seen(); if (off > line) throw new Error(`${what}, opened, differs by ${off} pixels`); if (await save() !== text) throw new Error(`${what}, saved again, is another file`); return text; };
+    await go(); await add('donut');
+    const donut = await kept('a donut', '1', 9000);
+    if (!donut.startsWith('TVF 0 1 2\n') || !/^#meta name:donut$/m.test(donut) || donut.split('\n').some(isRow)) throw new Error('a donut is saved as ' + donut.slice(0, 200));
+    await go(); await add('bullseye'); await kept('a bullseye', '1,1', 18000);
+    await go(); await word('Bo'); await kept('a word', '1,2');
+    await go(); await word('will');
+    const plain = await kept('a word with no holes', '0,0,0,0,0');
+    if (!blocksOf(plain).every(b => b.split('\n').some(isRow))) throw new Error('a word with no holes is not saved by its leaves');
+    // rings that cross are the shapes that are seen, cut apart: the same picture from the file, and made exact
+    await go(); await add('mandala'); await seen();
+    const petals = await save();
+    if (petals.split('\n').some(isRow) || !/^#meta holes:/m.test(petals) || blocksOf(petals).length > 20) throw new Error('a mandala is saved as ' + blocksOf(petals).length + ' shapes');
+    await wp.keyboard.press('ControlOrMeta+a'); await wp.waitForTimeout(300);
+    await wp.evaluate(() => { const b = window.__box.button('bt-mode'); window.__at = b && [b.cx, b.cy]; }); const at = await wp.evaluate(() => { const c = document.querySelector('#cv').getBoundingClientRect(); return [window.__at[0] + c.left, window.__at[1] + c.top]; });
+    await wp.mouse.click(...at); await wp.waitForFunction(() => /now exact/.test(document.getElementById('status').textContent), null, { timeout: 20000 });
+    const exact = await seen(), held = await save();
+    await open(held); await seen(); await open(petals); const opened = await seen(); // (neither with the page's thin line)
+    if (exact > 40000 || opened > 6000) throw new Error(`a mandala made exact differs by ${exact} pixels, and opened by ${opened} from that`);
+  } catch (e) {
+    failures.push(`[words and donuts saved] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} exact shapes: words and donuts saved with their holes`);
+  await wp.close();
+}
+
 /* Combining exact shapes, their line style, and push and pull. Two overlapping squares drawn
    with the shape tool: union, subtract and intersect each give one exact shape of the right area
    (exact: its corners are the squares' own and their crossings), undo brings the two back; a
