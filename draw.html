@@ -14888,6 +14888,7 @@
                 tvfLineSet(state.subpaths[state.subpaths.length - 1], sp);
                 made.push(state.subpaths.length - 1);
             }
+            fileLinesOnly(state.subpaths.slice(-made.length), made.length >= LAZY_MIN_SHAPES, state.subpaths);
             if (!targetN)
                 state.N = incoming[0].leafX.length; // first shapes in an empty scene set the document N
             state.activeSet = new Set(made);
@@ -21759,9 +21760,11 @@
         }
         // An opened file's shapes: one that is only filled has no line, unless it would be lost on the page.
         // (In a crowded file none has it: they were a third of the time a frame took.)
-        function fileLinesOnly(subs, crowded) {
+        // `all`: the drawing they are in, when they are put into one. An SVG's, and a .tvf's (TVF §2.12: no line said is no line).
+        function fileLinesOnly(subs, crowded, all) {
             for (const sp of subs)
-                if (sp.fill && !sp.stroke && sp.lineWidth == null && (crowded || !lostOnPage(sp, subs)))
+                if (sp.fill && !sp.stroke && sp.lineWidth == null && sp.strokeOpacity == null && !lineStyleMade(lineStyleOf(sp))
+                && !(sp._lazy ? sp._lazy.open : sp.leafX && openEndsOf(sp.leafX, sp.leafY)) && (crowded || !lostOnPage(sp, all || subs)))
                     sp.lineWidth = 0;
         }
         // an SVG element's line as the browser works it out: { w, px, opacity, cap, join, miter }, w its width in the units
@@ -56499,34 +56502,41 @@
                 rowY = bare ? null : subpath.leafY.slice(0, N);
             const lines = [];
             lines.push(`TVF ${N} 1 2`);
-            lines.push(`#meta type:curve`);
-            lines.push(`#meta closed:${bare ? !subpath._exactOut.open : !ends}`);
-            if (bare) // how many leaves a reader that needs some should make: the drawing's own count
-                lines.push(`#meta leafcount:${subpath._leafCount}`);
-            else {
+            // ONLY WHAT A READER WOULD NOT TAKE ANYWAY (TVF §2.9, 25 Dec 2026, Tom: "tighten the TVF format next"). A shape
+            // with no rows is a curve, and closed unless `exact` says it is a line, and its fill is whole unless it says how
+            // strong. Each shape said all of that again, with the file's name and which of how many it was.
+            if (bare) {
+                if (subpath._leafCount !== 256) // how many leaves a reader that needs some should make: the drawing's own count
+                    lines.push(`#meta leafcount:${subpath._leafCount}`);
+            } else {
+                lines.push(`#meta type:curve`);
+                lines.push(`#meta closed:${!ends}`);
                 lines.push(`#meta channels:xy`);
                 if (ends)
                     lines.push(`#meta ends:${ends}`);
                 lines.push(`#meta range:1`);
             }
-            if (meta && meta.svgName)
+            if (meta && meta.svgName) // (the first shape's, for the file)
                 lines.push(`#meta source:${meta.svgName}`);
-            if (meta && meta.subpathIndex != null && meta.subpathCount != null) {
-                lines.push(`#meta subpath:${meta.subpathIndex + 1}/${meta.subpathCount}`);
-            }
             if (meta && meta.sculpted)
                 lines.push(`#meta sculpted:true`);
             // Optional cosmetic fill — readers may ignore. color is #rrggbb, opacity 0..1.
             if (subpath.fill && subpath.fill.color) {
                 const flat = fillFlat(subpath.fill); // (what a reader without gradients paints: its middle colour, as strong as it is on the whole)
                 lines.push(`#meta fill:${flat.color}`);
-                if (flat.opacity != null)
-                    lines.push(`#meta fillOpacity:${(subpath.fill.opacity > 0 && flat !== subpath.fill ? Math.max(0.001, flat.opacity) : +flat.opacity).toFixed(3)}`);
+                const strong = flat.opacity == null ? 1 : +(subpath.fill.opacity > 0 && flat !== subpath.fill ? Math.max(0.001, flat.opacity) : +flat.opacity).toFixed(3);
+                if (strong !== 1)
+                    lines.push(`#meta fillOpacity:${strong}`);
                 if (subpath.fill.grad)
                     lines.push(`#meta gradient:${gradText(subpath.fill)}`);
             }
-            if (subpath.stroke)
-                lines.push(`#meta stroke:${subpath.stroke}`);
+            // A FILLED SHAPE THAT SAYS NOTHING OF A LINE HAS NONE (TVF §2.12), so a line that shows in the editor's own colour
+            // says that colour
+            const open = bare ? subpath._exactOut.open : !!ends,
+                filled = !!(subpath.fill && subpath.fill.color) && !open,
+                shows = filled && !lineLeftOut(subpath, open) && lineWidthOf(subpath) > 0;
+            if (subpath.stroke || shows)
+                lines.push(`#meta stroke:${subpath.stroke || STROKE_DEFAULT}`);
             // WHAT THIS SHAPE IS CALLED, in the format's own metadata channel. §2.5 already
             // carries source, fill and stroke this way, so a name and a description are two more
             // of the same kind of thing and need no format change at all. Newlines are the one
@@ -56569,10 +56579,14 @@
                 lines.push(`#meta arrows:${['', 'end', 'both', 'start', 'measure'][LS.arrows]}`);
             // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
             // ends and its corners
-            if (subpath.lineWidth != null)
-                lines.push(`#meta width:${fmtSig(subpath.lineWidth, 8)}px`);
-            else if (LS.w)
+            if (subpath.lineWidth != null) {
+                // (a filled shape's 0 goes without saying, unless more is said of its line: dashes it is to have back)
+                if (subpath.lineWidth > 0 || subpath.stroke || !filled || lineStyleMade(LS) || subpath.strokeOpacity != null)
+                    lines.push(`#meta width:${fmtSig(subpath.lineWidth, 8)}px`);
+            } else if (LS.w)
                 lines.push(`#meta width:${fmtSig(LS.w, 8)}`);
+            else if ((subpath.stroke || shows || !filled) && state.lineWidth !== LINE_WIDTH_DEFAULT) // the page's own pen, which is 2px unless it is said
+                lines.push(`#meta width:${fmtSig(state.lineWidth, 8)}px`);
             if (LS.cap)
                 lines.push(`#meta cap:${LS.cap}`);
             if (LS.join)
@@ -56773,15 +56787,13 @@
             const blocks = [];
             for (let i = 0; i < S; i++) {
                 blocks.push(encodeSubpathAsTVF(tvfSubject(state.subpaths[i]), {
-                    svgName: state.svgName,
+                    svgName: i ? null : state.svgName,
                     sculpted: !!state.subpaths[i].dirty,
-                    subpathIndex: i,
-                    subpathCount: S,
                 }));
             }
-            // `# --- next subpath ---` between blocks: a comment, which the loader skips, so the
-            // document reads back as N shapes rather than as the first one.
-            downloadTextFile(blocks.join('\n\n# --- next subpath ---\n'), `${baseName}.tvf`);
+            // An empty line between blocks, for the eye: each starts with its own header, and that is what a reader goes
+            // by (TVF §2.5). (Until 25 Dec 2026 a comment stood there too, `# --- next subpath ---`.)
+            downloadTextFile(blocks.join('\n'), `${baseName}.tvf`);
 
             $('status').innerHTML = '<span class="name">' + statusText(state.svgName) + '</span> · '
             + '<span style="color:var(--green)">saved ' + S + ' shapes to one .tvf</span>';
@@ -56818,13 +56830,11 @@
             if (!live.length)
                 return null;
             const blocks = live.map((i, n) => encodeSubpathAsTVF(tvfSubject(state.subpaths[i]), {
-                svgName: state.svgName,
+                svgName: n ? null : state.svgName,
                 sculpted: !!state.subpaths[i].dirty,
-                subpathIndex: live.length > 1 ? n : null,
-                subpathCount: live.length > 1 ? live.length : null,
             }));
             return {
-                text: blocks.join('\n\n# --- next subpath ---\n'),
+                text: blocks.join('\n'),
                 count: live.length
             };
         }
@@ -62434,6 +62444,7 @@
                     tvfLineSet(state.subpaths[state.subpaths.length - 1], sp);
                     added++;
                 }
+                fileLinesOnly(state.subpaths.slice(-added), added >= LAZY_MIN_SHAPES, state.subpaths);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (sources[0] || 'tvf');
                 state.lastLoadInfo = {
                     totalElements: state.subpaths.length,
@@ -62510,6 +62521,7 @@
                     tvfMakeExact(state.subpaths[i], sp._ex, sp._readX, sp._readY);
                 tvfLineSet(state.subpaths[i], sp);
             });
+            fileLinesOnly(state.subpaths, state.subpaths.length >= LAZY_MIN_SHAPES); // no line said is no line (THE EDITOR'S OWN OUTLINE)
             console.log('[TVF LOAD] state.subpaths installed:', state.subpaths.length, 'N=', state.N);
             if (typeof syncRung === 'function')
                 syncRung(); // per-shape rungs, not the anchor

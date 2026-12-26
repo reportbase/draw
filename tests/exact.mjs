@@ -11,17 +11,21 @@ import { begin, readFile } from './harness.mjs';
 
 // AN EXACT SHAPE'S FILE HAS NO LEAVES (TVF §2.9, 25 Dec 2026). Until then the leaves were written below the corners, with
 // their check, and files like that are about: this makes one out of today's, with the reader's own leaves, for the checks
-// that they still open as they did. (An open line's row was half of them, tagged chord.)
+// that they still open as they did. (An open line's row was half of them, tagged chord. They said more of each shape as well,
+// that it is a curve and closed, that its fill is whole and that it has no line, which go without saying now.)
 const { parseTvfText } = await (async () => { const c = vm.createContext({ module: { exports: {} } }); vm.runInContext(await readFile(new URL('../tvf-reader.js', import.meta.url), 'utf8'), c); return c.module.exports; })();
 const blocksOf = text => text.split(/^(?=TVF )/m);
+const solid = b => /^#meta fill:/m.test(b) ? +(b.match(/^#meta fillOpacity:(.*)$/m) || [, 1])[1] : '-'; // how solid its fill is: wholly, where it does not say
 const isRow = t => /^-?\d+ -?[\d.]/.test(t);
 const withLeaves = text => blocksOf(text).map(b => {
   if (!b.startsWith('TVF 0 ')) return b;
   const s = parseTvfText(b).subpaths[0], open = /#meta exact:line/.test(b), N = s.leafX.length / (open ? 2 : 1), g = Math.PI * (3 - Math.sqrt(5));
   const V = [s.leafX, s.leafY].map(v => Array.from(v.slice(0, N), a => +a.toPrecision(8)));
   const sums = V.flatMap(v => [v.reduce((a, x) => a + x, 0), v.reduce((a, x, k) => a + x * Math.cos(k * g), 0), v.reduce((a, x, k) => a + x * Math.sin(k * g), 0)]);
-  const [tags, rest = ''] = b.split(/\n\n/, 2);
-  return `${tags.trimEnd().replace(/^TVF 0 /, `TVF ${N} `).replace(/\n#meta leafcount:.*/, open ? '\n#meta ends:chord' : '')}\n#meta leafsum:${N} ${sums.map(v => +v.toPrecision(12)).join(' ')}\n${V.map(v => Math.floor(Math.log2(Math.max(...v.map(Math.abs)))) + ' ' + v.join(' ')).join('\n')}\n\n${rest}`;
+  const [tags, rest = ''] = b.split(/\n\n/, 2), has = k => tags.includes(`\n#meta ${k}:`);
+  const said = tags.trimEnd().replace(/^TVF 0 1 2/, `TVF ${N} 1 2\n#meta type:curve\n#meta closed:${!open}${open ? '\n#meta ends:chord' : ''}`).replace(/\n#meta leafcount:.*/, '')
+    .replace(/\n#meta fill:.*/, m => has('fillOpacity') ? m : m + '\n#meta fillOpacity:1.000') + (has('fill') && !has('stroke') && !has('width') ? '\n#meta width:0px' : '');
+  return `${said}\n#meta leafsum:${N} ${sums.map(v => +v.toPrecision(12)).join(' ')}\n${V.map(v => Math.floor(Math.log2(Math.max(...v.map(Math.abs)))) + ' ' + v.join(' ')).join('\n')}\n\n${rest}`;
 }).join('');
 
 const T = await begin('exact');
@@ -109,7 +113,7 @@ T.current = 'open curves saved';
       return readFile(await dl.path(), 'utf8');
     };
     const drawn = () => sp.evaluate(() => { const b = window.__box; b.select([0, 1, 2, 3]); return JSON.stringify(b.shapes().map(s => s && [s.exact, s.open, s.n, s.curves, s.w, s.h].map(v => typeof v === 'number' ? +v.toFixed(5) : v))); });
-    const blocks = text => text.split(/^(?=TVF )/m).map(b => ({ n: +b.split(' ')[1], ends: (b.match(/#meta ends:(\w+)/) || [])[1], closed: /#meta closed:true/.test(b), rows: b.split('\n').filter(isRow).map(l => l.split(' ').map(Number).join(' ')) }));
+    const blocks = text => text.split(/^(?=TVF )/m).map(b => ({ n: +b.split(' ')[1], ends: (b.match(/#meta ends:(\w+)/) || [])[1], closed: /#meta (closed:true|exact:polygon)/.test(b), rows: b.split('\n').filter(isRow).map(l => l.split(' ').map(Number).join(' ')) }));
     await sp.setInputFiles('#fLoad', { name: 'open.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
       + '<path fill="none" stroke="#000" d="M10 10 L290 40"/><path fill="none" stroke="#000" d="M10 90 L60 50 L110 90 L160 50"/>'
       + '<path fill="none" stroke="#000" d="M200 80 C220 10 260 150 280 80"/><path fill="#48c" d="M40 120 H140 V190 H40 Z"/></svg>') });
@@ -306,7 +310,7 @@ T.current = 'shapes used again';
       + '<svg x="160" width="40" height="40" viewBox="0 0 4 4"><path d="M0 0H4V4H0Z" fill="#ffff00"/></svg><g id="loop"><use href="#loop"/></g><use href="#gone"/><foreignObject width="1" height="1"/>');
     const B = await saved(), box = b => { const v = tag(b, 'corners').split(' ').map(Number), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.max(...Y), Math.max(...X) - Math.min(...X)]; };
     const u = box(B[0])[2] / 10, at = B.map(b => { const [x, y, w] = box(b), o = box(B[0]); return [Math.round((x - o[0]) / u) + 10, Math.round((o[1] - y) / u) + 20, Math.round(w / u)].join(' '); });
-    const said = B.map((b, i) => [at[i], tag(b, 'name'), tag(b, 'fill'), +tag(b, 'fillOpacity') || '-', tag(b, 'stroke')].join(' '));
+    const said = B.map((b, i) => [at[i], tag(b, 'name'), tag(b, 'fill'), solid(b), tag(b, 'stroke')].join(' '));
     const want = ['10 20 10 one #ff0000 1 -', '0 50 10 m #00ff00 0.5 -', '20 50 10 m #0000ff 0.5 -', '100 5 50 - - - #000000', '160 0 40 - #ffff00 1 -'];
     if (said.join('|') !== want.join('|')) throw new Error('the copies: ' + JSON.stringify(said));
     const flip = on => sp.evaluate(on => { const t = document.getElementById('tSvgExact'); t.checked = on; t.dispatchEvent(new Event('change')); }, on);
@@ -347,7 +351,7 @@ T.current = 'clips and masks';
     const tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-';
     // each shape as: its name, left, top, width and height in the file's units, corners, colour, how solid, holes (h) or a line (its width)
     const said = B => B.slice(1).map(b => { const v = tag(b, 'corners').split(' ').map(q => +q * 100 / 0.9), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2), x = Math.min(...X), y = Math.max(...Y);
-      return [tag(b, 'name'), ...[x + 100, 50 - y, Math.max(...X) - x, y - Math.min(...Y)].map(q => Math.round(q)), 'n' + X.length, tag(b, 'fill'), +tag(b, 'fillOpacity') || '-', /^#meta holes?:/m.test(b) ? 'h' : '', tag(b, 'stroke')].join(' '); });
+      return [tag(b, 'name'), ...[x + 100, 50 - y, Math.max(...X) - x, y - Math.min(...Y)].map(q => Math.round(q)), 'n' + X.length, tag(b, 'fill'), solid(b), /^#meta holes?:/m.test(b) ? 'h' : '', tag(b, 'stroke')].join(' '); });
     const expect = async (what, s, want) => { await load(s); const B = await saved(), got = said(B); if (got.join('|') !== want.join('|')) throw new Error(what + ': ' + JSON.stringify(got)); return B; };
     // an explainer's files, each with a clip of the same name, and a thing waiting past the page's edge, which stays whole (first: it asks before replacing a drawing)
     const beats = await cp.evaluate(async () => { const f = (x, more) => ({ name: x + '.svg', text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="c"><path d="M${x} 0H${x + 40}V100H${x}Z"/></clipPath><path id="q" d="M0 0H100V100H0Z" clip-path="url(#c)"/>${more}</svg>` });
@@ -471,6 +475,51 @@ T.current = 'the editor\'s own outline';
   await gp.close();
 }
 
+/* A .tvf SAYS EACH THING ONCE (25 Dec 2026, Tom: "tighten the TVF format next"; papers/tvf.md §2.9 and §2.12). A shape's text is what
+   a reader would not take without being told, so a filled square is its colour and its corners, and has no line because none is
+   said. It opens with none, added or pasted too; a black one, which could not be seen, is still marked on the page and not in the
+   file. A line that shows in the editor's own colour, or at the page's own width, says so, and comes back as it was. */
+T.current = 'a .tvf says each thing once';
+{
+  const op = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  op.on('pageerror', e => failures.push(`[a .tvf says each thing once] ${e.message}`));
+  await op.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await op.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await op.waitForFunction(() => window.__lab && window.__box, null, { timeout: 60000 });
+    const get = async id => { const [dl] = await Promise.all([op.waitForEvent('download', { timeout: 30000 }), op.evaluate(i => document.getElementById(i).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*/, '#meta source:a'));
+    const open = async text => { await op.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await op.waitForTimeout(700); };
+    const widths = from => op.evaluate(f => window.__lab.state.subpaths.slice(f).map(s => s.lineWidth == null ? '-' : s.lineWidth).join(' '), from || 0);
+    await op.setInputFiles('#fLoad', { name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H40V40H10Z" fill="#cc0000"/><path d="M60 10H90V40H60Z"/>'
+      + '<path d="M10 60H40V90H10Z" fill="#00cc00" fill-opacity=".5" stroke="#0000cc" stroke-width="3"/><path d="M60 60L90 90" fill="none" stroke="#cc00cc" stroke-width="2" stroke-linecap="round"/></svg>') });
+    await op.waitForTimeout(900);
+    const now = await save(), said = blocksOf(now).map(b => [...b.matchAll(/^#(?:meta (\w+):)?.*$/gm)].map(m => m[1] || m[0]).join(' '));
+    const want = ['source fill exact corners', 'fill exact corners', 'fill fillOpacity stroke exact corners width cap join', 'stroke exact corners width join'];
+    if (said.join('|') !== want.join('|')) throw new Error('the four say: ' + JSON.stringify(said));
+    for (const [what, text, lines] of [['as it is written', now, '0 - - -'], ['as it was written before, a width of 0 said of both squares', withLeaves(now), '0 0 - -']]) {
+      await open(text);
+      if (await widths() !== lines) throw new Error(`${what}, its shapes open with lines of ${await widths()}`);
+      if (await save() !== now) throw new Error(`${what}, opened and saved again, the file changed`);
+    }
+    await op.evaluate(t => window.__lab.pasteTvfShapes(t), now);
+    if (await widths(4) !== '0 - - -') throw new Error('pasted, they have lines of ' + await widths(4));
+    // lines nobody gave a colour or a width, on a page whose pen is 5: a dashed square, one with its line's width set, an unfilled one, an open line
+    await open(now);
+    const lines = async pen => { const s = await get('bExportSvg'); return [...s.matchAll(/<path [^>]*>/g)].map(m => (/ stroke="[^"]*"/.exec(m[0]) || [''])[0] + (/ stroke-width="[^"]*"/.exec(m[0]) || [''])[0] + (/ stroke-dasharray/.exec(m[0]) || [''])[0]).join('|'); };
+    await op.evaluate(() => { const S = window.__lab.state, [a, b, c, d] = S.subpaths; S.lineWidth = 5; a.lineWidth = null; a.lineStyle = { dash: 'dash' }; b.lineWidth = 3; c.fill = c.stroke = d.stroke = c.lineStyle = d.lineStyle = null; });
+    const was = await lines(), text = await save();
+    await op.evaluate(() => { window.__lab.state.lineWidth = 2; });
+    await open(text);
+    if (await lines() !== was || !/^ stroke="#d4a052" stroke-width="5" stroke-dasharray\| stroke="#d4a052" stroke-width="3"\| stroke="#d4a052" stroke-width="5"\| stroke="#d4a052" stroke-width="5"$/.test(was)) throw new Error('the editor\'s own lines: ' + was + ' came back as ' + await lines());
+  } catch (e){
+    failures.push(`[a .tvf says each thing once] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a .tvf says each thing once, and no line said is no line`);
+  await op.close();
+}
+
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
    is still there, and the drawing wears it. A colour that is not one is left out. So is its line, whichever way it is held: its
@@ -494,8 +543,9 @@ T.current = 'names and colours';
     await sp.setInputFiles('#fLoadTvf', { name: 'named.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await sp.waitForTimeout(800);
     const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bSaveTvf').click())]);
-    const back = (await readFile(await dl.path(), 'utf8')).split(/^(?=TVF )/m), of = re => back.map(b => (b.match(re) || []).join('')), got = of(/#meta (fill|fillOpacity|stroke|name|note):.*\n/g), line = of(/#meta (dash|dashoffset|width|cap|join|strokeOpacity):.*\n/g);
-    if (JSON.stringify(got) !== JSON.stringify([...says, ''])) throw new Error('opened and saved again: ' + JSON.stringify(got));
+    const back = (await readFile(await dl.path(), 'utf8')).split(/^(?=TVF )/m), of = re => back.map(b => (b.match(re) || []).join('')), got = of(/#meta (fill|fillOpacity|stroke|name|note):.*\n/g), now = [says[0].replace('0.500', '0.5'), says[1].replace('#meta fillOpacity:1.000\n', '#meta stroke:#d4a052\n'), says[2]], line = of(/#meta (dash|dashoffset|width|cap|join|strokeOpacity):.*\n/g);
+    // (the same, but a whole fill goes without saying, and a filled shape's line says the colour it is seen in: TVF §2.12)
+    if (JSON.stringify(got) !== JSON.stringify([...now, ''])) throw new Error('opened and saved again: ' + JSON.stringify(got));
     if (JSON.stringify(line) !== JSON.stringify([...pens, '']) || !back[1].startsWith('TVF 16 ')) throw new Error('their lines, opened and saved again: ' + JSON.stringify(line));
     const [ex] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bExportSvg').click())]);
     const svg = await readFile(await ex.path(), 'utf8');
@@ -776,7 +826,7 @@ T.current = 'exact shapes';
       const A = box(pts.flat()), B = box(leaves.flat()), k = (A[0][1] - A[0][0]) / (B[0][1] - B[0][0]), size = A[0][1] - A[0][0];
       const put = leaves.map(L => L.map(p => [0, 1].map(d => A[d][0] + (p[d] - B[d][0]) * k)));
       return put.map((L, i) => Math.max(...L.map(p => Math.min(...pts[i].map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))))) / size);
-    }, [[...(await svgText()).matchAll(/<path [^>]*?\bd="([^"]+)"/g)].map(m => m[1]), parseTvfText(savedText.replace(/leafcount:\d+/g, 'leafcount:96')).subpaths.map(s => Array.from(s.leafX, (x, i) => [x, s.leafY[i]]))]);
+    }, [[...(await svgText()).matchAll(/<path [^>]*?\bd="([^"]+)"/g)].map(m => m[1]), parseTvfText(savedText.replace(/^TVF 0 1 2$/gm, '$&\n#meta leafcount:96')).subpaths.map(s => Array.from(s.leafX, (x, i) => [x, s.leafY[i]]))]);
     if (farOff.length !== 6 || !farOff.every(v => v < 4e-3)) throw new Error('the leaves made from the corners are off the shapes: ' + farOff.map(v => v && v.toFixed(5)));
     // …and so is one saved until 25 Dec 2026, which had its leaves as well
     const tvfText = withLeaves(savedText);

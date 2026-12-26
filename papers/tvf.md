@@ -371,6 +371,9 @@ the single-document parse.
 Application-specific conventions (medical, geospatial) are not yet
 standardized.
 
+`source` may stand on a file's first document alone, and is then the source of those after
+it too, up to one that says another. A file that is split keeps it only on the first.
+
 ### 2.7 What the format does not include
 
 No binary mode (compression is a transport concern — gzip/zstd the text). No
@@ -654,8 +657,8 @@ A curve document's leaves hold a smooth closed curve. A shape that is drawn
 rather than sculpted, with sharp corners, straight edges, chosen cubics and
 holes, is not smooth: the kernel rounds a corner and rings beside it (the
 Gibbs constant of §9). Such a shape is held by its **structure**, its corners
-and edges as drawn, in `#meta` tags (§2.1). Structure is defined for curve
-documents only (`type:curve`), one shape per document.
+and edges as drawn, in `#meta` tags (§2.1). Structure is defined for curves
+only, one shape per document.
 
 **Structure alone.** A document with structure is `TVF 0 1 2`: its header says
 there are no leaves, its tags give the shape, and no rows follow. This is a
@@ -663,9 +666,6 @@ square with one corner rounded, complete:
 
 ```
 TVF 0 1 2
-#meta type:curve
-#meta closed:true
-#meta leafcount:256
 #meta exact:polygon
 #meta corners:0 0 1 0 1 1 0 1
 #meta radii:0 0 0.25 0
@@ -683,6 +683,28 @@ The drawing tool's reader follows each curve or arc in 32 straight steps, so on 
 quarter circle its leaves are within a three-thousandth of the radius. At a
 corner they do what leaves do, and round it. A document whose header says 0 and
 whose tags give no shape is refused.
+
+**What goes without saying.** Each document stands alone (§2.5), so it says everything about its shape that a
+reader would not take without being told, and since 25 December 2026 the drawing tool says no more than that. These may
+be left out, and mean the same left out:
+
+| Left out | What a reader takes |
+|---|---|
+| `type` | `curve`: a document with a header of 0 is nothing else |
+| `closed` | closed, or open where `exact` says `line` |
+| `leafcount` | 256 |
+| `fillOpacity` | 1 |
+| `width`, where there is a line | `2px` |
+| `cap`, `join`, `strokeOpacity` | round, round, 1 |
+| everything of a line | no line, on a filled shape (§2.12) |
+
+- **What it saves.** 52 drawings of 6,826 shapes (flags, plots, maps) went from 4,729 KB to 3,785, a fifth less, and compressed
+  from 985 to 941. The plainer the shapes the more: a flag of 126 shapes went from 40 KB to 21. What is left is
+  the shapes: 82% of it is the numbers of their corners, curves and holes.
+- **What it costs.** Readers from before took the same things without being told, and read the same shapes and colours from these files.
+  A drawing tool from before marks the filled ones with a line of its own on the page, as it did any that said nothing of theirs.
+  The tool also stopped writing which of how many a shape was (`subpath`), and a comment between
+  documents. No reader went by either.
 
 **Structure beside leaves.** Until 25 December 2026 a writer wrote the leaves as
 well, as rows under the tags, for readers that knew no structure. Such a
@@ -723,7 +745,7 @@ shape was saved as leaves.
 | `holecurves` | Curve edges per hole, in the form of `curves`, a vertical bar between holes. |
 | `dash`, `arrows` | Line style: `dash`, `dot`, or lengths, dash and gap by turns, in widths of the line (`3 1.5`), measured along it from its start, a closed one's first corner, and gone through again to its end; `end`, `start` or `both`. |
 | `dashoffset` | How far into its dashes the line starts, in widths of the line. |
-| `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`); its strength, 0 to 1. |
+| `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
 | `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
@@ -1070,7 +1092,18 @@ read back, the curve e²ᵘ is held to 20 dB wrapped, 63 mirrored and 155 by the
 
 A curve document may say the colour of its line, `stroke` (the rest of the line is in §2.9's
 table), and what fills it: `fill`, a colour, and `fillOpacity`, 0 to 1
-(1 without it). Since 25 December 2026 it may say how the colour changes across the
+(1 without it).
+
+**When nothing is said of a line.** Until 25 December 2026 this was left open, and the drawing tool drew a line of its own there.
+- **A filled shape has none.** A writer need not say so, and one that means a line to be seen says its `stroke`.
+- **An unfilled shape has one, in a colour of the reader's own.** There would be nothing to see of it otherwise. So has an open line,
+  filled or not.
+- **A filled shape that says something of a line but not its colour** (its `width`, its dashes) has that line, in a colour of the
+  reader's own. The tool wrote such files until then. A `width` of 0 is no line, whatever else is said.
+- **A tool people draw with may still mark a shape that could not be seen**, a black one on a dark page say, as long as it does not write that
+  mark into the file as a line.
+
+**A gradient.** Since 25 December 2026 a document may say how the colour changes across the
 shape, in one line beside them:
 
 ```
