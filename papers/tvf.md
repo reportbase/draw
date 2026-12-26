@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, a fourth time: an open line is saved by its corners and its pushed leaves too (§2.9, "Leaves pushed"). Its leaves run out along it and back, so a leaf is moved together with the one that lies on it. It was saved as all its leaves, about fourteen times as long. A reader from the third revision passes a line's `push` over and shows the line as it was before.*
+
 *Revised 26 December 2026, a third time: a drawn shape whose leaves were pushed or pulled is saved as its corners and those leaves alone (§2.9, `push`, "Leaves pushed"). It was saved as all its leaves, about fifteen times as long, and its corners were lost. §1.2 now says what the leaves are for in a drawing, which it had left out. It is optional, a reader from before shows the shape as it was before the push, and a file without it means what it did.*
 
 *Revised 26 December 2026, again: a line may be drawn with a gradient (§2.12, `strokeGradient`), and a scene's still and a morph's keys may have one (§2.10). It is optional, the line's colour stands for it in a reader that does not know it, and a file without it means what it did.*
@@ -754,17 +756,21 @@ TVF 0 1 2
   first leaf, from 0, then how far each leaf from that one on was moved, x and y by
   turns, and it goes round past the last leaf to the first. A leaf that was not moved may stand in a
   run as `0 0`. `leafcount` says how many leaves the numbers count.
+- **An open line.** Its leaves go out along it and back (above), so leaf N − 1 − k lies on leaf k, and a push moves
+  the two together. The drawing tool writes the way out alone, leaves 0 to N/2 − 1. Pushed, a line is still one line,
+  with its ends, its dashes and its arrowheads.
 - **What a reader makes of it.** The leaves are worked out from the structure as above,
   and each push is added to its leaf. A reader that draws leaves draws those. The drawing tool draws the
   structure itself wherever two leaves side by side were not moved, corners sharp and
   arcs round, and a smooth curve through the leaves where they were.
-- **What it leaves out.** Closed shapes without holes only. A run that is not one (an even count of
+- **What it leaves out.** Shapes with holes. A run that is not one (an even count of
   numbers, a first leaf that is no whole number, a word) is passed over. A corner among
   leaves that were moved is as sharp as they make it.
 - **What it saves.** 337 shapes, the largest of each of as many public icons and flags, were pushed in one place, about 1 leaf in 17
   moved. The median file is 418 bytes before the push and 806 after it. Saved as
   all its leaves, which is how it was done until this, it was 6,070. Compressed they are 239, 375 and 2,435. Saved and opened, each looks the
-  same.
+  same. Of the same icons 264 have an open line of some length. Pushed in one place, which on a line so short is about 2 leaves in 5, the
+  median file is 332 bytes before, 1,330 after, and 4,590 as all its leaves; compressed 224, 494 and 1,404.
 - **What it costs.** A reader that knows structure and not this tag shows the shape as it was before the
   push. And a shape pushed all over is about as long as its leaves, as it was.
 - **It can be taken off.** The structure is as it was drawn, so without the tag the
@@ -793,7 +799,7 @@ shape was saved as leaves.
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
-| `push` | With no rows, closed and without holes: `k dx dy dx dy …, k dx dy …`, how far leaf k and those after it were moved off their places ("Leaves pushed", above). |
+| `push` | With no rows and without holes: `k dx dy dx dy …, k dx dy …`, how far leaf k and those after it were moved off their places, and on an open line the leaves that lie on them ("Leaves pushed", above). |
 | `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
 
 **How fine the numbers are.** A reader takes any decimals. Since 26 December 2026 the drawing tool writes 6 of them for an outline a

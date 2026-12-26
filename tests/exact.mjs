@@ -1215,7 +1215,9 @@ T.current = 'exact shapes';
 /* PUSHED LEAVES (26 Dec 2026, Tom: "build saving only the pushed leaves"). A closed exact shape turned into leaves looks
    the same, its corners sharp, and saves the same. With some leaves pushed its file is its corners and those leaves alone,
    and opens as it was saved: from the file, from the autosave, and after it was moved. The push comes off again, and made
-   exact, the shape has its own corners and round corner back where it was not pushed. A line is saved with all its leaves. */
+   exact, the shape has its own corners and round corner back where it was not pushed. A line does the same, and stays a
+   line: its leaves run out along it and back, and the two on one place go together (A LINE'S LEAVES, the same day, Tom:
+   "Work on strokes next"). */
 T.current = 'pushed leaves';
 {
   const lp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -1283,10 +1285,45 @@ T.current = 'pushed leaves';
     const exact = await save(), has = tag(exact, 'corners').split(' '), was = tag(moved, 'corners').split(' ');
     for (let k = 0; k < 4; k++) if (!has.some((x, i) => i % 2 === 0 && x === was[2 * k] && has[i + 1] === was[2 * k + 1])) throw new Error('made exact it lost its corner ' + k + ': ' + has);
     if (tag(exact, 'push') || has.length > 24 || !tag(exact, 'radii').split(' ').includes('0.15')) throw new Error('made exact: ' + exact);
-    // a line's leaves are saved, all of them
-    await open('TVF 0 1 2\n#meta exact:line\n#meta corners:-0.5 0 0.5 0.2\n#meta stroke:#cc3322\n');
+    // a line with a corner, dashes and an arrowhead: as leaves it looks the same and saves the same
+    await open('TVF 0 1 2\n#meta stroke:#cc3322\n#meta exact:line\n#meta corners:-0.9 -0.3 0.5 -0.3 0.8 0.3\n#meta dash:dash\n#meta arrows:end\n#meta width:0.03\n');
+    const line = await save();
+    await seen();
+    await all(); await press('bt-mode');
+    if (await mode() !== 'leaves') throw new Error('the line did not turn into leaves');
+    await seen();
+    if (await changed() > 12) throw new Error('a line turned into leaves looks different: ' + await changed() + ' pixels');
+    if ((await save()).replace(/#meta leafcount:.*\n/, '') !== line) throw new Error('a line nobody pushed is not saved as itself: ' + await save());
+    // without its dashes, its middle pulled down: none of it is left where it was
+    await open(line.replace(/#meta dash:.*\n/, '')); await press('bt-mode');
+    const red = (x, y) => lp.evaluate(async ([x, y]) => { const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const r = document.querySelector('#cv').getBoundingClientRect(), q = window.__box.toPx(x, y), k = im.width / r.width, d = g.getImageData(Math.round((q.x - r.left) * k), Math.round((q.y - r.top) * k), 1, 1).data; return d[0] > 120 && d[2] < 90; }, [x, y]);
+    const [c, d] = await lp.evaluate(() => [window.__box.toPx(-0.4, -0.3), window.__box.toPx(-0.4, -0.4)]);
+    await lp.mouse.move(c.x, c.y); await lp.mouse.down(); await lp.mouse.move(d.x, d.y, { steps: 5 }); await lp.mouse.up();
+    await lp.waitForTimeout(400);
+    const bent = await save(), M = +(tag(bent, 'leafcount') || 256);
+    await seen();
+    await lp.keyboard.press('Escape'); await lp.waitForTimeout(300); // (its leaves' dots off it)
+    if (await red(-0.4, -0.3) || !await red(-0.4, -0.4) || !await red(0.3, -0.3)) throw new Error('a line that was pulled is not one line where it was pulled to');
+    await all();
+    if (bent.split('\n').some(isRow) || tag(bent, 'exact') !== 'line' || tag(bent, 'corners') !== tag(line, 'corners') || tag(bent, 'arrows') !== 'end' || !tag(bent, 'push')) throw new Error('a pushed line is saved as ' + bent.slice(0, 300));
+    const L = parseTvfText(bent).subpaths[0];
+    if (L.leafX.length !== M || Array.from(L.leafX).some((x, k) => x !== L.leafX[M - 1 - k] || L.leafY[k] !== L.leafY[M - 1 - k]) || Math.abs(Math.min(...Array.from(L.leafY)) + 0.4) > 0.01) throw new Error('read, a pushed line does not run out and back where it was pulled to');
+    await open(bent);
+    if (await mode() !== 'leaves' || await save() !== bent) throw new Error('a pushed line opened and saved again is another file: ' + await save());
+    await seen();
+    if (await changed() > 12) throw new Error('opened, a pushed line looks different: ' + await changed() + ' pixels');
+    // exact, it is a line still, with its corner and its ends
+    await all(); await press('bt-mode'); await seen();
+    if (await changed(240)) throw new Error('turned exact a pushed line looks different: ' + await changed(240) + ' pixels');
+    const again = await save(), ends = tag(again, 'corners').split(' ');
+    if (tag(again, 'exact') !== 'line' || tag(again, 'push') || !tag(again, 'corners').startsWith('-0.9 -0.3') || !tag(again, 'corners').endsWith(' 0.5 -0.3 0.8 0.3') || ends.length > 20) throw new Error('made exact a pushed line is ' + again);
+    // and a line that a file gives by its leaves alone turns exact as a line too
+    await open('TVF 32 1 2\n#meta type:curve\n#meta closed:false\n#meta ends:chord\n#meta stroke:#cc3322\n' + [i => -0.8 + 1.6 * i, i => 0.2 * Math.sin(3 * i)].map(f => '0 ' + Array.from({ length: 32 }, (_, k) => f(Math.sin((2 * k + 1) * Math.PI / 128) ** 2).toFixed(6)).join(' ')).join('\n') + '\n');
+    if (await mode() !== 'leaves') throw new Error('a row of leaves did not open as leaves');
     await press('bt-mode');
-    if (!(await save()).split('\n').some(isRow)) throw new Error('a line made leaves was saved without them');
+    const held = await save(), at = (tag(held, 'corners') || '').split(' ').map(Number);
+    if (tag(held, 'exact') !== 'line' || Math.hypot(at[0] + 0.8, at[1]) > 0.001 || Math.hypot(at.at(-2) - 0.8, at.at(-1) - 0.2 * Math.sin(3)) > 0.001 || at.length > 12) throw new Error('a line of leaves alone made exact: ' + held);
   } catch (e) {
     failures.push(`[pushed leaves] ${e.message.split('\n')[0]}`);
   }
