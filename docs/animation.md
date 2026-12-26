@@ -615,6 +615,36 @@ Not done: the reader for crowded or odd files (`svg-import.js`) still shuts them
 
 Tests: "a line left open round what is filled" in `tests/exact.mjs`.
 
+## Pushed leaves
+
+26 Dec 2026 (Tom: "the advantage of tvf is the leaves, it allows for a push pull editing workflow. you missed that in your earlier assessment. but
+leaves are heavy as indicated."; then "yes, build saving only the pushed leaves next"). A drawn shape turned into leaves lost its corners there and then, and was saved as
+all its leaves, 6,070 bytes in the median for 418. Now it stays as it was drawn until it is pushed, and then only where it was. The file is its corners and
+the leaves that moved (`papers/tvf.md` §2.9, "Leaves pushed"), 806 bytes for the same shapes pushed in one place.
+
+**What it is** (PUSHED LEAVES in `draw.html`). A closed shape without holes that is made leaves keeps what it was as `sp.base`: its corners, radii, smooth corners
+and curves, never written to, and replaced when the shape is moved. Nothing keeps a list of pushes, so no tool has to know of them. `pushOf(sp)` finds them, by holding each leaf against its
+place on the base (`basePlaces`). A leaf counts as moved when it is off by half the last decimal its file would have.
+
+- **Whoever writes `sp.leafX` anew has to say what becomes of the base.** Moved, turned or sized: carry it along (`xformMotionStructs` does). As many leaves
+  as before or fewer or more: `leavesAtCount(sp, n)`. A new outline altogether: `sp.base = null`. A copy takes it as it is. A base left behind makes every leaf look pushed, which is no harm but a long file.
+- **How it is drawn** (`leafOutline`, `pushedLine`). Between two leaves that were not moved, the shape itself; elsewhere a smooth curve through the leaves. So a corner is
+  sharp until it is pushed, and one that was pushed is as sharp as its leaves are close.
+- **How it is written out** (`pushedRecord`, `pushedShape`). The saved SVG, a scene link, a scene's stills and the player get it as an exact shape: its own corners, radii and curves where it
+  was not pushed, and a few fitted curves where it was.
+- **Back to exact** does the same for good. The shape's own corners can be dragged again and so can the new ones, and the push is part of the outline: only undo has it as leaves again.
+  Nothing pushed, it is the shape it was, to the last digit.
+- **Unpush**, the last tile of the selection's, puts every leaf back in its place. The brush that restores goes to those places too.
+- **An uneven stretch** makes a rounded corner's arc an oval, which a radius does not say, so the base then has it as a curve (`spelt`).
+- **The autosave** has the shape as `held`, as an exact one, and the pushes as `pl`.
+
+Opening, saving and exporting a drawing of 1,500 shapes made leaves takes less time than it did (its file is 0.6 MB, and was 9.2). Drawing it takes as long.
+
+Not done: a line is leaves and nothing else once it is made leaves, and is saved so. A shape with holes is still not made leaves at all (they are one ring). A morph of a pushed shape goes by its leaves, as it did. And
+a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
+
+Tests: "pushed leaves" in `tests/exact.mjs`; what a reader makes of the tag in `tests/unit.mjs`.
+
 ## Clips and masks
 
 25 Dec 2026 (Tom: "yes", to working on them next). A file can hide part of what it draws: a clip shows only what is inside a

@@ -526,7 +526,7 @@ try {
       await pp.waitForTimeout(500);
       const row = await pp.evaluate(() => { const t = [...document.querySelectorAll('.add-strip > .controls.on .sel-btn')].map(b => b.getBoundingClientRect());
         return [window.__strip.mode, t.length, t.every(r => r.width > 0 && r.left >= 0 && r.right <= innerWidth), t.every((r, i) => !i || r.left >= t[i - 1].right)].join(); });
-      if (row !== 'select,7,true,true') throw new Error("a phone's selection tiles: " + row);
+      if (row !== 'select,8,true,true') throw new Error("a phone's selection tiles: " + row);
     } finally {
       await pc.close();
     }
@@ -605,7 +605,7 @@ try {
       const r2 = await act(async () => { await sp.mouse.move(mx - 150, my); await sp.mouse.down(); await sp.mouse.move(mx - 120, my, { steps: 5 }); await sp.mouse.up(); });
       const r3 = await act(() => sp.mouse.click(mx + 150, my));
       if ([r0, r1, r2, r3].join(' ') !== 'false,true,true true,false,false true,false,false false,true,true') throw new Error('the rows and a click on a shape: ' + [r0, r1, r2, r3].join(' '));
-      if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,visible,7' || other !== shown || gone !== none)
+      if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,visible,8' || other !== shown || gone !== none)
         throw new Error('the Selection button: ' + JSON.stringify({ none, picked, shown, other, gone }));
     } finally {
       await sp.close();
@@ -1170,7 +1170,7 @@ T.current = 'the selection\'s options in the strip';
     const st = await sp.evaluate(() => ({ mode: window.__strip.mode, slider: !!document.querySelector('.sel-slider'),
       tiles: [...document.querySelectorAll('.add-strip > .controls[data-mode="select"] .sel-btn')].map(t => (t.disabled ? '-' : '+') + t.dataset.name),
       under: !!window.__box.track() }));
-    if (st.mode !== 'select' || st.slider || st.tiles.length !== 7 || st.tiles.some(t => /bt-mode/.test(t)) || !st.tiles.includes('-bt-union') || !st.under)
+    if (st.mode !== 'select' || st.slider || st.tiles.length !== 8 || st.tiles.some(t => /bt-mode/.test(t)) || !st.tiles.includes('-bt-union') || !st.tiles.includes('-bt-unpush') || !st.under)
       throw new Error('a circle selected, the strip says ' + JSON.stringify(st));
     // the track under the box: dragged end to end it writes to the shape, and one undo puts it back
     const tr = await sp.evaluate(() => window.__box.track()), cv = await sp.locator('#cv').boundingBox();
