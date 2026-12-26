@@ -805,7 +805,10 @@
             if (!sp)
                 return;
             if (run.exact) { // MORPHS THAT KEEP THEIR CORNERS
-                morphWriteExact(run, sp, morphPoseExact(run, morphLive.t));
+                const still = run.leaves && !morphLive.play && !state.exportMode, // PUSHES THAT MOVE OVER TIME: at rest, its leaves to pull
+                    P = morphPoseExact(run, morphLive.t, false, still);
+                if (!still || !morphWriteLeaves(run, sp, P))
+                    morphWriteExact(run, sp, P);
                 if (run.cols)
                     sp.fill = morphFillAt(run, morphLive.t, run.pose); // COLOUR THAT MORPHS, and GRADIENTS THAT MORPH
                 run._fill = sp.fill;
@@ -866,8 +869,7 @@
         // reshaping stays. An effect on the detail cannot be carried back, so a morph with one is left
         // as it is (and says so), and so is an edit that changes an exact shape's corner count.
         function morphNoteWritten(run, sp) {
-            const X = run.exact ? sp._lazy && sp._lazy.x : sp.leafX,
-                Y = run.exact ? sp._lazy && sp._lazy.y : sp.leafY;
+            const { x: X, y: Y } = sp._lazy || { x: sp.leafX, y: sp.leafY };
             if (!X)
                 return;
             if (!run._wx || run._wx.length !== X.length) {
@@ -888,8 +890,9 @@
                     const sp = morphTargetOf(run);
                     if (!sp || !run._wx)
                         continue;
-                    const X = run.exact ? sp._lazy && sp._lazy.x : sp.leafX,
-                        Y = run.exact ? sp._lazy && sp._lazy.y : sp.leafY;
+                    if (run.exact && !sp._lazy && !run.push && sp.base && !sp.base.m && !(pushOf(sp) || { n: 1 }).n)
+                        continue; // (asked for its leaves, and nothing done with them)
+                    const { x: X, y: Y } = sp._lazy || { x: sp.leafX, y: sp.leafY };
                     if (!X)
                         continue;
                     let moved = X.length !== run._wx.length;
@@ -975,8 +978,15 @@
             const t = morphLive.t,
                 back = morphUndoCarry(run, t),
                 K = run.keys.length;
-            let key;
-            if (run.exact) {
+            let key,
+                pushed = null;
+            if (run.exact && (run.push || !sp._lazy)) { // PUSHES THAT MOVE OVER TIME
+                pushed = morphPushEdit(run, sp);
+                if (typeof pushed === 'string')
+                    return pushed;
+                exactCarry(pushed.was, back);
+                key = exactCarry(pushed.now, back);
+            } else if (run.exact) {
                 // HOLES THAT MORPH: the holes drawn, as they are on the shape now, and as they were written
                 const W = run.pose,
                     was = (W && W.h || []).filter(h => h.o > HOLE_SEEN),
@@ -1020,7 +1030,9 @@
                 // what it was plus what was done to it (the track's step can leave the pose a hair off the
                 // key's own time, and a pose a hair into the blend is not quite the key).
                 const old = run.keys[at];
-                if (run.exact) {
+                if (pushed)
+                    key = morphPushAdd(old, pushed.was, pushed.now);
+                else if (run.exact) {
                     const W = run.pose; // what was written: corners and handles
                     if (W && W.x.length === old.x.length) {
                         const and = (old, key, W) => { // a key, or a hole of one, and what was done to it
@@ -1089,12 +1101,7 @@
                 at = pos;
                 made = true;
             }
-            if (run.exact)
-                run.curved = morphExactCurved(run.keys);
-            run._centres = null;
-            run.spec = null;
-            run.freq = null;
-            run._smooth = null;
+            morphKeysNew(run);
             run._keyEpoch = (run._keyEpoch || 0) + 1;
             return made ? 'your edit is a new key ' + (at + 1) + ' of ' + run.keys.length + ', where you stand; the other keys keep their times'
                 : (K === 1 ? 'your edit is the still\'s shape now' : 'your edit is key ' + (at + 1) + ' now');
@@ -1233,6 +1240,9 @@
                 // Freeze: the live shapes stay exactly where they are and stop being live. Their
                 // keys go with the runs, which is the whole point of this reading.
                 const n = morphRuns.length;
+                for (const run of morphRuns)
+                    if (run.leaves && morphTargetOf(run)) // (its leaves are counted for the morph: PUSHES THAT MOVE OVER TIME)
+                        morphLeavesTurn(run, false);
                 morphRunPathsRelease(morphRuns.slice()); // EACH MORPH ITS OWN PATH
                 morphPathRelease(true); // MOTION ALONG A PATH: the path back where it was
                 morphAbandon();
@@ -1536,6 +1546,8 @@
             return {
                 keys,
                 exact: o.exact, // MORPHS THAT KEEP THEIR CORNERS
+                push: null, // PUSHES THAT MOVE OVER TIME
+                leaves: 0,
                 open: o.open, // DRAWING A LINE ON: a line
                 curved: o.exact ? morphExactCurved(keys) : null,
                 cols: morphColsOf(fills.map(fillFlat), !!grads), // COLOUR THAT MORPHS
@@ -1857,7 +1869,7 @@
                 corners = state.morphCorners !== false;
             // a piece as the pairing reads it
             const kindOf = sp => corners && morphKindOf(sp) || (sp && sp.leafX && sp.leafX.length >= 3 ? 'shape' : null), // LINES THAT MATCH
-                P = D.map(d => d.filter(kindOf).map(sp => {
+                P = D.map(d => d.map(sp => corners && !(lag > 0) && !state.morphFx ? morphAsDrawn(sp) : sp).filter(kindOf).map(sp => { // (a pushed shape as it is drawn: PUSHES THAT MOVE OVER TIME)
                     const lz = sp._lazy,
                         line = lineWidthOf(sp) > 0,
                         full = sp.fill && !sp.fill.grad && !(sp.fill.opacity < 1) && !line;
@@ -1884,8 +1896,9 @@
                 tracks = morphPiecesPair(P);
             const runs = tracks.map(T => {
                 const on = T.j.map((_, k) => k).filter(k => T.j[k] >= 0),
-                    src = on.map(k => P[k][T.j[k]].sp),
-                    exact = corners && src.every(sp => sp._lazy && sp._lazy.exact),
+                    pieces = on.map(k => P[k][T.j[k]].sp),
+                    exact = corners && pieces.every(sp => sp._lazy && sp._lazy.exact),
+                    src = exact ? pieces : pieces.map(sp => sp.drawn || sp),
                     lines = exact && src.some(sp => sp._lazy.open) ? morphLineKeys(src, align) : null,
                     open = !!lines && lines.open,
                     made = lines ? lines.keys : exact ? morphExactKeys(src, true, align) : morphLeafKeys(src, true, align),
@@ -1958,16 +1971,24 @@
                 real = sel.filter(i => !shut(i));
             if (!real.length)
                 return null;
+            // PUSHES THAT MOVE OVER TIME: a pushed shape beside exact ones is exact too. When they are all one shape, each key is
+            // that shape and what was pushed; when not, it is matched as it is drawn. (An effect and a lag act on leaves, so with
+            // either asked for it goes by them, as it did.)
+            const lagged = Math.max(0, Math.min(MORPH_LAG_MAX, o.lag !== undefined ? +o.lag : (+state.morphLag || 0))) > 0,
+                drawn = new Map(state.morphCorners === false || lagged || state.morphFx ? [] : real.map(i => [i, morphAsDrawn(state.subpaths[i])])),
+                asPushed = [...drawn].some(([i, sp]) => sp !== state.subpaths[i]) && [...drawn.values()].every(sp => sp && sp._lazy && sp._lazy.exact),
+                shapeAt = i => asPushed && drawn.get(i) || state.subpaths[i],
+                one = asPushed ? morphPushedKeys(real.map(i => state.subpaths[i])) : null;
             const openMode = state.morphCorners !== false && real.every(i => {
-                const sp = state.subpaths[i];
+                const sp = shapeAt(i);
                 return sp && sp._lazy && sp._lazy.exact && sp._lazy.open && sp._lazy.x.length >= 2
-                    && sp._lazy.x.length === state.subpaths[real[0]]._lazy.x.length;
+                    && sp._lazy.x.length === shapeAt(real[0])._lazy.x.length;
             });
             // LINES THAT MATCH: lines of different corners, or a line and an outline nothing fills
-            const kinds = !openMode && state.morphCorners !== false && real.some(i => state.subpaths[i] && state.subpaths[i]._lazy && state.subpaths[i]._lazy.open) ? real.map(i => morphKindOf(state.subpaths[i])) : [],
+            const kinds = !openMode && state.morphCorners !== false && real.some(i => shapeAt(i) && shapeAt(i)._lazy && shapeAt(i)._lazy.open) ? real.map(i => morphKindOf(shapeAt(i))) : [],
                 lineMode = kinds.length > 0 && kinds.every((a, k) => a && kinds.every(b => b && morphOneKind(a, b)));
-            const exactMode = openMode || lineMode || (state.morphCorners !== false && real.every(i => {
-                const sp = state.subpaths[i];
+            const exactMode = !!one || openMode || lineMode || (state.morphCorners !== false && real.every(i => {
+                const sp = shapeAt(i);
                 return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && exactRingOk(sp._lazy.x, sp._lazy.ctrl);
             }));
             const idx = exactMode ? sel.slice() : sel.filter(i => {
@@ -1978,13 +1999,21 @@
                 flashStatus('morph: those shapes have no leaves');
                 return null;
             }
-            const src = idx.filter(i => !shut(i)).map(i => state.subpaths[i]);
+            const src = idx.filter(i => !shut(i)).map(shapeAt);
             const align = o.align !== false;
             const inPlace = inPlaceWanted;
             const lag = Math.max(0, Math.min(MORPH_LAG_MAX, o.lag !== undefined ? +o.lag : (+state.morphLag || 0)));
             const { eaten, members } = morphMembersOf(idx.map(i => state.subpaths[i]));
             let N, keys, open = openMode;
-            if (openMode || lineMode) {
+            if (one) {
+                ({ keys, open } = one);
+                if (!inPlace)
+                    for (const K of keys) {
+                        const c = exactCentre(K);
+                        exactMove(K, -c.x, -c.y);
+                    }
+                N = keys[0].x.length;
+            } else if (openMode || lineMode) {
                 if (lineMode)
                     ({ keys, open } = morphLineKeys(src, align));
                 else
@@ -2015,8 +2044,12 @@
                 });
             }
             const run = morphRunOf(idx.map(i => state.subpaths[i]), keys, { exact: exactMode, open, inPlace, lag, members });
+            if (one) {
+                run.push = Object.assign({}, one.push, inPlace ? {} : { base: exactOwn(keys[0].own) });
+                morphKeysNew(run);
+            }
             morphRunsLive([run], idx, eaten, inPlace, 'morph · live · ' + keys.length + ' keys' + (align ? '' : ' · unaligned'));
-            flashStatus('morph live · ' + keys.length + (exactMode ? ' keys of ' + N + ' corners, kept sharp (an exact morph: the lag and the effects act on leaves, so they wait)' : ' keys at N=' + N)
+            flashStatus('morph live · ' + keys.length + (one ? ' keys of one shape, exact but where its leaves were pushed (the lag and the effects act on leaves, so they wait)' : exactMode ? ' keys of ' + N + ' corners, kept sharp (an exact morph: the lag and the effects act on leaves, so they wait)' : ' keys at N=' + N)
             + (inPlace ? ' · in place — the other ' + (state.subpaths.length - 1) + ' shape'
             + (state.subpaths.length === 2 ? '' : 's') + ' and the camera are untouched,'
             + ' and the pose travels between the positions you drew them at'
@@ -2368,6 +2401,10 @@
                 K.o = P.o;
             if (P.h) // HOLES THAT MORPH: a key's holes go with it
                 K.h = P.h.map(exactKeyCopy);
+            if (P.own) // PUSHES THAT MOVE OVER TIME: and its own shape and pushes
+                K.own = exactOwn(P.own);
+            if (P.p !== undefined)
+                K.p = P.p && { x: Float64Array.from(P.p.x), y: Float64Array.from(P.p.y) };
             return K;
         }
         // how far along each end of a straight edge its corner's rounding reaches (0 if none)
@@ -3396,6 +3433,14 @@
                         [e[2], e[3]] = at(e[2], e[3]);
                     }
                 }
+            if (P.own) // PUSHES THAT MOVE OVER TIME
+                exactCarry(P.own, at, s);
+            if (P.p) {
+                const o = at(0, 0), u = at(1, 0), v = at(0, 1), // (what the map does to a way, not to a place)
+                    X = P.p.x, Y = P.p.y;
+                for (let k = 0; k < X.length; k++)
+                    [X[k], Y[k]] = [(u[0] - o[0]) * X[k] + (v[0] - o[0]) * Y[k], (u[1] - o[1]) * X[k] + (v[1] - o[1]) * Y[k]];
+            }
             return P;
         }
         // What an exact morph turns about, P its pose before it is carried: the pose's own centre. A drawing's lead turns about
@@ -3404,13 +3449,25 @@
         function morphTurnCentre(run, t, P) {
             return morphPiecesOf(run).length > 1 ? morphBareCentre(run, t) : exactCentre(P);
         }
-        // the pose at t: the keys' corners, radii and handles weighed, then the path
-        function morphPoseExact(run, t, bare) {
+        // the pose at t: the keys' corners, radii and handles weighed, then the path; whole: of a run with pushes, its own
+        // shape and its pushes there too, carried as it is (PUSHES THAT MOVE OVER TIME)
+        function morphPoseExact(run, t, bare, whole) {
             const K = run.keys.length,
                 w = morphWeightsOf(morphRunT(run, t), K, run),
                 P = exactBlend(run, w);
             if (run.keys[0].h && run.keys[0].h.length)
                 P.h = morphHolesBlend(run, t, w); // HOLES THAT MORPH: each hole blended as the outline is
+            if (whole && run.push) {
+                P.own = exactBlend(run.push.q, w);
+                P.p = { x: new Float64Array(run.push.N), y: new Float64Array(run.push.N) };
+                run.keys.forEach((k, i) => {
+                    if (k.p && Math.abs(w[i]) >= MORPH_NONE)
+                        for (let j = 0; j < run.push.N; j++) {
+                            P.p.x[j] += w[i] * k.p.x[j];
+                            P.p.y[j] += w[i] * k.p.y[j];
+                        }
+                });
+            }
             if ((morphPathOf(run) || run.spin) && !bare) { // MOTION ALONG A PATH and spin: the corners and handles carried
                 const ctr = morphTurnCentre(run, t, P),
                     q = morphPlace(run, t, ctr),
@@ -3432,6 +3489,630 @@
                 exactCarry(P, (px, py) => [cc.x + cs * (px - cc.x) - sn * (py - cc.y), cc.y + sn * (px - cc.x) + cs * (py - cc.y)]);
             }
             return P;
+        }
+        // ── PUSHES THAT MOVE OVER TIME (26 Dec 2026, Tom: "work on pushes that move over time next") ──────────────────
+        // An exact morph whose shape has been pushed: the shape stays exact, corners and all, and each key says which of
+        // its leaves are off their places there, and by how much (PUSHED LEAVES). So a pull at one key and another at the
+        // next go from the one to the other, and what nobody pulled is the drawn shape throughout.
+        //   run.push  { N: how many leaves, base: the shape they are counted on, {x, y, r, c} as a key is }
+        //   key.own   the key's own exact shape, corner for corner with the base
+        //   key.p     its pushes, {x, y}, a number a leaf, nought where it is in its place; null where nothing was pushed
+        // A leaf keeps its place on the shape from key to key: it is so far along that edge, or that quarter of a rounded
+        // corner, wherever a key has it (pushHomes). The keys that are blended and drawn, key.x and the rest, are worked
+        // out of those (morphPushKeys): wherever any key was pushed, every key has a corner of the morph at each leaf and
+        // at each corner of the shape there, a rounded one as its curves; elsewhere they have the shape's own corners. In
+        // a key they are its own shape where it was not pushed there, and the curve through its leaves where it was. The
+        // blend is then the exact morph's (exactBlend), so drawing, trails, holes, the player and the animated svg know
+        // nothing of it, and no corner jumps as a push begins.
+        const exactOwn = K => ({ x: Float64Array.from(K.x), y: Float64Array.from(K.y), r: Float64Array.from(K.r), c: K.c.map(e => e ? e.slice() : null) }),
+            baseOwn = (E, open) => ({ x: E.x, y: E.y, round: hasRound(E.r) ? E.r : null, smooth: null, ctrl: hasCtrl(E.c) ? E.c : null, open, m: null, at: null });
+        // An exact shape's pieces (baseCut) by what they are of: slot 5j + i is the i-th quarter of corner j's rounding, slot
+        // 5j + 4 the edge from it. A slot is the pieces it is made of, in order (an edge the count starts half way along is
+        // two), or null for the rounding of a corner that has none.
+        function pushSlots(K, n) {
+            const P = K.P,
+                S = new Array(5 * n).fill(null),
+                into = new Int32Array(P.length),
+                half = !K.open && P.length > 5 && P[1].arc === 0;
+            let c = half ? n - 1 : 0,
+                q = 0;
+            P.forEach((p, i) => {
+                if (p.arc >= 0) {
+                    c = p.arc;
+                    S[into[i] = 5 * c + q++] = [i];
+                    return;
+                }
+                q = 0;
+                into[i] = 5 * c + 4;
+                S[into[i]] = [i].concat(S[into[i]] || []);
+                c = (c + 1) % n;
+            });
+            const wide = i => Math.hypot(P[i].b[0] - P[i].a[0], P[i].b[1] - P[i].a[1]),
+                share = (i, t) => {
+                    const s = P[i].s,
+                        v = t * (s.length - 1),
+                        j = Math.min(s.length - 2, Math.floor(v));
+                    return s[j] + (s[j + 1] - s[j]) * (v - j);
+                };
+            const own = { S, P,
+                // the piece a place is in, and how far along the piece; null in a rounding that is not there
+                at(slot, t) {
+                    const Q = S[slot];
+                    if (!Q)
+                        return null;
+                    if (Q.length < 2)
+                        return [Q[0], t];
+                    const h = wide(Q[0]) / (wide(Q[0]) + wide(Q[1]));
+                    return t <= h ? [Q[0], t / h] : [Q[1], (t - h) / (1 - h)];
+                },
+                // the slot a piece is in, and how far along the slot
+                of(i, t) {
+                    const slot = into[i],
+                        Q = S[slot];
+                    if (Q.length < 2)
+                        return [slot, t];
+                    const h = wide(Q[0]) / (wide(Q[0]) + wide(Q[1]));
+                    return [slot, i === Q[0] ? t * h : h + t * (1 - h)];
+                },
+                // the share of the way round a place stands at
+                share(slot, t) {
+                    const q = own.at(slot, t);
+                    if (q)
+                        return share(q[0], q[1]);
+                    const j = Math.floor(slot / 5); // at the corner itself
+                    return K.open && j === n - 1 ? 1 : j || K.open ? share(S[5 * j + 4][0], 0) : 0;
+                },
+                // the curve from t to u along a slot, null where it is straight
+                part(slot, t, u) {
+                    const Q = S[slot],
+                        p = Q && Q.length < 2 ? P[Q[0]] : null;
+                    if (!p || !p.c)
+                        return null;
+                    let c = p.c,
+                        a = p.a,
+                        b = p.b;
+                    if (u < 1) {
+                        const X = splitCubic(a[0], a[1], c, b[0], b[1], u);
+                        c = X.a;
+                        b = [X.x, X.y];
+                    }
+                    return (t > 0 ? splitCubic(a[0], a[1], c, b[0], b[1], t / u).b : c).slice();
+                }
+            };
+            return own;
+        }
+        // the base cut up, and where each leaf's place is on it, [slot, how far along]: of a line, the leaves on the way out
+        function pushHomes(H, open) {
+            if (!H.homes) {
+                const B = baseOwn(H.base, open),
+                    K = baseCut(B);
+                if (!K)
+                    return null;
+                H.B = B;
+                H.S = pushSlots(K, B.x.length);
+                H.homes = Array.from({ length: open ? H.N / 2 : H.N }, (_, k) => H.S.of(...cutAt(K, evenShare(open, k, H.N))));
+            }
+            return H.homes;
+        }
+        // The leaves of a shape with these pushes, and the exact shape beside them: what is on the page while they are pulled.
+        // null for one shut to a point.
+        function pushedLeaves(H, open, own, p) {
+            const homes = pushHomes(H, open),
+                B = baseOwn(own, open),
+                K = homes && baseCut(B);
+            if (!K)
+                return null;
+            const S = pushSlots(K, own.x.length),
+                at = new Float64Array(homes.length);
+            let was = 0;
+            homes.forEach(([slot, t], k) => { // (round the shape, whichever way its first leaf has gone)
+                const s = S.share(slot, t);
+                was = k ? s + (open ? 0 : Math.ceil(was - s - 1e-9)) : open ? s : s - Math.round(s);
+                at[k] = was - evenShare(open, k, H.N);
+            });
+            if (at.some(v => Math.abs(v) > 1e-9))
+                B.at = at;
+            const Q = basePlaces(B, H.N);
+            return { base: B, S, leafX: p ? Q.x.map((v, k) => v + p.x[k]) : Float64Array.from(Q.x), leafY: p ? Q.y.map((v, k) => v + p.y[k]) : Float64Array.from(Q.y) };
+        }
+        // a run whose keys were changed, put in or taken out
+        function morphKeysNew(run) {
+            run.spec = run.freq = run._centres = run._smooth = null;
+            if (run.push)
+                morphPushKeys(run);
+            if (run.exact)
+                run.curved = morphExactCurved(run.keys);
+        }
+        // the keys as they are blended, out of each one's own shape and its pushes; a run with none left is an exact one again
+        function morphPushKeys(run) {
+            const H = run.push,
+                N = H.N,
+                open = !!run.open,
+                n = H.base.x.length,
+                own = run.keys.map(K => K.own),
+                L = run.keys.map(K => pushedLeaves(H, open, K.own, K.p)),
+                W = L.map(l => l && pushOf(l));
+            if (!W.some(w => w && w.n)) {
+                run.keys = run.keys.map(K => Object.assign(exactOwn(K.own), K.h ? { h: K.h } : {}));
+                run.push = null;
+                return;
+            }
+            const last = open ? N / 2 - 1 : N - 1, // the last leaf, and the last stretch: a line has half a one before its first
+                homes = pushHomes(H, open),
+                cuts = L.map(l => l && l.S),
+                bent = Array.from({ length: n }, (_, j) => cuts.concat(H.S).some(S => S && S.S[5 * j])), // rounded in some key
+                wrap = k => (k % N + N) % N,
+                loose = m => W.some(w => w && (w.up[wrap(m)] || w.up[wrap(m + 1)])); // (leaf −1 of a line lies on its leaf 0)
+            const place = (slot, t) => { // how many leaves round it is
+                const v = shareLeaf(H.B, H.S.share(slot, t), N),
+                    r = Math.round(v);
+                return Math.abs(v - r) < 1e-9 ? open ? r : r % N : v;
+            };
+            const edge = j => 5 * ((j + n) % n) + 4,
+                arcs = j => [0, 1, 2, 3, 4].map(i => ({ v: place(5 * j + i, 0), corner: -1, leaf: -1, by: 5 * j + i, to: i ? [5 * j + i - 1, 1] : [edge(j - 1), 1], from: [5 * j + i, 0] })),
+                kept = bent.map((b, j) => {
+                    if (!b)
+                        return false;
+                    for (let m = Math.ceil(place(5 * j, 0)) - 1, to = place(edge(j), 0); m <= to; m++)
+                        if (loose(m))
+                            return false;
+                    return true;
+                });
+            // the corners the keys have, in order: the shape's own, and the leaves of every stretch some key has pushed
+            let V;
+            for (let again = true; again;) {
+                again = false;
+                V = [];
+                for (let j = 0; j < n; j++) {
+                    if (bent[j] && !kept[j])
+                        V.push(...arcs(j));
+                    else
+                        V.push({ v: place(5 * j + (kept[j] ? 2 : 4), 0), corner: j, leaf: -1, by: 5 * j + 2, to: [edge(j - 1), 1], from: [edge(j), 0] });
+                }
+                for (let k = 0; k <= last; k++) {
+                    if (!loose(k - 1) && !loose(k))
+                        continue;
+                    const on = V.filter(q => q.v === k);
+                    if (on.length)
+                        on[on.length - 1].leaf = k; // (a corner sharp in the base and rounded in some key is several in one place, the leaf at the last)
+                    else
+                        V.push({ v: k, corner: -1, leaf: k, by: homes[k][0] + homes[k][1], to: homes[k], from: homes[k] });
+                }
+                V.sort((a, b) => a.v - b.v || a.by - b.by);
+                // a rounded corner with less room than it had, a leaf being so near, is written as its curve
+                V.forEach((q, i) => {
+                    if (q.corner < 0 || !kept[q.corner])
+                        return;
+                    const j = q.corner,
+                        near = [V[(i - 1 + V.length) % V.length], V[(i + 1) % V.length]].filter(o => o.corner < 0);
+                    if (near.length && cuts.some((S, k) => {
+                        const arc = S && S.S[5 * j];
+                        if (!arc)
+                            return false;
+                        const a = S.P[arc[0]].a,
+                            x = own[k].x[j],
+                            y = own[k].y[j],
+                            reach = Math.hypot(a[0] - x, a[1] - y);
+                        return near.some(o => {
+                            const p = pushSpot(S, own[k], o);
+                            return Math.hypot(p[0] - x, p[1] - y) < 2 * reach * (1 - 1e-9);
+                        });
+                    })) {
+                        kept[j] = false;
+                        again = true;
+                    }
+                });
+            }
+            const first = V.findIndex(q => q.corner === 0 || q.by === 0);
+            if (!open && first > 0)
+                V.push(...V.splice(0, first));
+            // One curve for several leaves, wherever it goes where they do in every key, to a twenty-thousandth of the
+            // shape's size: a pull is a dozen corners or so, not one a leaf.
+            const lines = L.map((l, k) => l && pushedLine(l, W[k])),
+                offs = W.map(w => m => !!w && !!(w.up[wrap(m)] || w.up[wrap(m + 1)])),
+                hair = own.map(K => 5e-5 * (Math.max(...K.x) - Math.min(...K.x) + Math.max(...K.y) - Math.min(...K.y))),
+                pulled = (k, v, to) => { // in key k, somewhere from v to to
+                    for (let m = Math.floor(v); m < to; m++)
+                        if (offs[k](m))
+                            return true;
+                    return false;
+                },
+                bend = (k, v, to) => { // the cubic that leaves v and comes to `to` as the curve through key k's leaves does
+                    const at = lines[k],
+                        way = (v, h) => {
+                            const a = at(v), b = at(v + h), c = at(v + 2 * h);
+                            return [(4 * b[0] - 3 * a[0] - c[0]) / (2 * h), (4 * b[1] - 3 * a[1] - c[1]) / (2 * h)];
+                        },
+                        a = at(v), b = at(to),
+                        u = way(v, 1e-3), w = way(to, -1e-3),
+                        g = (to - v) / 3;
+                    return { a, c: [a[0] + g * u[0], a[1] + g * u[1], b[0] - g * w[0], b[1] - g * w[1]], b };
+                },
+                soft = q => q.leaf >= 0 && q.corner < 0 && q.to === q.from && loose(q.leaf - 1) && loose(q.leaf),
+                fits = (v, to) => lines.every((at, k) => {
+                    if (!at || !pulled(k, v, to))
+                        return true;
+                    const p = bend(k, v, to);
+                    for (let q = v + 0.5; q < to; q += 0.5) {
+                        const a = pieceAt(p, (q - v) / (to - v)),
+                            b = at(q);
+                        if (!(Math.hypot(a[0] - b[0], a[1] - b[1]) < hair[k]))
+                            return false;
+                    }
+                    return true;
+                }),
+                some = [];
+            for (let i = 0; i < V.length;) {
+                some.push(V[i]);
+                let j = i + 1;
+                while (j < V.length && soft(V[j]))
+                    j++;
+                const past = j => V[j % V.length].v + (V[j % V.length].v < V[i].v || j % V.length === i ? N : 0); // (round past the last leaf)
+                if (V[i].leaf < 0) // (from a leaf to a leaf: between two of them each key has its corners at places of its own)
+                    j = i + 1;
+                else if (V[j % V.length].leaf < 0)
+                    j = Math.max(i + 1, j - 1);
+                while (j > i + 1 && !fits(V[i].v, past(j)))
+                    j = i + Math.ceil((j - i) / 2);
+                i = j;
+            }
+            V = some;
+            const M = V.length;
+            run.keys = run.keys.map((K, k) => {
+                const R = { x: new Float64Array(M), y: new Float64Array(M), r: new Float64Array(M), c: new Array(M).fill(null), own: K.own, p: null },
+                    w = W[k],
+                    S = cuts[k];
+                if (K.h) // HOLES THAT MORPH
+                    R.h = K.h;
+                if (!w) { // shut to a point
+                    R.x.fill(K.own.x[0]);
+                    R.y.fill(K.own.y[0]);
+                    return R;
+                }
+                if (w.n)
+                    R.p = { x: w.dx, y: w.dy };
+                const l = L[k],
+                    line = lines[k],
+                    off = offs[k];
+                V.forEach((q, i) => {
+                    const o = V[(i + 1) % M],
+                        before = Math.ceil(q.v) - 1,
+                        after = o.v === q.v ? before : Math.floor(q.v),
+                        p = off(before) || off(after) ? q.leaf >= 0 ? [l.leafX[q.leaf], l.leafY[q.leaf]] : line(q.v) : pushSpot(S, K.own, q);
+                    [R.x[i], R.y[i]] = p;
+                    if (q.corner >= 0 && kept[q.corner])
+                        R.r[i] = K.own.r[q.corner];
+                    if (open && i === M - 1)
+                        return;
+                    const to = o.v + (o.v < q.v ? N : 0),
+                        m = Math.floor((q.v + to) / 2);
+                    if (to === q.v && off(before))
+                        return;
+                    if (to - Math.floor(q.v) > 1 + 1e-9 && pulled(k, q.v, to))
+                        R.c[i] = bend(k, q.v, to).c;
+                    else if (to - Math.floor(q.v) <= 1 + 1e-9 && to > q.v && off(m)) { // the curve through the leaves, from here to there
+                        const a = wrap(m),
+                            b = wrap(m + 1),
+                            [u, v] = line.ways(a),
+                            x0 = l.leafX[a], y0 = l.leafY[a],
+                            x3 = l.leafX[b], y3 = l.leafY[b],
+                            f = q.v - m,
+                            g = to - m;
+                        let c = [x0 + u[0] / 3, y0 + u[1] / 3, x3 - v[0] / 3, y3 - v[1] / 3],
+                            ex = x3,
+                            ey = y3;
+                        if (g < 1 - 1e-12) {
+                            const X = splitCubic(x0, y0, c, x3, y3, g);
+                            c = X.a;
+                            ex = X.x;
+                            ey = X.y;
+                        }
+                        R.c[i] = f > 1e-12 ? splitCubic(x0, y0, c, ex, ey, f / g).b : c;
+                    } else if (q.from[0] === o.to[0])
+                        R.c[i] = S.part(q.from[0], q.from[1], o.to[1]);
+                });
+                return R;
+            });
+            H.nodes = V.map(q => ({ corner: q.corner, leaf: q.leaf, v: q.v }));
+            H.q = { keys: own, curved: morphExactCurved(own) };
+        }
+        // where one of those corners is on an exact shape that was not pushed there
+        function pushSpot(S, own, q) {
+            const at = q.corner < 0 && S.at(...q.from);
+            if (at)
+                return pieceAt(S.P[at[0]], at[1]);
+            const j = q.corner >= 0 ? q.corner : Math.floor(q.from[0] / 5);
+            return [own.x[j], own.y[j]];
+        }
+        // The first pull of an exact morph: its leaves, N of them, are counted on the shape as it stands where the clock is.
+        function morphPushStart(run, N) {
+            const base = exactOwn(morphPoseExact(run, morphLive.t, true));
+            if (!pushHomes({ N, base }, !!run.open))
+                return false;
+            run.keys = run.keys.map(K => Object.assign(exactKeyCopy(K), { own: exactOwn(K), p: null }));
+            run.push = { N, base };
+            run.push.q = { keys: run.keys.map(K => K.own), curved: morphExactCurved(run.keys) };
+            return true;
+        }
+        // another number of leaves: each key's pushes read off the curve through the ones it had
+        function morphPushCount(run, N) {
+            const open = !!run.open,
+                was = run.keys.map(K => K.p && pushedLeaves(run.push, open, K.own, K.p));
+            run.push = Object.assign({}, run.push, { N, homes: null });
+            run.keys.forEach((K, k) => {
+                const at = was[k] && leavesAtCount(was[k], N),
+                    Q = at && pushedLeaves(run.push, open, K.own, null);
+                K.p = at ? { x: at.x.map((v, i) => v - Q.leafX[i]), y: at.y.map((v, i) => v - Q.leafY[i]) } : null;
+            });
+            morphKeysNew(run);
+        }
+        // LEAVES TO PULL. A live exact shape shows its corners; the switch on its box gives it its leaves instead
+        // (morphLeavesTurn), or whatever asks a shape for its leaves does (morphLeavesGiven). While it stands still it stays so,
+        // pull after pull (run.leaves, how many), and it is exact as it plays, and in every picture and file.
+        function morphWriteLeaves(run, sp, P) {
+            const H = run.push || { N: run.leaves, base: P },
+                L = pushedLeaves(H, !!run.open, run.push ? P.own : P, P.p);
+            if (!L)
+                return false;
+            for (const key of ['leafX', 'leafY', 'refX', 'refY'])
+                delete sp[key]; // (what would ask for them: makeLazy)
+            sp._lazy = sp._lazyP2d = null;
+            sp.base = L.base;
+            sp.leafX = L.leafX;
+            sp.leafY = L.leafY;
+            sp.refX = Float64Array.from(L.leafX);
+            sp.refY = Float64Array.from(L.leafY);
+            if (sp.srcCoV === undefined)
+                sp.srcCoV = 0;
+            sp._contourCache = null;
+            sp.dirty = false;
+            run.pose = P;
+            return true;
+        }
+        function morphLeavesGiven(run, sp) {
+            if (!morphWriteLeaves(run, sp, morphPoseExact(run, morphLive.t, false, true)))
+                return false;
+            morphNoteWritten(run, sp);
+            return true;
+        }
+        function morphLeavesTurn(run, on) {
+            const sp = run.sp;
+            if (!on) {
+                run.leaves = 0;
+                morphWriteRun(run);
+                return true;
+            }
+            if (run.keys[0].h && run.keys[0].h.length) {
+                flashStatus('a live shape with holes stays exact: push its leaves before it goes live');
+                return false;
+            }
+            if (morphLive.play) {
+                morphClockStop();
+                morphBarSync();
+            }
+            morphWriteRun(run);
+            run.leaves = sp.leafX.length; // (asked for, it has them)
+            morphNoteWritten(run, sp);
+            return true;
+        }
+        // An edit made to a live exact shape by its leaves, or to one that has pushes by its corners: its own shape and its
+        // pushes as they were written and as they are now, on the page. A line for the status bar when it cannot be kept.
+        function morphPushEdit(run, sp) {
+            const no = why => 'your edit to morph ' + (morphRuns.indexOf(run) + 1) + ' was not kept: ' + why;
+            if (!sp._lazy) {
+                if (run.keys[0].h && run.keys[0].h.length)
+                    return no('a live shape with holes stays exact; push its leaves before it goes live');
+                const W = pushOf(sp),
+                    N = sp.leafX.length;
+                if (!W)
+                    return no('its leaves have no exact shape beside them any more');
+                if (run.push && run.push.N !== N)
+                    morphPushCount(run, N);
+                if (!run.push && !morphPushStart(run, N))
+                    return no('there is nothing of it to see here');
+                run.leaves = N;
+                const P = morphPoseExact(run, morphLive.t, false, true),
+                    m = sp.base.m,
+                    now = Object.assign(exactOwn(P.own), { own: exactOwn(P.own) });
+                if (m) // the shape itself was moved, turned or sized, its leaves with it
+                    exactCarry(now, (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])));
+                now.p = { x: W.dx, y: W.dy };
+                return { was: P, now };
+            }
+            const P = morphPoseExact(run, morphLive.t, false, true),
+                K = exactKeyOf(sp),
+                V = run.push.nodes;
+            if (K.x.length !== P.x.length)
+                return no('it changed the shape\'s corners, and every key needs as many');
+            // the whole of it moved, turned, sized or stretched
+            const size = Math.max(...P.x) - Math.min(...P.x) + Math.max(...P.y) - Math.min(...P.y),
+                now = exactKeyCopy(P);
+            for (const m of [morphTurnOf(P, K), morphAffineOf(P, K)]) {
+                const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])),
+                    T = exactCarry(exactKeyCopy(P), (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], s);
+                if (T.x.every((v, j) => Math.abs(v - K.x[j]) + Math.abs(T.y[j] - K.y[j]) + Math.abs(T.r[j] - K.r[j]) < 1e-7 * size
+                    && (!T.c[j] || !K.c[j] || T.c[j].every((q, i) => Math.abs(q - K.c[j][i]) < 1e-7 * size))))
+                    return { was: P, now: T };
+            }
+            // some of its corners: the shape's own are its own, and one at a leaf is that leaf pushed, and those between it and
+            // the corners either side of it with it, less and less
+            const o = now.own,
+                n = o.x.length,
+                N = run.push.N,
+                p = now.p || (now.p = { x: new Float64Array(N), y: new Float64Array(N) });
+            let did = false,
+                bowed = false;
+            for (let j = 0; j < V.length; j++) {
+                const dx = K.x[j] - P.x[j],
+                    dy = K.y[j] - P.y[j],
+                    { corner: a, leaf } = V[j];
+                if (Math.abs(dx) + Math.abs(dy) > 1e-9) {
+                    did = true;
+                    if (a >= 0) {
+                        o.x[a] += dx;
+                        o.y[a] += dy;
+                        const ci = o.c[(a - 1 + n) % n],
+                            co = o.c[a];
+                        if (ci) {
+                            ci[2] += dx;
+                            ci[3] += dy;
+                        }
+                        if (co) {
+                            co[0] += dx;
+                            co[1] += dy;
+                        }
+                    } else if (leaf >= 0)
+                        for (const way of [-1, 1]) {
+                            const q = V[(j + way + V.length) % V.length].v,
+                                far = way * (q - leaf) + (way * (q - leaf) < 0 ? N : 0);
+                            for (let i = way < 0 ? 1 : 0; i < Math.max(far, 1); i++)
+                                if (!run.open || leaf + way * i >= 0 && leaf + way * i < N / 2)
+                                    for (const k of leafPairs(N, run.open, [((leaf + way * i) % N + N) % N])) {
+                                        const w = i ? Math.cos(Math.PI / 2 * i / far) ** 2 : 1;
+                                        p.x[k] += w * dx;
+                                        p.y[k] += w * dy;
+                                    }
+                        }
+                    else
+                        return no('that corner is drawn by the leaves beside it; pull those');
+                }
+                if (a >= 0 && Math.abs(K.r[j] - P.r[j]) > 1e-12) {
+                    did = true;
+                    o.r[a] = K.r[j];
+                }
+                const next = (j + 1) % V.length, // an edge of its own, from one of its corners to the next
+                    c = K.c[j],
+                    e = P.c[j];
+                if (a >= 0 && V[next].corner === (a + 1) % n) {
+                    if (c) {
+                        did = did || !e || e.some((v, i) => Math.abs(v - c[i]) > 1e-9);
+                        o.c[a] = c.slice();
+                    }
+                } else if (!c !== !e || c && c.some((v, i) => Math.abs(v - e[i] - (i % 2 ? i < 2 ? dy : K.y[next] - P.y[next] : i < 2 ? dx : K.x[next] - P.x[next])) > 1e-7 * size))
+                    bowed = true;
+            }
+            return bowed && !did ? no('that edge is drawn by the leaves along it; pull those') : { was: P, now };
+        }
+        // the turn, size and move that takes one key's corners nearest to another's, [a, b, c, d, e, f]
+        function morphTurnOf(K, P) {
+            const n = K.x.length,
+                mean = v => v.reduce((a, b) => a + b, 0) / n,
+                kx = mean(K.x), ky = mean(K.y), px = mean(P.x), py = mean(P.y);
+            let a = 0,
+                b = 0,
+                q = 0;
+            for (let i = 0; i < n; i++) {
+                const x = K.x[i] - kx, y = K.y[i] - ky,
+                    u = P.x[i] - px, v = P.y[i] - py;
+                a += x * u + y * v;
+                b += x * v - y * u;
+                q += x * x + y * y;
+            }
+            a = q > 0 ? a / q : 1;
+            b = q > 0 ? b / q : 0;
+            return [a, b, -b, a, px - a * kx + b * ky, py - b * kx - a * ky];
+        }
+        // a key and what was done to it: how it was written (was) and how it is (now), both carried back to where the keys are
+        function morphPushAdd(old, was, now) {
+            const add = (A, B, C) => A.map((v, i) => v + (C[i] - B[i])),
+                a = old.own,
+                b = was.own,
+                c = now.own,
+                none = { x: new Float64Array((now.p || was.p || old.p || { x: [] }).x.length) };
+            none.y = none.x;
+            const own = { x: add(a.x, b.x, c.x), y: add(a.y, b.y, c.y), r: Float64Array.from(c.r),
+                    c: a.c.map((e, j) => e && b.c[j] && c.c[j] ? add(e, b.c[j], c.c[j]) : c.c[j] ? c.c[j].slice() : null) },
+                P = [old.p, was.p, now.p].map(p => p || none);
+            return Object.assign(exactOwn(own), { own, p: none.x.length ? { x: add(P[0].x, P[1].x, P[2].x), y: add(P[0].y, P[1].y, P[2].y) } : null }, now.h ? { h: now.h } : {});
+        }
+        // SHAPES THAT ARE ONE SHAPE, pushed or not: {keys, push} when each is the first of them moved, sized, or turned by less
+        // than an eighth, or null. Those are their own keys; others are matched, each as it is drawn (morphAsDrawn).
+        function morphPushedKeys(src) {
+            const W = src.map(sp => sp._lazy ? null : pushOf(sp)),
+                lz = src.map((sp, k) => sp._lazy || (W[k] ? baseSeen(sp.base).lz : null));
+            if (!W.some(w => w && w.n) || lz.some(l => !l || !l.exact || l.holes || l.x.length !== lz[0].x.length || !l.open !== !lz[0].open))
+                return null;
+            const own = lz.map(l => exactKeyOf({ _lazy: l })),
+                open = !!lz[0].open,
+                size = K => Math.max(...K.x) - Math.min(...K.x) + Math.max(...K.y) - Math.min(...K.y);
+            for (const K of own.slice(1)) {
+                const round = own.some(k => hasRound(k.r));
+                if (![morphTurnOf(own[0], K), round ? null : morphAffineOf(own[0], K)].some(m => {
+                    if (!m || m[0] * m[3] - m[1] * m[2] <= 0 || m[0] + m[3] <= Math.hypot(m[0], m[1], m[2], m[3]))
+                        return false;
+                    const T = exactCarry(exactKeyCopy(own[0]), (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], Math.sqrt(m[0] * m[3] - m[1] * m[2])),
+                        least = 2e-5 * size(K);
+                    return T.x.every((v, j) => Math.hypot(v - K.x[j], T.y[j] - K.y[j]) < least && Math.abs(T.r[j] - K.r[j]) < least
+                        && !T.c[j] === !K.c[j] && (!T.c[j] || T.c[j].every((q, i) => Math.abs(q - K.c[j][i]) < least)));
+                }))
+                    return null;
+            }
+            const N = Math.max(...W.map((w, k) => w && w.n ? src[k].leafX.length : 0)),
+                keys = own.map((K, k) => {
+                    const w = W[k],
+                        at = w && w.n && w.up.length !== N ? leavesAtCount(src[k], N) : null,
+                        Q = at && basePlaces(src[k].base, N);
+                    return Object.assign(exactOwn(K), { own: K, p: at ? { x: at.x.map((v, i) => v - Q.x[i]), y: at.y.map((v, i) => v - Q.y[i]) } : w && w.n ? { x: w.dx, y: w.dy } : null });
+                });
+            return { keys, open, push: { N, base: exactOwn(own[0]) } };
+        }
+        // a pushed shape as the exact one it is drawn as, for a morph with some other shape, and one that shows its leaves
+        // with none of them pushed as the exact one it is; any other shape as it is
+        function morphAsDrawn(sp) {
+            const W = sp && !sp._lazy && !sp.ring && pushOf(sp),
+                lz = W ? W.n ? pushedRecord(sp, 3e-4) : baseSeen(sp.base).lz : null;
+            return lz ? Object.assign({}, sp, { _lazy: lz, base: null, drawn: sp }) : sp;
+        }
+        // PUSHES, SAVED, in the autosave and a .tvfs alike: the shape they are counted on once, and each key by its pushes, as a
+        // .tvf says them (runs of leaves, [the first, dx, dy, dx, dy, …]; of a line, those on the way out), with its own
+        // corners only where they are not that shape's.
+        const n9s = a => Array.from(a, v => +(+v).toPrecision(9)),
+            keySaved = K => ({ x: n9s(K.x), y: n9s(K.y), r: n9s(K.r), c: K.c.map(e => e ? n9s(e) : null) });
+        function morphPushSave(run) {
+            return run.push ? Object.assign({ n: run.push.N }, keySaved(run.push.base)) : undefined;
+        }
+        function morphKeySave(run, K, holes) {
+            const own = keySaved(K.own || K),
+                out = run.push && JSON.stringify(own) === JSON.stringify(keySaved(run.push.base)) ? {} : own;
+            if (holes && K.h && K.h.length)
+                out.h = morphHolesSave(K.h); // HOLES THAT MORPH
+            if (K.p) {
+                const D = tvfPlaces(K.own.x, K.own.y, K.own.c) + 1,
+                    f = v => +v.toFixed(D);
+                out.p = pushRuns({ up: K.p.x.map((v, k) => v || K.p.y[k] ? 1 : 0), dx: K.p.x, dy: K.p.y }, run.open).map(R => [R.k, ...R.d.map(f)]);
+            }
+            return out;
+        }
+        // …and back: the keys' own shapes, null when they do not agree, and then the pushes put on the run made of them
+        function morphKeysTake(m, num = v => Float64Array.from(v || [], Number)) {
+            const read = k => ({ x: num(k.x), y: num(k.y), r: num(k.r), c: (k.c || []).map(e => Array.isArray(e) && e.length === 4 ? e.map(Number) : null) }),
+                keys = m.keys.map(k => read(k.x || !m.push ? k : m.push)),
+                n = keys[0].x.length;
+            return keys.concat(m.push ? read(m.push) : []).some(k => k.x.length !== n || k.y.length !== n || k.r.length !== n || k.c.length !== n) ? null : keys;
+        }
+        function morphPushTake(run, m, num = v => Float64Array.from(v || [], Number)) {
+            const N = m.push && Math.round(+m.push.n);
+            if (!(N >= 4 && N <= 65536) || (run.open && N % 2))
+                return;
+            const [base] = morphKeysTake({ keys: [m.push] }, num) || [];
+            if (!base || !baseCut(baseOwn(base, !!run.open)))
+                return;
+            run.push = { N, base };
+            run.keys.forEach((K, k) => {
+                K.own = exactOwn(K);
+                K.p = null;
+                for (const R of m.keys[k].p || []) {
+                    if (!Array.isArray(R) || R.length % 2 === 0 || !(R[0] >= 0) || R[0] % 1 || !R.every(Number.isFinite))
+                        continue;
+                    K.p = K.p || { x: new Float64Array(N), y: new Float64Array(N) };
+                    for (let i = 1; i < R.length; i += 2)
+                        for (const j of leafPairs(N, run.open, [(R[0] + (i - 1) / 2) % N])) {
+                            K.p.x[j] = R[i];
+                            K.p.y[j] = R[i + 1];
+                        }
+                }
+            });
+            morphKeysNew(run);
         }
         // HOLES THAT MORPH (25 Dec 2026, Tom: "Work on holes next"). Since 28 Oct a one-key morph kept its shape's
         // holes, carried by its pose; two shapes with holes could not morph as exact shapes at all, and went to
@@ -6353,6 +7034,8 @@
             exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,
             HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn, morphHoleDrawn, morphHoleKey,
             morphHoleOpen, HOLE_STEPS, HOLE_WALL, morphHolesRoom, morphRingPlaces, morphRoomAt, ringsCrossed, ringWithin, ringsTouch,
+            exactOwn, baseOwn, pushSlots, pushHomes, pushedLeaves, morphKeysNew, morphPushKeys, pushSpot, morphPushStart, morphPushCount, morphWriteLeaves, morphLeavesGiven,
+            morphLeavesTurn, morphPushEdit, morphTurnOf, morphPushAdd, morphPushedKeys, morphAsDrawn, n9s, keySaved, morphPushSave, morphKeySave, morphKeysTake, morphPushTake,
             morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake, morphHoleRingsAt, morphPoseKey,
             morphWriteExact, morphExactCubics, exactPathD, morphHoledCubics, morphCubicRings, cubicsToPathD,
             morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom, morphPathBuild, morphPathS, morphPathAt,

@@ -31,7 +31,7 @@ stop, `ctl.stop` says which it waits at, `opts.onstop` is told. `examples/` hold
 `npm run examples -- id …` writes some): after changing an example, the scene link or the `.tvfs` writer, run it,
 or `npm test` fails. The smoke test checks the player poses gallery scenes as the editor does
 (`__box.morphPoses(t)`) to the keys' rounding, and that those files are what the editor writes now.
-The format is specified in `papers/tvf.md` §2.10 (versions 1 to 3; the player refuses another `v` and ignores fields it
+The format is specified in `papers/tvf.md` §2.10 (versions 1 to 4; the player refuses another `v` and ignores fields it
 does not know). The player reconstructs leaves by `TVF_CORE.reconstructFFT` when their count is a power of two
 and keeps each still's outline as a Path2D, rebuilt only when its sample count changes; `npm run measure`
 (`tools/measure-player.mjs`) times every example on an emulated phone (390 × 844 at DPR 3, CPU 1×, 4×, 6×),

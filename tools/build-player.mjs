@@ -27,7 +27,7 @@ const ROOTS = ['morphPoseInto', 'morphPoseExact', 'morphExactCubics', 'morphColo
     'morphEasesOk', 'morphClipOk', 'MORPH_SHOWS', 'MORPH_TRAILS', 'MORPH_FOLLOW', 'MORPH_FX', 'MORPH_LAG_MAX', 'hasRound', 'hasCtrl',
     'morphRestoreOwn', 'MORPH_EASES', 'morphTrailOf', 'morphTrailSpan', 'morphTrailTime', 'morphCentreAt', 'MORPH_ECHOES',
     'exactDenseOf', 'morphDrawFactor', 'morphDrawFill', 'morphCameraOk', 'morphCameraAt', 'morphStopsOk',
-    'morphStopCrossed', 'morphStopBefore', 'morphHolesTake', 'morphHolesAt', 'morphHoleRingsAt', 'exactCarry', 'exactKeyCopy',
+    'morphStopCrossed', 'morphStopBefore', 'morphKeysTake', 'morphPushTake', 'morphHolesTake', 'morphHolesAt', 'morphHoleRingsAt', 'exactCarry', 'exactKeyCopy',
     'morphPenAt', 'morphPenHex', 'morphWkAt', 'morphFillAt', 'fillFrom', 'gradPour', 'gradAfter', 'gradFrom', 'gradStroke', 'lineCovers', 'morphBoxOf',
     'effIn', 'effRun', 'effPour', 'effBox', 'effSolid', 'morphEffAt'];
 
@@ -226,6 +226,8 @@ export async function buildPlayer() {
             for (const k of q[1].split(',')) { const z = k.split(':').pop().trim(); if (z) own.add(z); }
         for (const q of code.matchAll(/\(([^()]*)\)\s*(?:=>|\{)/g)) // parameters of arrows and functions
             for (const k of q[1].split(',')) { const z = k.split('=')[0].replace(/[{}[\]\s.]/g, ''); if (z) own.add(z); }
+        for (const q of code.matchAll(/\b[gs]et\s+([A-Za-z_$][\w$]*)\s*\(/g)) // an object's getters and setters
+            own.add(q[1]);
         for (const q of code.matchAll(/([A-Za-z_$][\w$]*)\s*=>/g))
             own.add(q[1]);
         for (const q of code.matchAll(/\b(?:const|let|var)\s+([^;]*)/g)) // every declarator, not only the first

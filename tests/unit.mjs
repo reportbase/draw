@@ -389,6 +389,22 @@ step('a morph that keeps its corners leaves a drawing, and comes to the next, wi
   }
 });
 
+// a pushed leaf is said once, on the key it was pushed at (26 Dec 2026, "work on pushes that move over time next"): the
+// square's other corners stay where they are at every time, a rounded one stays the arc it is, and the push goes to nothing
+// at the other key, without a jump at either
+step('a push goes from key to key, and the rest of the shape stays as it is', () => {
+  const square = { x: [-1, 1, 1, -1], y: [-1, -1, 1, 1], r: [0, 0, 0.3, 0], c: [null, null, null, null] }, bump = Array.from({ length: 7 }, (_, i) => [0, -0.5 * Math.sin(Math.PI * (i + 1) / 8) ** 2]).flat();
+  // 64 leaves run an even way round from the first corner, eight of its 8 long (less the round's), so leaf 5 on is the bottom
+  const S = PLAYER.load({ format: 'tvf-scene', v: 4, loop: 2, items: [{ morph: 0 }], morphs: [{ exact: true, inPlace: true, push: { n: 64, ...square }, keys: [{}, { p: [[5, ...bump]] }], fill: { color: '#000000', opacity: 1 } }] });
+  const at = t => { const P = PLAYER.poses(S, t)[0]; return { x: [...P.x], y: [...P.y], c: P.c.flatMap(c => c || []), r: [...P.r] }; }, low = t => Math.min(...at(t).y);
+  for (const t of [0, 0.3, 0.5, 1]) {
+    const P = at(t);
+    want([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([x, y]) => P.x.some((v, i) => Math.hypot(v - x, P.y[i] - y) < 1e-9)) && P.r.filter(r => Math.abs(r - 0.3) < 1e-12).length === 1, 'at ' + t + ' a corner is somewhere else: ' + P.x + ' / ' + P.y);
+    want(Math.abs(low(t) + 1 + 0.5 * t) < 1e-9, 'at ' + t + ' the push is at ' + low(t));
+  }
+  for (const [t, u] of [[0, 1e-6], [1, 1 - 1e-6]]) { const A = at(t), B = at(u); want(worst(A.x, (v, i) => v - B.x[i]) + worst(A.y, (v, i) => v - B.y[i]) + worst(A.c, (v, i) => v - B.c[i]) < 1e-5, 'a jump at ' + t); }
+});
+
 step('a flow refuses what could not be played, and says which thing', () => {
   const why = fn => { try { const F = FLOW.flow({}); fn(F); F.build(); return ''; } catch (e) { return e.message; } };
   want(/two things called a/.test(why(F => { F.shape('a', sq(0, 0)); F.shape('a', sq(1, 1)); })), 'a name used twice');
