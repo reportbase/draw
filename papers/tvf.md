@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, an eighth time: a line's arrowheads in a scene (§2.10, `arrows`, on a still or a morph), and §2.9 now says what they look like, and that a line may measure itself, which the drawing tool had written since November and this document had left out. It is optional, a reader from before draws the same line with nothing on its ends, and a file without it means what it did.*
+
 *Revised 26 December 2026, a seventh time: scenes gain version 4 (§2.10, "Pushes that move over time"). A morph's keys may each say the leaves that were pushed there, beside the one shape they were pushed on. Such a morph went by all its leaves, more than four times as long, and its corners rang. A scene with no push in a morph is written as it was, and reads the same.*
 
 *Revised 26 December 2026, a sixth time: how a morph's holes keep apart on the way (§2.10, "Holes that morph"). Two that would meet, or one that would leave the outline, are drawn smaller there. The files are unchanged; a reader from before draws the same keys, and on the way holes that cross.*
@@ -806,7 +808,7 @@ shape was saved as leaves.
 | `holes` | Rings of corners, a vertical bar between rings, each at least 3 corners. Polygons only. |
 | `holesmooth` | Smooth corners per hole, a vertical bar between holes, in the holes' order. |
 | `holecurves` | Curve edges per hole, in the form of `curves`, a vertical bar between holes. |
-| `dash`, `arrows` | Line style: `dash`, `dot`, or lengths, dash and gap by turns, in widths of the line (`3 1.5`), measured along it from its start, a closed one's first corner, and gone through again to its end; `end`, `start` or `both`. |
+| `dash`, `arrows` | Line style: `dash`, `dot`, or lengths, dash and gap by turns, in widths of the line (`3 1.5`), measured along it from its start, a closed one's first corner, and gone through again to its end; what an open line has on its ends, `end`, `start`, `both` or `measure` ("Line ends", below). |
 | `dashoffset` | How far into its dashes the line starts, in widths of the line. |
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
@@ -815,6 +817,13 @@ shape was saved as leaves.
 | `holepush` | With no rows: the same for each hole, a vertical bar between holes, nothing between two bars for a hole that was not pushed. |
 | `holeleafcount` | How many leaves each hole has, in the holes' order, for `holepush`; `leafcount` for all of them without it. |
 | `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
+
+**Line ends.** `arrows` puts an arrowhead at an open line's last corner (`end`), at its first (`start`) or at both. A head is a
+filled triangle in the line's colour and strength. Its point is at the line's end; it is 3½ widths of the line long, and no less
+than 9 pixels, and 0.84 of that across; and it points the way the line arrives, along the last edge or, where that is a cubic, from
+its second control point. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
+than 6 pixels, in the line's own stroke, and its length, corner to corner and in the corners' units, written beside its middle. A reader that knows
+neither draws the line alone.
 
 **How fine the numbers are.** A reader takes any decimals. Since 26 December 2026 the drawing tool writes 6 of them for an outline a
 tenth of a unit across or more (its corners and control points, the wider way; the page is 1.8), one more for an outline ten times smaller,
@@ -943,12 +952,14 @@ Its blur and shadows, when it has any, are `eff` (§2.13).
 Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
 `"round"` or `"square"`; flat, `"butt"`, without it), `join`, its corners (`"round"`,
 `"bevel"` or `"miter"`; round without it), and `miter`, how far a sharp corner may
-reach before it is cut off, in widths (4 without it). `dash` is the lengths of its
+reach before it is cut off, in widths (4 without it). `arrows` is what an open line has
+on its ends, `"end"`, `"start"`, `"both"` or `"measure"`, drawn as §2.9 says ("Line ends"); on a
+morph's they go with the line, and one being drawn on (`own.clip`) has them once it is whole. `dash` is the lengths of its
 dashes and gaps by turns, as many of one as of the other, in the unit of `width`,
 measured along the line from its start (a closed one's first corner) and gone
 through again to its end, and `dashOffset` how far into them it starts (0 without
 it). A reader that knows none of these draws the same line solid, with flat ends
-and round corners.
+and round corners, and nothing on them.
 
 **Morphs.** Each morph has:
 

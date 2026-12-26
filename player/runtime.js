@@ -288,11 +288,11 @@ function frameOf(S) {
         });
     if (!isFinite(x0))
         return { x0: -1, x1: 1, y0: -1, y1: 1 };
-    // and half the widest line in the page's units, which is drawn half outside its shape
+    // and half the widest line in the page's units, which is drawn half outside its shape, its ends further (LINE ENDS)
     const biggest = run => run.motion || run.parent ? Math.max(...Array.from({ length: 24 }, (_, i) => morphWkAt(run, i / 24))) : 1, // a pop's
-        wide = S.items.map(it => it.still ? (it.still.page ? it.still.width : 0)
-            : it.run.sp.page ? biggest(it.run) * Math.max(it.run.sp.lineWidth, ...(it.run.pens || []).map(p => p.w)) : 0),
-        pad = 0.04 * Math.max(x1 - x0, y1 - y0, 1e-9) + Math.max(0, ...wide) / 2;
+        wide = S.items.map(it => it.still ? (it.still.page ? it.still.width * lineEndsOut(it.still.arrows, it.still.open) : 0)
+            : it.run.sp.page ? biggest(it.run) * Math.max(it.run.sp.lineWidth, ...(it.run.pens || []).map(p => p.w)) * lineEndsOut(it.run.sp.arrows, it.run.open) : 0),
+        pad = 0.04 * Math.max(x1 - x0, y1 - y0, 1e-9) + Math.max(0, ...wide);
     return { x0: x0 - pad, x1: x1 + pad, y0: y0 - pad, y1: y1 + pad };
 }
 // the page's units to the canvas's (y up becomes y down), the frame fitted and centred: the camera's box at
@@ -303,7 +303,7 @@ function viewOf(S, w, h, t) {
         k = Math.min(w / Math.max(1e-12, F.x1 - F.x0), h / Math.max(1e-12, F.y1 - F.y0));
     const ox = w / 2 - k * (F.x0 + F.x1) / 2,
         oy = h / 2 + k * (F.y0 + F.y1) / 2;
-    return { k, px: x => ox + k * x, py: y => oy - k * y };
+    return { k, px: x => ox + k * x, py: y => oy - k * y, dot: S.dot || 1 };
 }
 function rgba(fill, fade) {
     if (!fill || !fill.color)
@@ -466,7 +466,8 @@ function penOf(m) {
         join: m.join === 'miter' || m.join === 'bevel' ? m.join : 'round',
         miter: +m.miter >= 1 ? +m.miter : 4,
         dash: Array.isArray(m.dash) && m.dash.length && m.dash.every(v => v >= 0 && isFinite(v)) ? m.dash.map(Number) : null, // in the width's unit
-        dashAt: num(m.dashOffset, 0)
+        dashAt: num(m.dashOffset, 0),
+        arrows: Math.max(0, LINE_ENDS.indexOf(m.arrows || '')) // LINE ENDS
     };
 }
 function setPen(ctx, sp, line) {
@@ -484,6 +485,22 @@ function penOff(ctx, line) {
         ctx.setLineDash([]);
         ctx.lineDashOffset = 0;
     }
+}
+// LINE ENDS: an open line's arrowheads, or a measure line's ticks and its length, as the editor draws them (`arrows`: end,
+// start, both or measure), in the strokeStyle the line was drawn with. K: its corners in the units ctx draws in, k canvas
+// pixels each; width: on the canvas. The least a head may be, and the words, are in the page's pixels, V.dot of the canvas's.
+function lineEnds(ctx, V, sp, K, width, k) {
+    ctx.lineCap = sp.cap;
+    lineMarks(ctx, sp.arrows, K.x, K.y, null, K.smooth, K.ctrl, width / V.dot, k / V.dot);
+}
+function lineSays(ctx, V, sp, P, col, seen) { // P: its corners, on the scene's page
+    const m = sp.arrows === 4 && seen > 0 ? exactMeasure(P.x, P.y, 0) : null;
+    if (!m || !m.mid)
+        return;
+    ctx.save();
+    ctx.scale(V.dot, V.dot);
+    measureSaid(ctx, m, V.px(m.mid.x) / V.dot, V.py(m.mid.y) / V.dot, col, seen);
+    ctx.restore();
 }
 // a morph's line at t: its width on the canvas, colour, strength; its keys' where they differ (LINES THAT BLEND); as wide
 // as its pose is sized when its width is in the page's units
@@ -522,7 +539,11 @@ function paint(ctx, V, fill, line, fade, open, sp, P) {
         setPen(ctx, sp, line);
         ctx.stroke();
         penOff(ctx, line);
+        if (open && sp.arrows)
+            lineEnds(ctx, V, sp, { x: Array.from(P.x, V.px), y: Array.from(P.y, V.py), ctrl: hasCtrl(P.c) ? ctrlMapped(P.c, [V.k, 0, 0, -V.k, V.px(0), V.py(0)]) : null }, line.width, 1);
         ctx.globalAlpha = a;
+        if (open)
+            lineSays(ctx, V, sp, P, line.stroke, fade);
     }
 }
 // TRAILS, as the editor's drawMorphTrails: under every shape, echoes the pose at seven earlier moments
@@ -679,8 +700,12 @@ function drawStill(ctx, V, st) {
         setPen(ctx, st, line);
         ctx.stroke(P);
         penOff(ctx, line);
+        if (st.open && st.exact && st.arrows)
+            lineEnds(ctx, V, st, st.exact, st.width * k * V.k, V.k);
     }
     ctx.restore();
+    if (st.open && st.exact && st.stroke && st.width > 0)
+        lineSays(ctx, V, st, st.exact, st.stroke, 1);
 }
 // HIGHLIGHTS TIED TO THE WORDS (2 Nov 2026, Tom: "proceed", the last of the explainer recommendations: the part
 // of the picture the text is talking about lights up). `lit`, a list of morph indices (or none), dims every other
@@ -1068,7 +1093,8 @@ function playOn(canvas, src, opts) {
                 ctl.t = t1 % 1;
         }
         const busy = dt > 0 ? touchStep(S, ctl.t, dt) : S.runs.some(r => touchActive(r.touch));
-        const { w, h } = size();
+        const { w, h, r } = size();
+        S.dot = r.width > 0 ? w / r.width : 1; // the canvas's pixels to one of the page's
         if (canvas.width !== w || canvas.height !== h) {
             canvas.width = w;
             canvas.height = h;

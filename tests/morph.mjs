@@ -844,6 +844,57 @@ T.current = 'dashes';
   await dp.close();
 }
 
+/* ARROWHEADS (26 Dec 2026). A line's ends, its arrowheads or a measure line's ticks and length, are in the .tvfs, a scene link and
+   the animated svg, and drawn by the player: on a still line, and on a live one with its end as it moves, once it is whole when it
+   is drawn on. A measure line says the same length when its link is opened, at whatever size it was drawn. */
+T.current = 'arrows';
+{
+  const zlib = await import('node:zlib');
+  const ap = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  ap.on('pageerror', e => failures.push(`[arrows] ${e.message}`));
+  await ap.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 500);
+  const ready = async () => { await ap.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await ap.waitForTimeout(700); if (await ap.evaluate(() => { const on = !!document.querySelector('#confirmScrim.open'); if (on) document.getElementById('confirmYes').click(); return on; })) await ap.waitForTimeout(900); };
+  const go = async href => { await ap.goto('about:blank'); await ap.goto(href, { waitUntil: 'load' }); await ready(); await ap.addScriptTag({ url: new URL('player/tvf-player.js', base).href }); };
+  const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'arrows', play: false, loop: 2, exact: true, strokes: true }, d)))).toString('base64url');
+  const ends = () => ap.evaluate(() => { const S = window.__box.tvfScene(); return [S.items.filter(i => i.morph == null).map(i => i.arrows || ''), S.morphs.map(m => m.arrows || '')]; });
+  const long = () => ap.evaluate(() => { const q = window.__box.tvfScene().items.find(i => i.arrows === 'measure').exact; return Math.hypot(q.x[1] - q.x[0], q.y[1] - q.y[0]); });
+  // how many pixels the player's picture has at t, at the start and the end of each line, that one of the same scene whose lines have no ends has not
+  const marks = t => ap.evaluate(t => {
+    const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], k = 800 / (box[2] - box[0]); S.camera = [{ t: 0, box }]; // (framed on the ground)
+    const bare = JSON.parse(JSON.stringify(S)), pic = d => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d', { willReadFrequently: true }); TVFPlayer.draw(g, TVFPlayer.load(d), t, 800, 600); return g.getImageData(0, 0, 800, 600).data; };
+    for (const q of [...bare.items, ...bare.morphs]) delete q.arrows;
+    const a = pic(S), b = pic(bare), lines = [...S.items.filter(i => i.exact && i.open).map(i => i.exact), ...TVFPlayer.poses(TVFPlayer.load(S), t)];
+    return lines.map(q => [0, q.x.length - 1].map(i => { const x = Math.round((q.x[i] - box[0]) * k), y = Math.round((box[3] - q.y[i]) * k); let n = 0;
+      for (let v = Math.max(0, y - 70); v < Math.min(600, y + 70); v++) for (let u = Math.max(0, x - 70); u < Math.min(800, x + 70); u++) if (Math.abs(a[4 * (800 * v + u) + 1] - b[4 * (800 * v + u) + 1]) > 60) n++; return n > 60; }).map(Number).join('')).join(' '); }, t);
+  const P = (d, more, w = 10) => `<path d="${d}" stroke="#c03030" stroke-width="${w}" ${more}/>`, fig = s => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#fff"/><g fill="none">${s}</g></svg>`;
+  const file = fig(P('M20 30H380', 'data-arrows="end"') + P('M20 90C120 40 220 140 380 90', 'data-arrows="both" stroke-dasharray="20 10"') + P('M20 280H180', 'data-arrows="measure"', 4)
+    + P('M40 200H160', 'data-arrows="end"') + P('M300 240L340 130', 'data-arrows="end"', 16) + P('M200 120L240 260', 'data-arrows="start"')), want = '[["","end","both","measure"],["end","start"]]';
+  try {
+    await go(link({ svg: file, morphs: [[4, 5], { keys: [6], clip: { start: 0.2, len: 0.5, show: 'draw' } }] }));
+    if (say(await ends()) !== want) throw new Error('the .tvfs: ' + say(await ends()));
+    const whole = await marks(0.9), part = await marks(0.5);
+    if (whole !== '01 11 11 01 10' || part !== '01 11 11 01 00') throw new Error('the player: ' + say([whole, part])); // (the last is not whole yet)
+    // the animated svg: each head's point where its line ends, and seen once the line is whole
+    const ani = await ap.evaluate(() => { window.__box.seek(0); const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d);
+      const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], L = [...s.querySelectorAll('path')].filter(p => p.querySelector('title') && !p.closest('#scene')); s.pauseAnimations();
+      const at = (p, end) => { const q = p.getPointAtLength(end ? p.getTotalLength() : 0).matrixTransform(p.getCTM()); return [q.x, q.y]; }, out = { off: 0, seen: [], stills: s.querySelectorAll('#scene path').length, says: (s.querySelector('#scene text') || {}).textContent };
+      for (const u of [0.01, 0.3, 0.6, 0.97]) { s.setCurrentTime(u * dur); for (const [i, p] of L.entries()) { const h = p.nextElementSibling, a = at(p, i === 0), b = at(h, false); out.off = Math.max(out.off, Math.hypot(a[0] - b[0], a[1] - b[1])); if (i) out.seen.push(+getComputedStyle(h).opacity); } }
+      d.remove(); return out; });
+    if (!(ani.off < 1.5) || ani.seen.join() !== '0,0,0,1' || ani.stills !== 4 + 3 + 1) throw new Error('the animated svg: ' + say(ani));
+    await go((await ap.evaluate(() => window.__sceneShare())).link);
+    if (say(await ends()) !== want) throw new Error('the scene link: ' + say(await ends()));
+    // its length, at the size it was drawn and at another
+    const was = await long();
+    await go(link({ svg: file, unit: 0.25, morphs: [] })); const small = await long();
+    if (Math.abs(small - 40) > 0.01 || Math.abs(was - 40) < 1) throw new Error('a scene told its unit: ' + say([was, small]));
+    await go((await ap.evaluate(() => window.__sceneShare())).link);
+    if (Math.abs(await long() - 40) > 0.01) throw new Error('a measure line\'s length in a link: ' + await long());
+  } catch (e) { failures.push('[arrows] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  arrows: a line\'s heads, and a measure line\'s ticks and length, in the .tvfs, the player, the animated svg and a link, on a line that moves and on one drawn on');
+  await ap.close();
+}
+
 /* GRADIENTS THAT MORPH (25 Dec 2026). A linear one goes to a round one, one colour to one with a hard step, and one turns
    with its shape. The player draws what the page has, at the keys and between; the animated svg has each kind, seen by
    turns where it changes over; the scene link and a reload keep every key's; a colour chosen by hand is every key's; and

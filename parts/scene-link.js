@@ -721,6 +721,16 @@
                     state.svgExact = keepExact;
                 }
                 let S = state.subpaths.slice();
+                // A MEASURE LINE SAYS ITS LENGTH, so a drawing with one opens at the size it was drawn, not at the size a
+                // file is fitted to: `unit`, one of the svg's units in the page's. The view is as near to it as it would have been.
+                if (+d.unit > 0 && isFinite(+d.unit)) {
+                    const R = typeof window.__sceneBoxOf === 'function' ? window.__sceneBoxOf(T.svg, S) : null,
+                        f = R ? 500 * d.unit / R.half : 1;
+                    if (f > 1e-6 && f < 1e6) {
+                        scaleIndices(S.map((_, i) => i), f, 0, 0);
+                        state.view.zoom /= f;
+                    }
+                }
                 scenePlotsIn(S, PL);
                 window.__sceneLabelsLast = null;
                 window.__sceneSvgLast = T.svg; // the svg as opened, its text made paths
@@ -1166,7 +1176,7 @@
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
                         sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !(state.showFills !== false && lineLeftOut(sp, open, true)) ? lineWidthOf(sp) : 0;
-                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') : '');
+                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') + (open && lineStyleOf(sp).arrows ? ' data-arrows="' + LINE_ENDS[lineStyleOf(sp).arrows] + '"' : '') : '');
                 };
                 const els = items.map((it, i) => {
                     if (it.sp) {
@@ -1282,6 +1292,7 @@
                     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + defs.text('').replace(/\n */g, '') + withEffs.join('') + '</svg>',
                     exact: runs.every(r => r.exact),
                     strokes: true,
+                    ...withEffs.some(q => / data-arrows="measure"/.test(q)) ? { unit: +(1 / sc).toPrecision(9) } : {},
                     corners: state.morphCorners !== false,
                     morphs,
                     loop: r4(1 / morphLive.speed),
