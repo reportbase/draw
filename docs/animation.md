@@ -259,13 +259,30 @@ holes it was drawn with, and whatever moves the outline moves them (`exactCarry`
   own in every frame, under `fill-rule="evenodd"`; the keyhole bridges it used to cut to them, which showed
   as lines where a shape had a stroke, are gone.
 
-Measured on 600 pairs drawn at random from 1,592 icons of two open sets (Material Design
-Icons and Material Symbols), 386 of them with holes (three pairs in
-four with holes at both ends, the rest at one): at nine times on the way, the share of the shape where a hole lies
-outside the outline or over another hole. Six pairs had one of two icons whose own holes overlap before any morph.
-Of the other 594 the worst moment was under 0.1% in 547, at most 1% in 578, and 4.9% at the most. Making the keys took
-6 ms for the middle pair and 141 ms for the slowest. What still goes wrong is holes that cross each other on the way, as when a row
-of them becomes a column. The script and the icons are not kept here.
+**Holes that keep apart** (26 Dec 2026, Tom: "yes, work on holes in morphs next"). A hole goes straight from its place to
+its partner's, and three in a row that became three in a column met on the way: where two lay on each other the shape
+was solid, and one that left the outline drew a piece of itself outside. Now holes that would meet, or leave the outline,
+draw in toward their middles as much as it takes to pass, the smaller of two the more, and open again before the next
+key (`morphHolesRoom`). A hole with no room at all goes away for a while. It is worked out once for each stretch between
+two keys, at 16 places along it, from the keys alone; nothing of it is saved, and the player does the same. Holes that lie
+on each other in a key, as it was drawn, are let be, and past a key (an ease that overshoots) nothing is done.
+
+Measured on 1,592 icons of two open sets (Material Design Icons and Material Symbols): 742 morphs of two of them drawn at
+random, 247 of these with two holes or more at both ends, and 150 loops of three, those whose own holes overlap before
+any morph left out; at 17 places on the way (25 on a loop), the share of the shape where a hole lies outside the outline
+or over another hole, at the worst place.
+
+| | under 0.1% | 0.1 to 1% | 1 to 3% | over 3% | most |
+| --- | --- | --- | --- | --- | --- |
+| two keys, before | 604 | 82 | 35 | 21 | 9.4% |
+| two keys, now | 734 | 8 | 0 | 0 | 0.4% |
+| loops of three, before | 97 | 33 | 12 | 8 | 10.3% |
+| loops of three, now | 148 | 2 | 0 | 0 | 0.2% |
+
+On the way the holes cover 15.3% of the shape on average, before 16.1%. Making the keys takes 6 ms for the middle pair and
+up to about 200 ms, as before; the first look at a stretch takes 3 ms more for the middle one and 70 at the most (90 with
+a hundred holes at both ends). Tried and left out: a hole that goes by its place in the outline and not straight (no more
+of it was open, at twice the time). The script and the icons are not kept here.
 
 ## Drawings of several pieces
 

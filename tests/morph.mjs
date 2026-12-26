@@ -370,6 +370,56 @@ T.current = 'holes';
   await hp.close();
 }
 
+/* HOLES THAT KEEP APART (26 Dec 2026). Three holes in a row that become three in a column, and an L with a hole in each arm
+   that becomes a tall bar with two: at a hundred places on the way no hole lies on another or outside the outline, none
+   goes away or jumps in size, and at the keys each is as it was drawn. The same round a loop of three keys, and in the
+   svg file's frames. */
+T.current = 'holes apart';
+{
+  const zlib = await import('node:zlib');
+  const hp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  hp.on('pageerror', e => failures.push(`[holes apart] ${e.message}`));
+  await hp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, sq = (x, y, w, h = w) => `M${x} ${y}h${w}v${h}h${-w}Z`;
+  const row = sq(10, 10, 130) + [22, 62, 102].map(x => sq(x, 22, 26, 106)).join(''), column = sq(170, 10, 130) + [22, 62, 102].map(y => sq(182, y, 106, 26)).join(''),
+    ell = 'M330 10h40v90h90v40h-130Z' + sq(338, 18, 24, 50) + sq(400, 108, 50, 24), bar = sq(500, 10, 50, 130) + sq(510, 20, 30, 45) + sq(510, 85, 30, 45);
+  const scene = morphs => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'apart', play: false, loop: 2, morphs,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 150">${[row, column, ell, bar].map(d => `<path d="${d}" fill="#4f8fd6" fill-rule="evenodd"/>`).join('')}</svg>` }))).toString('base64url');
+  const way = () => hp.evaluate(() => {
+    const inside = (R, x, y) => { let on = false; for (let i = 0, j = R.x.length - 1; i < R.x.length; j = i++) if (R.y[i] > y !== R.y[j] > y && x < (R.x[j] - R.x[i]) * (y - R.y[i]) / (R.y[j] - R.y[i]) + R.x[i]) on = !on; return on; },
+      area = R => Math.abs(R.x.reduce((a, x, i) => { const j = (i + 1) % R.x.length; return a + x * R.y[j] - R.x[j] * R.y[i]; }, 0)) / 2,
+      edge = R => R.x.flatMap((x, i) => { const j = (i + 1) % R.x.length; return Array.from({ length: 20 }, (_, q) => [x + q / 20 * (R.x[j] - x), R.y[i] + q / 20 * (R.y[j] - R.y[i])]); }),
+      M = window.__box.morph();
+    return M.runs.map((_, r) => Array.from({ length: 101 }, (_, q) => {
+      window.__box.seek(q / 100); window.__box.select([r]);
+      const R = window.__box.rings()[0], E = R.holes.map(edge);
+      return { n: R.holes.length, out: E.flat().filter(p => !inside(R, ...p)).length, on: E.reduce((s, e, i) => s + e.filter(p => R.holes.some((h, j) => j !== i && inside(h, ...p))).length, 0), share: R.holes.map(area).reduce((a, b) => a + b, 0) / area(R) };
+    }));
+  });
+  try {
+    for (const [name, morphs, want] of [['two keys', [[0, 1], [2, 3]], [[3 * 26 * 106 / 130 ** 2, 3 * 26 * 106 / 130 ** 2], [2400 / 8800, 2700 / 6500]]], ['a loop of three', [[0, 1, 3]], null]]) {
+      await hp.goto('about:blank'); await hp.goto(scene(morphs), { waitUntil: 'load' });
+      await hp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await hp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box.morph(), null, { timeout: 15000 }); await hp.waitForTimeout(500);
+      const runs = await way(); // (the loop's holes grow by 4.6% of the shape in a step where they do not meet)
+      runs.forEach((W, r) => {
+        const on = W.filter(p => p.on), out = W.filter(p => p.out), step = Math.max(...W.slice(1).map((p, i) => Math.abs(p.share - W[i].share)));
+        if (on.length || out.length) throw new Error(`${name}, shape ${r + 1}: holes on each other at ${on.length} places of 101, outside the outline at ${out.length}`);
+        if (want && W.some(p => p.n !== W[0].n)) throw new Error(`${name}, shape ${r + 1}: the holes on the way: ${[...new Set(W.map(p => p.n))]}`);
+        if (step > (want ? 0.04 : 0.08)) throw new Error(`${name}, shape ${r + 1}: the holes jump by ${(100 * step).toFixed(1)}% of the shape in a hundredth of the way`);
+        if (want) [W[0], W[100]].forEach((p, k) => { if (Math.abs(p.share - want[r][k]) > 1e-3) throw new Error(`${name}, shape ${r + 1}: key ${k + 1}'s holes are ${p.share.toFixed(4)} of it, not ${want[r][k].toFixed(4)}`); });
+      });
+      if (!want) continue;
+      // the svg's frames, half way: the first shape's three holes as far apart
+      const boxes = await hp.evaluate(() => { const m = window.__box.morphSvg({}).match(/attributeName="d"[^>]*values="([^"]*)"/)[1].split(';'); return m[Math.floor(m.length / 4)].split('M').slice(2).map(p => { const v = p.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; }); });
+      if (boxes.length !== 3 || boxes.some((a, i) => boxes.some((b, j) => j < i && a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3]))) throw new Error('the svg\'s holes half way: ' + JSON.stringify(boxes));
+    }
+  } catch (e) {
+    failures.push(`[holes apart] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} holes keep off each other and in the outline on the way`);
+  await hp.close();
+}
+
 /* DRAWINGS OF SEVERAL PIECES (25 Dec 2026). Two drawings, each a group: a face (a disc, two eyes, a mouth) and a house
    (a wall, a roof, a door, two windows, a sun apart from it), the pieces in no matching order. Pressed live, each
    drawing is one key: a morph a piece, one leading and the rest its pieces, each end drawn as the drawing was, a piece

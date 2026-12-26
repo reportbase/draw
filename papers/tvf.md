@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, a sixth time: how a morph's holes keep apart on the way (§2.10, "Holes that morph"). Two that would meet, or one that would leave the outline, are drawn smaller there. The files are unchanged; a reader from before draws the same keys, and on the way holes that cross.*
+
 *Revised 26 December 2026, a fifth time: a drawn shape with holes may be pushed too, its outline and each hole (§2.9, `holepush`, "Leaves pushed"). Its holes had been left out of what could be. It is optional, a reader from the fourth revision shows the shape, or its holes, as they were before the push, and a file without it means what it did.*
 
 *Revised 26 December 2026, a fourth time: an open line is saved by its corners and its pushed leaves too (§2.9, "Leaves pushed"). Its leaves run out along it and back, so a leaf is moved together with the one that lies on it. It was saved as all its leaves, about fourteen times as long. A reader from the third revision passes a line's `push` over and shows the line as it was before.*
@@ -1054,6 +1056,10 @@ to one. The openness blends between a key and the next along the stretch's ease,
 three keys or more, unless `straight`, by f²(3 − 2f). Holes are filled by the even-odd rule. They carry
 no radii: a rounded corner is written as its curve. A version-2 reader would fill the holes in, which is why this is
 version 3. A morph of one key keeps its `holes`, which any version may have.
+Between two keys, holes that would lie on each other, or outside the outline, are scaled down about their middles until
+they do not, by as much as it takes and the smaller of two by more; at the keys they are as given. How much is the
+reader's to work out, since nothing of it is in the file: the drawing tool looks at places along each stretch between
+two keys and blends between them. Holes that lie on each other, or outside the outline, in one of the two keys are let be.
 
 **Drawings of several pieces** (`own.piece`). A morph from one drawing of several shapes to another is a morph a piece: one
 leads, and each of the others has the leader as its `parent` and `piece: true`. A piece is carried by its parent as any
