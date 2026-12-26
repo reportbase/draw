@@ -490,7 +490,8 @@
                 state.morphCorners = d.corners !== false;
                 // the run each entry made, or null, for `parent` and `look`; the AI's replies count the
                 // morphs already live first (opts.existing), then its own entries
-                const made = (opts && opts.existing ? opts.existing.slice() : []);
+                const made = (opts && opts.existing ? opts.existing.slice() : []),
+                    oneOf = new Map(); // EFFECTS: a number the link gives those drawn as one, and theirs here
                 try {
                     // each entry a list of shapes, or an object with the keys and what the morph has of
                     // its own: { keys, path, laps, at, turn, mode, rate, phase, spin, fx, trail, lag,
@@ -548,6 +549,10 @@
                                     const gs = r.grads;
                                     r.grads = list.map(i => gs[uniq.indexOf(i)]);
                                 }
+                                if (r.effs) { // EFFECTS THAT MORPH
+                                    const es = r.effs;
+                                    r.effs = list.map(i => es[uniq.indexOf(i)]);
+                                }
                                 if (r.pens) { // LINES THAT BLEND
                                     const ps = r.pens;
                                     r.pens = list.map(i => ps[uniq.indexOf(i)]);
@@ -558,6 +563,14 @@
                                 r.freq = null;
                                 r._centres = null;
                             }
+                        if (!sets && run.effs && Array.isArray(o.one) && o.one.length === run.effs.length) // EFFECTS: the keys that are drawn as one with others'
+                            run.effs = run.effs.map((e, k) => {
+                                if (!e || !(o.one[k] > 0))
+                                    return e;
+                                if (!oneOf.has(o.one[k]))
+                                    oneOf.set(o.one[k], effOne());
+                                return Object.assign({}, e, { one: oneOf.get(o.one[k]) });
+                            });
                         sceneRunOwn(run, o, d, S, false);
                         for (const r of pieces) // a drawing's timing is all its pieces'; what moves it is its lead's
                             if (r !== run)
@@ -1176,6 +1189,27 @@
                     const O = outs[i];
                     return '<path d="' + polyD(O, !it.P.closed) + '" fill="none" stroke="#888888" stroke-width="1"/>';
                 });
+                // EFFECTS, a group round what they are on; a key's shape has the key's
+                const effOf = it => it && (it.sp ? it.sp.eff : it.K && it.run.effs && it.run.effs[it.k]) || null,
+                    withEffs = [];
+                for (let i = 0; i < els.length;) {
+                    const E = effOf(items[i]);
+                    if (!E) {
+                        withEffs.push(els[i++]);
+                        continue;
+                    }
+                    const n = effRun(items, i, effOf),
+                        run = items.slice(i, i + n),
+                        boxes = outs.slice(i, i + n).map((O, j) => {
+                            const q = run[j].sp || run[j].run.sp,
+                                half = q && linePageW(q) || 0;
+                            return !O ? [0, 0, 0, 0] : [Math.min(...O.x) - half, Math.min(...O.y) - half, Math.max(...O.x) + half, Math.max(...O.y) + half];
+                        }),
+                        box = boxes.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]),
+                        solid = run.every(it => it.sp ? effSolid(it.sp) : !(it.run.cols && it.run.cols[it.k].a < 1) && effSolid({ fill: it.run.grads && it.run.grads[it.k] }));
+                    withEffs.push('<g' + defs.eff(E, box, solid) + '>', ...els.slice(i, i + n), '</g>');
+                    i += n;
+                }
                 const r4 = v => +(+v).toFixed(4);
                 const entryOf = new Map(runs.map((r, i) => [r, i]));
                 const morphs = runs.map(run => {
@@ -1183,6 +1217,8 @@
                         shut = morphShuts(run);
                     if (shut)
                         o.shut = shut.map((s, k) => s ? k : -1).filter(k => k >= 0);
+                    if (run.effs && run.effs.some(e => e && e.one)) // EFFECTS: whose keys are drawn as one (they do not follow each other here)
+                        o.one = run.effs.map(e => e && e.one || 0);
                     if (run.piece)
                         o.piece = true;
                     if (run.inPlace === false && !run.piece && morphPiecesOf(run).length < 2) // (a drawing's keys stand about its middle already)
@@ -1243,7 +1279,7 @@
                 const d = {
                     v: 1,
                     name,
-                    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + defs.text('').replace(/\n */g, '') + els.join('') + '</svg>',
+                    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + defs.text('').replace(/\n */g, '') + withEffs.join('') + '</svg>',
                     exact: runs.every(r => r.exact),
                     strokes: true,
                     corners: state.morphCorners !== false,

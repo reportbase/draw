@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026: blurs and shadows (§2.13). A shape may say how far it is blurred, what shadows it has behind it and inside its edge, and what cuts them, and several shapes may have them as one. A scene's still and a morph's keys may too (§2.10). All are optional, and a file without them means what it did.*
+
 *Revised 25 December 2026, a fifteenth time: a drawn shape is saved by its corners alone (§2.9, "Structure alone"). Its leaves said the same thing again, and in a complicated drawing they were three quarters of the file or more. A header of 0 says there are none, and a reader that goes by leaves works them out. A reader from before refuses such a file. A file that has both means what it did.*
 
 *Revised 25 December 2026, a fourteenth time: a line's own dashes. `dash` may be a list of lengths, with `dashoffset` (§2.9), and a scene's still or morph may have `dash` and `dashOffset`, with a list for each key where the keys' lines differ (§2.10). All are optional, and a file without them means what it did.*
@@ -380,7 +382,7 @@ No binary mode (compression is a transport concern — gzip/zstd the text). No
 progressive-ordering modes. No nested *syntax*, references, or schema: depth
 is nested, but the nesting lives in `#meta address` tags on flat documents
 (§2.8), not in the grammar; a drawn shape's corners and holes, and the gradient
-that fills it, live in `#meta` tags (§2.9, §2.12). No native "resolution" field — the breadth d (the
+that fills it, live in `#meta` tags (§2.9, §2.12, §2.13). No native "resolution" field — the breadth d (the
 leaf count's doublings) is the only resolution parameter.
 
 ### 2.8 Depth
@@ -872,6 +874,7 @@ A still has `fill: {color: "#rrggbb", opacity}` or null, `stroke` (a colour)
 or null, `width` (the line's width in screen pixels, 0 for none) and
 `strokeOpacity`. A gradient is beside the colour, as text, `fill.gradient` (§2.12), and the
 colour and opacity are then its middle ones, for a reader that does not know it.
+Its blur and shadows, when it has any, are `eff` (§2.13).
 Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
 `"round"` or `"square"`; flat, `"butt"`, without it), `join`, its corners (`"round"`,
 `"bevel"` or `"miter"`; round without it), and `miter`, how far a sharp corner may
@@ -922,6 +925,7 @@ Where the keys' colours differ they blend in linear light.
 | `trail` | `{kind, len}`: echoes of earlier poses, or a ribbon along its centre's way |
 | `cols` | each key's colour in linear light, `{r, g, b, a}`, when they differ |
 | `grads` | each key's gradient as text (§2.12), or null for a key of one colour, when any has one. `cols` is then written too, each a middle colour, for a reader that does not know `grads`. They are blended as §2.12 says |
+| `effs` | each key's blur and shadows as `eff` gives them (§2.13), or null for a key that has none, when any has some |
 | `pens` | each key's line, when they differ: its colour in linear light and its width, `{r, g, b, a, w}`, `w` in the unit of the morph's `width`; blended as `cols` are, and a width in page units scaled with the size `motion` gives the pose. When any key's line is dashed, every key has `d`, its `dash` (all of one length; a solid line's has gaps of 0), and `o`, its `dashOffset`, in the same unit and blended the same way |
 
 The motions are the drawing tool's (`morphMotionXform`): a motion is an
@@ -1157,6 +1161,62 @@ middle colour and the other comes out of it.
 
 **Measured.** 75 icons with gradients, from two public sets, opened in the drawing tool and saved as SVG: 0.17%
 of the picture differs on average and 0.86% at most, along edges. Before, with no fill in their place, it was 35.75%.
+
+### 2.13 Blurs and shadows
+
+Since 26 December 2026 a curve document may say that its shape is out of focus, or has shadows:
+
+```
+#meta effects:blur 0.012, shadow 0.01 -0.02 0.015 #000000 0.5, inner 0 0.01 0.02 #ffffff
+```
+
+| Form | What it is |
+|---|---|
+| `blur r` | the shape and the shadows inside it, blurred together |
+| `shadow x y r colour a` | behind the shape: its outline in one colour, moved by x, y and blurred by r |
+| `inner x y r colour a` | on the shape: the same colour wherever that moved, blurred outline is not |
+| `only` | the shape itself is not drawn, and its shadows are |
+
+They are separated by commas. Shadows are drawn in the order they stand, `a` is their opacity, 1 without it, and there
+may be up to 32.
+- **A blur `r`** is the spread (standard deviation) of a normal curve, as SVG's `stdDeviation` is.
+- **Lengths** are in the units of the corners, or of the leaves, with y upwards as theirs is, so whatever moves, turns or sizes the shape does the
+  same to them.
+- **A shadow is cast as if the shape were solid**, however faint its fill is. A line casts one too.
+- **Colours are mixed as they are written**, as SVG does with `color-interpolation-filters: sRGB`.
+- **An item a reader does not know** is passed over, and the others are kept.
+
+**Several shapes that are one.** `#meta effects:joined` says that this shape and the one before it are drawn together,
+with that one's effects. A shadow then falls inside the edge of the two, and not where they meet.
+
+**What cuts them.** A blur may be cut after it is made, by a clip or the edge of a page:
+
+```
+#meta within:-0.5 0.5 0.5 0.5 0.5 -0.5 -0.5 -0.5
+#meta withincurves:1 0.6 0.2 0.6 -0.2
+```
+
+`within` is the corners of what is let through, its rings separated by bars, and a place in an even number of them is
+outside. `withincurves` bends its edges as `curves` does a shape's (§2.9). `#meta within:same` is
+what cut the shape before.
+
+**In a scene** (§2.10) they are an object, `eff` on a still and one a key in `own.effs`: `does`, the text of `effects`; `within` and
+`curves`, those of the other two tags; and `one`, a number that shapes drawn together share when they follow each other.
+
+**Between the keys of a morph** the blurs are mixed in the keys' shares, and so are the shadows, the first with the first and
+so on, those behind and those inside apart. A key with fewer lends nothing but the place: a shadow it does not have grows where the
+nearest key has it. Shadows do not turn with a shape that turns, as the light does not. What cuts them is the nearest
+key's, carried by its shape. Shapes that are one on every key are one between them.
+
+A reader that does not know the tags draws the shape sharp and with no shadow. There is no tag for the
+rest of what an SVG filter can do: noise, light, one picture used to displace another, blending that is not one over
+the other.
+
+**Measured.** Of 34,711 public icons and flags, 3,093 use a filter, nearly all for these. 357 of those, all 107 that are not from
+one emoji set and 250 of its 2,986, were opened in the drawing tool, saved as SVG and set against the browser's picture
+of the file, by how far each pixel's furthest colour is off. The emoji are 0.43% off on average, from 1.23%, and the others
+0.48%, from 3.20%. The worst of what is left are a mask that fades and a line drawn with a gradient, neither of which the format
+has.
 
 ---
 

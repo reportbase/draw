@@ -479,6 +479,41 @@ gradient or edits one; and Lottie's are still left out (`docs/player.md`). The r
 
 Tests: "gradients" in `tests/exact.mjs`, "gradients that morph" in `tests/morph.mjs`.
 
+## Blurs and shadows
+
+26 Dec 2026 (Tom: "yes", to blurs and shadows next). What a file's filters did was left out of it. Of 34,711 public icons and flags
+3,093 have one: 2,986 are one emoji set, whose shapes get their roundness from shadows inside their edges. On 357 of them (all the others, and
+250 of the emoji) the saved SVG was 3.20% and 1.23% off the browser's picture, and is 0.48% and 0.43% off. The worst of them, an inbox logo, was 42% off and is 0.15%.
+One got worse, the octopus (4.2% to 6.4%), by a glow round a line that fades, which here has one colour.
+
+**What it is** (EFFECTS in `draw.html`, after GRADIENTS). `sp.eff` is what the filter comes to, and not its steps: `blur`; `cast`, the shadows,
+each `in` or behind; `only`, for shadows with no shape; `clip`, what cuts it once it is made; and `one`, a number that neighbours drawn together
+share, since a third of the filters are on a group and its shadow must not fall where its shapes meet. It is in the page's units and never changed in place; copy it with
+`effCopy(eff, map)`, and copies of a whole group go through `effApart`, or they would be one with what they are copies of. A move takes it along
+as it does a gradient. As text it is `effText` and `effFrom` (`papers/tvf.md` §2.13).
+
+**What is read** (`svgEffOf`): the filter is worked through as pictures of the shape's outline, moved and blurred, in it or not in it, so the ways Figma, Sketch and
+hand-written files say the same shadow all come to one. `blur()` and `drop-shadow()` in a style too. The nearest filter
+counts where one is inside another. What hides part of a filtered group cuts it after (`cutter.effect`), with the filter's own edge and the page's, and
+only where the blur reaches it. A filter with anything else in it (noise, light, a hue turned) is left out whole, as before.
+
+**How it is drawn** (`effPour`). The shapes are painted on a canvas of their own, by `drawShapeContours` itself given a `layer`, and the canvas's own shadows make theirs.
+Each canvas is no larger than what can be seen of it, and there are small ones and large ones (`effPad`): an emoji takes some 40 ms to draw again at 1,000 pixels square, from 140 at first; the browser takes 22 for its SVG.
+Seen from close by, what throws a shadow lies far off the page, and at 60 times its size the page hung: then each shadow has a canvas of its own, with fewer pixels where it is
+blurred too far for them to show. The colour of a place is the same to 1 part in 255 at up to 2,000 times. (A browser's own blur stops at some 500 pixels, so its picture of the SVG is the one that changes.)
+A pan or a zoom of a drawing that is slow to draw shows its last picture till it stops, as ever. Safari's canvas has no `filter`, so there it is blurred by three running means (`effBlur`), up to 1.3% off.
+In an SVG it is a filter of up to a few steps on a group (`effGroups`, `effParts`). The views that take a shape apart show it without.
+
+**A morph** (EFFECTS THAT MORPH, `parts/morph-engine.js`; `run.effs`, one a key): how far it is blurred and each shadow go from one to the next, and a
+shadow only one key has grows where it lies. It does not turn with a shape that spins, as the light does not. The player runs the same code, and
+the animated SVG moves the filter's own numbers. Echoes and trails have none.
+
+Not done: a control that makes one or changes one; a Lottie file's (`docs/player.md`); a filter inside a filter (the outer is left out); a group blurred in linear light
+(a file that does not say `sRGB`) is mixed as written, which shows only where its colours meet; a shadow spread wider than its shape is as wide as it. The reader for
+crowded or odd files (`svg-import.js`) gives none.
+
+Tests: "blurs and shadows" in `tests/exact.mjs`, "effects that morph" in `tests/morph.mjs`.
+
 ## The editor's own outline
 
 25 Dec 2026 (Tom: "yes, fix the gold outline next"). A filled shape that nobody gave a line is drawn on the page with a gold
@@ -584,7 +619,7 @@ them, where they came in with holes. And a hole with an island in it, whose midd
 (`ringsEdges`), since one mask may cut 260 shapes: the flag of Wales took 28 seconds and takes two. Its answers are the same, on
 4,500 pairs of random shapes.
 
-Not done: blurs, shadows and other filters; a mask that fades is taken at its middle amount; a clip made of text or a picture, or
+Not done: a mask that fades is taken at its middle amount; a clip made of text or a picture, or
 given as a shape in the style (`clip-path: circle(…)`), cuts nothing; a line of a width that does not scale is kept or dropped whole. The reader for crowded or odd files
 (`svg-import.js`) still ignores all three.
 

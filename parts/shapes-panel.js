@@ -681,6 +681,7 @@
                     stroke: lead.stroke || null,
                     strokeOpacity: lead.strokeOpacity != null ? lead.strokeOpacity : null,
                     lineStyle: lead.lineStyle || null, // dashes and arrowheads (LINE STYLE)
+                    eff: lead.eff || null, // EFFECTS
                     lineWidth: lead.lineWidth != null ? lead.lineWidth : null,
                     smoothing: lead.smoothing != null ? lead.smoothing : null
                 };

@@ -793,6 +793,57 @@ T.current = 'gradients that morph';
   if (failures.length === before) console.log('  ok  gradients that morph: linear to round, one colour to a hard step, turning; the page, the player, the animated svg, a link, a reload, a colour by hand, two files of an explainer');
   await gp.close();
 }
+/* EFFECTS THAT MORPH (26 Dec 2026). A shadow inside two shapes that are one goes to one behind two others that are, a sharp
+   shape goes out of focus, one turns while its shadow falls as it did, and one stands beside them blurred. The player draws what the page
+   has, at the keys and between; the animated svg has a filter for each and carries it along; the scene link and a reload keep
+   every key's, and which are drawn as one; a key put in has what is there between. */
+T.current = 'effects that morph';
+{
+  const zlib = await import('node:zlib');
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  gp.on('pageerror', e => failures.push(`[effects that morph] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 600);
+  const ready = async () => { await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await gp.waitForFunction(() => window.__box && window.__box.morph(), null, { timeout: 15000 }); await gp.waitForTimeout(500); };
+  const go = async href => { await gp.goto('about:blank'); await gp.goto(href, { waitUntil: 'load' }); await ready(); };
+  const f = (id, body) => `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">${body}</filter>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs>${f('b', '<feGaussianBlur stdDeviation="6"/>')}${f('d', '<feDropShadow dx="8" dy="10" stdDeviation="4" flood-color="#204" flood-opacity=".7"/>')}`
+    + f('i', '<feFlood flood-opacity="0" result="B"/><feBlend in="SourceGraphic" in2="B" result="shape"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hard"/><feOffset dx="6" dy="6"/><feGaussianBlur stdDeviation="5"/><feComposite in2="hard" operator="arithmetic" k2="-1" k3="1"/><feColorMatrix values="0 0 0 0 .2 0 0 0 0 0 0 0 0 0 .4 0 0 0 .8 0"/><feBlend in2="shape"/>')
+    + '</defs><g filter="url(#i)"><path d="M20 20H100V80H20z" fill="#ff8040"/><path d="M70 50H140V110H70z" fill="#ffd040"/></g><g filter="url(#d)"><path d="M220 20H300V90H220z" fill="#4080ff"/><path d="M270 60H350V120H270z" fill="#80f040"/></g>'
+    + '<path d="M20 160H100V240H20z" fill="#0088ff"/><path d="M150 160H230V240H150z" fill="#c02040" filter="url(#b)"/><path d="M300 170H370V220H300z" fill="#f0a020" filter="url(#d)"/><path d="M110 180H140V270H110z" fill="#00a040" filter="url(#b)"/></svg>';
+  const kinds = () => gp.evaluate(() => { const s = window.__box.tvfScene(), n = new Map(), one = v => v ? n.has(v) ? n.get(v) : (n.set(v, n.size + 1), n.size) : ''; return s.morphs.map(m => (m.own.effs || []).map(e => e ? e.does.replace(/ .*/, '') + one(e.one) : '-').join('>')).join(' ') + ' | ' + s.items.filter(i => i.eff).map(i => i.eff.does.replace(/ .*/, '')).join(); });
+  try {
+    await go(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'effects', play: false, loop: 2, ease: 'linear', exact: true, svg, morphs: [[0, 2], [1, 3], [4, 5], { keys: [6], spin: 1 }] }))).toString('base64url'));
+    const K = await kinds();
+    if (K !== 'inner1>shadow2 inner1>shadow2 ->blur shadow | blur') throw new Error('the keys\' effects: ' + K);
+    await gp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const apart = await gp.evaluate(async () => {
+      const cou = URL.createObjectURL; let blob = null; URL.createObjectURL = b => { blob = b; return cou.call(URL, b); }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = () => {};
+      const fit = c => { const n = c.width, d = c.getContext('2d').getImageData(0, 0, n, n).data; let a = n, b = 0, e = n, f = 0; for (let i = 0; i < n * n; i++) if (d[4 * i + 3] > 128) { const x = i % n, y = i / n | 0; a = Math.min(a, x); b = Math.max(b, x + 1); e = Math.min(e, y); f = Math.max(f, y + 1); }
+        const q = document.createElement('canvas'); q.width = q.height = 300; const g = q.getContext('2d'), k = 300 / Math.max(b - a, f - e); g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 300); g.imageSmoothingQuality = 'high'; g.drawImage(c, a, e, b - a, f - e, 0, 0, (b - a) * k, (f - e) * k); return g.getImageData(0, 0, 300, 300).data; };
+      const S = TVFPlayer.load(JSON.parse(JSON.stringify(window.__box.tvfScene()))), bare = TVFPlayer.load((s => { s.items.forEach(i => delete i.eff); s.morphs.forEach(m => delete m.own.effs); return s; })(JSON.parse(JSON.stringify(window.__box.tvfScene())))), out = [], board = () => { const c = document.createElement('canvas'); c.width = c.height = 1000; return c; };
+      const off = (p, q) => { let n = 0; for (let i = 0; i < p.length; i += 4) n += Math.max(...[0, 1, 2].map(j => Math.abs(p[i + j] - q[i + j]))); return +(100 * n / 255 / 90000).toFixed(2); };
+      for (const t of [0, 0.3, 0.5, 0.7, 0.95]) {
+        window.__box.seek(t); window.__box.select([]); window.__lab.exportSvg();
+        const d = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml').documentElement; d.setAttribute('width', 1000); d.setAttribute('height', 1000);
+        const im = new Image(); im.src = cou.call(URL, new Blob([new XMLSerializer().serializeToString(d)], { type: 'image/svg+xml' })); await im.decode();
+        const A = board(), B = board(), C = board(); A.getContext('2d').drawImage(im, 0, 0, 1000, 1000); TVFPlayer.draw(B.getContext('2d'), S, t, 1000, 1000); TVFPlayer.draw(C.getContext('2d'), bare, t, 1000, 1000);
+        const p = fit(A); out.push([off(p, fit(B)), off(p, fit(C))]);
+      }
+      URL.createObjectURL = cou; HTMLAnchorElement.prototype.click = click; return out;
+    });
+    if (!apart.every(([v, none]) => v < 1 && none > 2)) throw new Error('the page and the player, and one with no effects, are apart by, in %: ' + say(apart));
+    const an = await gp.evaluate(() => { const d = new DOMParser().parseFromString(window.__box.morphSvg({}), 'image/svg+xml'), n = q => d.querySelectorAll(q).length; return [n('filter'), n('g[filter]'), n('g[filter] > path') + n('g[filter] > g'), n('feGaussianBlur > animate[attributeName="stdDeviation"]'), n('feOffset > animate[attributeName="dx"]'), [...d.querySelectorAll('[filter]')].every(p => d.getElementById(p.getAttribute('filter').slice(5, -1)))]; });
+    if (say(an) !== '[4,4,5,1,0,true]') throw new Error('the animated svg: ' + say(an));
+    const share = (await gp.evaluate(() => window.__sceneShare())).link;
+    await gp.waitForTimeout(1200); await gp.reload(); await ready();
+    if ((await kinds()) !== K) throw new Error('a reload: ' + (await kinds()));
+    await go(share);
+    if ((await kinds()) !== K) throw new Error('the scene link: ' + (await kinds()));
+  } catch (e) { failures.push('[effects that morph] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  effects that morph: a shadow inside two that are one to one behind two, out of focus, turning, one that stands still; the page, the player, the animated svg, a link, a reload');
+  await gp.close();
+}
 
 /* THE ANIMATED GALLERY AND THE SCENE LINK (gallery/animated.html, draw.html#scene=). The page lists its examples, each
    with a link; three open live in the editor as they say (an exact morph of two keys, three shapes on one path,
