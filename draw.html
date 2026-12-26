@@ -22469,6 +22469,8 @@
                 o.w = +L.w;
             return o;
         }
+        // what a line's ends are called in every file: a TVF's `arrows` (§2.9), a scene's, a link's data-arrows; by lineStyle.arrows
+        const LINE_ENDS = ['', 'end', 'both', 'start', 'measure'];
         // the record as a shape keeps it, or null for the editor's own line
         function lineStyleMade(L) {
             return L.dash || L.arrows || L.cap || L.join || L.w ? L : null;
@@ -22511,15 +22513,17 @@
             if (sp.lineStyle && sp.lineStyle.w > 0 && Math.abs(k - 1) > 1e-12)
                 sp.lineStyle = Object.assign({}, sp.lineStyle, { w: sp.lineStyle.w * k });
         }
-        // How far the page's own widths reach outside the shapes they run round: half the widest. What frames a drawing for a
-        // file adds it all round, or a wide line would be cut off at the edge.
+        // How far the page's own widths reach outside the shapes they run round: half the widest, or a side of its arrowheads. What
+        // frames a drawing for a file adds it all round, or a wide line would be cut off at the edge.
+        const lineEndsOut = (arrows, open) => open && arrows ? arrows === 4 ? 2.5 : 1.5 : 0.5; // in widths
         function lineOut(sps) {
             return sps.reduce((most, sp) => {
-                const run = sp && morphPenPage(sp) ? morphRuns.find(r => r.sp === sp) : null;
+                const run = sp && morphPenPage(sp) ? morphRuns.find(r => r.sp === sp) : null,
+                    reach = sp ? lineEndsOut(lineStyleOf(sp).arrows, isLine(sp)) : 0;
                 if (!run)
-                    return Math.max(most, (linePageW(sp) || 0) / 2);
+                    return Math.max(most, (linePageW(sp) || 0) * reach);
                 const big = run.motion || run.parent ? Math.max(...Array.from({ length: 24 }, (_, i) => morphWkAt(run, i / 24))) : 1; // at a pop's biggest
-                return Math.max(most, big * (run.pens ? Math.max(...run.pens.map(p => p.w)) : sp.lineWidth === 0 ? 0 : sp.lineStyle.w) / 2);
+                return Math.max(most, big * (run.pens ? Math.max(...run.pens.map(p => p.w)) : sp.lineWidth === 0 ? 0 : sp.lineStyle.w) * reach);
             }, 0);
         }
         // the ends and corners a shape's line is drawn with, given to a canvas; and its dashes when its width is given, in
@@ -22633,6 +22637,9 @@
             const px = cs.vectorEffect === 'non-scaling-stroke',
                 num = v => isFinite(parseFloat(v)) ? Math.max(0, Math.min(1, parseFloat(v))) : 1,
                 o = { w: px ? w : w * k, px, opacity: (m ? +m[1] : 1) * num(cs.strokeOpacity) * (num(cs.opacity) || 1) };
+            const ends = LINE_ENDS.indexOf(el.getAttribute('data-arrows') || ''); // ARROWHEADS THAT TRAVEL: a scene link's
+            if (ends > 0)
+                o.arrows = ends;
             if (cs.strokeLinecap !== 'round')
                 o.cap = cs.strokeLinecap === 'square' ? 'square' : 'butt';
             if (cs.strokeLinejoin !== 'round')
@@ -22667,7 +22674,7 @@
                 return;
             const w = l.w * (l.px ? 1 : k);
             sp.lineWidth = !(w > 0) ? 0 : l.px ? w : null;
-            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign(dashNamed(l), { cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w }) }));
+            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign(dashNamed(l), { arrows: l.arrows, cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w }) }));
             if (l.opacity < 1)
                 sp.strokeOpacity = +l.opacity.toFixed(4);
         }
@@ -22780,21 +22787,37 @@
                     m = way && exactMeasure(lz ? lz.x : way.x.subarray(0, 257), lz ? lz.y : way.y.subarray(0, 257), 0);
                 if (!m || !m.mid)
                     continue;
-                const p = worldToPx(m.mid.x, m.mid.y, w, h);
-                let sx = m.mid.nx,
-                    sy = -m.mid.ny; // the world's y is up, the screen's down
-                if (sy > 0 || (sy === 0 && sx < 0)) { // on the upper side of the line, whichever way it was drawn
-                    sx = -sx;
-                    sy = -sy;
-                }
-                ctx.save();
-                ctx.font = '600 12px system-ui, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = sp.stroke || '#d4a052';
-                ctx.fillText(fmtLen(m.length), p.x + sx * 13, p.y + sy * 13);
-                ctx.restore();
+                const run = morphRuns.find(r => r.sp === sp),
+                    p = worldToPx(m.mid.x, m.mid.y, w, h),
+                    seen = run ? lineEndsSeen(run, morphLive.t) : 1;
+                if (seen > 0)
+                    measureSaid(ctx, m, p.x, p.y, sp.stroke || '#d4a052', seen);
             }
+        }
+        // a measure line's length, written beside its middle, which is at (x, y) on a canvas whose y goes down
+        function measureSaid(ctx, m, x, y, col, seen) {
+            const [sx, sy] = measureSide(m);
+            ctx.save();
+            ctx.globalAlpha *= seen;
+            ctx.font = '600 12px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = col;
+            ctx.fillText(fmtLen(m.length), x + sx * 13, y + sy * 13);
+            ctx.restore();
+        }
+        // the way to its words from there, on a picture whose y goes down: the upper side of the line, whichever way it was drawn
+        function measureSide(m) {
+            const sx = m.mid.nx,
+                sy = -m.mid.ny; // the world's y is up
+            return sy > 0 || (sy === 0 && sx < 0) ? [-sx, -sy] : [sx, sy];
+        }
+        // how much of a live line's ends is seen at t: as the line is (A CLIP SEEN ONLY WHEN IT PLAYS), and none of them until it
+        // is drawn all the way (DRAWING A LINE ON)
+        function lineEndsSeen(run, t) {
+            const f = morphShowFactor(run, t),
+                d = morphDrawFactor(run, t);
+            return d != null && d < 1 ? 0 : f == null ? 1 : f;
         }
         // (C: its curve edges, whose own ends say which way an arrowhead points)
         function exactArrowHeads(X, Y, R, S, arrows, len, C) {
@@ -22831,6 +22854,70 @@
                     out.push(h);
             }
             return out;
+        }
+        // …and in an SVG, a still line's: its arrowheads as filled triangles beside it, sized by the line as on screen, or a measure
+        // line's ticks and its length. lz: its corners, sw: its width in the file, M: the map from the page's units to the file's
+        function lineEndsSvg(sp, lz, sw, M, defs) {
+            const arrows = lineStyleOf(sp).arrows,
+                so = strokeOpacityOf(sp),
+                X = Float64Array.from(lz.x, x => M[0] * x + M[4]),
+                Y = Float64Array.from(lz.y, y => M[3] * y + M[5]),
+                ink = lineInk(sp, defs),
+                n = v => v.toFixed(2);
+            if (!arrows || !(sw > 0))
+                return [];
+            if (arrows < 4) {
+                const R = lzRoundBaked(lz);
+                return exactArrowHeads(X, Y, R ? R.map(r => r * M[0]) : null, lz.smooth, arrows, Math.max(9, 3.5 * sw), ctrlMapped(lzCtrlBaked(lz), M))
+                    .map(t => `<path d="M${t.map(q => n(q[0]) + ' ' + n(q[1])).join(' L')} Z" fill="${ink}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
+            }
+            const m = exactMeasure(X, Y, Math.max(6, 2.5 * sw)),
+                own = exactMeasure(lz.x, lz.y, 0);
+            if (!m || !m.mid || !own)
+                return [];
+            const [sx, sy] = measureSide(own);
+            return [`<path d="${m.ticks.map(t => 'M' + n(t[0]) + ' ' + n(t[1]) + ' L' + n(t[2]) + ' ' + n(t[3])).join(' ')}" fill="none" stroke="${ink}" stroke-width="${sw}"${so < 1 ? ` stroke-opacity="${so}"` : ''}/>`,
+                measureText(own, m.mid.x + sx * 13, m.mid.y + sy * 13, sp.stroke || '#d4a052')];
+        }
+        const measureText = (m, x, y, col, more) =>
+            `<text x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" font-family="system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="middle" fill="${col}">${fmtLen(m.length)}${more || ''}</text>`;
+        // …and of a line written as cubics, one frame of a morph's: the same marks for a line w wide, each as many cubics as in every
+        // other frame, a head's three and closed (LINE_MARK_CUBICS) or a tick's one. A line shut to a point has them there too, of no size.
+        const LINE_MARK_CUBICS = arrows => arrows === 4 ? [4, 4] : arrows === 2 ? [10, 10] : [10];
+        function cubicLineMarks(S, arrows, w) {
+            const goes = i => [1, 2, 3].some(k => Math.hypot(S[i + k].x - S[i].x, S[i + k].y - S[i].y) > 1e-6),
+                from = [];
+            let a = 0,
+                b = S.length - 4;
+            while (b > 0 && !goes(b)) // (a corner that is not rounded is a cubic that goes nowhere)
+                b -= 3;
+            while (a < b && !goes(a))
+                a += 3;
+            const mark = (i, end) => {
+                const [p, c, d, q] = S.slice(i, i + 4),
+                    X = [p.x, q.x],
+                    Y = [p.y, q.y],
+                    m = arrows === 4 ? exactMeasure(X, Y, Math.max(6, 2.5 * w)) : exactArrowHeads(X, Y, null, null, end ? 1 : 3, Math.max(9, 3.5 * w), [[c.x, c.y, d.x, d.y]])[0],
+                    at = end ? q : p,
+                    k = arrows === 4 ? 2 : 3;
+                if (!(w > 0) || !m || arrows === 4 && !goes(i))
+                    from.push(Array(k).fill([at.x, at.y]));
+                else
+                    from.push(arrows < 4 ? m : [m.ticks[+end].slice(0, 2), m.ticks[+end].slice(2)]);
+            };
+            if (arrows !== 3)
+                mark(b, true);
+            if (arrows > 1)
+                mark(a, false);
+            return from.flatMap(P => {
+                const out = [{ x: P[0][0], y: P[0][1] }];
+                for (let i = 0; i < (arrows === 4 ? 1 : 3); i++) {
+                    const [x, y] = P[i],
+                        [X, Y] = P[(i + 1) % P.length];
+                    out.push({ x: x + (X - x) / 3, y: y + (Y - y) / 3 }, { x: X - (X - x) / 3, y: Y - (Y - y) / 3 }, { x: X, y: Y });
+                }
+                return out;
+            });
         }
         // an open line's arrowheads, or a measure line's ticks, drawn in the canvas's units, penA screen pixels each
         function lineMarks(ctx, arrows, X, Y, R, S, C, width, penA) {
@@ -57680,31 +57767,8 @@
                     ? lineSvg(sp, sw, !!(LS && lz3.open), defs)
                     : 'stroke="none"';
                     paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} ${strokeAttr} fill-rule="evenodd"/>`));
-                    if (LS && LS.arrows === 4 && lz3.open && sw > 0) { // A MEASURE LINE: its ticks and its length
-                        const lz4 = lz3;
-                        const X4 = Float64Array.from(lz4.x, x => half + (x - ox) * scale),
-                            Y4 = Float64Array.from(lz4.y, y => half - (y - oy) * scale);
-                        const mm = exactMeasure(X4, Y4, Math.max(6, 2.5 * sw)),
-                            mw = exactMeasure(lz4.x, lz4.y, 0);
-                        if (mm && mm.mid && mw) {
-                            const col = sp.stroke || '#d4a052';
-                            paths.push(`  <path d="${mm.ticks.map(t => 'M' + t[0].toFixed(2) + ' ' + t[1].toFixed(2) + ' L' + t[2].toFixed(2) + ' ' + t[3].toFixed(2)).join(' ')}" fill="none" stroke="${lineInk(sp, defs)}" stroke-width="${sw}"/>`);
-                            let sx = mm.mid.nx,
-                                sy = mm.mid.ny;
-                            if (sy > 0 || (sy === 0 && sx < 0)) {
-                                sx = -sx;
-                                sy = -sy;
-                            }
-                            paths.push(`  <text x="${(mm.mid.x + sx * 13).toFixed(2)}" y="${(mm.mid.y + sy * 13).toFixed(2)}" font-family="system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="middle" fill="${col}">${fmtLen(mw.length)}</text>`);
-                        }
-                    }
-                    if (LS && LS.arrows && lz3.open && sw > 0) {
-                        const R3 = lzRoundBaked(lz3);
-                        const X3 = Float64Array.from(lz3.x, x => half + (x - ox) * scale),
-                            Y3 = Float64Array.from(lz3.y, y => half - (y - oy) * scale);
-                        for (const t of exactArrowHeads(X3, Y3, R3 ? R3.map(r => r * scale) : null, lz3.smooth, LS.arrows, Math.max(9, 3.5 * sw), ctrlMapped(lzCtrlBaked(lz3), [scale, 0, 0, -scale, half - ox * scale, half + oy * scale])))
-                            paths.push(`  <path d="M${t.map(q => q[0].toFixed(2) + ' ' + q[1].toFixed(2)).join(' L')} Z" fill="${lineInk(sp, defs)}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
-                    }
+                    if (LS && lz3.open)
+                        paths.push(...lineEndsSvg(sp, lz3, sw, [scale, 0, 0, -scale, half - ox * scale, half + oy * scale], defs).map(q => '  ' + q));
                 }
             });
             paths.push(...effGroups(state.subpaths, said.map(q => q.join('\n')), defs, sp => lineFileW(sp, scale) / scale)); // EFFECTS
@@ -58515,7 +58579,8 @@
                         return '';
                     const title = sp.gname ? `<title>${xmlEsc(sp.gname)}</title>` : '';
                     const rule = staticHeld[i] && staticHeld[i].holes ? ' fill-rule="evenodd"' : '';
-                    return `    <path d="${d}" ${isLine(sp) ? styleOf(sp, true).replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"') : styleOf(sp)}${rule}>${title}</path>`;
+                    return [`<path d="${d}" ${isLine(sp) ? styleOf(sp, true).replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"') : styleOf(sp)}${rule}>${title}</path>`,
+                        ...staticHeld[i] && staticHeld[i].open ? lineEndsSvg(sp, staticHeld[i], lineFileW(sp, scale), toFile, defs) : []].map(q => '    ' + q).join('\n');
                 });
                 if (bits.some(Boolean))
                     body.push('  <g id="scene">\n' + effGroups(statics, bits, defs, sp => lineFileW(sp, scale) / scale, '    ').join('\n') + '\n  </g>');
@@ -58698,14 +58763,15 @@
             function shapeMarkup(run, ri, begin, style, inner) {
                 const anim = (attr, list) => `<animate attributeName="${attr}"${clock(begin)}${listed(list)}/>`,
                     cubics = run.exact ? S => S : ringCubics,
-                    outlines = (P, S) => { // the paths at a list's places, and the animation through them
+                    // the paths at a list's places, and the animation through them (of the run's outline, or of what stands by it)
+                    outlines = (P, S, toCubics = cubics, open = run.open, parts = rings) => {
                         const at = P ? P.at : S.map((_, i) => i),
                             sums = P && P.sums || [], // A LOOP IS A FEW WAVES
                             V = at.map(i => P && P.V ? P.V[i] : flat(S[i])),
                             // told as themselves or, where that is shorter (it is when little moves), as how far each is from the first
                             far = auto && at.length > 1 ? V.map(v => v.map((q, k) => q - V[0][k])) : [],
                             // (all at once, so that all have the same commands)
-                            ds = cubicFramesD([...V, ...far, ...sums.flatMap(L => L.to.map(f => L.by.map(q => f * q)))].map(v => cubics(S[0].map((_, i) => ({ x: v[2 * i], y: v[2 * i + 1] })))), DP, run.open, rings),
+                            ds = cubicFramesD([...V, ...far, ...sums.flatMap(L => L.to.map(f => L.by.map(q => f * q)))].map(v => toCubics(S[0].map((_, i) => ({ x: v[2 * i], y: v[2 * i + 1] })))), DP, open, parts),
                             first = ds[0],
                             next = n => ds.splice(0, n),
                             anim = (add, when, say) => `<animate attributeName="d"${add ? ' additive="sum"' : ''}${when}${say}/>`,
@@ -58732,7 +58798,8 @@
                     fadeAnim = io || morphShuts(run) // DRAWINGS OF SEVERAL PIECES: one shut to a point is out of sight
                     ? `<animate attributeName="opacity"${clock(begin)}${(io && io.i !== 'fade' && io.o !== 'fade' ? smilSteps : listed)(showTs.map(t => +morphShowFactor(run, t).toFixed(3)))}/>` : '';
                 // LINES THAT BLEND: the line's colour, strength, width and dashes, each on that schedule where it changes
-                let widthAnim = '';
+                let widthAnim = '',
+                    inkAnim = () => ''; // (what is in the line's colour and as strong, given the attributes it has them in)
                 const penAnim = (() => {
                     const pens = run.pens ? showTs.map(t => morphPenAt(run, t)) : null,
                         wks = morphPenPage(run.sp) ? showTs.map(t => morphWkAt(run, t)) : null,
@@ -58748,7 +58815,8 @@
                     if (!(pens ? pens.some(p => p.w > 0) : lineWidthOf(run.sp) > 0))
                         return '';
                     widthAnim = moves(ws) ? anim('stroke-width', ws) : '';
-                    return (moves(cs) ? anim('stroke', cs) : '') + (moves(as) ? anim('stroke-opacity', as) : '') + widthAnim
+                    inkAnim = attr => (moves(cs) ? anim(attr, cs) : '') + (moves(as) ? anim(attr + '-opacity', as) : '');
+                    return inkAnim('stroke') + widthAnim
                         + (moves(ds) ? anim('stroke-dasharray', ds) : '') + (moves(os) ? anim('stroke-dashoffset', os) : '');
                 })();
                 // DRAWING A LINE ON: the outline as a dash as long as the share drawn (pathLength 1), the fill
@@ -58792,6 +58860,53 @@
                     + noFill.replace(/ stroke="[^"]*"/, ' stroke="#fff"').replace(/ stroke-(opacity|dasharray|dashoffset)="[^"]*"/g, '') + ` pathLength="1" stroke-dasharray="1 1">${shapeAnim}${widthAnim}${drawAnim}</path></mask>`
                     + `<path d="${d}" ${noFill} mask="url(#${id})">${shapeAnim}${penAnim}</path></g>`;
                 };
+                // ARROWHEADS THAT TRAVEL: a line's heads, or a measure line's ticks, are a path beside it, as in the still file, worked
+                // out from the line's own frames and written the way they are; and a measure line's length. An echo has none.
+                const arrows = run.open && !begin ? lineStyleOf(run.sp).arrows : 0,
+                    inkOf = a => (new RegExp('(?:^| )' + a + '="([^"]*)"').exec(style) || [])[1],
+                    wide = t => (run.pens ? morphPenAt(run, t).w : morphPenPage(run.sp) ? run.sp.lineStyle.w : lineWidthOf(run.sp)) * (morphPenPage(run.sp) ? scale * morphWkAt(run, t) : 1),
+                    seenAnim = () => {
+                        const v = showTs.map(t => +lineEndsSeen(run, t).toFixed(3));
+                        return v.every(q => q === 1) ? '' : `<animate attributeName="opacity"${clock(begin)}${(v.every(q => q === 0 || q === 1) ? smilSteps : listed)(v)}/>`;
+                    },
+                    marksOf = (ts, S) => {
+                        if (!arrows)
+                            return '';
+                        let w = ts.map(wide);
+                        if (S.length < 2) { // it stands still, but its line may not
+                            w = showTs.map(wide);
+                            S = w.some(q => q !== w[0]) ? showTs.map(() => S[0]) : S;
+                        }
+                        const M = S.map((R, i) => cubicLineMarks(R, arrows, w[i])),
+                            [d, move] = outlines(drawn(run, S.length === ts.length ? ts : showTs, M), M, R => R, arrows === 4, LINE_MARK_CUBICS(arrows)),
+                            so = inkOf('stroke-opacity'),
+                            a = arrows === 4 ? 'stroke' : 'fill';
+                        return `<path d="${d}" ${arrows === 4 ? `fill="none" stroke="${inkOf('stroke')}" stroke-width="${inkOf('stroke-width')}"` : `fill="${inkOf('stroke')}" stroke="none"`}${so ? ` ${a}-opacity="${so}"` : ''}>`
+                            + move + inkAnim(a) + (arrows === 4 ? widthAnim : '') + seenAnim() + '</path>';
+                    },
+                    lengthOf = () => { // the words change in steps, at most 48 in a loop, and go with the line's middle
+                        if (arrows !== 4)
+                            return '';
+                        const measured = ts => ts.map(t => {
+                                const P = morphPoseExact(run, t);
+                                return exactMeasure(P.x, P.y, 0);
+                            }),
+                            M = measured(tsR(ri)),
+                            W = measured(showTs);
+                        if ([...M, ...W].some(m => !m || !m.mid))
+                            return '';
+                        const at = M.map(m => {
+                                const [x, y] = measureSide(m);
+                                return f1(hx + (m.mid.x - ox) * scale + 13 * x) + ' ' + f1(hy - (m.mid.y - oy) * scale + 13 * y);
+                            }),
+                            n = W.length / 48,
+                            says = W.map(m => fmtLen(m.length)),
+                            now = says.filter((q, i) => i && q !== says[i - 1]).length > 48 ? says.map((_, i) => says[Math.floor((Math.floor(i / n) + 0.5) * n)]) : says, // (each what it is half-way through its step)
+                            col = run.pens ? morphPenHex(morphPenAt(run, 0)) : run.sp.stroke || '#d4a052';
+                        return `<g transform="translate(${at[0]})">` + (at.some(q => q !== at[0]) ? `<animateTransform attributeName="transform" type="translate"${clock(begin)}${listed(at, SMIL_OFF)}/>` : '') + seenAnim()
+                            + [...new Set(now)].map((q, _, all) => measureText(W[says.indexOf(q)], 0, 0, col, inkAnim('fill')
+                                + (all.length > 1 ? `<animate attributeName="visibility"${clock(begin)}${smilSteps(now.map(v => v === q ? 'visible' : 'hidden'))}/>` : ''))).join('') + '</g>';
+                    };
                 if (G) {
                     const [d, shapeAnim] = outlines(G.places, G.shapes),
                         sums = [], // each after the first is on top of those before it
@@ -58809,11 +58924,12 @@
                     if (G.size.some(k => Math.abs(k - 1) > 1e-4))
                         tr('scale', G.size.map(k => +k.toFixed(4)), SMIL_OFF / G.far);
                     return '<g>' + sums.map(([type, v], i) => `<animateTransform attributeName="transform" type="${type}"${clock(begin)}${i ? ' additive="sum"' : ''}${v}/>`).join('')
-                    + withGrads(pathOf(d, shapeAnim)) + '</g>';
+                    + withGrads(pathOf(d, shapeAnim) + marksOf(looks[ri].shape.ts, G.shapes)) + '</g>' + lengthOf();
                 }
                 if (!seq[ri].every(Boolean) || seq[ri].length < 2)
                     return '';
-                return withGrads(pathOf(...outlines(wholeOf(ri).places, seq[ri].map(mapRing))));
+                const whole = seq[ri].map(mapRing);
+                return withGrads(pathOf(...outlines(wholeOf(ri).places, whole)) + marksOf(tsR(ri), whole)) + lengthOf();
             }
             const lagBegin = back => ` begin="${(-(dur - back * (bounce ? dur / 2 : dur))).toFixed(3)}s"`;
             const trails = [];
@@ -59271,7 +59387,7 @@
             if (LS.dashAt)
                 lines.push(`#meta dashoffset:${fmtSig(LS.dashAt, 6)}`);
             if (LS.arrows)
-                lines.push(`#meta arrows:${['', 'end', 'both', 'start', 'measure'][LS.arrows]}`);
+                lines.push(`#meta arrows:${LINE_ENDS[LS.arrows]}`);
             // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
             // ends and its corners
             if (subpath.lineWidth != null) {
@@ -65082,7 +65198,7 @@
                         style: lineStyleMade(lineStyleOf({ lineStyle: {
                             dash: q.dash === 'dash' || q.dash === 'dot' ? q.dash : q.dash ? q.dash.split(/\s+/).map(Number) : null,
                             dashAt: +q.dashoffset,
-                            arrows: { end: 1, both: 2, start: 3, measure: 4 }[q.arrows] || 0,
+                            arrows: LINE_ENDS.indexOf(q.arrows || ''),
                             w: px != null ? 0 : +q.width,
                             cap: q.cap,
                             join,
@@ -68356,7 +68472,7 @@
                         cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
                     return w > 0 && !(state.showFills !== false && lineLeftOut(sp, open, onPage)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: sp.lineGrad ? +fillFlat(linePaintOf(sp)).opacity.toFixed(4) : strokeOpacityOf(sp) },
                         sp.lineGrad ? { strokeGradient: gradText(linePaintOf(sp)) } : {},
-                        page ? { widthUnit: 'page' } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
+                        page ? { widthUnit: 'page' } : {}, open && L.arrows ? { arrows: LINE_ENDS[L.arrows] } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
                         D.length ? { dash: D.map(v => +v.toPrecision(7)) } : {}, D.length && L.dashAt ? { dashOffset: +(L.dashAt * w).toPrecision(7) } : {},
                         L.join ? { join: L.join } : {}, L.miter ? { miter: L.miter } : {}) : { stroke: null, width: 0 };
                 },

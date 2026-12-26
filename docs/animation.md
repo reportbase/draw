@@ -401,7 +401,7 @@ Checked on six drawings of every kind of list, offset, shape and curve: the SVG,
 again have every dash where the browser's picture of the file has it, and so has the page. In the player a still's curve is
 drawn as short straight pieces, 0.1 to 0.4% shorter than the curve, so towards the end of a long one its dashes sit that much further on. The gallery's other
 examples are as they were, on the page and in their files. Not done: in a file read the older way an open line is left solid; a
-Lottie file's dashes that change over time are read at one moment; an arrowhead is still not in a `.tvfs` or a link.
+Lottie file's dashes that change over time are read at one moment. (An arrowhead was not in a `.tvfs` or a link either, until "arrowheads that travel", below.)
 
 ## Big drawings
 
@@ -1066,3 +1066,30 @@ before, but for the ripple, 1.1 s for 0.5.
 shape where Chromium has it, to a hundredth of a unit; Firefox to half a unit, but for one that goes fast (2.4, the snap), which is its millisecond. Safari itself is not tried.
 
 Tests: the block "an animated svg is the fewest frames that draw it" in `tests/morph.mjs` now plays four such loops, in the first loop and the thousandth.
+
+## 26 Dec 2026: arrowheads that travel
+
+Tom: "yes, work on arrowheads next". A line's arrowheads, and a measure line's ticks and length, were drawn on the page and in the still SVG, and saved in a `.tvf`.
+A scene link, a `.tvfs`, the player and the animated SVG had the bare line, so a diagram with arrows played as plain lines everywhere but the editor.
+
+- **By name** (`LINE_ENDS`): `end`, `both`, `start`, `measure`, the words a `.tvf` had. A scene's still or morph has `arrows` (`papers/tvf.md` §2.9, "Line ends", and §2.10); a path in a
+  scene link has `data-arrows`, which `svgLineOf` reads, so a scene written by hand can have it too.
+- **The player** draws them with the editor's own functions. A line being drawn on has them once it is whole, as on the page.
+- **In the animated SVG** (`marksOf`) a line's heads are one path beside it, worked out from the line's own frames and written as an outline is, by the fewest frames or as waves.
+  They change colour, strength and size with the line, and turn with it where it is moved as one. An SVG marker would follow the line by itself, but takes a colour of
+  its own (one that follows the line's is new and not everywhere), and one size or the line's, never the least of the two. A still line's are written as in the still SVG (`lineEndsSvg`, now both files').
+- **A measure line's length** is text on its middle. In the animated SVG the words change in steps, at most 48 in a loop, each right half-way
+  through its step, and move with the line.
+- **It says the same length in a link.** A link's drawing is fitted to the page as a file is, so a line of 0.72 said 1.80 when the link was opened. A link with a measure line now says
+  how many of the page's units one of its own is (`unit`), and opens at the size it was drawn. No other link is changed.
+- **A file's frame** leaves room for the heads of a wide line at its edge (`lineOut`, `lineEndsOut`), 1.5 widths to a side.
+- **In the gallery**: `arrows`.
+
+Eleven scenes (stills, turning, bending, spinning, drawn on, shut to a point, sized by a pop, with a gradient, with echoes) were looked at at five moments on the page, in the player and as SVG: the same. Chromium, Firefox
+162 and WebKitGTK 2.52 have every path of the eleven files within 0.2 of a unit of each other, three thousand loops in. Heads add 0.1 to 0.3 KB for a line that
+stands still or is moved as one, and up to 3.8 for one with a head at each end that turns all the way round a loop. The other 49 gallery scenes write the files they did, byte for byte.
+
+Not done: an echo has no heads, on the page or anywhere; a wide line's own end shows past the point of its head, everywhere, as it always has on the page; and where a drawing has a morph held as
+leaves its link is read the older way, which shuts an open curve and drops its dashes and heads.
+
+Tests: "arrows" in `tests/morph.mjs`.

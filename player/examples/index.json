@@ -71,7 +71,8 @@
     "word-length",
     "line-icons",
     "line-button",
-    "dashes"
+    "dashes",
+    "arrows"
    ]
   },
   {
@@ -579,6 +580,15 @@
     "dashes",
     "spin"
    ]
+  },
+  "arrows": {
+   "name": "arrows that follow",
+   "note": "An arrow is an open line with a head on its end, so the head turns and moves with the line as it bends. The other has a head at both ends and shows how far apart the two dots are. Each line is drawn once a key; the heads are worked out from it, here, in the player and in the svg.",
+   "tags": [
+    "lines",
+    "arrows",
+    "morph"
+   ]
   }
  },
  "bytes": {
@@ -630,6 +640,7 @@
   "word-length": 28862,
   "line-icons": 5932,
   "line-button": 2720,
-  "dashes": 2788
+  "dashes": 2788,
+  "arrows": 3342
  }
 }

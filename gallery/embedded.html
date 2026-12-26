@@ -2086,6 +2086,17 @@ const GLYPH_WORDS = {"SUNSET":["M49.6 70.1L61.6 71.2L69.0 74.1L74.3 79.6L77.1 86
     svg: svg(240, 240, ground + ring('', '#ffd166', 14) + ring('0.3 0.7', '#ff9d8a', 14) + ring('0 1', '#7fe0a8', 20) + bar('', '#ffd166', 14) + bar('14 24', '#ff9d8a', 14) + bar('0 41.4', '#7fe0a8', 20)),
     scene: Object.assign({ loop: 7, morphs: [{ keys: [1, 2, 3], spin: 0.25 }, { keys: [4, 5, 6] }] }, key)
   });
+  // 18. ARROWHEADS (26 Dec 2026, Tom: "yes, work on arrowheads next"): a line's ends by name
+  const line = (d, ends, col) => ink(d, col, 4).replace('stroke-linecap="round"', 'stroke-linecap="butt"').replace('/>', ` data-arrows="${ends}"/>`),
+    dot = (x, y, col) => `<path fill="${col}" d="M${x - 15} ${y}a15 15 0 1 0 30 0a15 15 0 1 0 -30 0Z"/>`;
+  SHOWPIECES.push({
+    id: 'arrows', name: 'arrows that follow', section: 'drawings', tags: ['lines', 'arrows', 'morph'],
+    note: 'An arrow is an open line with a head on its end, so the head turns and moves with the line as it bends. The other has a head at both ends and shows how far apart the two dots are. Each line is drawn once a key; the heads are worked out from it, here, in the player and in the svg.',
+    svg: svg(240, 240, ground + dot(52, 168, '#ffd166') + dot(190, 168, '#7fe0a8') + dot(176, 62, '#7fe0a8') + dot(84, 58, '#7fe0a8')
+      + line('M58 144C74 76 160 76 183 144', 'end', '#ff9d8a') + line('M66 146C80 96 112 66 152 62', 'end', '#ff9d8a') + line('M46 144C34 112 44 78 62 66', 'end', '#ff9d8a')
+      + line('M52 204L190 204', 'both', '#8fb7ff') + line('M80 190L204 84', 'both', '#8fb7ff') + line('M88 170L118 66', 'both', '#8fb7ff')),
+    scene: Object.assign({ loop: 7, morphs: [{ keys: [2, 3, 4] }, { keys: [5, 6, 7] }, { keys: [8, 9, 10] }] }, key)
+  });
 }
 EXAMPLES.push(...SHOWPIECES);
 
@@ -2100,7 +2111,7 @@ const SECTIONS = [
     note: 'Motion the editor computes rather than keys: a bounce, a fall that settles, a swing, a spring, a roll, a throw, a sway and a pop, each with gravity\'s or a spring\'s own timing. Each is one shape drawn where it rests and one motion; a follower riding it moves with it. Nothing else is set by hand.' },
   { id: 'more', title: 'chains, contact and emitters', ids: ['one-after', 'onto', 'snow', 'confetti'],
     note: 'Motions one after another (a chain, each step from where the last ended), motions set onto other shapes (a table, a shelf, a wall), and one shape made many times over with its own phase and a little variation (emit), which is how rain, snow and confetti are drawn: one drop, one flake, one scrap.' },
-  { id: 'drawings', title: 'drawings of several pieces', ids: ['weather', 'word-length', 'line-icons', 'line-button', 'dashes'],
+  { id: 'drawings', title: 'drawings of several pieces', ids: ['weather', 'word-length', 'line-icons', 'line-button', 'dashes', 'arrows'],
     note: 'A key can be a whole drawing: a list of shapes, each going to the shape nearest its place and size in the next drawing, and one with no partner opening from a point or shutting to one. In the editor, select two groups and press the live button. The pieces move as one: a spin, a path or a motion is the drawing\'s.' },
   { id: 'text', title: 'vector text', ids: ['word-morph', 'word-holes', 'word-draw', 'word-pop'],
     note: 'Text as shapes: a word is its letters\' outlines, so it can be drawn on, popped in or morphed like anything else. SVG text in a scene is traced when the scene opens, so no font is needed to play it; a letter\'s holes morph with it, and one the other letter lacks opens from a point or shuts to one.' },
@@ -2140,7 +2151,7 @@ async function sceneCode(ex) {
 // SVG_VERSION, so a gallery opened again plays at once and the editor is not loaded at all; bump SVG_VERSION when
 // the editor's export changes, so pictures made by the old one are made again. Scenes go to the editor one at a
 // time (it opens each in its own drawing), and the editor goes away once it has been idle a while.
-const SVG_VERSION = 7; // 2: explainers (28 Oct 2026): a camera moves the viewBox, lines are drawn on. 3: corners matched along the outlines (25 Dec 2026). 4: holes that morph. 5: lines end as the page draws them, round, and blend (25 Dec 2026). 6: the fewest frames that draw it (26 Dec 2026). 7: a loop is a few waves.
+const SVG_VERSION = 8; // 2: explainers (28 Oct 2026): a camera moves the viewBox, lines are drawn on. 3: corners matched along the outlines (25 Dec 2026). 4: holes that morph. 5: lines end as the page draws them, round, and blend (25 Dec 2026). 6: the fewest frames that draw it (26 Dec 2026). 7: a loop is a few waves. 8: arrowheads, and a measure line's ticks and length.
 let svgHost = null, svgHostReady = null, svgHostIdle = 0, svgNextId = 1, svgChain = Promise.resolve();
 const svgWaiting = new Map();
 function svgHostUp() {
