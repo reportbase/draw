@@ -420,6 +420,53 @@ T.current = 'holes apart';
   await hp.close();
 }
 
+/* MANY SHAPES AT ONCE (26 Dec 2026). Sixty shapes made one morph, every fourth an open line, so all go by their leaves, as many as the finest of them has; then three
+   hundred and sixty closed ones with curved edges, which go by their corners. At each key the shape is that shape as it was
+   drawn. And the page is not held for long: the measure is how long one circle takes this machine to be brought from 1,024
+   leaves to 2,048 by weighing them all (tvf.resample), which every shape used to cost at least twice. */
+T.current = 'many at once';
+{
+  const zlib = await import('node:zlib');
+  const mp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  mp.on('pageerror', e => failures.push(`[many at once] ${e.message}`));
+  await mp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  const star = (x, y, n, r) => 'M' + Array.from({ length: 2 * n }, (_, i) => `${(x + (i % 2 ? r / 2 : r) * Math.cos(Math.PI * i / n)).toFixed(2)} ${(y + (i % 2 ? r / 2 : r) * Math.sin(Math.PI * i / n)).toFixed(2)}`).join('L'),
+    leaf = (x, y, n, r) => 'M' + Array.from({ length: n }, (_, i) => { const p = a => `${(x + r * Math.cos(a)).toFixed(2)} ${(y + r * Math.sin(a)).toFixed(2)}`, q = (a, s) => `${(x + s * r * Math.cos(a)).toFixed(2)} ${(y + s * r * Math.sin(a)).toFixed(2)}`, a = 2 * Math.PI * i / n + n, b = a + 2 * Math.PI / n; return (i ? '' : p(a)) + `C${q(a + 0.3 / n, 1.5)} ${q(b - 0.3 / n, 1.5)} ${p(b)}`; }).join('');
+  const at = (i, wide) => [30 + 40 * (i % wide), 30 + 40 * Math.floor(i / wide)];
+  const scene = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'many', play: false, loop: 2,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640">${d.join('')}</svg>` }))).toString('base64url');
+  try {
+    for (const [name, n, make, exact, most] of [
+      ['sixty by their leaves', 60, i => i % 4 === 3 ? `<path d="M${at(i, 20)[0] - 15} ${at(i, 20)[1]}l12 ${-10 - i % 7}l18 ${8 + i % 5}" fill="none" stroke="#335577" stroke-width="2"/>` : `<path d="${star(...at(i, 20), i === 5 ? 90 : 3 + i % 6, 17)}" fill="#4f8fd6"/>`, false, 12],
+      ['three hundred and sixty by their corners', 360, i => `<path d="${(i % 2 ? leaf : star)(...at(i, 24), 3 + i % 23, 12)}" fill="#4f8fd6"/>`, true, 17]]) {
+      await mp.goto('about:blank'); await mp.goto(scene(Array.from({ length: n }, (_, i) => make(i))), { waitUntil: 'load' });
+      await mp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await mp.waitForFunction(n => window.__box.count() === n, n, { timeout: 15000 }); await mp.waitForTimeout(500);
+      const got = await mp.evaluate(async n => {
+        const long = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), all = Array.from({ length: n }, (_, i) => i);
+        window.__box.select(all); const was = window.__box.rings().map(R => ({ x: Array.from(R.x), y: Array.from(R.y) }));
+        await long(); let t = performance.now(); document.getElementById('bMorphLive').click(); await long(); const ms = performance.now() - t;
+        const C = tvf.circle(1024, { r: 1 }); t = performance.now(); C.clone().resample(2048); const one = performance.now() - t, M = window.__box.morph();
+        // a key's pose against the shape it was drawn as, as a share of its size: by leaves, the farthest any is off its outline;
+        // by corners, the farthest any corner of it is from one of the key's
+        const off = all.map(k => { const P = window.__box.morphPoses((k + 0.5) / n)[0], R = was[k], size = Math.max(Math.max(...R.x) - Math.min(...R.x), Math.max(...R.y) - Math.min(...R.y)), m = R.x.length; let worst = 0;
+          if (M.exact) return Math.max(...R.x.map((x, i) => P.x.reduce((d, v, j) => Math.min(d, Math.hypot(v - x, P.y[j] - R.y[i])), Infinity))) / size;
+          P.x.forEach((x, i) => { const y = P.y[i]; let d = Infinity; for (let j = 0; j < m; j++) { const q = (j + 1) % m, a = R.x[q] - R.x[j], b = R.y[q] - R.y[j], u = Math.max(0, Math.min(1, ((x - R.x[j]) * a + (y - R.y[j]) * b) / (a * a + b * b || 1))); d = Math.min(d, Math.hypot(x - R.x[j] - u * a, y - R.y[j] - u * b)); } worst = Math.max(worst, d); });
+          return worst / size; });
+        return { ms, one, K: M && M.K, exact: M && M.exact, N: M && M.leaves.length, off: Math.max(...off) };
+      }, n);
+      if (process.env.SHOW) console.log(name, JSON.stringify(got), (got.ms / got.one).toFixed(1));
+      if (got.K !== n || got.exact !== exact) throw new Error(`${name}: ${JSON.stringify(got)}`);
+      if (!(got.off < 0.01)) throw new Error(`${name}: a key is ${(100 * got.off).toFixed(1)}% of its size off the shape it was`);
+      if (got.ms > most * got.one) throw new Error(`${name}: the page was held for ${Math.round(got.ms)} ms, ${(got.ms / got.one).toFixed(0)} times what one circle takes here and not ${most}`);
+    }
+  } catch (e) {
+    failures.push(`[many at once] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} many shapes made live at once, each as it was, and the page not held`);
+  await mp.close();
+}
+
 /* DRAWINGS OF SEVERAL PIECES (25 Dec 2026). Two drawings, each a group: a face (a disc, two eyes, a mouth) and a house
    (a wall, a roof, a door, two windows, a sun apart from it), the pieces in no matching order. Pressed live, each
    drawing is one key: a morph a piece, one leading and the rest its pieces, each end drawn as the drawing was, a piece
