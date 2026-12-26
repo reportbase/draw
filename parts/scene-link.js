@@ -521,9 +521,14 @@
                             state.morphFx = MORPH_FX.includes(o.fx.kind) ? o.fx.kind : '';
                             state.morphFxAmount = clamp(o.fx.amount, 0, 1, 0.5);
                         }
+                        // LEAVES WHERE THEY ARE: `leaves`, a morph that goes by its shapes' leaves, in a drawing whose others need not
+                        const cornersHere = state.morphCorners;
+                        if (o.leaves)
+                            state.morphCorners = false;
                         try {
                             morphLiveStart({ sets, shut, inPlace: o.inPlace !== false, align: true, lag: clamp(o.lag != null ? o.lag : d.lag, 0, MORPH_LAG_MAX, 0) });
                         } finally {
+                            state.morphCorners = cornersHere;
                             state.morphFx = fxKeep;
                             state.morphFxAmount = fxAmtKeep;
                         }
@@ -1104,13 +1109,15 @@
                 for (const run of runs)
                     if (!keysOf.has(run))
                         putKeys(run);
-                const pathOf = new Map();
+                // a path the morphs ride is the shape it was drawn as, which comes back to the drawing when it is taken off
+                const pathOf = new Map(),
+                    ridden = P => P.member && (P.member._lazy || P.member.leafX && P.member.leafX.length >= 3) ? { sp: P.member } : { P };
                 for (const run of runs)
                     if (run.path) {
                         pathOf.set(run, items.length);
-                        items.push({ P: run.path });
+                        items.push(ridden(run.path));
                     }
-                const shared = morphLive.path ? items.push({ P: morphLive.path }) - 1 : null;
+                const shared = morphLive.path ? items.push(ridden(morphLive.path)) - 1 : null;
                 if (!items.length)
                     return null;
                 // each item's outline, in the page's units, for the box and for anything not exact
@@ -1195,7 +1202,7 @@
                             fill = run.grads && run.grads[it.k] || (C ? { color: hex(C), opacity: C.a } : run.sp && run.sp.fill);
                         return '<path d="' + d + '" ' + styleOf(run.pens ? morphPenned(run, 0, run.pens[it.k]) : run.sp, fill, !!run.open) + ' fill-rule="evenodd"/>';
                     }
-                    // a path the morphs ride: a line, so it is written open whatever it came from
+                    // a path whose shape is not to be had: a line, so it is written open whatever it came from
                     const O = outs[i];
                     return '<path d="' + polyD(O, !it.P.closed) + '" fill="none" stroke="#888888" stroke-width="1"/>';
                 });
@@ -1229,6 +1236,8 @@
                         o.shut = shut.map((s, k) => s ? k : -1).filter(k => k >= 0);
                     if (run.effs && run.effs.some(e => e && e.one)) // EFFECTS: whose keys are drawn as one (they do not follow each other here)
                         o.one = run.effs.map(e => e && e.one || 0);
+                    if (!run.exact) // LEAVES WHERE THEY ARE
+                        o.leaves = true;
                     if (run.piece)
                         o.piece = true;
                     if (run.inPlace === false && !run.piece && morphPiecesOf(run).length < 2) // (a drawing's keys stand about its middle already)
@@ -1290,10 +1299,10 @@
                     v: 1,
                     name,
                     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + defs.text('').replace(/\n */g, '') + withEffs.join('') + '</svg>',
-                    exact: runs.every(r => r.exact),
+                    exact: true,
                     strokes: true,
                     ...withEffs.some(q => / data-arrows="measure"/.test(q)) ? { unit: +(1 / sc).toPrecision(9) } : {},
-                    corners: state.morphCorners !== false,
+                    corners: true,
                     morphs,
                     loop: r4(1 / morphLive.speed),
                     t: r4(morphLive.t),
