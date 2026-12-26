@@ -22713,13 +22713,13 @@
                     lv = Math.hypot(v[0], v[1]);
                 const cosA = lu > 0 && lv > 0 ? (u[0] * v[0] + u[1] * v[1]) / (lu * lv) : -1;
                 const straightBoth = !Cc[(k - 1 + m) % m] && !Cc[k];
-                if (straightBoth && cosA > 1 - 1e-12 && m - (k - keep.length) - 1 >= 3) {
-                    // on a straight line between its neighbours: not a corner
+                if (straightBoth && cosA > 0.9 && m - (k - keep.length) - 1 >= 3) {
+                    // on a straight line from the corner kept before it to the next: not a corner
                     const j = (k + 1) % m,
-                        e = (k - 1 + m) % m;
+                        e = keep.length ? keep[keep.length - 1] : (k - 1 + m) % m;
                     const L = Math.hypot(X[j] - X[e], Y[j] - Y[e]);
                     const dd = L > 0 ? Math.abs((X[j] - X[e]) * (Y[k] - Y[e]) - (Y[j] - Y[e]) * (X[k] - X[e])) / L : 0;
-                    if (dd <= tol * 10)
+                    if (dd <= Math.max(tol * 10, tvfHair(Math.max(x1 - x0, y1 - y0))))
                         continue;
                 }
                 // smooth only between two curves: a smooth end would bend a straight neighbour (edgeCtrl)
@@ -22759,6 +22759,102 @@
                 curved: rs.some(r => r.curved)
             };
         }
+        // SHAPES THAT TOUCH (26 Dec 2026, Tom: "Work on the coordinate digits next"). An edge two shapes share is seldom the same
+        // numbers in both: a file's are rounded, and where one shape's edge lies along part of the other's slanted one, no
+        // rounded corner is on it. A gap of a millionth left two shapes of a union. So B is laid on A where they are nearer than
+        // can be seen: its corners put on A's corners and straight edges, and A's corners into its own straight edges. A is not moved.
+        // `laid`, a corner put into an edge: one the answer still has half way along a straight side is taken out again (ringsUnlaid).
+        const oneCurve = (p, q) => (p.src || []).some(s => (q.src || []).some(r => r.g === s.g && r.t !== s.t)); // are they two points of it
+        function ringsUnlaid(rings, B) {
+            if (!B.laid || !B.laid.size)
+                return rings;
+            const out = rings.map(R => R.length < 4 ? R : R.filter((p, i) => {
+                const a = R[(i - 1 + R.length) % R.length],
+                    b = R[(i + 1) % R.length],
+                    L = Math.hypot(b.x - a.x, b.y - a.y);
+                return !(B.laid.has(p.x + ' ' + p.y) && !oneCurve(a, p) && !oneCurve(p, b) && (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) > 0
+                && Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) <= B.near * L);
+            }));
+            if (rings.torn)
+                out.torn = true;
+            return out;
+        }
+        function ringsLaidOn(A, B) {
+            const box = rings => {
+                    const q = [Infinity, Infinity, -Infinity, -Infinity];
+                    for (const R of rings)
+                        for (const p of R) {
+                            q[0] = Math.min(q[0], p.x);
+                            q[1] = Math.min(q[1], p.y);
+                            q[2] = Math.max(q[2], p.x);
+                            q[3] = Math.max(q[3], p.y);
+                        }
+                    return q;
+                },
+                a = box(A),
+                b = box(B),
+                wide = q => Math.max(q[2] - q[0], q[3] - q[1]),
+                // 1/40,000 of the larger, a fortieth of a pixel when it is as wide as the screen, and never more than a
+                // thousandth of the smaller
+                tol = Math.min(2.5e-5 * Math.max(wide(a), wide(b)), 1e-3 * Math.min(wide(a), wide(b)));
+            if (!(tol > 0) || a[0] > b[2] + tol || b[0] > a[2] + tol || a[1] > b[3] + tol || b[1] > a[3] + tol)
+                return B;
+            const edges = [],
+                laid = new Set();
+            for (const R of A)
+                R.forEach((p, i) => edges.push({ a: p, b: R[(i + 1) % R.length] }));
+            const corners = edgeBands(edges.map(e => ({ a: e.a, b: e.a })), 'x'),
+                straight = edgeBands(edges.filter(e => !oneCurve(e.a, e.b)), 'x'),
+                by = (p, q) => ({ a: { x: Math.min(p.x, q.x) - tol }, b: { x: Math.max(p.x, q.x) + tol } }),
+                off = (p, q) => Math.hypot(p.x - q.x, p.y - q.y),
+                // the point of the edge from a to b nearest p, and how far along it that is
+                foot = (p, a, b) => {
+                    const dx = b.x - a.x,
+                        dy = b.y - a.y,
+                        L = dx * dx + dy * dy,
+                        t = L > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / L : 0;
+                    return { t, x: a.x + dx * t, y: a.y + dy * t };
+                },
+                put = p => {
+                    let best = null,
+                        d = tol;
+                    const take = q => {
+                        if (off(p, q) <= d) {
+                            d = off(p, q);
+                            best = q;
+                        }
+                    };
+                    corners.near(by(p, p), e => take(e.a));
+                    if (!best)
+                        straight.near(by(p, p), e => {
+                            const q = foot(p, e.a, e.b);
+                            if (q.t > 0 && q.t < 1)
+                                take(q);
+                        });
+                    return best ? Object.assign({}, p, { x: best.x, y: best.y }) : p;
+                };
+            return Object.assign(B.map(R => {
+                const P = R.map(put),
+                    out = [];
+                P.forEach((p, i) => {
+                    const q = P[(i + 1) % P.length],
+                        on = [];
+                    out.push(p);
+                    if (oneCurve(p, q))
+                        return;
+                    corners.near(by(p, q), ({ a: v }) => {
+                        const f = foot(v, p, q);
+                        if (f.t > 0 && f.t < 1 && off(v, f) <= tol && off(v, p) > tol && off(v, q) > tol)
+                            on.push({ t: f.t, v });
+                    });
+                    for (const { v } of on.sort((e, f) => e.t - f.t)) {
+                        out.push({ x: v.x, y: v.y, c: p.c && q.c, src: p.src && [] });
+                        laid.add(v.x + ' ' + v.y);
+                    }
+                });
+                return out;
+            }), { laid, near: tol });
+        }
         function combineExactShapes(op) {
             const idx = booleanCandidates();
             if (idx.length < 2)
@@ -22766,8 +22862,10 @@
             const shapes = idx.map(i => state.subpaths[i]);
             const ins = shapes.map(booleanRings);
             let acc = ins[0].rings;
-            for (let k = 1; k < ins.length; k++)
-                acc = ringsBoolean(acc, ins[k].rings, op);
+            for (let k = 1; k < ins.length; k++) {
+                const B = ringsLaidOn(acc, ins[k].rings);
+                acc = ringsUnlaid(ringsBoolean(acc, B, op), B);
+            }
             const name = {
                 or: 'union',
                 sub: 'subtract',
@@ -23360,7 +23458,8 @@
                 if (ex)
                     return ex;
             }
-            const T = tidyPoly(P, Math.max(1e-6 * (x1 - x0), 1e-12));
+            // (a corner no further off a straight side than a .tvf's rounding may have put it is none)
+            const T = tidyPoly(P, Math.max(1e-6 * (x1 - x0), tvfHair(x1 - x0)));
             if (T.length < 3)
                 return null;
             if (!P.some(p => p.c))
@@ -56461,6 +56560,34 @@
             return s;
         }
 
+        // HOW FINELY A CORNER IS WRITTEN (TVF §2.9, 26 Dec 2026, Tom: "Work on the coordinate digits next"): to a millionth of the
+        // page's unit, and ten times finer for each time its outline is ten times smaller than a tenth of one, so that nothing
+        // moves by more than 1/200,000 of its own size. (They were written to 10 digits, whatever that came to: a fifth of a file.)
+        function tvfPlaces(X, Y, C) {
+            const box = [Infinity, -Infinity, Infinity, -Infinity],
+                take = (x, y) => {
+                    box[0] = Math.min(box[0], x);
+                    box[1] = Math.max(box[1], x);
+                    box[2] = Math.min(box[2], y);
+                    box[3] = Math.max(box[3], y);
+                };
+            for (let i = 0; i < X.length; i++)
+                take(X[i], Y[i]);
+            for (const c of C || [])
+                if (c) {
+                    take(c[0], c[1]);
+                    take(c[2], c[3]);
+                }
+            return tvfPlacesFor(Math.max(box[1] - box[0], box[3] - box[2]));
+        }
+        const tvfPlacesFor = wide => wide > 0 ? 6 + Math.max(0, Math.min(12, Math.ceil(-Math.log10(wide) - 1e-4) - 1)) : 10;
+        // how far a corner half way along a straight side of an outline that wide may be off it for that rounding, and no more
+        const tvfHair = wide => 1.5 * 10 ** -tvfPlacesFor(wide);
+        function fmtPlaces(x, places) {
+            const s = x.toFixed(places).replace(/\.?0+$/, '');
+            return s === '-0' ? '0' : s;
+        }
+
         function rungOfRow(values) {
             // §2.2: IEEE 754 exponent of the row's dominant magnitude.
             let peak = 0;
@@ -56550,20 +56677,27 @@
             // its leaves were written below them too, for readers that knew no corners.
             if (subpath._exactOut) {
                 const E = subpath._exactOut;
+                const cornersText = (X, Y, C) => {
+                        const d = tvfPlaces(X, Y, C);
+                        return Array.from(X, (x, i) => fmtPlaces(x, d) + ' ' + fmtPlaces(Y[i], d)).join(' ');
+                    },
+                    // CURVE EDGES: "k x1 y1 x2 y2" for each edge with its own cubic, ", " between
+                    curvesText = (X, Y, C) => {
+                        const d = tvfPlaces(X, Y, C);
+                        return C.map((c, k) => c ? k + ' ' + c.map(v => fmtPlaces(v, d)).join(' ') : null).filter(Boolean).join(', ');
+                    };
                 lines.push(`#meta exact:${E.open ? 'line' : 'polygon'}`);
-                lines.push(`#meta corners:${Array.from(E.x, (x, i) => fmtSig(x, 10) + ' ' + fmtSig(E.y[i], 10)).join(' ')}`);
+                lines.push(`#meta corners:${cornersText(E.x, E.y, E.ctrl)}`);
                 if (E.round)
-                    lines.push(`#meta radii:${Array.from(E.round, r => fmtSig(r, 8)).join(' ')}`);
+                    lines.push(`#meta radii:${Array.from(E.round, r => fmtPlaces(r, tvfPlaces(E.x, E.y, E.ctrl))).join(' ')}`);
                 if (E.smooth) // the smooth corners, by index from 0
                     lines.push(`#meta smooth:${Array.from(E.smooth).map((v, k) => v ? k : -1).filter(k => k >= 0).join(' ')}`);
-                // CURVE EDGES: "k x1 y1 x2 y2" for each edge with its own cubic, ", " between
-                const curvesText = C => C.map((c, k) => c ? k + ' ' + c.map(v => fmtSig(v, 10)).join(' ') : null).filter(Boolean).join(', ');
                 if (E.ctrl)
-                    lines.push(`#meta curves:${curvesText(E.ctrl)}`);
+                    lines.push(`#meta curves:${curvesText(E.x, E.y, E.ctrl)}`);
                 if (E.holes && E.holes.some(h => h.ctrl))
-                    lines.push(`#meta holecurves:${E.holes.map(h => h.ctrl ? curvesText(h.ctrl) : '').join(' | ')}`);
+                    lines.push(`#meta holecurves:${E.holes.map(h => h.ctrl ? curvesText(h.x, h.y, h.ctrl) : '').join(' | ')}`);
                 if (E.holes) { // HOLES: their corners ring by ring, " | " between, and their smooth corners the same way
-                    lines.push(`#meta holes:${E.holes.map(h => Array.from(h.x, (x, i) => fmtSig(x, 10) + ' ' + fmtSig(h.y[i], 10)).join(' ')).join(' | ')}`);
+                    lines.push(`#meta holes:${E.holes.map(h => cornersText(h.x, h.y, h.ctrl)).join(' | ')}`);
                     if (E.holes.some(h => h.smooth))
                         lines.push(`#meta holesmooth:${E.holes.map(h => h.smooth ? Array.from(h.smooth).map((v, k) => v ? k : -1).filter(k => k >= 0).join(' ') : '').join(' | ')}`);
                 }
@@ -56582,11 +56716,11 @@
             if (subpath.lineWidth != null) {
                 // (a filled shape's 0 goes without saying, unless more is said of its line: dashes it is to have back)
                 if (subpath.lineWidth > 0 || subpath.stroke || !filled || lineStyleMade(LS) || subpath.strokeOpacity != null)
-                    lines.push(`#meta width:${fmtSig(subpath.lineWidth, 8)}px`);
+                    lines.push(`#meta width:${fmtSig(subpath.lineWidth, 6)}px`);
             } else if (LS.w)
-                lines.push(`#meta width:${fmtSig(LS.w, 8)}`);
+                lines.push(`#meta width:${fmtSig(LS.w, 6)}`);
             else if ((subpath.stroke || shows || !filled) && state.lineWidth !== LINE_WIDTH_DEFAULT) // the page's own pen, which is 2px unless it is said
-                lines.push(`#meta width:${fmtSig(state.lineWidth, 8)}px`);
+                lines.push(`#meta width:${fmtSig(state.lineWidth, 6)}px`);
             if (LS.cap)
                 lines.push(`#meta cap:${LS.cap}`);
             if (LS.join)
@@ -67254,6 +67388,7 @@
             tvfForCurrent,
             copyTvf,
             canPaste,
+            combineExactShapes,
             pasteTvfShapes,
             viewHasArtwork,
             propsMenuAt,

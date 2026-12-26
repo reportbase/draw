@@ -520,6 +520,54 @@ T.current = 'a .tvf says each thing once';
   await op.close();
 }
 
+/* CORNERS AS FINE AS THEIR SHAPE (26 Dec 2026, Tom: "Work on the coordinate digits next"; papers/tvf.md §2.9). A shape is written with six
+   decimals, and one more each time it is ten times smaller than a tenth of the page's unit: none of its points moves by more than 1/200,000 of its size, and
+   saved again it is the same text. And shapes that touch still join: two pieces of one shape, cut on a slant, one's edge along part of
+   the other's, with straight sides and with a curved one, saved and opened again or from an SVG of two decimals. */
+T.current = 'corners as fine as their shape';
+{
+  const fp = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  fp.on('pageerror', e => failures.push(`[corners as fine as their shape] ${e.message}`));
+  await fp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await fp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await fp.waitForFunction(() => window.__lab && window.__box, null, { timeout: 60000 });
+    const all = f => fp.evaluate(f => { window.__lab.applyShapeSelection(new Set()); const S = window.__lab.state.subpaths, r = (X, Y, C) => [Array.from(X, (x, i) => [x, Y[i]]).flat(), (C || []).filter(Boolean).flatMap(c => Array.from(c))];
+      return f ? window.__lab.tvfForCurrent().text : S.flatMap(s => [r(s._lazy.x, s._lazy.y, s._lazy.ctrl), ...(s._lazy.holes || []).map(h => r(h.x, h.y, h.ctrl))]); }, f);
+    const load = s => fp.evaluate(s => { const L = window.__lab; L.state.subpaths = []; L.loadSvg(s, 'fine', false, true); }, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 700">${s}</svg>`);
+    const open = text => fp.setInputFiles('#fLoadTvf', { name: 'fine.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }).then(() => fp.waitForTimeout(600));
+    // a large shape with a small hole in it, a small one and a tiny one, each with a curve
+    const leaf = (x, y, k) => `M${x} ${y}L${x + k * 0.7123} ${y + k * 0.1}C${x + k} ${y + k / 3} ${x + k} ${y + k * 0.77} ${x + k / 7} ${y + k}Z`;
+    await load(`<path fill="#cc0000" fill-rule="evenodd" d="${leaf(11, 13, 600)}${leaf(301, 303, 7)}"/><path fill="#00cc00" d="${leaf(611, 57, 13)}"/><path fill="#0000cc" d="${leaf(645.1234, 645.4321, 0.031)}"/>`);
+    const was = await all(), text = await all(true);
+    await open(text);
+    const now = await all(), places = [...text.matchAll(/^#meta (corners|curves|holes|holecurves):(.*)$/gm)].map(m => m[1] + ' ' + Math.max(...(m[2].match(/\.\d+/g) || ['.']).map(d => d.length - 1))).join(', ');
+    const moved = was.map(([P, C], i) => { const Q = [...P, ...C], R = now[i].flat(), w = o => { const V = Q.filter((_, k) => k % 2 === o); return Math.max(...V) - Math.min(...V); }; return Q.length !== R.length ? 1 : Math.max(...Q.map((v, k) => Math.abs(v - R[k]))) / Math.max(w(0), w(1)); });
+    if (places !== 'corners 6, curves 6, holecurves 7, holes 7, corners 7, curves 7, corners 10, curves 10') throw new Error('decimals: ' + places);
+    if (moved.length !== 4 || !(Math.max(...moved) < 5.1e-6)) throw new Error('moved, in their own sizes: ' + moved.map(v => v.toExponential(1)));
+    if ((await all(true)).replace(/#meta source.*/, '') !== text.replace(/#meta source.*/, '')) throw new Error('saved again, the text changed');
+    // the pieces: how many shapes and corners a union gives, and a subtraction
+    const cut = (i, curved, d) => { const a = 0.37 + 0.83 * i, at = 40 + 23 * i, h = 90 + 27 * i, q = (u, v) => [350 + (u - 200) * Math.cos(a) - v * Math.sin(a), 350 + (u - 200) * Math.sin(a) + v * Math.cos(a)].map(v => d == null ? v : v.toFixed(d)).join(' ');
+      return `<path fill="#cc0000" d="M${q(0, 0)}L${q(400, 0)}L${q(400, -130)}L${q(0, -130)}Z"/><path fill="#00cc00" d="M${q(at, 0)}L${q(at, 50)}${curved ? 'C' + [q(at, 90), q(at + h, 90)].join(' ') + ' ' : 'L'}${q(at + h, 50)}L${q(at + h, 0)}Z"/>`; };
+    const got = { or: {}, sub: {} };
+    for (const [how, d] of [['saved', null], ['of two decimals', 2]])
+      for (let i = 0; i < 6; i++)
+        for (const curved of [false, true])
+          for (const op of ['or', 'sub']) {
+            await load(cut(i, curved, d));
+            if (d == null) { const t = await all(true); await fp.evaluate(() => { window.__lab.state.subpaths = []; }); await fp.evaluate(t => window.__lab.pasteTvfShapes(t), t); }
+            const r = await fp.evaluate(op => { const L = window.__lab; L.applyShapeSelection(new Set([0, 1])); L.combineExactShapes(op); return L.state.subpaths.map(s => s._lazy.x.length).join('+'); }, op), k = how + ' ' + r;
+            got[op][k] = (got[op][k] || 0) + 1;
+          }
+    if (JSON.stringify(got) !== '{"or":{"saved 8":12,"of two decimals 8":12},"sub":{"saved 4":12,"of two decimals 4":12}}') throw new Error('the pieces: ' + JSON.stringify(got));
+  } catch (e){
+    failures.push(`[corners as fine as their shape] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} corners are written as fine as their shape asks, and shapes that touch join`);
+  await fp.close();
+}
+
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
    is still there, and the drawing wears it. A colour that is not one is left out. So is its line, whichever way it is held: its

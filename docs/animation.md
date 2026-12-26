@@ -512,6 +512,23 @@ the next click or touch, and a reload before one brought back what had been ther
 a new page starts with is still not saved until something is done with it, nor is the one "new scene" brings, which clears the save last.
 So a file just opened is the user's drawing to a link too, which asks before it takes its place; it used to take it without a word.
 
+## Shapes that touch
+
+26 Dec 2026 (Tom: "Work on the coordinate digits next"). A `.tvf` writes a shape's corners as finely as its size asks and no finer
+(`tvfPlaces` in `draw.html`; `papers/tvf.md` §2.9, How fine the numbers are). That is far below what can be seen, but the joining tools
+went by less: a union bridged a gap of a ten-millionth, so two pieces of one shape, cut on a slant, saved and opened again, could stay
+two. Files by others had this all along. Of 40 pairs written to an SVG with two decimals, one piece's edge along part of the other's,
+14 stayed two shapes.
+- **`ringsLaidOn(A, B)`** comes before each step of Union, Subtract and Intersect. Where the second outline is nearer to the first than
+  1/40,000 of the larger (and a thousandth of the smaller), its corners are put on the first's corners and straight edges, and the first's corners into its
+  straight edges, so that they run along the same line. The first is not moved. Curves are not bent to each other.
+- **`ringsUnlaid`** takes out a corner that was put in and is still there half way along a straight side.
+- **A corner half way along a straight side** goes from the answer when it is no further off it than that rounding (`tvfHair`).
+
+All 40 of those pairs join, and subtracting leaves the first shape as it was, where slivers were left on it. The flag of Uzbekistan, all 126 shapes united, is
+one rectangle; it was 12 shapes. Of 623 pairs of overlapping shapes from 50 drawings, combined all three ways, 618 give what they did, and the other five
+differ by less than can be seen.
+
 ## Clips and masks
 
 25 Dec 2026 (Tom: "yes", to working on them next). A file can hide part of what it draws: a clip shows only what is inside a

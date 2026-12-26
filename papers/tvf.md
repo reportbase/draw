@@ -716,7 +716,7 @@ would refuse (fewer corners than the table asks for).
   went from 1,659, 1,459 and 13,678 KB to 231, 228 and 3,246. That is 3 to 4 times
   the SVG each was opened from, where it had been 12 to 25. An icon of two shapes
   went from 7.6 KB to 1.3. In the first, nearly half of what is left is the curves'
-  control points, at 10 digits.
+  control points, at the 10 digits they were then written with.
 - **What it costs.** A reader from before the change refuses the file (a width
   under 2 was never allowed), and has to be brought up to date to open it.
 - **What was wrong with them.** The drawing tool's leaves left out the shape's own
@@ -727,7 +727,7 @@ would refuse (fewer corners than the table asks for).
 
 **Tags.** Coordinates are in the leaves' own frame and units, so a reader that
 moves or scales the leaves moves the structure with the same map. Numbers are
-written with 10 significant digits (radii 8). Lists use spaces, `, ` between
+written as finely as their outline's size asks (below). Lists use spaces, `, ` between
 edges, and ` | ` between holes. The tags of the line (`dash` to `join`) may stand on any
 curve document, with structure or with leaves alone, and are then in the leaves' units. The
 drawing tool wrote them only beside structure until 25 December 2026, so a line's width was lost when its
@@ -749,6 +749,19 @@ shape was saved as leaves.
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
 | `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
+
+**How fine the numbers are.** A reader takes any decimals. Since 26 December 2026 the drawing tool writes 6 of them for an outline a
+tenth of a unit across or more (its corners and control points, the wider way; the page is 1.8), one more for an outline ten times smaller,
+and so on, with the zeros at the end left off. So no point moves by more than 1/200,000 of its own outline's size, however small the
+outline is. A hole goes by its own size.
+- **Why not so many significant digits.** They count from nought, and not from the shape. At 6 of them, a small shape far from the middle spends
+  its digits on where it is, and moved by up to 1/280 of its own size, which shows as soon as it is looked at closely.
+- **What it saves.** The 52 drawings above went from 3,785 KB to 3,123, 17% less, and compressed from 941 to 738. They were written with 10
+  significant digits until then. Saved, opened and exported as SVG, each has the same corners, curves and holes, and its numbers are the same to the last digit
+  that the export writes, give or take one.
+- **What it costs.** Two outlines of different sizes may round a point they share differently, by up to a millionth of a unit, and a
+  corner that lies along another shape's slanted edge is no longer quite on it. It cannot be seen. A tool that joins shapes has to allow for it, as
+  it has for any file's rounding.
 
 **Holes belong to the structure only.** Leaves hold one closed curve, the
 outer ring, so a reader of the leaves alone sees a holed shape filled. A hole
