@@ -2904,6 +2904,10 @@
                       .add-strip > .controls[data-mode="select"] > .sel-btn { width: 42px; height: 64px; margin: -32px 0 0 -21px; border-radius: 12px; }
                       .add-strip > .controls[data-mode="select"] > .sel-btn canvas { width: 42px; height: 42px; }
                     }
+                    @media (max-width: 380px) { /* eight again since Unpush (PUSHED LEAVES, 26 Dec 2026) */
+                      .add-strip > .controls[data-mode="select"] > .sel-btn { width: 38px; margin-left: -19px; }
+                      .add-strip > .controls[data-mode="select"] > .sel-btn canvas { width: 38px; height: 38px; }
+                    }
                     /* a library tile lifted out of the strip, following the pointer to where it will be dropped */
                     .strip-ghost {
                       position: fixed; z-index: 1000; pointer-events: none; width: 72px; height: 72px; margin: -36px 0 0 -36px;
@@ -4493,7 +4497,8 @@
         <div class="pop-title">exact shapes: how to</div>
         <p>An exact shape is held as its corners and edges, as drawn: straight edges stay straight,
         curves stay the curves you made. The <b>exact | leaves</b> switch under a selection moves a
-        shape between this and leaves (the sculpting outline).</p>
+        shape between this and leaves (the sculpting outline). As leaves, a closed shape without holes
+        keeps its corners and curves where you do not push it; <b>Unpush</b> puts all of it back.</p>
         <h4>Drawing</h4>
         <ul>
             <li><b>Line pen</b>: click for a sharp corner; <b>press and pull</b> for a smooth point and
@@ -4537,7 +4542,7 @@
         <h4>Files</h4>
         <ul>
             <li>A <b>.tvf</b> keeps exact shapes exact (corners, radii, curves, holes), and only that: a program
-            that wants leaves makes them from the corners.</li>
+            that wants leaves makes them from the corners. Of a shape you pushed, it keeps the leaves that moved.</li>
             <li>The <b>SVG export</b> writes straight edges, arcs and curves as they are.</li>
         </ul>
     </div>
@@ -11347,8 +11352,9 @@
             // a gear's round trip where the exact evaluation gives 4e-14, a factor of 3×10¹¹ paid
             // for nothing, since evalAtPhis evaluates at the exact positions for the same O(tN·N)
             // and allocates one array instead of three.
-            if (!sp.dirty && sp.refX) {
-                const r = arcLengthResample(sp.refX, sp.refY, tN);
+            const own = leavesAtCount(sp, tN); // PUSHED LEAVES: on the exact shape, and off it by as much as they were pushed
+            if (own || !sp.dirty && sp.refX) {
+                const r = own || arcLengthResample(sp.refX, sp.refY, tN);
                 sp.leafX = r.x;
                 sp.leafY = r.y;
             } else {
@@ -12800,6 +12806,7 @@
                     eff: effCopy(sp.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                     stroke: sp.stroke || null,
                     lineGrad: lineGradOf(sp, [1, 0, 0, 1, off, off]),
+                    base: baseMoved(sp.base, [1, 0, 0, 1, off, off]), // PUSHED LEAVES
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -12965,6 +12972,8 @@
                 sp.eff = effCopy(sp.eff, mapOfPoints(fx));
             if (sp.lineGrad)
                 sp.lineGrad = lineGradOf(sp, mapOfPoints(fx));
+            if (sp.base) // and the exact shape its leaves stand on (PUSHED LEAVES)
+                sp.base = baseMoved(sp.base, mapOfPoints(fx));
             if (sp.motion && sp.motion.leafX) {
                 const m = sp.motion;
                 for (let k = 0; k < m.leafX.length; k++) {
@@ -13209,6 +13218,7 @@
                     eff: effCopy(sp.eff, mapOfPoints(xform)), // EFFECTS
                     stroke: sp.stroke || null,
                     lineGrad: lineGradOf(sp, mapOfPoints(xform)),
+                    base: baseMoved(sp.base, mapOfPoints(xform)), // PUSHED LEAVES
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -13413,8 +13423,7 @@
             for (const i of sel) {
                 const sp = state.subpaths[i];
                 const M = ceilPow2(Math.min(1024, Math.max(256, sp.leafX.length * 2)));
-                const px = reconstruct1D(sp.leafX, M),
-                    py = reconstruct1D(sp.leafY, M);
+                const { x: px, y: py } = leafOutline(sp, M);
                 for (let k = 0; k < M; k++) {
                     if (px[k] < minx)
                         minx = px[k];
@@ -14317,6 +14326,7 @@
                 return 0;
             sp.leafX = Float64Array.from(kx);
             sp.leafY = Float64Array.from(ky);
+            sp.base = null; // leaf k is not the k-th place any more (PUSHED LEAVES)
             if (Array.isArray(sp.leafColor) && sp.leafColor.length === N) {
                 sp.leafColor = sp.leafColor.filter((_, k) => keep[k]);
             }
@@ -14636,6 +14646,7 @@
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
                 lineGrad: lineGradOf(sp),
+                base: !lz && sp.base || null, // PUSHED LEAVES
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -14725,6 +14736,7 @@
                     source: c.source,
                     fromTvf: c.fromTvf,
                     dirty: c.dirty,
+                    base: baseMoved(c.base, [1, 0, 0, 1, off, off]), // PUSHED LEAVES
                     wav: c.wav || null,
                     fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                     eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
@@ -14874,7 +14886,7 @@
             for (const sp of incoming) {
                 let X = sp.leafX,
                     Y = sp.leafY;
-                if (targetN && X.length !== targetN) {
+                if (targetN && !sp._ex && X.length !== targetN) { // (a shape with corners takes only its place from its leaves)
                     const rs = arcLengthResample(Array.from(X), Array.from(Y), targetN);
                     X = rs.x;
                     Y = rs.y;
@@ -17916,6 +17928,11 @@
             name: 'bt-smooth',
             title: 'smooth the selected leaves',
             show: () => !!(state.selected && state.selected.size >= 2)
+        }, // THE PUSH TAKEN OFF (PUSHED LEAVES): a shape of leaves that was exact, and has been pushed
+        {
+            name: 'bt-unpush',
+            title: 'unpush: every leaf back where it was before it was pushed',
+            show: () => selectedIndices().some(i => (pushOf(state.subpaths[i]) || {}).n > 0)
         },
 
 
@@ -18539,6 +18556,17 @@
                 runSmooth();
                 return;
             }
+            if (name === 'bt-unpush') {
+                const n = selectedIndices().filter(i => takePushOff(state.subpaths[i])).length;
+                if (!n)
+                    return;
+                pushHistory();
+                scheduleSave();
+                updateStatus();
+                drawAll();
+                flashStatus('push taken off ' + n + (n > 1 ? ' shapes' : ' shape'));
+                return;
+            }
             // ROUND AND CORNERS ARE ONE BUTTON (14 Nov 2026, Tom: "merge round corners"). Round rounded a leaves shape off
             // and Corners an exact shape's corners: the same wish for the two ways a shape is held, never both at once, so
             // the strip always showed one of them dead. One tile now does whichever the selection is: on an exact shape it
@@ -18634,8 +18662,10 @@
             const tol = Math.abs(b.x - a.x) || 1e-4; // half a pixel
             let SX,
                 SY,
-                out = null;
-            if (sp._lazy) {
+                out = pushedShape(sp, tol); // PUSHED LEAVES: the exact shape it was, with what was pushed as curves
+            if (out) {
+                // (nothing to fit)
+            } else if (sp._lazy) {
                 const X = sp._lazy.x,
                     Y = sp._lazy.y;
                 const ring = [];
@@ -18664,12 +18694,11 @@
             } else {
                 const N = sp.leafX.length;
                 const M = ceilPow2(Math.min(4096, Math.max(1024, N * 4)));
-                SX = reconstruct1D(sp.leafX, M);
-                SY = reconstruct1D(sp.leafY, M);
+                ({ x: SX, y: SY } = leafOutline(sp, M));
             }
             if (!out)
                 out = fitExactOutline(SX, SY, 4 * tol); // two pixels: leaves ripple, and a corner chasing a ripple is noise
-            if (!out || out.x.length < 3)
+            if (!out || out.x.length < (out.ctrl ? 2 : 3))
                 return false;
             if (sp._lazy) {
                 for (const key of LAZY_KEYS)
@@ -18682,7 +18711,9 @@
             sp.leafMotion = null;
             makeLazy(sp, out.x, out.y, 0, null, {
                 exact: true,
-                smooth: out.smooth
+                round: out.round,
+                smooth: out.smooth,
+                ctrl: out.ctrl
             });
             return true;
         }
@@ -18956,7 +18987,7 @@
             updateStatus();
             drawAll();
             const what = n + (n > 1 ? ' shapes' : ' shape') + (kept ? ' (' + kept + ' with holes kept exact)' : '');
-            flashStatus(toLeaves ? what + ' now leaves: sculpt away (corners round off)'
+            flashStatus(toLeaves ? what + ' now leaves: push and pull them, and what you leave alone stays as it is'
             : what + ' now exact: straight edges, drag a corner to move it');
         }
         // ── EXACT TEXT FROM THE FONT (23 Oct 2026, Tom: "1,2") ──────────────────────
@@ -19654,6 +19685,27 @@
                 c.strokeRect(-6.5, 2.5, 4, 4);
                 c.strokeRect(2.5, -6.5, 4, 4);
             }
+            // UNPUSH: a bump, dashed, going back to the line it was pushed from
+            if (b.name === 'bt-unpush') {
+                c.beginPath();
+                c.moveTo(-8, 5);
+                c.lineTo(8, 5);
+                c.stroke();
+                c.setLineDash([2, 2]);
+                c.beginPath();
+                c.moveTo(-7, 4.5);
+                c.bezierCurveTo(-3, 4.5, -4, -6.5, 0, -6.5);
+                c.bezierCurveTo(4, -6.5, 3, 4.5, 7, 4.5);
+                c.stroke();
+                c.setLineDash([]);
+                c.beginPath();
+                c.moveTo(-2, 0);
+                c.lineTo(0, 2.6);
+                c.lineTo(2, 0);
+                c.moveTo(0, 2.6);
+                c.lineTo(0, -3.4);
+                c.stroke();
+            }
             // ROUND OFF: a CLOSED figure with its corners taken off, and pointedly WITHOUT the
             // two pinned end squares the other two carry. Those squares are the whole difference
             // in kind — they say "a run, held at both ends" — so their absence says "the whole
@@ -20276,6 +20328,7 @@
             'bt-props': 'pointer',
             'bt-straighten': 'pointer',
             'bt-smooth': 'pointer',
+            'bt-unpush': 'pointer',
             'bt-group': 'pointer',
             'bt-mode': 'pointer',
             'bt-dash': 'pointer',
@@ -31177,6 +31230,11 @@
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
                         sp.refY[i] = (sp.refY[i] - bcy) * s + ccy;
                     }
+                    if (sp.base && sp.leafX) { // PUSHED LEAVES
+                        sp.base = baseMoved(sp.base, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
+                        sp.leafX = Float64Array.from(sp.leafX, x => (x - bcx) * s + ccx);
+                        sp.leafY = Float64Array.from(sp.leafY, y => (y - bcy) * s + ccy);
+                    }
                 }
             });
         }
@@ -31247,7 +31305,7 @@
                 }
                 const myN = leafCountForPerimeter(perims[i], maxP, state.N);
                 const oldN = sp.leafX ? sp.leafX.length : 0;
-                const r = arcLengthResample(sp.refX, sp.refY, myN);
+                const r = leavesAtCount(sp, myN) || arcLengthResample(sp.refX, sp.refY, myN);
                 sp.leafX = r.x;
                 sp.leafY = r.y;
                 remapPerLeafData(sp, oldN, myN); // the same audit: index-keyed data follows the count
@@ -31574,6 +31632,7 @@
             // where the load would have, without measuring the page again for every shape.
             sp._lazy = lazyRecord(x, y, scale, m, kind);
             sp._lazyP2d = null;
+            sp.base = null; // PUSHED LEAVES: it is the exact shape again, or another
             for (const key of LAZY_KEYS) {
                 Object.defineProperty(sp, key, {
                     configurable: true,
@@ -31599,12 +31658,494 @@
             return sp;
         }
 
+        // ── PUSHED LEAVES (26 Dec 2026, Tom: "yes, build saving only the pushed leaves next", after "the advantage of tvf
+        // is the leaves, it allows for a push pull editing workflow … but leaves are heavy") ──────────────────────────
+        // A closed exact shape turned into leaves keeps the exact shape beside them, sp.base: {x, y, round, smooth, ctrl}
+        // as it was, never written again, and m, the map it has been moved by since. Each leaf has a place on it, leaf k
+        // of N a k-th part of the way round from the first corner, so a leaf has been pushed when it is not at its place,
+        // and by how much is the difference. Nothing records a push as it is made: whatever moves a leaf (a drag, a brush,
+        // the arrow keys, smooth, straighten) is told afterwards, by looking. So
+        //   · it is drawn as the exact shape, corners and all, wherever both leaves of a stretch are at their places, and
+        //     as a curve through the leaves where they are not (leafOutline);
+        //   · a .tvf holds its corners and the pushed leaves alone (tvfSubject; TVF §2.9);
+        //   · a push comes off again (takePushOff, the restore brush);
+        //   · made exact, it has its own corners back where it was not pushed, and curves where it was (pushedShape).
+        // Moved without its base, a shape has every leaf off its place and is drawn and saved by all of them, as a shape
+        // with no base is: heavier, never wrong. A line, and a shape with holes, have no base. (A line's leaves run out and
+        // back; a shape with holes is not made leaves at all.)
+        const BASE_STEPS = 32; // a curve's points
+        const _baseCuts = new WeakMap(), // by base.x, which every move of a base shares
+            _baseSeen = new WeakMap(); // by base
+        function baseOf(lz) {
+            const C = lzCtrlBaked(lz);
+            if (!lz.exact || lz.open || lz.x.length < (hasCtrl(C) ? 2 : 3))
+                return null;
+            const B = { x: Float64Array.from(lz.x), y: Float64Array.from(lz.y), round: lzRoundBaked(lz), smooth: lz.smooth ? Uint8Array.from(lz.smooth) : null, ctrl: C, m: null };
+            return baseCut(B) ? B : null;
+        }
+        const likeShape = m => !m || Math.abs(m[0] * m[2] + m[1] * m[3]) + Math.abs(Math.hypot(m[0], m[1]) - Math.hypot(m[2], m[3])) < 1e-9 * Math.hypot(m[0], m[1], m[2], m[3]);
+        function baseMoved(B, t) {
+            if (!B)
+                return null;
+            const o = B.m || [1, 0, 0, 1, 0, 0],
+                m = [
+                    t[0] * o[0] + t[2] * o[1], t[1] * o[0] + t[3] * o[1],
+                    t[0] * o[2] + t[2] * o[3], t[1] * o[2] + t[3] * o[3],
+                    t[0] * o[4] + t[2] * o[5] + t[4], t[1] * o[4] + t[3] * o[5] + t[5]
+                ];
+            // Stretched one way more than the other, a round corner is no part of a circle, and a smooth one is not what its
+            // neighbours make it: they are said as the curves they were, which stretch as the leaves do.
+            if ((B.round || B.smooth) && !B.spelt && !likeShape(m)) {
+                const P = baseCut(B).P,
+                    before = i => P[(i - 1 + P.length) % P.length].v;
+                return { x: Float64Array.from(P, p => p.a[0]), y: Float64Array.from(P, p => p.a[1]), round: null, ctrl: P.map(p => p.c), spelt: true, m,
+                    smooth: B.smooth && Uint8Array.from(P, (_, i) => before(i) >= 0 ? B.smooth[before(i)] : 0) };
+            }
+            return Object.assign({}, B, { m });
+        }
+        const baseMap = (B, x, y) => B.m ? [B.m[0] * x + B.m[2] * y + B.m[4], B.m[1] * x + B.m[3] * y + B.m[5]] : [x, y];
+        // The outline in pieces, straight or cubic, a rounded corner's arc four of them, each knowing the corner it arrives
+        // at (v) or whose arc it is of (arc), and what share of the way round each of its points stands at (s). It starts
+        // where a reader's does (tvfLeavesOf): at the first corner, or half way along the edge before it when it is rounded.
+        function baseCut(B) {
+            let K = _baseCuts.get(B.x);
+            if (K !== undefined)
+                return K;
+            const n = B.x.length,
+                E = exactSegs(B.x, B.y, B.round, false, B.smooth, B.ctrl, true);
+            let P = [],
+                at = [E.start.x, E.start.y];
+            const put = (c, b, v, arc) => {
+                P.push({ a: at, c, b, v, arc });
+                at = b;
+            };
+            E.segs.forEach((g, q) => {
+                const k = (q + 1) % n;
+                if (g.type !== 'A')
+                    return put(g.type === 'C' ? [g.c1x, g.c1y, g.c2x, g.c2y] : null, [g.x, g.y], k, -1);
+                const A = g.g,
+                    t0 = Math.atan2(A.t1y - A.cy, A.t1x - A.cx);
+                let d = Math.atan2(A.t2y - A.cy, A.t2x - A.cx) - t0;
+                d -= TAU * Math.round(d / TAU);
+                const h = 4 / 3 * Math.tan(d / 16) * A.r;
+                put(null, [A.t1x, A.t1y], -1, -1);
+                for (let i = 0; i < 4; i++) {
+                    const u = t0 + d * i / 4,
+                        w = t0 + d * (i + 1) / 4,
+                        b = i < 3 ? [A.cx + A.r * Math.cos(w), A.cy + A.r * Math.sin(w)] : [A.t2x, A.t2y];
+                    put([at[0] - h * Math.sin(u), at[1] + h * Math.cos(u), b[0] + h * Math.sin(w), b[1] - h * Math.cos(w)], b, -1, k);
+                }
+            });
+            if (P[P.length - 1].arc === 0) { // the first corner is rounded: from the middle of the edge before it
+                const i = P.length - 5,
+                    p = P[i],
+                    mid = [(B.x[n - 1] + B.x[0]) / 2, (B.y[n - 1] + B.y[0]) / 2];
+                P = [Object.assign({}, p, { a: mid }), ...P.slice(i + 1), ...P.slice(0, i), Object.assign({}, p, { b: mid, v: -1 })];
+            }
+            let total = 0;
+            for (const p of P) {
+                const steps = p.c ? BASE_STEPS : 1;
+                p.s = new Float64Array(steps + 1);
+                p.s[0] = total;
+                let was = p.a;
+                for (let i = 1; i <= steps; i++) {
+                    const q = pieceAt(p, i / steps);
+                    p.s[i] = total += Math.hypot(q[0] - was[0], q[1] - was[1]);
+                    was = q;
+                }
+            }
+            K = total > 0 && isFinite(total) ? { P, total, places: new Map() } : null;
+            if (K)
+                for (const p of P)
+                    for (let i = 0; i < p.s.length; i++)
+                        p.s[i] /= total;
+            _baseCuts.set(B.x, K);
+            return K;
+        }
+        function pieceAt(p, t) {
+            const u = 1 - t,
+                c = p.c;
+            if (!c)
+                return [p.a[0] * u + p.b[0] * t, p.a[1] * u + p.b[1] * t];
+            const a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t;
+            return [a * p.a[0] + b * c[0] + d * c[2] + e * p.b[0], a * p.a[1] + b * c[1] + d * c[3] + e * p.b[1]];
+        }
+        // the piece a share u of the way round falls in, and how far along that piece
+        function cutAt(K, u) {
+            u -= Math.floor(u);
+            const P = K.P;
+            let a = 0,
+                b = P.length - 1;
+            while (a < b) {
+                const c = (a + b) >> 1;
+                if (P[c].s[P[c].s.length - 1] > u)
+                    b = c;
+                else
+                    a = c + 1;
+            }
+            const s = P[a].s,
+                n = s.length - 1;
+            let i = 0,
+                j = n - 1;
+            while (i < j) {
+                const c = (i + j) >> 1;
+                if (s[c + 1] > u)
+                    j = c;
+                else
+                    i = c + 1;
+            }
+            return [a, s[i + 1] > s[i] ? (i + Math.max(0, Math.min(1, (u - s[i]) / (s[i + 1] - s[i])))) / n : 0];
+        }
+        // where N leaves stand on the exact shape, in the page's units
+        function basePlaces(B, N) {
+            const seen = baseSeen(B);
+            if (seen.N === N)
+                return seen.places;
+            const K = baseCut(B);
+            let R = K.places.get(N);
+            if (!R) {
+                R = Array.from({ length: N }, (_, k) => {
+                    const [i, t] = cutAt(K, k / N);
+                    return pieceAt(K.P[i], t);
+                });
+                K.places.set(N, R);
+            }
+            const x = new Float64Array(N),
+                y = new Float64Array(N);
+            for (let k = 0; k < N; k++)
+                [x[k], y[k]] = baseMap(B, R[k][0], R[k][1]);
+            seen.N = N;
+            return seen.places = { x, y };
+        }
+        // what is worked out once of a base: it as an exact shape's record, and how little is no push at all, half the last
+        // decimal a file would write of it (tvfPlaces), so that what is drawn is what a saved file opens as
+        function baseSeen(B) {
+            let S = _baseSeen.get(B);
+            if (!S) {
+                const lz = lazyRecord(B.x, B.y, 0, B.m, { exact: true, round: B.round, smooth: B.smooth, ctrl: B.ctrl });
+                _baseSeen.set(B, S = { lz, least: 0.5 * 10 ** -tvfPlaces(lz.x, lz.y, lzCtrlBaked(lz)), N: 0, places: null });
+            }
+            return S;
+        }
+        // How far each leaf is from its place: {n: how many are off it, up: which, dx, dy, x, y: the places}, or null for a
+        // shape that has no base.
+        function pushOf(sp) {
+            const B = sp && !sp._lazy && sp.base;
+            if (!B || !sp.leafX)
+                return null;
+            const N = sp.leafX.length,
+                Q = basePlaces(B, N),
+                least = baseSeen(B).least,
+                dx = new Float64Array(N),
+                dy = new Float64Array(N),
+                up = new Uint8Array(N);
+            let n = 0;
+            for (let k = 0; k < N; k++) {
+                const a = sp.leafX[k] - Q.x[k],
+                    b = sp.leafY[k] - Q.y[k];
+                if (Math.abs(a) < least && Math.abs(b) < least)
+                    continue;
+                dx[k] = a;
+                dy[k] = b;
+                up[k] = 1;
+                n++;
+            }
+            return { n, up, dx, dy, x: Q.x, y: Q.y };
+        }
+        // The outline of a shape with a base, v leaves round it: the exact shape's between two leaves that are both at their
+        // places, and elsewhere a curve through the leaves. At a pushed leaf it goes the way of the leaves either side; at one
+        // still in its place, the way the exact shape does.
+        function pushedLine(sp, W) {
+            const X = sp.leafX,
+                Y = sp.leafY,
+                N = X.length,
+                K = baseCut(sp.base),
+                ways = new Map();
+            const own = u => {
+                    const [i, t] = cutAt(K, u),
+                        q = pieceAt(K.P[i], t);
+                    return baseMap(sp.base, q[0], q[1]);
+                },
+                wayAt = (k, side) => {
+                    if (W.up[k]) {
+                        const i = (k - 1 + N) % N,
+                            j = (k + 1) % N;
+                        return [(X[j] - X[i]) / 2, (Y[j] - Y[i]) / 2];
+                    }
+                    const h = side * 1e-3 / N,
+                        a = own(k / N),
+                        b = own(k / N + h);
+                    return [(b[0] - a[0]) / (h * N), (b[1] - a[1]) / (h * N)];
+                };
+            return v => {
+                v = (v % N + N) % N;
+                const k = Math.min(N - 1, Math.floor(v)),
+                    j = (k + 1) % N,
+                    f = v - k;
+                if (!W.up[k] && !W.up[j])
+                    return own(v / N);
+                let w = ways.get(k);
+                if (!w)
+                    ways.set(k, w = [wayAt(k, 1), wayAt(j, -1)]);
+                const g = f * f,
+                    e = g * f,
+                    a = 2 * e - 3 * g + 1,
+                    b = e - 2 * g + f,
+                    c = 3 * g - 2 * e,
+                    d = e - g;
+                return [a * X[k] + b * w[0][0] + c * X[j] + d * w[1][0], a * Y[k] + b * w[0][1] + c * Y[j] + d * w[1][1]];
+            };
+        }
+        // A leaf shape's outline as M points, point j where the bridge's is (leaf k at (k + ½)·M/N). With a base, each
+        // corner of a stretch that was not pushed is one of them, exactly: the point nearest it is put on it.
+        function leafOutline(sp, M) {
+            const W = pushOf(sp);
+            if (!W)
+                return { x: reconstruct1D(sp.leafX, M), y: reconstruct1D(sp.leafY, M) };
+            const N = sp.leafX.length,
+                at = pushedLine(sp, W),
+                x = new Float64Array(M),
+                y = new Float64Array(M);
+            for (let j = 0; j < M; j++)
+                [x[j], y[j]] = at(j * N / M - 0.5);
+            for (const p of baseCut(sp.base).P) {
+                const v = p.s[p.s.length - 1] * N % N,
+                    k = Math.min(N - 1, Math.floor(v));
+                if (p.v < 0 || W.up[k] || (v - k > 1e-9 && W.up[(k + 1) % N]))
+                    continue;
+                const j = Math.round((v + 0.5) * M / N) % M;
+                [x[j], y[j]] = baseMap(sp.base, p.b[0], p.b[1]);
+            }
+            return { x, y };
+        }
+        // The same shape at another number of leaves, each put on that outline. (null for a shape with no base.)
+        function leavesAtCount(sp, count) {
+            const W = pushOf(sp);
+            if (!W)
+                return null;
+            const at = pushedLine(sp, W),
+                x = new Float64Array(count),
+                y = new Float64Array(count);
+            for (let k = 0; k < count; k++)
+                [x[k], y[k]] = at(k * W.up.length / count);
+            return { x, y };
+        }
+        // a shape's leaves put at their places, moved by what a file or the autosave says (off: [{k, d: [dx, dy, dx, dy, …]}, …],
+        // each a run of leaves from the k-th, scaled by sx and sy)
+        function pushBack(sp, N, off, sx, sy) {
+            if (sp._lazy)
+                materializeLazy(sp, N);
+            if (!sp.base)
+                return false;
+            const Q = basePlaces(sp.base, N);
+            sp.leafX = Float64Array.from(Q.x);
+            sp.leafY = Float64Array.from(Q.y);
+            for (const { k, d } of off || [])
+                for (let i = 0; i + 1 < d.length; i += 2) {
+                    sp.leafX[(k + i / 2) % N] += d[i] * sx;
+                    sp.leafY[(k + i / 2) % N] += d[i + 1] * sy;
+                }
+            commitBridgeAsReference(sp);
+            return true;
+        }
+        // what was pushed as runs of leaves: a leaf in its place between two pushed ones is said as 0 0, two are not said
+        function pushRuns(W) {
+            const out = [];
+            let was = -9;
+            for (let k = 0; k < W.up.length; k++) {
+                if (!W.up[k])
+                    continue;
+                if (k - was > 2)
+                    out.push({ k, d: [] });
+                const R = out[out.length - 1];
+                if (k - was === 2)
+                    R.d.push(0, 0);
+                R.d.push(W.dx[k], W.dy[k]);
+                was = k;
+            }
+            return out;
+        }
+        // THE PUSH TAKEN OFF: every leaf back at its place, so the exact shape again
+        function takePushOff(sp) {
+            const W = pushOf(sp);
+            if (!W || !W.n)
+                return false;
+            pushBack(sp, sp.leafX.length, null);
+            return true;
+        }
+        // The shape as an exact one: {x, y, round, smooth, ctrl} in the page's units. Where nothing was pushed it is the exact
+        // shape's own corners, radii and curves; where something was, curves fitted to within tol of the one through the
+        // leaves, joined on at the two leaves that stayed. null with no base, or when no two leaves side by side stayed.
+        function pushedShape(sp, tol) {
+            const W = pushOf(sp);
+            if (!W)
+                return null;
+            const B = sp.base,
+                lz = baseSeen(B).lz,
+                R = lzRoundBaked(lz),
+                C0 = lzCtrlBaked(lz);
+            if (!W.n)
+                return { x: Float64Array.from(lz.x), y: Float64Array.from(lz.y), round: R, smooth: lz.smooth, ctrl: C0 };
+            const N = W.up.length,
+                K = baseCut(B),
+                P = K.P,
+                off = k => W.up[k % N] || W.up[(k + 1) % N],
+                runs = []; // [the leaf a push leaves from, the leaf it comes back to]
+            for (let k = 0; k < N; k++)
+                if (off(k) && !off(k + N - 1)) {
+                    let j = k + 1;
+                    while (off(j))
+                        j++;
+                    runs.push([k, j]);
+                }
+            if (!runs.length)
+                return null;
+            const at = pushedLine(sp, W),
+                pt = q => baseMap(B, q[0], q[1]);
+            const V = []; // {x, y, c: the cubic arriving at it, sm: smooth, first: the exact shape's first corner, arc: the rounded corner and its pieces, own: a curve its corners make by themselves}
+            const say = (p, t0, t1) => {
+                let b = p.b,
+                    c = p.c;
+                if (c && (t0 > 0 || t1 < 1)) {
+                    let a = p.a;
+                    if (t1 < 1) {
+                        const S = splitCubic(a[0], a[1], c, b[0], b[1], t1);
+                        c = S.a;
+                        b = pieceAt(p, t1);
+                    }
+                    if (t0 > 0) {
+                        const S = splitCubic(a[0], a[1], c, b[0], b[1], t0 / t1);
+                        c = S.b;
+                    }
+                } else if (t1 < 1)
+                    b = pieceAt(p, t1);
+                const q = pt(b),
+                    whole = t1 === 1 && p.v >= 0;
+                V.push({ x: q[0], y: q[1], c: c && [...pt(c.slice(0, 2)), ...pt(c.slice(2))], sm: whole && !!(B.smooth && B.smooth[p.v]), first: whole && p.v === 0,
+                    own: !!c && whole && t0 === 0 && !(B.ctrl && B.ctrl[(p.v - 1 + B.x.length) % B.x.length]) });
+            };
+            runs.forEach(([, from], r) => {
+                // the exact shape, from where one push comes back to where the next leaves
+                const to = runs[(r + 1) % runs.length][0],
+                    [i0, t0] = cutAt(K, from / N),
+                    [i1, t1] = cutAt(K, to / N),
+                    parts = [];
+                for (let i = i0, t = t0, go2 = 0; go2 <= P.length; go2++, i = (i + 1) % P.length, t = 0) {
+                    const last = i === i1 && (go2 > 0 || t1 >= t),
+                        e = last ? t1 : 1;
+                    if (e - t > 1e-9)
+                        parts.push([P[i], t, e]);
+                    if (last)
+                        break;
+                }
+                for (let q = 0; q < parts.length; q++) {
+                    const nx = parts[q + 1],
+                        k = nx ? nx[0].arc : -1;
+                    // a rounded corner none of whose arc was pushed stays one
+                    if (k >= 0 && !parts[q][0].c && R && q + 5 < parts.length && [1, 2, 3, 4].every(i => parts[q + i][0].arc === k && parts[q + i][1] === 0 && parts[q + i][2] === 1)) {
+                        V.push({ x: lz.x[k], y: lz.y[k], c: null, r: R[k], first: k === 0, reach: Math.hypot(...pt(parts[q][0].b).map((v, d) => v - (d ? lz.y : lz.x)[k])), arc: parts.slice(q, q + 5) });
+                        q += 4;
+                        continue;
+                    }
+                    say(...parts[q]);
+                }
+                // the push
+                const [a, b] = runs[(r + 1) % runs.length],
+                    pts = [];
+                for (let k = a; k < b; k++)
+                    for (let f = 0; f < 8; f++) {
+                        const q = at(k + f / 8);
+                        pts.push({ x: q[0] * 1e3, y: q[1] * 1e3 });
+                    }
+                pts.push({ x: sp.leafX[b % N] * 1e3, y: sp.leafY[b % N] * 1e3 });
+                const fit = _fitCubics(pts, tol * 1e3);
+                fit.forEach((c, i) => V.push({ x: c[3].x / 1e3, y: c[3].y / 1e3, c: [c[1].x, c[1].y, c[2].x, c[2].y].map(v => v / 1e3), sm: i < fit.length - 1 }));
+            });
+            // a rounded corner too near a push for its radius is written as its curve
+            for (let i = 0; i < V.length; i++) {
+                const v = V[i];
+                if (!v.arc)
+                    continue;
+                const near = [V[(i - 1 + V.length) % V.length], V[(i + 1) % V.length]];
+                if (near.every(u => Math.hypot(u.x - v.x, u.y - v.y) >= 2 * v.reach * (1 - 1e-9)) && !near[1].c)
+                    continue;
+                const rest = V.splice(i);
+                rest.shift();
+                for (const q of v.arc)
+                    say(...q);
+                V[i].first = v.first;
+                V.push(...rest);
+            }
+            const first = Math.max(0, V.findIndex(v => v.first)),
+                T = V.slice(first).concat(V.slice(0, first)),
+                n = T.length,
+                x = Float64Array.from(T, v => v.x),
+                y = Float64Array.from(T, v => v.y),
+                smooth = Uint8Array.from(T, v => v.sm ? 1 : 0);
+            const ctrl = T.map((_, i) => {
+                const v = T[(i + 1) % n];
+                if (!v.c)
+                    return null;
+                const e = v.own && edgeCtrl(x, y, smooth, false, i, (i + 1) % n, null);
+                return e && [e.c1x, e.c1y, e.c2x, e.c2y].every((q, d) => Math.abs(q - v.c[d]) < 1e-9) ? null : v.c;
+            });
+            const round = Float64Array.from(T, v => v.r || 0);
+            return { x, y, round: hasRound(round) ? round : null, smooth: hasSmooth(smooth) ? smooth : null, ctrl: hasCtrl(ctrl) ? ctrl : null };
+        }
+        // the same as a held shape's record, for what writes those; null as pushedShape is
+        function pushedRecord(sp, tol) {
+            const S = pushedShape(sp, tol);
+            return S && lazyRecord(S.x, S.y, 0, null, { exact: true, round: S.round, smooth: S.smooth, ctrl: S.ctrl });
+        }
+        // What a .tvf says of a pushed shape: its corners as they are here, and its leaves' pushes at even places round it. A
+        // shape stretched one way more than the other has its leaves at uneven ones, so each even place is found on the
+        // unstretched outline and the push taken from there.
+        function pushSaid(sp) {
+            const W = pushOf(sp);
+            if (!W)
+                return null;
+            const B = sp.base,
+                m = B.m,
+                N = sp.leafX.length,
+                lz = baseSeen(B).lz;
+            const out = { lz, open: false, x: lz.x, y: lz.y, round: lzRoundBaked(lz), smooth: lz.smooth, ctrl: lzCtrlBaked(lz), holes: null, N, push: null };
+            if (!W.n)
+                return out;
+            const K = baseCut(B),
+                L = !likeShape(m)
+                    && baseCut({ x: Float64Array.from(lz.x), y: Float64Array.from(lz.y), round: out.round, smooth: out.smooth, ctrl: out.ctrl, m: null });
+            if (L && L.P.length === K.P.length) {
+                const least = baseSeen(B).least,
+                    at = pushedLine(sp, W),
+                    D = { up: new Uint8Array(N), dx: new Float64Array(N), dy: new Float64Array(N) };
+                for (let k = 0; k < N; k++) {
+                    const [i, t] = cutAt(L, k / N),
+                        s = K.P[i].s,
+                        v = t * (s.length - 1),
+                        j = Math.min(s.length - 2, Math.floor(v)),
+                        p = at((s[j] + (s[j + 1] - s[j]) * (v - j)) * N),
+                        q = pieceAt(L.P[i], t),
+                        a = p[0] - q[0],
+                        b = p[1] - q[1];
+                    if (Math.abs(a) < least && Math.abs(b) < least)
+                        continue;
+                    D.up[k] = 1;
+                    D.dx[k] = a;
+                    D.dy[k] = b;
+                }
+                out.push = pushRuns(D);
+            } else
+                out.push = pushRuns(W);
+            return out;
+        }
+
         // The load's own steps, for one shape: resampleFromReference's two passes, then the
         // auto-rung at the fit scale, as resampleFromReference asks for it.
-        function materializeLazy(sp) {
+        function materializeLazy(sp, count) { // count: how many leaves, no less for being enough (a file's own)
             const raw = sp._lazy;
             if (!raw)
                 return;
+            const base = raw.exact ? baseOf(raw) : null; // PUSHED LEAVES: the exact shape stays beside them
             if (lazyStats.trace) {
                 const at = (new Error().stack || '').split('\n')[3] || '?';
                 lazyStats.by.set(at.trim(), (lazyStats.by.get(at.trim()) || 0) + 1);
@@ -31633,14 +32174,15 @@
                 sp.srcCoV = ref.srcCoV;
             sp.refX = ref.x;
             sp.refY = ref.y;
-            const N = leafCountForPerimeter(0, 0, state.N);
-            const r = arcLengthResample(ref.x, ref.y, N);
-            sp.leafX = r.x;
-            sp.leafY = r.y;
+            const N = count || leafCountForPerimeter(0, 0, state.N);
+            const r = base ? basePlaces(base, N) : arcLengthResample(ref.x, ref.y, N);
+            sp.base = base;
+            sp.leafX = Float64Array.from(r.x);
+            sp.leafY = Float64Array.from(r.y);
             remapPerLeafData(sp, 0, N);
             sp.dirty = false;
             lazyStats.converted++;
-            if (state.autoRung) {
+            if (state.autoRung && !count) {
                 const i = state.subpaths.indexOf(sp);
                 if (i >= 0) {
                     // A record that lost the load's scale is measured once, for every shape
@@ -31867,6 +32409,7 @@
                     eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
                     lineGrad: lineGradOf(sp),
+                    base: !sp._lazy && sp.base || null, // PUSHED LEAVES: never written again, so shared
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -31920,6 +32463,7 @@
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
                 lineGrad: lineGradOf(sp),
+                base: sp.base || null, // PUSHED LEAVES
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -32053,8 +32597,7 @@
             if (!sp.leafX || sp.leafX.length < 2)
                 return;
             const M = ceilPow2(Math.max(REF_SAMPLES, sp.leafX.length * 8));
-            const denseX = reconstruct1D(sp.leafX, M);
-            const denseY = reconstruct1D(sp.leafY, M);
+            const {x: denseX, y: denseY} = leafOutline(sp, M);
             // Arc-length uniformize so the CLEAN path (which assumes uniform
             // density) gets a well-conditioned source.
             const ref = arcLengthResample(denseX, denseY, REF_SAMPLES);
@@ -32203,7 +32746,9 @@
                 // N-point resample the clean load/reset uses). Computed once per subpath when
                 // the restore brush is active; null otherwise.
                 let restoreT = null;
-                if (mode === 'restore' && sp.refX && sp.refX.length) {
+                if (mode === 'restore' && sp.base)
+                    restoreT = basePlaces(sp.base, N); // PUSHED LEAVES: back to the exact shape, however long ago it was pushed
+                else if (mode === 'restore' && sp.refX && sp.refX.length) {
                     restoreT = arcLengthResample(sp.refX, sp.refY, N);
                 }
                 // Jacobi-style: read from X/Y, write to newX/newY, so leaves within
@@ -32478,8 +33023,9 @@
                 // bridge (preserves the user's sculpting). This means dragging the
                 // slider on an un-edited signal never destroys the original — going
                 // down to N=4 and back up to N=16 restores the source exactly.
-                if (!sp.dirty && sp.refX) {
-                    const r = arcLengthResample(sp.refX, sp.refY, tN);
+                const own = leavesAtCount(sp, tN); // PUSHED LEAVES
+                if (own || !sp.dirty && sp.refX) {
+                    const r = own || arcLengthResample(sp.refX, sp.refY, tN);
                     sp.leafX = r.x;
                     sp.leafY = r.y;
                 } else {
@@ -34362,10 +34908,11 @@
                 // An unconverted shape is pictured from its imported outline (CONVERT ON TOUCH):
                 // a thumbnail scrolling past is not a reason to convert it.
                 const lz = s._lazy,
-                    O = lz && lzOutlinePts(lz); // its curved edges and round corners as they run, not corner to corner
-                const M = O ? O.x.length : ceilPow2(Math.min(cap, Math.max(64, s.leafX.length * 2)));
-                const px = O ? O.x : reconstruct1D(s.leafX, M),
-                    py = O ? O.y : reconstruct1D(s.leafY, M);
+                    O = lz ? lzOutlinePts(lz) // its curved edges and round corners as they run, not corner to corner
+                    : leafOutline(s, ceilPow2(Math.min(cap, Math.max(64, s.leafX.length * 2))));
+                const M = O.x.length;
+                const px = O.x,
+                    py = O.y;
                 for (let i = 0; i < M; i++) {
                     if (px[i] < minX)
                         minX = px[i];
@@ -35033,9 +35580,14 @@
             // band cache and left every contour cache holding a curve built under the other
             // window, so the canvas did not move and a pixel-diff harness measured the change
             // as exactly zero — the most convincing possible wrong answer. `tp` closes it.
-            const tp = _rationalTaper ? 1 : 0;
-            if (c && c.M === M && c.ap === ap && c.sig === sig && c.fejer === fj && c.guard === gd && c.tp === tp)
+            const tp = _rationalTaper ? 1 : 0,
+                base = !fj && (ap >= 1 || state.autoAperture) && sp.base || null; // PUSHED LEAVES: the exact shape where nothing was pushed
+            if (c && c.M === M && c.ap === ap && c.sig === sig && c.fejer === fj && c.guard === gd && c.tp === tp && c.base === base)
                 return c;
+            if (base) {
+                const O = leafOutline(sp, M);
+                return sp._contourCache = { M, ap, sig, guard: gd, fejer: false, tp, base, curveX: O.x, curveY: O.y };
+            }
             sp._contourCache = fj
             ? {
                 M,
@@ -35044,6 +35596,7 @@
                 guard: gd,
                 fejer: true,
                 tp,
+                base,
                 curveX: reconstructFejer(lx, M),
                 curveY: reconstructFejer(ly, M)
             }
@@ -35054,6 +35607,7 @@
                 guard: gd,
                 fejer: false,
                 tp,
+                base,
                 curveX: reconstruct1D(lx, M, undefined, gd),
                 curveY: reconstruct1D(ly, M, undefined, gd)
             };
@@ -54380,8 +54934,9 @@
                 phis = new Float64Array(N2);
             for (let k = 0; k < N2; k++)
                 phis[k] = (k + 0.5) * TAU / N2;
-            const nx = evalAtPhis(sp.leafX, phis, 1.0);
-            const ny = evalAtPhis(sp.leafY, phis, 1.0);
+            const own = leavesAtCount(sp, N2); // PUSHED LEAVES
+            const nx = own ? own.x : evalAtPhis(sp.leafX, phis, 1.0);
+            const ny = own ? own.y : evalAtPhis(sp.leafY, phis, 1.0);
             sp.leafX = nx;
             sp.leafY = ny;
             sp.dirty = true;
@@ -56501,8 +57056,7 @@
                 }
                 const N2 = sp2.leafX.length;
                 const M2 = Math.min(2048, Math.max(384, N2 * 2));
-                const ax = reconstruct1D(sp2.leafX, M2),
-                    ay = reconstruct1D(sp2.leafY, M2);
+                const { x: ax, y: ay } = leafOutline(sp2, M2);
                 const pts = [];
                 for (let i = 0; i < M2; i++) {
                     const [px, py] = w2svg(ax[i], ay[i]);
@@ -56525,13 +57079,13 @@
             // One contour as path data. Cubics when they fit; the old flattened polygon when
             // they do not, so a pathological contour still exports rather than exporting wrong.
             const contourD = sp2 => {
-                const pts = samplePts(sp2);
                 // An exact shape (EXACT SHAPES) is written as its own corners joined by straight
                 // segments — what it is — not fitted with curves; a line is left open.
-                // A rounded corner is written as an arc (ROUNDED CORNERS).
-                if (sp2._lazy && sp2._lazy.exact) {
-                    const lz2 = sp2._lazy,
-                        R0 = lzRoundBaked(lz2);
+                // A rounded corner is written as an arc (ROUNDED CORNERS). A shape of leaves that was one is too,
+                // where it was not pushed (PUSHED LEAVES).
+                const lz2 = sp2._lazy ? sp2._lazy.exact && sp2._lazy : pushedRecord(sp2, FIT_TOL / scale);
+                if (lz2) {
+                    const R0 = lzRoundBaked(lz2);
                     const X2 = Float64Array.from(lz2.x, x => half + (x - ox) * scale),
                         Y2 = Float64Array.from(lz2.y, y => half - (y - oy) * scale);
                     // CURVE EDGES: their control points carried into the file's coordinates
@@ -56542,6 +57096,7 @@
                         d2 += ' ' + exactSvgD(Float64Array.from(hl.x, x => half + (x - ox) * scale), Float64Array.from(hl.y, y => half - (y - oy) * scale), null, false, hl.smooth, ctrlMapped(hl.ctrl, svgM), dashed);
                     return d2;
                 }
+                const pts = samplePts(sp2);
                 if (pts.length < 4)
                     return '';
                 let segs = null;
@@ -56606,8 +57161,7 @@
                     // reconstructed for every shape on every export and read only here.
                     const N = sp.leafX.length;
                     const M = ceilPow2(Math.min(2048, Math.max(384, N * 2)));
-                    const cx = reconstruct1D(sp.leafX, M),
-                        cy = reconstruct1D(sp.leafY, M);
+                    const { x: cx, y: cy } = leafOutline(sp, M);
                     const col = reconstructColors(N, M, sp);
                     paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} stroke="none" fill-rule="evenodd"/>`));
                     const segs = [];
@@ -56978,10 +57532,11 @@
             // An exact shape goes in as its own outline (exactPathD), corners and curves as drawn; asking it for
             // its leaves, as this once did of every shape, turned each exact shape in the drawing into leaves.
             const statics = state.subpaths.filter(sp => sp && !liveSet.has(sp) && (sp._lazy ? sp._lazy.x.length >= 2 : sp.leafX && sp.leafX.length >= 3));
-            const staticRings = statics.map(sp => {
-                if (!sp._lazy)
+            const staticHeld = statics.map(sp => sp._lazy || pushedRecord(sp, 2e-4)); // PUSHED LEAVES
+            const staticRings = statics.map((sp, i) => {
+                if (!staticHeld[i])
                     return morphExportRing(sp, morphExportS(sp));
-                const O = lzOutlinePts(sp._lazy);
+                const O = lzOutlinePts(staticHeld[i]);
                 return Array.from(O.x, (x, i) => ({ x, y: O.y[i] }));
             });
 
@@ -57061,7 +57616,7 @@
             if (staticRings.length) {
                 const mapPt = p => ({ x: hx + (p.x - ox) * scale, y: hy - (p.y - oy) * scale });
                 const bits = statics.map((sp, i) => {
-                    const d = sp._lazy ? exactPathD(sp._lazy, mapPt, DP, !!lineStyleOf(sp).dash) : ringToPathD(mapRing(staticRings[i]), DP);
+                    const d = staticHeld[i] ? exactPathD(staticHeld[i], mapPt, DP, !!lineStyleOf(sp).dash) : ringToPathD(mapRing(staticRings[i]), DP);
                     if (!d)
                         return '';
                     const title = sp.gname ? `<title>${xmlEsc(sp.gname)}</title>` : '';
@@ -57712,7 +58267,7 @@
             }
             if (meta && meta.svgName) // (the first shape's, for the file)
                 lines.push(`#meta source:${meta.svgName}`);
-            if (meta && meta.sculpted)
+            if (meta && meta.sculpted && !bare)
                 lines.push(`#meta sculpted:true`);
             // Optional cosmetic fill — readers may ignore. color is #rrggbb, opacity 0..1.
             if (subpath.fill && subpath.fill.color) {
@@ -57767,6 +58322,10 @@
                     lines.push(`#meta holes:${E.holes.map(h => cornersText(h.x, h.y, h.ctrl)).join(' | ')}`);
                     if (E.holes.some(h => h.smooth))
                         lines.push(`#meta holesmooth:${E.holes.map(h => h.smooth ? Array.from(h.smooth).map((v, k) => v ? k : -1).filter(k => k >= 0).join(' ') : '').join(' | ')}`);
+                }
+                if (E.push) { // PUSHED LEAVES: "k dx dy dx dy …" for each run of leaves pushed, from the k-th on, ", " between
+                    const d = tvfPlaces(E.x, E.y, E.ctrl);
+                    lines.push(`#meta push:${E.push.map(r => r.k + ' ' + r.d.map(v => fmtPlaces(v, d)).join(' ')).join(', ')}`);
                 }
             }
             // ITS LINE, which a shape made of leaves has as much as one held by its corners (until 25 Dec 2026 only the
@@ -57945,13 +58504,21 @@
         // What a .tvf says of a shape. An exact shape (EXACT SHAPES) is saved as its corners and no
         // leaves (encodeSubpathAsTVF), from a COPY: saving must not turn the shape in the drawing
         // into leaves. (A held import is converted in place, as before.)
+        // A shape of leaves that was exact is saved as it was, its corners again, with the leaves that were pushed and how
+        // far (PUSHED LEAVES).
         function tvfSubject(sp) {
-            if (!(sp && sp._lazy && sp._lazy.exact))
+            const pushed = pushSaid(sp);
+            if (!pushed && !(sp && sp._lazy && sp._lazy.exact))
                 return sp;
             const c = {};
             for (const k of Object.keys(sp))
                 if (!LAZY_KEYS.includes(k))
                     c[k] = sp[k];
+            if (pushed) {
+                c._exactOut = pushed;
+                c._leafCount = pushed.N;
+                return c;
+            }
             const lz = sp._lazy;
             c._exactOut = {
                 open: lz.open,
@@ -61657,7 +62224,7 @@
             const SEL_NAMES = {
                 'bt-roundoff': 'Round', 'bt-group': 'Group', 'bt-mode': 'Exact', 'bt-dash': 'Dash', 'bt-arrow': 'Arrows',
                 'bt-union': 'Union', 'bt-subtract': 'Subtract', 'bt-intersect': 'Intersect', 'bt-offset': 'Offset',
-                'bt-corners': 'Corners', 'bt-knife': 'Knife', 'bt-straighten': 'Straighten', 'bt-smooth': 'Smooth'
+                'bt-corners': 'Corners', 'bt-knife': 'Knife', 'bt-straighten': 'Straighten', 'bt-smooth': 'Smooth', 'bt-unpush': 'Unpush'
             };
             let selSig = '';
             // Under the lock too. A phone starts locked, the lock hides the box's handles, and this asked for the handles,
@@ -63456,6 +64023,13 @@
                             ctrl,
                             holes
                         };
+                        if (info && !open && !holes && meta.push && +h[1] === 0) { // PUSHED LEAVES
+                            const c = Math.round(+meta.leafcount),
+                                off = meta.push.split(',').map(part => part.trim().split(/\s+/).map(Number))
+                                .filter(w => w.length > 2 && w.length % 2 && w.every(Number.isFinite) && Number.isInteger(w[0]) && w[0] >= 0);
+                            if (off.length)
+                                info.push = { N: c >= 3 && c <= 65536 ? c : 256, off: off.map(w => ({ k: w[0], d: w.slice(1) })) };
+                        }
                     }
                 }
                 for (let r = 0; r < H; r++)
@@ -63591,6 +64165,8 @@
                     ctrl: ctrlMapped(h.ctrl, [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy])
                 })) : null
             });
+            if (info.push)
+                pushBack(sp, info.push.N, info.push.off, sx, sy); // PUSHED LEAVES
         }
 
         function loadTvfFiles(files, append) {
@@ -63665,7 +64241,7 @@
                 for (const sp of subpaths) {
                     let X = sp.leafX,
                         Y = sp.leafY;
-                    if (X.length !== targetN) {
+                    if (!sp._ex && X.length !== targetN) { // (a shape with corners takes only its place from its leaves)
                         const rs = arcLengthResample(Array.from(X), Array.from(Y), targetN);
                         X = Float64Array.from(rs.x);
                         Y = Float64Array.from(rs.y);
@@ -66088,24 +66664,27 @@
         const ctrlShort = C => C ? C.map(c => c && Array.from(c, v => +v.toPrecision(9))) : null;
         // one shape as the autosave holds it
         function spSave(sp, dropRefs) {
+            const pushed = pushSaid(sp), // PUSHED LEAVES: kept as a file keeps them, its exact shape and how far which are off it
+                held = pushed ? pushed.lz : sp._lazy;
             return ({
-                lz: sp._lazy ? (sp._lazy.exact ? (sp._lazy.open ? 3 : 2) : 1) : 0, // 2 exact, 3 exact line
-                ls: sp._lazy ? sp._lazy.scale : 0,
-                rr: sp._lazy && sp._lazy.exact && hasRound(sp._lazy.round) ? Array.from(lzRoundBaked(sp._lazy), r => +r.toPrecision(7)) : null, // corner radii, in x's units
+                pl: pushed ? { n: pushed.N, p: (pushed.push || []).map(r => [r.k, ...r.d.map(v => +v.toPrecision(7))]) } : undefined,
+                lz: held ? (held.exact ? (held.open ? 3 : 2) : 1) : 0, // 2 exact, 3 exact line
+                ls: held ? held.scale : 0,
+                rr: held && held.exact && hasRound(held.round) ? Array.from(lzRoundBaked(held), r => +r.toPrecision(7)) : null, // corner radii, in x's units
                 // smooth corners (1). Its own key: until 26 Oct 2026 it shared `sm` with the smoothing below,
                 // which, written later in this record, replaced it, so a reload lost every smooth corner
-                smc: sp._lazy && sp._lazy.exact && sp._lazy.smooth ? Array.from(sp._lazy.smooth) : null,
-                ho: sp._lazy && sp._lazy.holes ? lzHolesBaked(sp._lazy).map(h => ({ // HOLES, in rx's units as rx is
+                smc: held && held.exact && held.smooth ? Array.from(held.smooth) : null,
+                ho: held && held.holes ? lzHolesBaked(held).map(h => ({ // HOLES, in rx's units as rx is
                     x: _f32b64(h.x),
                     y: _f32b64(h.y),
                     s: h.smooth ? Array.from(h.smooth) : null,
                     c: ctrlShort(h.ctrl)
                 })) : null,
-                cc: sp._lazy && sp._lazy.exact && sp._lazy.ctrl ? ctrlShort(lzCtrlBaked(sp._lazy)) : null, // CURVE EDGES, in rx's units
-                x: sp._lazy ? '' : _f32b64(sp.leafX),
-                y: sp._lazy ? '' : _f32b64(sp.leafY),
-                rx: sp._lazy ? _f32b64(sp._lazy.x) : dropRefs ? '' : _f32b64(sp.refX),
-                ry: sp._lazy ? _f32b64(sp._lazy.y) : dropRefs ? '' : _f32b64(sp.refY),
+                cc: held && held.exact && held.ctrl ? ctrlShort(lzCtrlBaked(held)) : null, // CURVE EDGES, in rx's units
+                x: held ? '' : _f32b64(sp.leafX),
+                y: held ? '' : _f32b64(sp.leafY),
+                rx: held ? _f32b64(held.x) : dropRefs ? '' : _f32b64(sp.refX),
+                ry: held ? _f32b64(held.y) : dropRefs ? '' : _f32b64(sp.refY),
                 src: sp.source || null,
                 dirty: !!sp.dirty,
                 coV: sp.srcCoV != null ? sp.srcCoV : null,
@@ -66224,7 +66803,7 @@
             } : null;
             const X = lz ? null : _b64f32(sp.x),
                 Y = lz ? null : _b64f32(sp.y);
-            return relazy(lz, {
+            const out = relazy(lz, {
                 leafX: X,
                 leafY: Y,
                 refX: RX || X.slice(),
@@ -66257,6 +66836,9 @@
                 leafMotion: null,
                 leafColor: sp.leafColor || null,
             });
+            if (sp.pl && lz && Array.isArray(sp.pl.p)) // PUSHED LEAVES
+                pushBack(out, sp.pl.n, sp.pl.p.map(w => ({ k: w[0], d: w.slice(1) })), 1, 1);
+            return out;
         }
         // Each saved morph comes back live: its keys, its live shape (already among the restored shapes,
         // found by its place), and the shapes it had lifted out, so exit still puts them back. A morph
@@ -66656,7 +67238,7 @@
                     continue;
                 }
                 const it = Object.assign({ fill: fillOf(sp.fill), eff: effOut(sp.eff) }, strokeOf(sp, !!(sp._lazy && sp._lazy.open))),
-                    lz = sp._lazy;
+                    lz = sp._lazy || pushedRecord(sp, 3e-4); // PUSHED LEAVES: corners and all
                 if (lz) { // a held shape as it is drawn, never turned into leaves to be written
                     it.open = !!lz.open;
                     it.exact = ringOf(lz.x, lz.y, lzRoundBaked(lz), lz.smooth, lzCtrlBaked(lz));

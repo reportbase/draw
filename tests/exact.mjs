@@ -1212,6 +1212,88 @@ T.current = 'exact shapes';
   await xp.close();
 }
 
+/* PUSHED LEAVES (26 Dec 2026, Tom: "build saving only the pushed leaves"). A closed exact shape turned into leaves looks
+   the same, its corners sharp, and saves the same. With some leaves pushed its file is its corners and those leaves alone,
+   and opens as it was saved: from the file, from the autosave, and after it was moved. The push comes off again, and made
+   exact, the shape has its own corners and round corner back where it was not pushed. A line is saved with all its leaves. */
+T.current = 'pushed leaves';
+{
+  const lp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  lp.on('pageerror', e => failures.push(`[pushed leaves] ${e.message}`));
+  await lp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    const go = async () => { await lp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await lp.waitForTimeout(500); };
+    const save = async () => { const [d] = await Promise.all([lp.waitForEvent('download', { timeout: 30000 }), lp.evaluate(() => document.getElementById('bSaveTvf').click())]);
+      return (await readFile(await d.path(), 'utf8')).replace(/#meta source:.*\n/, ''); };
+    const all = async () => { await lp.keyboard.press('Escape'); await lp.keyboard.press('ControlOrMeta+a'); await lp.waitForTimeout(300); };
+    const open = async text => { await lp.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await lp.waitForTimeout(600); await all(); };
+    const press = async name => { const b = await lp.evaluate(n => { const b = window.__box.button(n), c = document.querySelector('#cv').getBoundingClientRect(); return b && [b.cx + c.left, b.cy + c.top]; }, name);
+      if (!b) throw new Error('no ' + name); await lp.mouse.click(...b); await lp.waitForTimeout(300); };
+    const mode = () => lp.evaluate(() => window.__box.mode()), tag = (text, k) => (text.match(new RegExp('^#meta ' + k + ':(.*)$', 'm')) || [])[1];
+    const seen = async () => { await lp.keyboard.press('Escape'); await lp.waitForTimeout(300); await lp.evaluate(() => { const im = new Image(); im.src = window.__box.canvasUrl(); return im.decode().then(() => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); (window.__seen = window.__seen || []).push(g.getImageData(0, 0, c.width, c.height).data); }); }); await all(); };
+    // pixels that are not what they were; an edge half a pixel off changes one by 165 at most, half of blue against the page's black
+    const changed = (by = 120) => lp.evaluate(by => { const [a, b] = window.__seen.slice(-2); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > by) n++; return n; }, by);
+    await go();
+    await open('TVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:-0.8 -0.25 0.8 -0.25 0.8 0.25 -0.8 0.25\n#meta radii:0 0 0.15 0\n#meta curves:3 -0.9 0.1 -0.9 -0.1\n');
+    const drawn = await save();
+    await seen();
+    await press('bt-mode');
+    if (await mode() !== 'leaves') throw new Error('it did not turn into leaves');
+    await seen();
+    if (await changed() > 12) throw new Error('turned into leaves it looks different: ' + await changed() + ' pixels');
+    const still = await save();
+    if (still.replace(/#meta leafcount:.*\n/, '') !== drawn) throw new Error('leaves nobody pushed are not saved as the shape: ' + still);
+    if (await lp.evaluate(() => window.__box.button('bt-unpush'))) throw new Error('nothing was pushed and it can be taken off');
+    // the leaf in the middle of the bottom edge pulled down, and those beside it with it, no corner among them (a pull reaches a seventh of the way round, and it is a fifth to the nearest)
+    const [a, b] = await lp.evaluate(() => [window.__box.toPx(0, -0.25), window.__box.toPx(0, -0.35)]);
+    await lp.mouse.move(a.x, a.y); await lp.mouse.down(); await lp.mouse.move(b.x, b.y, { steps: 5 }); await lp.mouse.up();
+    await lp.waitForTimeout(400);
+    const pushed = await save(), N = +(tag(pushed, 'leafcount') || 256), runs = (tag(pushed, 'push') || '').split(', ').map(r => r.split(' ').map(Number)), n = runs.reduce((t, r) => t + (r.length - 1) / 2, 0);
+    if (!pushed.startsWith('TVF 0 1 2\n') || pushed.split('\n').some(isRow) || !(n > 0 && n < N / 3)) throw new Error('a pushed shape is not saved as its corners and the leaves pushed: ' + n + ' of ' + N + ', ' + pushed.slice(0, 300));
+    for (const k of ['corners', 'radii', 'curves', 'fill']) if (tag(pushed, k) !== tag(drawn, k)) throw new Error('pushed, its ' + k + ' changed: ' + tag(pushed, k));
+    const low = Math.min(...Array.from(parseTvfText(pushed).subpaths[0].leafY)); // what any other reader makes of it
+    if (Math.abs(low + 0.35) > 0.01) throw new Error('its leaves as read are not where they were pulled to: ' + low);
+    // back from the file, and from the autosave
+    await seen();
+    await open(pushed);
+    if (await mode() !== 'leaves') throw new Error('a pushed shape did not open as leaves');
+    if (await save() !== pushed) throw new Error('opened and saved again it is another file: ' + await save());
+    await seen();
+    if (await changed() > 12) throw new Error('opened it looks different: ' + await changed() + ' pixels');
+    await lp.waitForTimeout(1500);
+    await go();
+    await all();
+    if (await save() !== pushed) throw new Error('after a reload it is another file: ' + await save());
+    // moved, its push goes with it
+    await lp.keyboard.press('ArrowRight'); await lp.keyboard.press('ArrowUp'); await lp.waitForTimeout(300);
+    const moved = await save();
+    if (tag(moved, 'corners') === tag(pushed, 'corners') || tag(moved, 'push') !== tag(pushed, 'push')) throw new Error('moved, its push is another: ' + tag(moved, 'push') + ' was ' + tag(pushed, 'push'));
+    // off, and back by undo
+    await press('bt-unpush');
+    if (tag(await save(), 'push') || tag(await save(), 'corners') !== tag(moved, 'corners')) throw new Error('the push did not come off: ' + await save());
+    await lp.keyboard.press('ControlOrMeta+z'); await lp.waitForTimeout(300);
+    if (await save() !== moved) throw new Error('undo did not bring the push back');
+    // exact again, with its own corners, its round one and its curve, and the push a few curves between them
+    await all(); await seen();
+    await press('bt-mode');
+    if (await mode() !== 'exact') throw new Error('it did not turn exact');
+    await seen();
+    if (await changed(240)) throw new Error('turned exact it looks different: ' + await changed(240) + ' pixels'); // (it is fitted to half a pixel)
+    const exact = await save(), has = tag(exact, 'corners').split(' '), was = tag(moved, 'corners').split(' ');
+    for (let k = 0; k < 4; k++) if (!has.some((x, i) => i % 2 === 0 && x === was[2 * k] && has[i + 1] === was[2 * k + 1])) throw new Error('made exact it lost its corner ' + k + ': ' + has);
+    if (tag(exact, 'push') || has.length > 24 || !tag(exact, 'radii').split(' ').includes('0.15')) throw new Error('made exact: ' + exact);
+    // a line's leaves are saved, all of them
+    await open('TVF 0 1 2\n#meta exact:line\n#meta corners:-0.5 0 0.5 0.2\n#meta stroke:#cc3322\n');
+    await press('bt-mode');
+    if (!(await save()).split('\n').some(isRow)) throw new Error('a line made leaves was saved without them');
+  } catch (e) {
+    failures.push(`[pushed leaves] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} exact shapes: only the pushed leaves saved`);
+  await lp.close();
+}
+
 /* Combining exact shapes, their line style, and push and pull. Two overlapping squares drawn
    with the shape tool: union, subtract and intersect each give one exact shape of the right area
    (exact: its corners are the squares' own and their crossings), undo brings the two back; a

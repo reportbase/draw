@@ -1064,7 +1064,7 @@
             // it played here. Not carried: corners turned by hand (the opened morph pairs its keys
             // itself), and where a parent was picked up from (it is measured from where it is drawn).
             function sceneOutlineOf(sp) {
-                const lz = sp && sp._lazy;
+                const lz = sp && (sp._lazy || pushedRecord(sp, 3e-4)); // PUSHED LEAVES
                 if (lz) {
                     if (lz.exact)
                         return exactDense(lz.x, lz.y, lzRoundBaked(lz), lz.open, lz.smooth, lzCtrlBaked(lz));
@@ -1170,7 +1170,7 @@
                 };
                 const els = items.map((it, i) => {
                     if (it.sp) {
-                        const lz = it.sp._lazy,
+                        const lz = it.sp._lazy || pushedRecord(it.sp, 3e-4),
                             open = !!(lz && lz.open);
                         const d = lz && lz.exact ? exactD(lz, !!lineStyleOf(it.sp).dash) : open ? polyD(outs[i], true) : fitD(outs[i]);
                         return '<path d="' + d + '" ' + styleOf(it.sp, it.sp.fill, open) + ' fill-rule="evenodd"/>';

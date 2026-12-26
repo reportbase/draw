@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, a third time: a drawn shape whose leaves were pushed or pulled is saved as its corners and those leaves alone (§2.9, `push`, "Leaves pushed"). It was saved as all its leaves, about fifteen times as long, and its corners were lost. §1.2 now says what the leaves are for in a drawing, which it had left out. It is optional, a reader from before shows the shape as it was before the push, and a file without it means what it did.*
+
 *Revised 26 December 2026, again: a line may be drawn with a gradient (§2.12, `strokeGradient`), and a scene's still and a morph's keys may have one (§2.10). It is optional, the line's colour stands for it in a reader that does not know it, and a file without it means what it did.*
 
 *Revised 26 December 2026: blurs and shadows (§2.13). A shape may say how far it is blurred, what shadows it has behind it and inside its edge, and what cuts them, and several shapes may have them as one. A scene's still and a morph's keys may too (§2.10). All are optional, and a file without them means what it did.*
@@ -165,7 +167,7 @@ zoomable UIs, tiled streaming, multi-size thumbnails from one source — this
 removes a pipeline phase. (Per-pixel kernel cost is higher than
 blit-and-interpolate; the saving is structural, not arithmetic. See §5.)
 
-Two uses TVF is good at:
+Three uses TVF is good at:
 
 1. **Intermediate archival.** The cascade representation is the canonical
    source of truth; PNG/JPEG/PCM renders are derived on demand at the target
@@ -181,14 +183,20 @@ Two uses TVF is good at:
    theorem-backed — rather than a component inside a numerical environment.
    The representation-equivalence paper (§11, §11.5) carries the measurement
    (the global tax) and the argument; this format is its artifact.
+3. **Drawings that are pushed and pulled.** A shape's leaves are places on its
+   outline, evenly along it, and each can be moved by itself. So a shape can be
+   worked like clay, anywhere along it, where an outline held as corners and
+   curves can be moved only where its maker put a point. All its leaves are heavy
+   as a file, so a drawn shape is saved as its corners and only the leaves that
+   were moved (§2.9, "Leaves pushed").
 
 Two that are open:
 
-3. **AI training data.** Coefficients would appear in corpora as text, without the
+4. **AI training data.** Coefficients would appear in corpora as text, without the
    artifacts JPEG and MP3 leave, and one coefficient format spans audio, images,
    and sensor data. No model has been trained on it, so whether that helps is not
    known.
-4. **AI generation.** A model can write a TVF file token by token, and the consumer
+5. **AI generation.** A model can write a TVF file token by token, and the consumer
    reconstructs by applying the kernel. A model with no training in TVF, asked to
    widen a shape, got its leaves right 23 times in 24 (§6). But an SVG path is text
    that models write too, and that it got right 24 times in 24. Asked to write 48
@@ -729,6 +737,39 @@ would refuse (fewer corners than the table asks for).
   worst by 7%. A reader that takes the structure never saw it. One that went by the
   leaves did.
 
+**Leaves pushed.** Leaves are what a drawing tool pushes and pulls (§1.2). A drawn
+shape that was worked so is its structure and the leaves that moved, each by how
+far it was moved off its place. This is a square with one leaf in the middle of its
+first edge pulled down, and the two beside it with it:
+
+```
+TVF 0 1 2
+#meta exact:polygon
+#meta corners:0 0 1 0 1 1 0 1
+#meta leafcount:16
+#meta push:1 0 -0.1 0 -0.2 0 -0.1
+```
+
+- **How it is written.** `push` holds runs, `, ` between them. A run is the number of its
+  first leaf, from 0, then how far each leaf from that one on was moved, x and y by
+  turns, and it goes round past the last leaf to the first. A leaf that was not moved may stand in a
+  run as `0 0`. `leafcount` says how many leaves the numbers count.
+- **What a reader makes of it.** The leaves are worked out from the structure as above,
+  and each push is added to its leaf. A reader that draws leaves draws those. The drawing tool draws the
+  structure itself wherever two leaves side by side were not moved, corners sharp and
+  arcs round, and a smooth curve through the leaves where they were.
+- **What it leaves out.** Closed shapes without holes only. A run that is not one (an even count of
+  numbers, a first leaf that is no whole number, a word) is passed over. A corner among
+  leaves that were moved is as sharp as they make it.
+- **What it saves.** 337 shapes, the largest of each of as many public icons and flags, were pushed in one place, about 1 leaf in 17
+  moved. The median file is 418 bytes before the push and 806 after it. Saved as
+  all its leaves, which is how it was done until this, it was 6,070. Compressed they are 239, 375 and 2,435. Saved and opened, each looks the
+  same.
+- **What it costs.** A reader that knows structure and not this tag shows the shape as it was before the
+  push. And a shape pushed all over is about as long as its leaves, as it was.
+- **It can be taken off.** The structure is as it was drawn, so without the tag the
+  document is the shape before it was pushed.
+
 **Tags.** Coordinates are in the leaves' own frame and units, so a reader that
 moves or scales the leaves moves the structure with the same map. Numbers are
 written as finely as their outline's size asks (below). Lists use spaces, `, ` between
@@ -752,6 +793,7 @@ shape was saved as leaves.
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
+| `push` | With no rows, closed and without holes: `k dx dy dx dy …, k dx dy …`, how far leaf k and those after it were moved off their places ("Leaves pushed", above). |
 | `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
 
 **How fine the numbers are.** A reader takes any decimals. Since 26 December 2026 the drawing tool writes 6 of them for an outline a
@@ -1345,7 +1387,7 @@ Because a TVF file is a band byte and a coefficient array — the discrete coord
 
 Limits: stills side by side, not motion; one language model as the judge; the libraries as they come, but for the one setting; one outline at a time, without holes; and smooth outlines, which suit TVF best, are rare in these sets, 136 usable against 3,119 with corners.
 
-**Edit.** A coefficient edit is local — it affects the reconstruction near its leaf and leaves the rest untouched — and decomposes exactly as baseline plus a sparse delta. This is the composite-model workflow: keep a baseline and carry anomalies the baseline misses as hand-placed perturbations on individual leaves, which the Bridge keeps continuous, exact at the edits, and local.
+**Edit.** A coefficient edit is local — it affects the reconstruction near its leaf and leaves the rest untouched — and decomposes exactly as baseline plus a sparse delta. This is the composite-model workflow: keep a baseline and carry anomalies the baseline misses as hand-placed perturbations on individual leaves, which the Bridge keeps continuous, exact at the edits, and local. A drawn shape is saved so too: its baseline is its corners and curves, and the delta is the leaves that were pushed (§2.9, "Leaves pushed").
 
 **Refine and coarsen.** Refinement N→2N re-reads the presentation at the 2N new leaf positions — which *interleave* with the old ones; no old leaf position survives (corrections log C-1, Tangent Bridge algebraic form §3.4: successive lattices are disjoint) — and the coarse content re-embeds **exactly** by the band nesting V_N = B_N ⊂ B_{2N}, now proved (character indices), previously verified (8×10⁻¹⁵). The corrected slogan is operational: **positions interleave, content nests** — refinement is a lossless re-read, not a retention of old atoms plus insertions, and implementations that copy old coefficients forward instead of re-evaluating are wrong by construction. Coarsening down-samples to fewer leaves. Refinement can be local — placed where the aliasing signature flags unresolved content — so resolution is a per-region dial.
 

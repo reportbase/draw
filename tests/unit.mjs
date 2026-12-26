@@ -218,6 +218,12 @@ step('a shape saved by its corners alone gets its leaves from them, on the shape
   want(R4 < 6e-4, 'a square with its corners rounded all the way: ' + R4);
   const cap = read('exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:9 0 0 0', 'leafcount:4000');   // no further than half way along an edge
   want(Math.min(...Array.from(cap.leafX, (x, i) => Math.hypot(x - .5, cap.leafY[i] - .5) + (x < .5 && cap.leafY[i] < .5 ? 0 : 9))) > .4995, 'a radius larger than the edge has room for');
+  // PUSHED LEAVES (26 Dec 2026): how far each was moved off its place, a run of them past the last going on at the first; a
+  // run that is no run is left out, and a line has none
+  const at8 = s => Array.from(s.leafX, (x, i) => +x.toFixed(9) + ',' + +s.leafY[i].toFixed(9)).join(' '), square = ['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'leafcount:8'];
+  want(at8(read(...square, 'push:1 0 -.2, 7 .1 .1 .2 .2')) === '0.2,0.2 0.5,-0.2 1,0 1,0.5 1,1 0.5,1 0,1 0.1,0.6', 'pushed: ' + at8(read(...square, 'push:1 0 -.2, 7 .1 .1 .2 .2')));
+  want(at8(read(...square, 'push:x 1 1, 2 .5, 1.5 1 1, -1 1 1, 3 1 x, 4 .5 0')) === '0,0 0.5,0 1,0 1,0.5 1.5,1 0.5,1 0,1 0,0.5', 'runs that are none: ' + at8(read(...square, 'push:x 1 1, 2 .5, 1.5 1 1, -1 1 1, 3 1 x, 4 .5 0')));
+  want(at8(read('exact:line', 'corners:0 0 1 0', 'leafcount:8', 'push:1 1 1')) === at8(read('exact:line', 'corners:0 0 1 0', 'leafcount:8')), 'a line pushed');
   // an open line's leaves sit where a chord row's do, out along it and back
   const line = read('exact:line', 'corners:0 0 1 0 1 3', 'leafcount:64'), at = Array.from(line.leafX, (x, i) => x + line.leafY[i]);
   want(at.every((v, i) => Math.abs(v - at[63 - i]) < 1e-12), 'the way back is not the way out');
@@ -250,7 +256,8 @@ step('the gallery reads a .tvf as the editor does, right or miscounted, and refu
     'x longer than y': 'TVF 4 1 2\n' + x + '9 5 6 7\n', 'y longer, both past the header': 'TVF 3 1 2\n' + x + '9 5 6 7 8 9\n', 'no bands': 'TVF 4 1 2\n500 600 700 800\n10 20 30 40\n',
     'a word': 'TVF 4 1 2\n' + x + '9 5 x 7 8\n', 'a note after': 'TVF 4 1 2\n9 1 2 3 4 # x\n9 5 6 7 8 # y\n', 'mirror': 'TVF 4 1 2\n#meta ends:mirror\n' + x + y, 'chord, miscounted': 'TVF 5 1 2\n#meta ends:chord\n' + x + y,
     'two curves, each its own count': 'TVF 4 1 2\n#meta ends:chord\n' + x + y + '\n# --- next subpath ---\nTVF 9 1 2\n0 1 2 3\n0 4 5 6\n', 'a bundle': 'TVF 9 2 2\n0 1 2 3\n0 4 5 6\n' + x + y,
-    'corners alone': bare(['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:0.3 0 0 0.2', 'leafcount:12']), 'a line, then rows': bare(['exact:line', 'corners:0 0 1 0 2 5', 'smooth:1']) + '\n\n# --- next subpath ---\nTVF 4 1 2\n' + x + y,
+    'corners alone': bare(['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:0.3 0 0 0.2', 'leafcount:12']),
+    'leaves pushed': bare(['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:0.3 0 0 0.2', 'leafcount:12', 'push:0 .1 0, 10 0 .2 .1 .1 0 0 .3 -.1']), 'a line, then rows': bare(['exact:line', 'corners:0 0 1 0 2 5', 'smooth:1']) + '\n\n# --- next subpath ---\nTVF 4 1 2\n' + x + y,
     'no corners': bare([]), 'no corners, then a shape': bare([]) + '\n# --- next subpath ---\nTVF 4 1 2\n' + x + y, 'rows under a header of 0': bare(['exact:line', 'corners:0 0 1 0']) + '\n' + x + y };
   for (const [what, text] of Object.entries(files)) {
     const ed = of(() => parseTvfText(text).subpaths.map(s => [s.leafX, s.leafY]));
