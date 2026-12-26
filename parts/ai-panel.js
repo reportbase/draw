@@ -884,6 +884,7 @@
                     source: sp.source,
                     dirty: false,
                     fill: fillCopy(sp.fill),
+                    eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null,
@@ -970,6 +971,7 @@
                         source: 'svg',
                         dirty: false,
                         fill: fillCopy(sh.fill, Mw),
+                        eff: effCopy(sh.eff, Mw), // EFFECTS
                         stroke: sh.stroke,
                         fileTag,
                         gname: sh.name || null

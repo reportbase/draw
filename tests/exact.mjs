@@ -284,6 +284,105 @@ T.current = 'gradients';
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's gradients are kept`);
   await sp.close();
 }
+/* BLURS AND SHADOWS (26 Dec 2026). What a filter did was left out of a drawing opened. A shape has it now, as it is and not as
+   the filter's steps: a shadow inside the edge of two shapes that are one, a blur that a clip cuts after, a shadow behind
+   something see-through, one written in the style, one alone with no shape, and one the page's edge cuts. A filter there is
+   no saying so is left out as before. The page's own picture and the svg saved are the picture opened; a turn takes the
+   shadow with it; a copy is one with its own copies; an undo, a reload and the .tvf give it back; a page whose canvas has no
+   filters (Safari's) blurs by hand; and close up it is the same, and soon there. */
+T.current = 'blurs and shadows';
+{
+  const sp = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[blurs and shadows] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    const ready = async () => { await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await sp.waitForTimeout(600); };
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await ready();
+    const down = async id => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path()); };
+    const save = () => down('bSaveTvf').then(t => String(t).replace(/#meta source:.*\n/g, '')), tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-', does = t => blocksOf(t).map(b => tag(b, 'effects'));
+    const wide = 'x="-50%" y="-50%" width="200%" height="200%"', srgb = 'color-interpolation-filters="sRGB"';
+    const file = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 194"><defs><clipPath id="c"><path d="M120 0H200V40H120z"/></clipPath><filter id="b" ${wide}><feGaussianBlur stdDeviation="4"/></filter><filter id="d" ${wide} ${srgb}><feDropShadow dx="5" dy="6" stdDeviation="2" flood-color="#204" flood-opacity=".5"/></filter><filter id="t"><feColorMatrix type="hueRotate" values="0"/></filter>`
+      + `<filter id="i" x="-20%" y="-20%" width="140%" height="140%" ${srgb}><feFlood flood-opacity="0" result="B"/><feBlend in="SourceGraphic" in2="B" result="shape"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hard"/><feOffset dx="4" dy="5"/><feGaussianBlur stdDeviation="3"/><feComposite in2="hard" operator="arithmetic" k2="-1" k3="1"/><feColorMatrix values="0 0 0 0 .2 0 0 0 0 0 0 0 0 0 .4 0 0 0 .8 0"/><feBlend in2="shape"/></filter>`
+      + `<path id="u" d="M80 100H110V130H80z"/><filter id="o" ${wide} ${srgb}><feOffset dx="0" dy="4" in="SourceAlpha"/><feGaussianBlur stdDeviation="3"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0"/></filter></defs>`
+      + '<g filter="url(#i)"><path d="M10 10H60V50H10z" fill="#ff8040"/><path d="M45 30H90V70H45z" fill="#ffd040"/></g><g clip-path="url(#c)"><path d="M130 15H180V60H130z" fill="#30a060" filter="url(#b)"/></g><path d="M15 95H60V140H15z" fill="#4080ff" fill-opacity=".6" filter="url(#d)"/><use href="#u" filter="url(#o)"/><use href="#u" fill="#eee"/>'
+      + '<path d="M130 95H175V140H130z" fill="#fff" style="filter:drop-shadow(3px 3px 2px #0a0)"/><path d="M20 175H190V190H20z" fill="#a03" filter="url(#b)"/><path d="M10 155H40V168H10z" fill="#777" filter="url(#t)"/></svg>';
+    await sp.setInputFiles('#fLoad', { name: 'b.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(file) });
+    await sp.waitForTimeout(1000);
+    const now = await save(), D = does(now), B = blocksOf(now), want = ['inner 0.04 -0.05 0.03 #330066 0.8', 'joined', 'blur 0.04', 'shadow 0.05 -0.06 0.02 #220044 0.3', 'only, shadow 0 -0.04 0.03 #000000 0.5', '-', 'shadow 0.03 -0.03 0.02 #00aa00', 'blur 0.04', '-'];
+    if (D.join() !== want.join()) throw new Error('the tags: ' + D.join(' // '));
+    if (B.map(b => tag(b, 'within') === '-' ? 0 : 1).join('') !== '001000010') throw new Error('what cuts them: ' + B.map(b => tag(b, 'within')).join(' // '));
+    // the picture opened, and a picture made of it: how far apart they are, in % of all there is between black and white
+    const apart = (a, b, dark) => sp.evaluate(async ([pair, dark]) => {
+      const P = await Promise.all(pair.map(async s => {
+        const im = new Image(); im.src = s; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 1000; const g = c.getContext('2d'), k = 1000 / Math.max(im.width, im.height); g.drawImage(im, 0, 0, im.width * k, im.height * k);
+        // framed by what is surely there: the first two shapes' left and top, the page's cut edge at the foot
+        const d = g.getImageData(0, 0, 1000, 1000).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < 1e6; i++) if (d[4 * i + 3] > 128) { const x = i % 1000, y = i / 1000 | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+        const q = document.createElement('canvas'); q.width = q.height = 300; const e = q.getContext('2d'); e.fillStyle = dark ? '#000' : '#fff'; e.fillRect(0, 0, 300, 300); e.imageSmoothingQuality = 'high'; e.drawImage(c, x0, y0, x1 - x0, y1 - y0, 0, 0, 300, 300); return e.getImageData(0, 0, 300, 300).data;
+      }));
+      let n = 0; for (let i = 0; i < P[0].length; i += 4) n += Math.max(...[0, 1, 2].map(j => Math.abs(P[0][i + j] - P[1][i + j]))); return 100 * n / 255 / 90000;
+    }, [[a, b], dark]);
+    const src = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(String(s).replace(/viewBox="0 0 200 194"/, '$& width="1000" height="970"')), png = async () => 'data:image/png;base64,' + (await down('bExportPng')).toString('base64');
+    await sp.evaluate(() => { window.__box.select([]); for (const id of ['tPngTransparent', 'tExportFit']) document.getElementById(id).checked = true; });
+    const svg = await down('bExportSvg'), d1 = await apart(src(file), src(svg)), P = await png(), d2 = await apart(src(file), P), none = await apart(src(file), src(file.replace(/ (filter|style)="(url|filter)[^"]*"/g, '')));
+    if (!(d1 < 1 && d2 < 1 && none > 2.5)) throw new Error('off the picture opened, in %: the svg saved ' + d1.toFixed(2) + ', the page ' + d2.toFixed(2) + ', with none of it ' + none.toFixed(2));
+    // a canvas with no filters
+    await sp.evaluate(() => { window.__f = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'filter'); delete CanvasRenderingContext2D.prototype.filter; });
+    const d3 = await apart(P, await png());
+    await sp.evaluate(() => Object.defineProperty(CanvasRenderingContext2D.prototype, 'filter', window.__f));
+    if (!(d3 < 0.6 && d3 > 0)) throw new Error('blurred by hand it is off by ' + d3.toFixed(2) + '%');
+    // close up, where what is blurred is wider than any canvas: soon there, and the colours of each place are what they were
+    const near = await sp.evaluate(async () => {
+      const L = window.__lab, v = L.state.view, was = { ...v }, cv = document.getElementById('cv'), out = [], h = L.state.hRun || 1, drawn = async () => { L.drawAll(); for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); };
+      for (const [x, y] of [[0.4, 0.62], [-0.8, 0.86], [-0.36, -0.36]]) {
+        const P = [];
+        for (const zoom of [4, 300, 2000]) { Object.assign(v, { zoom, panX: x / h, panY: y / h }); const t = performance.now(); await drawn(); P.push([[...cv.getContext('2d').getImageData(cv.width >> 1, cv.height >> 1, 1, 1).data], performance.now() - t]); }
+        out.push(P);
+      }
+      Object.assign(v, was); await drawn(); return out;
+    });
+    if (new Set(near.map(P => P[0][0].join())).size !== 3) throw new Error('close up, not three places: ' + JSON.stringify(near));
+    if (near.some(P => P.some(([c, ms]) => ms > 4000 || c.some((q, i) => Math.abs(q - P[0][0][i]) > 3)))) throw new Error('close up: ' + JSON.stringify(near));
+    // turned: the shadow is thrown as much further round as the shape is
+    await sp.evaluate(() => window.__box.select([3]));
+    await sp.keyboard.press(',');
+    await sp.waitForTimeout(200);
+    const [b0, b1] = [now, await save()].map(t => { const b = blocksOf(t)[3], c = tag(b, 'corners').split(' ').map(Number), e = tag(b, 'effects').split(' ').slice(1, 3).map(Number); return [Math.atan2(c[3] - c[1], c[2] - c[0]), Math.atan2(e[1], e[0]), Math.hypot(...e)]; }), turn = v => Math.atan2(Math.sin(v), Math.cos(v));
+    if (!(Math.abs(turn(b1[0] - b0[0])) > 0.01) || Math.abs(turn(b1[0] - b0[0] - b1[1] + b0[1])) > 1e-3 || Math.abs(b1[2] - b0[2]) > 1e-5) throw new Error('turned: ' + JSON.stringify([b0, b1]));
+    await sp.keyboard.press('ControlOrMeta+z');
+    await sp.waitForTimeout(200);
+    if ((await save()) !== now) throw new Error('an undo did not give the drawing back');
+    // copied: the copies are one with each other, and not with what they are copies of
+    await sp.evaluate(() => window.__box.select([0, 1]));
+    await sp.keyboard.press('ControlOrMeta+c');
+    await sp.keyboard.press('ControlOrMeta+v');
+    await sp.waitForTimeout(400);
+    const twice = does(await save()).slice(-2);
+    if (twice.map(e => e.split(' ')[0]).join() !== 'inner,joined') throw new Error('copied: ' + twice.join(' // '));
+    await sp.keyboard.press('ControlOrMeta+z');
+    await sp.waitForTimeout(200);
+    await sp.evaluate(() => window.__box.select([]));
+    await sp.waitForTimeout(1500);
+    await sp.reload({ waitUntil: 'load' });
+    await ready();
+    const back = await save();
+    if (does(back).join() !== D.join() || back !== now) throw new Error('a reload changed it: ' + does(back).join(' // '));
+    const open = async text => { await sp.setInputFiles('#fLoadTvf', { name: 'g.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await sp.waitForTimeout(800); };
+    await open(now);
+    if ((await save()) !== now) throw new Error('the .tvf did not give the drawing back');
+    // and beside leaves, where one says something there is no such thing as
+    const ring = Array.from({ length: 64 }, (_, k) => (k + 0.5) * Math.PI / 32), row = f => '0 ' + ring.map(t => (0.5 * f(t)).toFixed(6)).join(' ');
+    const leaf = e => `TVF 64 1 2\n#meta closed:true\n#meta fill:#804080\n#meta effects:${e}\n${row(Math.cos)}\n${row(Math.sin)}\n`;
+    await open(leaf('shadow 0.1 -0.1 0.02 #000000 0.5, sparkle 3, blur 0.01') + '\n' + leaf('joined') + '\n' + leaf('blur nothing'));
+    const L = does(await save());
+    if (!/^blur 0\.01, shadow 0\.1 -0\.1 0\.02 #000000 0\.5$/.test(L[0]) || L[1] !== 'joined' || L[2] !== '-') throw new Error('beside leaves: ' + L.join(' // '));
+  } catch (e){
+    failures.push(`[blurs and shadows] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's blurs and shadows are kept`);
+  await sp.close();
+}
 
 /* SHAPES USED AGAIN (25 Dec 2026, Tom: "yes, work on reused shapes next"). A <use> draws a shape once more, and a file with
    one opened as leaves, its copies without the colours the <use> gave them. Each copy is an exact shape of its own now: its

@@ -12797,6 +12797,7 @@
                     dirty: sp.dirty,
                     wav: sp.wav || null,
                     fill: fillCopy(sp.fill, [1, 0, 0, 1, off, off]),
+                    eff: effCopy(sp.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -12809,6 +12810,7 @@
             }
             if (!made.length)
                 return 0;
+            effApart(made.map(i => state.subpaths[i])); // EFFECTS
             state.activeSet = new Set(made);
             state.isolateHide = false;
             state.selected.clear();
@@ -12958,6 +12960,8 @@
         function xformMotionStructs(sp, fx) {
             if (sp.fill && sp.fill.grad) // GRADIENTS go where the shape does
                 sp.fill = fillCopy(sp.fill, mapOfPoints(fx));
+            if (sp.eff) // and so do EFFECTS
+                sp.eff = effCopy(sp.eff, mapOfPoints(fx));
             if (sp.motion && sp.motion.leafX) {
                 const m = sp.motion;
                 for (let k = 0; k < m.leafX.length; k++) {
@@ -13199,6 +13203,7 @@
                     dirty: true,
                     wav: sp.wav || null,
                     fill: fillCopy(sp.fill, mapOfPoints(xform)),
+                    eff: effCopy(sp.eff, mapOfPoints(xform)), // EFFECTS
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -13584,6 +13589,7 @@
                 source: 'merge',
                 dirty: false,
                 fill: fillCopy(src.fill),
+                eff: src.eff && Object.assign({}, src.eff, { one: null }), // EFFECTS
                 stroke: src.stroke || null,
                 strokeOpacity: src.strokeOpacity != null ? src.strokeOpacity : null,
                 lineStyle: src.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -14622,6 +14628,7 @@
                 dirty: sp.dirty,
                 wav: sp.wav || null,
                 fill: fillCopy(sp.fill),
+                eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -14660,6 +14667,7 @@
                         fromTvf: c.fromTvf,
                         dirty: c.dirty,
                         fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
+                        eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                         stroke: c.stroke || null,
                         strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
                         lineStyle: c.lineStyle || null,
@@ -14712,6 +14720,7 @@
                     dirty: c.dirty,
                     wav: c.wav || null,
                     fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
+                    eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                     stroke: c.stroke || null,
                     strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
                     lineStyle: c.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -14724,6 +14733,7 @@
             }
             if (!made.length)
                 return 0;
+            effApart(made.map(i => state.subpaths[i])); // EFFECTS
             state.activeSet = new Set(made);
             state.isolateHide = false;
             state.activeSp = made.length === 1 ? made[0] : -1;
@@ -14810,12 +14820,13 @@
             }
             // EXACT SHAPES IN A .tvf: each curve's corners, if it carries them, ride along
             const exInfo = tvfExactInfo(text),
-                paint = tvfPaintInfo(text); // its gradient and its line
+                paint = tvfPaintInfo(text); // its gradient, its line and its effects
             parsed.subpaths.forEach((sp, k) => {
-                const { grad, line } = paint[k] || {};
+                const { grad, line, eff } = paint[k] || {};
                 sp.fill = tvfFill(sp.fill, grad);
                 sp._line = line;
-                if (exInfo[k] || grad || line) {
+                sp._eff = eff;
+                if (exInfo[k] || grad || line || eff) {
                     sp._ex = exInfo[k] || null;
                     sp._readX = Float64Array.from(sp.leafX);
                     sp._readY = Float64Array.from(sp.leafY);
@@ -14876,6 +14887,7 @@
                     fromTvf: true,
                     dirty: false,
                     fill: tvfFillPlaced(sp, lx, ly),
+                    eff: tvfEffPlaced(sp, lx, ly),
                     stroke: sp.stroke || null,
                     gname: sp.gname || null,
                     note: sp.note || null,
@@ -14891,6 +14903,7 @@
             fileLinesOnly(state.subpaths.slice(-made.length), made.length >= LAZY_MIN_SHAPES, state.subpaths);
             if (!targetN)
                 state.N = incoming[0].leafX.length; // first shapes in an empty scene set the document N
+            effApart(made.map(i => state.subpaths[i])); // EFFECTS
             state.activeSet = new Set(made);
             state.isolateHide = false;
             state.activeSp = made.length === 1 ? made[0] : -1;
@@ -16704,6 +16717,21 @@
                 };
             return {
                 url,
+                // EFFECTS: the attributes that give what is drawn with them these; box: what it covers, on the page
+                eff(e, box, solid) {
+                    const put = body => {
+                        if (!ids.has(body))
+                            ids.set(body, gradId(body));
+                        return `url(#${ids.get(body)})`;
+                    };
+                    const E = effCopy(e, t),
+                        far = effRoom(E),
+                        X = [t[0] * box[0] + t[4], t[0] * box[2] + t[4]], // (t turns y over and is no more than that)
+                        Y = [t[3] * box[1] + t[5], t[3] * box[3] + t[5]],
+                        parts = effParts(E, solid);
+                    return (parts.length ? ` filter="${put(effFilter([Math.min(...X) - far, Math.min(...Y) - far, Math.max(...X) + far, Math.max(...Y) + far], effMarkup([parts])))}"` : '')
+                    + (E.clip ? ` clip-path="${put(effClipSvg(E.clip))}"` : '');
+                },
                 paint: fill => fill && fill.color ? `fill="${fill.grad ? url(fill.grad) : fill.color}" fill-opacity="${fill.opacity != null ? fill.opacity : 1}"` : 'fill="none"', // a fill's attributes
                 text(pad) {
                     return ids.size ? `${pad}<defs>\n` + [...ids].map(([body, id]) => `${pad}  ${body.replace(' id=""', ` id="${id}"`)}\n`).join('') + `${pad}</defs>\n` : '';
@@ -16817,6 +16845,678 @@
                 m = gradAfter(m, type === 'linear' ? [hi - lo, 0, 0, hi - lo, lo, 0] : [hi, 0, 0, hi, f ? f[0] * (1 - hi) : 0, f ? f[1] * (1 - hi) : 0]);
             }
             return gradFill(type, gradAfter(M, gradAfter(gradAfter(box, Lm), m)), f, S, opacity);
+        }
+
+        // ── EFFECTS: BLURS AND SHADOWS (25 Dec 2026, Tom: "yes", to working on them next) ───────────
+        // A shape may be blurred, cast shadows behind it, and have shadows inside its edge. Until then an opened file lost all
+        // three: a glow was a hard blob, a button flat. They are sp.eff, or null:
+        //
+        //   blur   how far the shape is blurred, the spread (standard deviation) in the page's units; or 0
+        //   cast   its shadows, [{ in, x, y, r, color, a }, …]: `in` is one inside the edge; moved by x, y and blurred by r, in
+        //          the page's units (y is up), a colour '#rrggbb' and how strong. The shape casts them as if it were solid
+        //   only   true: its shadows are drawn and the shape is not (a file often draws a shape's shadow by itself, and the shape on it)
+        //   clip   what of all this shows: rings { x, y, ctrl }, even-odd, on the page; or null, all of it. A shape's own clip
+        //          cuts its outline (CLIPS AND MASKS), but a blur is cut after it is blurred
+        //   one    a number, or null. Shapes next to each other in the drawing with the same one are drawn as one, and the
+        //          first one's effects are given to all of it: a file gives them to a group as often as to a shape
+        //
+        // They move as the shape does, as a gradient does, and a record is never changed in place, so copies share one.
+        const EFF_CASTS_MAX = 32;
+        let effOnes = 0;
+        const effOne = () => ++effOnes;
+        function effMade(e) {
+            const ok = v => Number.isFinite(v),
+                cast = (e.cast || []).filter(c => c.a > 0.002 && ok(c.x) && ok(c.y) && c.r >= 0 && ok(c.r) && /^#[0-9a-f]{6}$/.test(c.color)).slice(0, EFF_CASTS_MAX)
+                    .map(c => ({ in: !!c.in, x: c.x, y: c.y, r: c.r, color: c.color, a: Math.min(1, c.a) })),
+                blur = e.blur > 0 && ok(e.blur) ? e.blur : 0,
+                clip = e.clip && e.clip.length ? e.clip : null;
+            return blur || cast.length || clip ? { blur, cast, only: !!e.only, clip, one: e.one > 0 ? e.one : null } : null;
+        }
+        // moved by the map t
+        function effCopy(e, t) {
+            if (!e || !t)
+                return e || null;
+            const k = Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2])),
+                at = (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]];
+            return {
+                blur: e.blur * k,
+                cast: e.cast.map(c => Object.assign({}, c, { x: t[0] * c.x + t[2] * c.y, y: t[1] * c.x + t[3] * c.y, r: c.r * k })),
+                only: e.only,
+                clip: e.clip && e.clip.map(R => ({
+                    x: R.x.map((x, i) => at(x, R.y[i])[0]),
+                    y: R.y.map((y, i) => at(R.x[i], y)[1]),
+                    ctrl: R.ctrl && R.ctrl.map(c => c && [...at(c[0], c[1]), ...at(c[2], c[3])])
+                })),
+                one: e.one
+            };
+        }
+        // copies just made are drawn as one with each other, and not with what they were copied from
+        function effApart(sps) {
+            const now = new Map();
+            for (const sp of sps)
+                if (sp && sp.eff && sp.eff.one) {
+                    if (!now.has(sp.eff.one))
+                        now.set(sp.eff.one, effOne());
+                    sp.eff = Object.assign({}, sp.eff, { one: now.get(sp.eff.one) });
+                }
+        }
+        // how many of a list, from i on, are drawn as one: 0 when that one has no effects. `of`: what one has
+        function effRun(list, i, of) {
+            const e = of(list[i]);
+            if (!e)
+                return 0;
+            let n = 1;
+            while (e.one && i + n < list.length && (of(list[i + n]) || {}).one === e.one)
+                n++;
+            return n;
+        }
+        // how far past the shape it paints
+        const effReach = e => 3 * e.blur + e.cast.reduce((far, c) => c.in ? far : Math.max(far, Math.hypot(c.x, c.y) + 3 * c.r), 0);
+        // how far round it a filter has to work: a shadow inside is moved in from there
+        const effRoom = e => Math.max(effReach(e), 3 * e.blur + e.cast.reduce((far, c) => Math.max(far, Math.hypot(c.x, c.y)), 0)) + 1;
+        // what is seen of a box [x0, y0, x1, y1] with these effects on it
+        function effBox(e, b) {
+            if (!e)
+                return b;
+            const far = effReach(e),
+                B = [b[0] - far, b[1] - far, b[2] + far, b[3] + far];
+            if (!e.clip)
+                return B;
+            const C = effClipBox(e.clip);
+            return [Math.max(B[0], C[0]), Math.max(B[1], C[1]), Math.min(B[2], C[2]), Math.min(B[3], C[3])];
+        }
+        function effClipBox(clip) {
+            const b = [Infinity, Infinity, -Infinity, -Infinity],
+                take = (x, y) => {
+                    b[0] = Math.min(b[0], x);
+                    b[1] = Math.min(b[1], y);
+                    b[2] = Math.max(b[2], x);
+                    b[3] = Math.max(b[3], y);
+                };
+            for (const R of clip) {
+                R.x.forEach((x, i) => take(x, R.y[i]));
+                for (const c of R.ctrl || [])
+                    if (c) {
+                        take(c[0], c[1]);
+                        take(c[2], c[3]);
+                    }
+            }
+            return b;
+        }
+        // is a shape seen through nowhere? (its shadows are cast by all of it either way)
+        const effSolid = sp => (!sp.fill || !sp.fill.color || (sp.fill.opacity == null || sp.fill.opacity >= 1) && !(sp.fill.grad && sp.fill.grad.stops.some(s => s[2] < 1)))
+            && !(sp.strokeOpacity != null && sp.strokeOpacity < 1);
+        // AS TEXT, in a .tvf (#meta effects, papers/tvf.md §2.13), a scene and the autosave:
+        //   blur 0.012, shadow 0.01 -0.02 0.015 #000000 0.5, inner 0 0.01 0.02 #ffffff
+        // (`only` before them when the shape is not drawn), and what shows of it as corners and curves, the rings' " | " between, as a shape's holes are (#meta within, withincurves)
+        function effText(e) {
+            const n = v => String(+(+v).toPrecision(5) || 0);
+            return (e.only ? ['only'] : []).concat(e.blur ? ['blur ' + n(e.blur)] : []).concat(e.cast.map(c => (c.in ? 'inner ' : 'shadow ') + [c.x, c.y, c.r].map(n).join(' ') + ' ' + c.color + (c.a < 1 ? ' ' + +c.a.toFixed(4) : ''))).join(', ');
+        }
+        function effFrom(text, clip, one) {
+            const num = v => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v || '') ? +v : NaN,
+                e = { blur: 0, cast: [], only: false, clip: clip || null, one };
+            for (const part of String(text || '').split(',')) {
+                const w = part.trim().split(/\s+/);
+                if (w[0] === 'only')
+                    e.only = true;
+                else if (w[0] === 'blur')
+                    e.blur = num(w[1]);
+                else if (w[0] === 'shadow' || w[0] === 'inner')
+                    e.cast.push({ in: w[0] === 'inner', x: num(w[1]), y: num(w[2]), r: num(w[3]), color: String(w[4]).toLowerCase(), a: w.length > 5 ? num(w[5]) : 1 });
+            }
+            return effMade(e);
+        }
+        const effClipText = clip => {
+            const of = R => tvfPlaces(R.x, R.y, R.ctrl);
+            return {
+                within: clip.map(R => { const d = of(R); return R.x.map((x, i) => fmtPlaces(x, d) + ' ' + fmtPlaces(R.y[i], d)).join(' '); }).join(' | '),
+                curves: clip.some(R => R.ctrl) ? clip.map(R => { const d = of(R); return (R.ctrl || []).map((c, k) => c ? k + ' ' + c.map(v => fmtPlaces(v, d)).join(' ') : null).filter(Boolean).join(', '); }).join(' | ') : null
+            };
+        };
+        function effClipFrom(within, curves) {
+            const C = String(curves || '').split('|'),
+                rings = String(within || '').split('|').map((s, i) => {
+                    const v = s.trim().split(/\s+/).map(Number),
+                        n = v.length >> 1,
+                        ctrl = new Array(n).fill(null);
+                    for (const q of (C[i] || '').split(',')) {
+                        const c = q.trim().split(/\s+/).map(Number);
+                        if (c.length === 5 && c.every(Number.isFinite) && c[0] >= 0 && c[0] < n && c[0] % 1 === 0)
+                            ctrl[c[0]] = c.slice(1);
+                    }
+                    return n >= 2 && v.length % 2 === 0 && v.every(Number.isFinite) && (n > 2 || ctrl.some(Boolean))
+                        ? { x: v.filter((_, k) => k % 2 === 0), y: v.filter((_, k) => k % 2), ctrl: ctrl.some(Boolean) ? ctrl : null } : null;
+                }).filter(Boolean);
+            return rings.length ? rings : null;
+        }
+        // a record as a scene and the autosave hold it, and back
+        function effOut(e) {
+            if (!e)
+                return undefined;
+            const c = e.clip ? effClipText(e.clip) : {};
+            return { does: effText(e), within: c.within, curves: c.curves || undefined, one: e.one || undefined };
+        }
+        function effIn(o) {
+            const e = o && typeof o === 'object' ? effFrom(o.does, o.within ? effClipFrom(o.within, o.curves) : null, Math.floor(+o.one)) : null;
+            if (e && e.one)
+                effOnes = Math.max(effOnes, e.one);
+            return e;
+        }
+        // DRAWN. What `ink(canvas context, map, x, y, z)` paints is painted aside, on a canvas whose corner stands at x, y of this
+        // one's (z of its pixels to one of them), its shadows made from its outline by the canvas's own shadow, thrown there by a shape kept out of sight, and all
+        // of it put down at once. T: the map from the page to g2's pixels; box: what the ink covers, on the page, or null for
+        // anywhere; solid: is none of it see-through?
+        const effPads = [],
+            effPaths = new WeakMap();
+        // the i-th of them, at least w by h. One that is put on another is copied whole when it is next painted, however little of it
+        // is used, so small ones are not cut from large ones: each has one of up to 128 pixels, one of 256, …, and the largest is made anew
+        function effPad(i, w, h) {
+            const size = Math.max(0, Math.min(4, Math.ceil(Math.log2(Math.max(w, h) / 128)))),
+                own = effPads[i] || (effPads[i] = []),
+                c = own[size] || (own[size] = document.createElement('canvas'));
+            if (c.width < w || c.height < h || size > 3 && c.width * c.height > 2 * w * h) {
+                c.width = size > 3 ? w : Math.max(c.width, w);
+                c.height = size > 3 ? h : Math.max(c.height, h);
+            }
+            const g = c.getContext('2d');
+            g.setTransform(1, 0, 0, 1, 0, 0);
+            g.globalAlpha = 1;
+            g.globalCompositeOperation = 'source-over';
+            g.clearRect(0, 0, w, h); // (no more of it is painted on, or read)
+            return g;
+        }
+        function effClipPath(clip) {
+            let P = effPaths.get(clip);
+            if (!P) {
+                P = new Path2D();
+                for (const { x, y, ctrl } of clip) {
+                    P.moveTo(x[0], y[0]);
+                    for (let i = 0; i < x.length; i++) {
+                        const j = (i + 1) % x.length,
+                            c = ctrl && ctrl[i];
+                        if (c)
+                            P.bezierCurveTo(c[0], c[1], c[2], c[3], x[j], y[j]);
+                        else
+                            P.lineTo(x[j], y[j]);
+                    }
+                    P.closePath();
+                }
+                effPaths.set(clip, P);
+            }
+            return P;
+        }
+        // Seen from close by, what throws a shadow onto the canvas can lie a thousand canvases away. Then each shadow has a canvas
+        // of its own, for what throws that one, and one that is blurred too far for its pixels to show is made with fewer.
+        const EFF_PIXELS = 4e6,
+            EFF_SPREAD = 300; // (a browser blurs no further than some 500)
+        function effPour(g2, e, T, box, solid, ink) {
+            const W = g2.canvas.width,
+                H = g2.canvas.height,
+                k = Math.sqrt(Math.abs(T[0] * T[3] - T[1] * T[2])),
+                blur = e.blur * k,
+                cast = e.cast.map(c => Object.assign({}, c, { x: T[0] * c.x + T[2] * c.y, y: T[1] * c.x + T[3] * c.y, r: c.r * k })),
+                deep = 3 * blur + cast.reduce((m, c) => Math.max(m, Math.hypot(c.x, c.y) + 3 * c.r), 0) + 2; // (what is off the canvas may still throw something onto it)
+            const put = b => {
+                const X = [0, 2].flatMap(i => [1, 3].map(j => T[0] * b[i] + T[2] * b[j] + T[4])),
+                    Y = [0, 2].flatMap(i => [1, 3].map(j => T[1] * b[i] + T[3] * b[j] + T[5]));
+                return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)];
+            },
+                meet = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])],
+                grown = (a, by, x = 0, y = 0) => [a[0] - by - x, a[1] - by - y, a[2] + by - x, a[3] + by - y],
+                covers = box && put(box),
+                inked = (b, by = 0) => covers ? meet(b, grown(covers, by + 2)) : b; // what there is of it to paint there, and room to blur it in
+            let seen = [0, 0, W, H]; // what of the canvas it can be seen on
+            if (e.clip)
+                seen = meet(seen, grown(put(effClipBox(e.clip)), 1));
+            if (covers)
+                seen = meet(seen, grown(covers, effReach({ blur, cast }) + 2));
+            if (!(seen[2] > seen[0] && seen[3] > seen[1]))
+                return;
+            seen = [Math.floor(seen[0]), Math.floor(seen[1]), Math.ceil(seen[2]), Math.ceil(seen[3])];
+            // a canvas for a part of the picture: its corner, its size, and how many of its pixels one of g2's is; r: the furthest it is blurred on
+            const most = Math.max(EFF_PIXELS, 2 * W * H),
+                side = Math.max(4096, 2 * W, 2 * H),
+                sheet = (b, r) => {
+                    const x = Math.floor(b[0]),
+                        y = Math.floor(b[1]),
+                        w = Math.ceil(b[2]) - x,
+                        h = Math.ceil(b[3]) - y,
+                        z = Math.min(1, Math.sqrt(most / (w * h)), side / w, side / h, EFF_SPREAD / r);
+                    return w > 0 && h > 0 ? { x, y, z, w: Math.ceil(w * z), h: Math.ceil(h * z) } : null;
+                },
+                paint = (i, s) => {
+                    const g = effPad(i, s.w, s.h),
+                        z = s.z;
+                    g.save();
+                    g.beginPath();
+                    g.rect(0, 0, s.w, s.h);
+                    g.clip();
+                    ink(g, [z * T[0], z * T[1], z * T[2], z * T[3], z * (T[4] - s.x), z * (T[5] - s.y)], s.x, s.y, z);
+                    g.restore();
+                    g.setTransform(1, 0, 0, 1, 0, 0);
+                    return g;
+                },
+                // even what is hardly there casts a shadow: 1 part in 255 of it, doubled till it is all there
+                filled = (i, from, s) => {
+                    const g = effPad(i, s.w, s.h);
+                    for (let q = 0; q < 12; q++)
+                        g.drawImage(q ? g.canvas : from, 0, 0, s.w, s.h, 0, 0, s.w, s.h);
+                    return g.canvas;
+                },
+                // what is on the sheet s put on g, which is the sheet t, `by` to the right
+                lay = (g, t, from, s, by = 0) => g.drawImage(from, 0, 0, s.w, s.h, (s.x - t.x) * t.z + by, (s.y - t.y) * t.z, s.w * t.z / s.z, s.h * t.z / s.z),
+                thrown = (g, t, c, color, from, s) => {
+                    const out = Math.ceil((W + H) * t.z + (s.w + s.h) * t.z / s.z + 2 * deep * t.z),
+                        on = t.part || [0, 0, t.w, t.h];
+                    g.save();
+                    g.beginPath();
+                    g.rect(on[0], on[1], on[2] - on[0], on[3] - on[1]);
+                    g.clip();
+                    g.shadowColor = color;
+                    g.shadowBlur = 2 * c.r * t.z;
+                    g.shadowOffsetX = out + c.x * t.z;
+                    g.shadowOffsetY = c.y * t.z;
+                    lay(g, t, from, s, -out);
+                    g.restore();
+                };
+            solid = solid && !e.only;
+            const all = sheet(inked(grown(seen, deep), 3 * blur), Math.max(blur, ...cast.map(c => c.r)));
+            if (!all)
+                return;
+            const once = all.z === 1, // one canvas does for all of it
+                around = grown(seen, 3 * blur + 2),
+                own = once ? all : sheet(inked(around, 3 * blur), blur), // the shape's; null when only a shadow of it is seen
+                insides = cast.some(c => c.in),
+                A = own && paint(0, own);
+            let from = A && A.canvas; // the outline
+            if (A && (solid ? insides : insides || once && cast.length)) // (what is inside the edge is painted on it)
+                if (solid) {
+                    const B = effPad(1, own.w, own.h);
+                    lay(B, own, from, own);
+                    from = B.canvas;
+                } else
+                    from = filled(1, from, own);
+            if (A && e.only)
+                A.clearRect(0, 0, own.w, own.h);
+            // what throws the shadow c onto the part b, and its sheet; null when there is nothing there
+            const thrower = (c, b) => {
+                if (once)
+                    return [from, all];
+                const s = sheet(inked(grown(b, 3 * c.r + 2, c.x, c.y)), c.r),
+                    g = s && paint(6, s);
+                return s && [solid ? g.canvas : filled(7, g.canvas, s), s];
+            };
+            for (const c of cast) {
+                if (!c.in || !A)
+                    continue;
+                const t = once ? own : sheet(inked(around), Math.max(blur, c.r)),
+                    by = thrower(c, around),
+                    I = effPad(2, t.w, t.h); // its colour everywhere but where the outline, moved and blurred, is
+                I.fillStyle = c.color;
+                I.fillRect(0, 0, t.w, t.h);
+                I.globalCompositeOperation = 'destination-out';
+                if (by)
+                    thrown(I, t, c, '#000', ...by);
+                let J = I,
+                    s = t;
+                if (!solid) {
+                    if (t.z < own.z) { // (its edge is sharp)
+                        J = effPad(5, own.w, own.h);
+                        lay(J, own, I.canvas, t);
+                        s = own;
+                    }
+                    J.globalCompositeOperation = 'destination-in';
+                    lay(J, s, from, own);
+                }
+                A.globalCompositeOperation = solid ? 'source-atop' : 'source-over';
+                A.globalAlpha = c.a;
+                lay(A, own, J.canvas, s);
+            }
+            let top = A && A.canvas;
+            if (A && blur > 0.05) {
+                const B = effPad(3, own.w, own.h);
+                effBlur(B, top, own.w, own.h, blur * own.z, [(seen[0] - own.x) * own.z, (seen[1] - own.y) * own.z, (seen[2] - own.x) * own.z, (seen[3] - own.y) * own.z]);
+                top = B.canvas;
+            }
+            const down = (g, t) => {
+                const a = g.globalAlpha;
+                for (const c of cast)
+                    if (!c.in) {
+                        const by = thrower(c, seen);
+                        g.globalAlpha = a * c.a;
+                        if (once)
+                            thrown(g, t, c, c.color, ...by);
+                        else if (by) {
+                            const s = sheet(seen, c.r),
+                                I = effPad(2, s.w, s.h);
+                            thrown(I, s, c, c.color, ...by);
+                            lay(g, t, I.canvas, s);
+                        }
+                    }
+                g.globalAlpha = a;
+                if (A && (!e.only || insides))
+                    lay(g, t, top, own);
+            };
+            g2.save();
+            if (e.clip) {
+                g2.setTransform(T[0], T[1], T[2], T[3], T[4], T[5]);
+                g2.clip(effClipPath(e.clip), 'evenodd');
+            }
+            g2.setTransform(1, 0, 0, 1, 0, 0);
+            if (g2.globalAlpha < 1 && cast.some(c => !c.in)) { // faded as one
+                const s = { x: seen[0], y: seen[1], z: 1, w: seen[2] - seen[0], h: seen[3] - seen[1] },
+                    C = effPad(4, s.w, s.h);
+                down(C, s);
+                g2.drawImage(C.canvas, 0, 0, s.w, s.h, s.x, s.y, s.w, s.h);
+            } else
+                down(g2, { x: 0, y: 0, z: 1, w: W, h: H, part: seen });
+            g2.restore();
+        }
+        // `from` blurred onto g by a spread of s pixels. A canvas that has no filters (Safari's) is given three running means, a
+        // third of the spread each, on a picture made small enough for them to be quick.
+        let effByHand = false; // (set by a test)
+        function effBlur(g, from, w, h, s, on) { // on: the part of it that is wanted
+            if (typeof g.filter === 'string' && !effByHand) {
+                g.save();
+                g.beginPath(); // (else all of the canvas is blurred)
+                g.rect(Math.floor(on[0]), Math.floor(on[1]), Math.ceil(on[2]) - Math.floor(on[0]), Math.ceil(on[3]) - Math.floor(on[1]));
+                g.clip();
+                g.filter = `blur(${s}px)`;
+                g.drawImage(from, 0, 0, w, h, 0, 0, w, h);
+                g.restore();
+                return;
+            }
+            const z = Math.min(1, 4 / s),
+                W = Math.max(1, Math.ceil(w * z)),
+                H = Math.max(1, Math.ceil(h * z)),
+                c = effPad(8, W, H);
+            c.drawImage(from, 0, 0, w, h, 0, 0, W, H);
+            const D = c.getImageData(0, 0, W, H),
+                P = new Float32Array(D.data.length),
+                Q = new Float32Array(D.data.length);
+            for (let i = 0; i < P.length; i += 4) { // (a colour counts for as much as it is there)
+                const a = D.data[i + 3];
+                P[i] = D.data[i] * a;
+                P[i + 1] = D.data[i + 1] * a;
+                P[i + 2] = D.data[i + 2] * a;
+                P[i + 3] = a;
+            }
+            // a mean over 2r + 1 pixels has a spread of √(r(r + 1)/3), and three of them √3 times that; r need not be whole
+            const r = (Math.sqrt(1 + 4 * s * z * s * z) - 1) / 2,
+                R = Math.floor(r),
+                part = r - R,
+                mean = (I, O, n, m, by, on) => {
+                    for (let j = 0; j < m; j++)
+                        for (let q = 0; q < 4; q++) {
+                            const at = j * on + q,
+                                get = i => i < 0 || i >= n ? 0 : I[at + i * by];
+                            let sum = 0;
+                            for (let i = -R; i < R; i++)
+                                sum += get(i);
+                            for (let i = 0; i < n; i++) {
+                                sum += get(i + R);
+                                O[at + i * by] = (sum + part * (get(i - R - 1) + get(i + R + 1))) / (2 * r + 1);
+                                sum -= get(i - R);
+                            }
+                        }
+                };
+            for (let i = 0; i < 3; i++) {
+                mean(P, Q, W, H, 4, 4 * W);
+                mean(Q, P, H, W, 4 * W, 4);
+            }
+            for (let i = 0; i < P.length; i += 4) {
+                const a = P[i + 3];
+                for (let q = 0; q < 3; q++)
+                    D.data[i + q] = a > 0 ? P[i + q] / a : 0;
+                D.data[i + 3] = a;
+            }
+            c.putImageData(D, 0, 0);
+            g.imageSmoothingEnabled = true;
+            g.drawImage(c.canvas, 0, 0, W, H, 0, 0, w, h);
+        }
+        // IN AN SVG: the parts of its filter, [[name, attributes, children's], …]; e is in the file's units
+        function effParts(e, solid, blurs = e.blur > 0) { // blurs: it is blurred at some time, if not here
+            const n = v => String(+(+v).toFixed(3) || 0),
+                P = [],
+                put = (name, at, nodes) => P.push([name, at, nodes]),
+                by = solid ? 'SourceAlpha' : 'solid',
+                ins = [],
+                outs = [],
+                self = e.only ? [] : ['SourceGraphic'];
+            if (e.cast.length && !solid)
+                put('feColorMatrix', { in: 'SourceAlpha', values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 0', result: by });
+            e.cast.forEach((c, i) => {
+                const [r, g, b] = gradRgb(c.color).map(v => +(v / 255).toFixed(4));
+                put('feGaussianBlur', { in: by, stdDeviation: n(c.r) });
+                put('feOffset', { dx: n(c.x), dy: n(c.y), result: 'at' + i });
+                if (c.in)
+                    put('feComposite', { in: by, in2: 'at' + i, operator: 'out' });
+                put('feColorMatrix', { values: `0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 ${+c.a.toFixed(4)} 0`, result: 'cast' + i });
+                (c.in ? ins : outs).push('cast' + i);
+            });
+            if (blurs && !e.only) {
+                if (ins.length)
+                    put('feMerge', {}, [...self, ...ins]);
+                put('feGaussianBlur', Object.assign(ins.length ? {} : { in: 'SourceGraphic' }, { stdDeviation: n(e.blur) }, outs.length ? { result: 'blurred' } : {}));
+                if (outs.length)
+                    put('feMerge', {}, [...outs, 'blurred']);
+            } else if (e.cast.length)
+                put('feMerge', {}, [...outs, ...self, ...ins]);
+            return P;
+        }
+        // …as the elements for them, `frames` a list of such lists, one a frame, when they change; anim(attribute, values)
+        const effMarkup = (frames, anim) => frames[0].map(([name, at, nodes], i) => {
+            const said = Object.keys(at).map(k => ` ${k}="${at[k]}"`).join(''),
+                goes = Object.keys(at).filter(k => frames.some(P => P[i][1][k] !== at[k])).map(k => anim(k, frames.map(P => P[i][1][k]).join(';'))).join(''),
+                has = goes + (nodes || []).map(v => `<feMergeNode in="${v}"/>`).join('');
+            return `<${name}${said}${has ? `>${has}</${name}>` : '/>'}`;
+        }).join('');
+        // a filter's element, its id to be given; box: what it paints on, in the file's units
+        function effFilter(box, inner) {
+            const [x, y, X, Y] = [Math.floor(box[0]), Math.floor(box[1]), Math.ceil(box[2]), Math.ceil(box[3])];
+            return `<filter id="" x="${x}" y="${y}" width="${Math.max(1, X - x)}" height="${Math.max(1, Y - y)}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">${inner}</filter>`;
+        }
+        const effClipSvg = clip => {
+            const n = v => +v.toFixed(3);
+            return `<clipPath id=""><path clip-rule="evenodd" d="${clip.map(({ x, y, ctrl }) => `M${n(x[0])} ${n(y[0])}` + x.map((_, i) => {
+                const j = (i + 1) % x.length,
+                    c = ctrl && ctrl[i];
+                return c ? `C${c.map(n).join(' ')} ${n(x[j])} ${n(y[j])}` : j ? `L${n(x[j])} ${n(y[j])}` : '';
+            }).join('') + 'Z').join('')}"/></clipPath>`;
+        };
+        // READ FROM AN SVG: what the filter on `el` does, in the units the map M carries el's to: { blur, cast, only }, a shadow
+        // marked `hard` when it is cast as by something solid, and the corners of the area it paints on; null when it does nothing, or something there is no saying here.
+        //   A filter is a list of steps, each making a picture from those before. Here a picture is a list of what lies in it,
+        // the lowest first: { of: 'shape' }, the shape itself; { of: 'flood' }, a colour everywhere; { of: 'cast' }, the shape's
+        // outline in one colour, moved and blurred, `not` where it is not, and `within` the shape alone. What comes out at the
+        // end says what is behind the shape and what is in it.
+        function svgEffOf(svg, el, M) {
+            const said = getComputedStyle(el).filter;
+            if (!said || said === 'none')
+                return null;
+            const css = said.match(/url\((?:"[^"]*"|[^)]*)\)|[a-z-]+\((?:[^()]|\([^()]*\))*\)/g) || [],
+                num = (v, d) => isFinite(parseFloat(v)) ? parseFloat(v) : d,
+                far = (v, x, y, r) => v.map(q => Object.assign({}, q, { x: q.x + x, y: q.y + y, r: Math.hypot(q.r, r) })),
+                hexOf = v => {
+                    const m = /^rgba?\(([^)]+)\)$/.exec(v || ''),
+                        p = m ? m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat) : [0, 0, 0];
+                    return [gradHex(p.slice(0, 3)), p.length > 3 ? p[3] : 1];
+                },
+                item = (of, more) => Object.assign({ of, x: 0, y: 0, r: 0, color: '#000000', a: 1, not: false, within: false, hard: false }, more);
+            class Odd extends Error {}
+            const no = () => { throw new Odd(); },
+                inked = (v, color, a, hard) => v.map(q => item(q.of === 'shape' ? 'cast' : q.of, { x: q.x, y: q.y, r: q.r, not: q.not, within: q.within, color, a: hard ? 1 : (q.of === 'shape' ? 1 : q.a) * a, hard: hard || q.hard })),
+                blurred = (v, r) => v.some(q => q.of === 'flood' || q.within && !v.some(p => p.of === 'shape')) ? r > 0 ? no() : v : far(v, 0, 0, r).map((q, i) => v[i].within ? v[i] : q),
+                outline = q => q && q.of !== 'flood' && !q.not && !q.within,
+                still = q => outline(q) && !q.x && !q.y && !q.r;
+            let pic = [item('shape')],
+                area = null; // the corners of what the filter paints on
+            try {
+                for (const f of css) {
+                    const m = /^([a-z-]+)\(([\s\S]*)\)$/.exec(f);
+                    if (m[1] === 'blur') {
+                        pic = blurred(pic, num(m[2], 0));
+                        continue;
+                    }
+                    if (m[1] === 'drop-shadow') {
+                        const c = /rgba?\([^)]*\)/.exec(m[2]),
+                            [color, a] = hexOf(c && c[0]),
+                            [x, y, r] = m[2].replace(/rgba?\([^)]*\)/, '').trim().split(/\s+/).map(v => num(v, 0));
+                        pic = far(inked(pic, color, a), x, y, r || 0).concat(pic);
+                        continue;
+                    }
+                    if (m[1] !== 'url')
+                        return null;
+                    const id = svgRefOf(f),
+                        F = id && svg.querySelector('filter[id="' + CSS.escape(id) + '"]');
+                    if (!F)
+                        return null;
+                    const own = F.getAttribute('filterUnits') !== 'userSpaceOnUse' ? el.getBBox() : null,
+                        [X, Y, W, H] = ['x', 'y', 'width', 'height'].map((k, i) => {
+                            const v = F.getAttribute(k),
+                                q = num(v, null);
+                            if (own)
+                                return q == null ? [-0.1, -0.1, 1.2, 1.2][i] : /%\s*$/.test(v) ? q / 100 : q;
+                            return q == null || /%\s*$/.test(v) ? null : q;
+                        }),
+                        put = (x, y) => own ? [own.x + x * own.width, own.y + y * own.height] : [x, y];
+                    area = [X, Y, W, H].every(v => v != null) && W > 0 && H > 0 ? [put(X, Y), put(X + W, Y), put(X + W, Y + H), put(X, Y + H)] : null;
+                    const boxed = F.getAttribute('primitiveUnits') === 'objectBoundingBox' ? el.getBBox() : null,
+                        kx = boxed ? boxed.width : 1,
+                        ky = boxed ? boxed.height : 1,
+                        kept = new Map(),
+                        first = pic;
+                    let last = first;
+                    for (const p of F.children) {
+                        const at = k => p.getAttribute(k),
+                            get = (k, node = p) => {
+                                const v = node.getAttribute(k);
+                                return v === 'SourceGraphic' ? first : v === 'SourceAlpha' ? inked(first, '#000000', 1) : v && kept.has(v) ? kept.get(v) : /^(Background|FillPaint|StrokePaint)/.test(v || '') ? [] : last;
+                            },
+                            pair = (k, d) => (at(k) || '').trim().split(/[\s,]+/).filter(Boolean).map(Number).concat(d).slice(0, 2),
+                            flood = () => {
+                                const cs = getComputedStyle(p),
+                                    [color, a] = hexOf(cs.floodColor);
+                                return [color, a * num(cs.floodOpacity, 1)];
+                            },
+                            linear = getComputedStyle(p).colorInterpolationFilters !== 'srgb'; // (its numbers are light, then, and not what a colour is written in)
+                        const steps = {
+                            feFlood: () => {
+                                const [color, a] = flood();
+                                return a > 0 ? [item('flood', { color, a })] : [];
+                            },
+                            feOffset: () => {
+                                const [x, y] = [num(at('dx'), 0) * kx, num(at('dy'), 0) * ky],
+                                    v = get('in');
+                                return !x && !y ? v : v.some(q => q.of === 'shape' || q.within) ? no() : far(v, x, y, 0);
+                            },
+                            feGaussianBlur: () => {
+                                const s = pair('stdDeviation', []);
+                                return blurred(get('in'), ((s[0] || 0) * kx + (s.length > 1 ? s[1] || 0 : s[0] || 0) * ky) / 2);
+                            },
+                            feDropShadow: () => {
+                                const s = pair('stdDeviation', []),
+                                    v = get('in'),
+                                    [color, a] = flood();
+                                return far(inked(v, color, a), num(at('dx'), 2) * kx, num(at('dy'), 2) * ky, (s.length ? ((s[0] || 0) * kx + (s.length > 1 ? s[1] : s[0]) * ky) / 2 : 2)).concat(v);
+                            },
+                            feColorMatrix: () => {
+                                const v = get('in'),
+                                    m = (at('values') || '').trim().split(/[\s,]+/).map(Number);
+                                if (!v.length)
+                                    return v;
+                                if ((at('type') || 'matrix') !== 'matrix' || m.length !== 20 || !m.every(Number.isFinite))
+                                    no();
+                                if (m.every((q, i) => q === (i % 6 ? 0 : 1)))
+                                    return v;
+                                // what comes out is of one colour when no channel is asked for, or when only black is asked
+                                const black = v.every(q => q.of !== 'shape' && q.color === '#000000');
+                                if (![0, 5, 10].every(r => m.slice(r, r + 4).every((q, i) => q === 0 || black && i < 3)) || !black && m.slice(15, 18).some(q => q !== 0) || m[19] > 0 && v.length)
+                                    no();
+                                const lit = q => linear ? _srgb(Math.max(0, Math.min(1, q))) : 255 * q;
+                                return inked(v, gradHex([m[4], m[9], m[14]].map(lit)), Math.min(1, m[18]), m[18] > 10);
+                            },
+                            feComponentTransfer: () => {
+                                const v = get('in'),
+                                    A = [...p.children];
+                                if (A.some(q => q.localName !== 'feFuncA' && (q.getAttribute('type') || 'identity') !== 'identity'))
+                                    no();
+                                const a = A.find(q => q.localName === 'feFuncA');
+                                if (!a || (a.getAttribute('type') || 'identity') === 'identity')
+                                    return v;
+                                if (a.getAttribute('type') !== 'linear' || num(a.getAttribute('intercept'), 0) || v.some(q => q.of === 'shape'))
+                                    no();
+                                return v.map(q => Object.assign({}, q, { a: Math.min(1, q.a * num(a.getAttribute('slope'), 1)) }));
+                            },
+                            feComposite: () => {
+                                const A = get('in'),
+                                    B = get('in2'),
+                                    op = at('operator') || 'over',
+                                    [k1, k2, k3, k4] = ['k1', 'k2', 'k3', 'k4'].map(k => num(at(k), 0));
+                                if (op === 'over')
+                                    return B.concat(A);
+                                if (op === 'arithmetic') {
+                                    // all of the shape but where the other lies: a shadow inside its edge
+                                    if (!k1 && k2 === -1 && k3 === 1 && !k4 && A.length === 1 && B.length === 1 && outline(A[0]) && still(B[0]))
+                                        return [item('cast', { x: A[0].x, y: A[0].y, r: A[0].r, not: true, within: true, hard: B[0].hard })];
+                                    if (!k1 && k2 === 1 && k3 === -1 && !k4 && A.length === 1 && B.length === 1 && outline(B[0]) && still(A[0]))
+                                        return [item('cast', { x: B[0].x, y: B[0].y, r: B[0].r, not: true, within: true, hard: A[0].hard })];
+                                    no();
+                                }
+                                if (!A.length || !B.length)
+                                    return op === 'in' ? [] : op === 'out' ? A : op === 'atop' ? B : no();
+                                const b = B.length === 1 ? B[0] : B.every(q => q.of === 'shape' || q.within) ? B[0] : no();
+                                if (op === 'in' || op === 'atop') {
+                                    const v = A.map(q => q.of === 'flood' && outline(b) ? item('cast', { x: b.x, y: b.y, r: b.r, color: q.color, a: q.a * (b.of === 'shape' ? 1 : b.a), hard: b.hard })
+                                        : q.of === 'flood' && b.not ? Object.assign({}, b, { color: q.color, a: q.a * b.a })
+                                        : still(q) && still(b) ? q : still(b) && q.of === 'cast' ? Object.assign({}, q, { within: true }) : no());
+                                    return op === 'in' ? v : B.concat(v);
+                                }
+                                if (op === 'out') {
+                                    if (A.length === 1 && still(b) && outline(A[0]))
+                                        return A; // (what the shape would cover is left out of its shadow: it covers it)
+                                    if (A.length === 1 && outline(b) && (A[0].of === 'flood' || still(A[0])))
+                                        return [item('cast', { x: b.x, y: b.y, r: b.r, not: true, within: A[0].of !== 'flood', color: A[0].of === 'shape' ? no() : A[0].color, a: A[0].a, hard: b.hard })];
+                                }
+                                return no();
+                            },
+                            feBlend: () => get('in2').concat(get('in')), // (darkened or lightened by what is under it, it is laid over it here)
+                            feMerge: () => [...p.children].flatMap(q => get('in', q)),
+                            feMorphology: () => {
+                                const v = get('in');
+                                return v.some(q => q.of === 'shape') ? no() : v; // (a shadow as large as its shape, a hair larger or smaller there)
+                            }
+                        };
+                        if (!steps[p.localName]) {
+                            if (/^fe/.test(p.localName))
+                                return null;
+                            continue; // (a title, or an animation)
+                        }
+                        last = steps[p.localName]();
+                        if (at('result'))
+                            kept.set(at('result'), last);
+                    }
+                    pic = last;
+                }
+            } catch (e) {
+                if (e instanceof Odd)
+                    return null;
+                throw e;
+            }
+            // what lies under the shape is behind it, and what lies in it over it
+            const self = pic.findIndex(q => q.of === 'shape'),
+                k = Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])),
+                cast = [];
+            for (let i = 0; i < pic.length; i++) {
+                const q = pic[i];
+                if (i === self)
+                    continue;
+                if (q.of !== 'cast' || q.not !== q.within || self >= 0 && q.not !== i > self)
+                    return null;
+                cast.push({ in: q.not, x: M[0] * q.x + M[2] * q.y, y: M[1] * q.x + M[3] * q.y, r: q.r * k, color: q.color, a: q.a, hard: q.hard });
+            }
+            return pic.length ? { blur: self < 0 ? 0 : pic[self].r * k, cast, only: self < 0, area: area && area.map(([x, y]) => ({ x: M[0] * x + M[2] * y + M[4], y: M[1] * x + M[3] * y + M[5] })) } : null;
         }
 
         function selectionFillColor() {
@@ -18648,6 +19348,7 @@
                     source: 'text',
                     dirty: false,
                     fill: fillCopy(lead.fill),
+                    eff: lead.eff || null, // EFFECTS
                     stroke: lead.stroke || null,
                     strokeOpacity: lead.strokeOpacity != null ? lead.strokeOpacity : null,
                     lineWidth: lead.lineWidth != null ? lead.lineWidth : null,
@@ -22894,7 +23595,8 @@
                 lineStyle: lineStyleMade(Object.assign(lineStyleOf(base), { arrows: 0 })),
                 lineWidth: base.lineWidth != null ? base.lineWidth : null,
                 smoothing: base.smoothing != null ? base.smoothing : null,
-                fill: fillCopy(base.fill)
+                fill: fillCopy(base.fill),
+                eff: base.eff && Object.assign({}, base.eff, { one: null }) // EFFECTS
             };
             const fresh = made.map(o => {
                 const sp = Object.assign({
@@ -23564,6 +24266,7 @@
                         lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                         smoothing: sp.smoothing != null ? sp.smoothing : null,
                         fill: fillCopy(sp.fill),
+                        eff: sp.eff || null, // EFFECTS
                         gname: sp.gname || null,
                         note: sp.note || null
                     };
@@ -23781,6 +24484,7 @@
                             color: sp.stroke || '#d4a052',
                             opacity: 1
                         } : fillCopy(sp.fill),
+                        eff: sp.eff || null, // EFFECTS
                         gname: sp.gname || null,
                         note: sp.note || null
                     };
@@ -29096,9 +29800,9 @@
         function svgCutStage(svg) {
             const made = new Map(),
                 all = [...svg.querySelectorAll('clipPath, mask')];
-            if (all.length)
-                for (const u of svg.querySelectorAll('use')) // the <g> it becomes takes its style, and not these two
-                    for (const a of ['clip-path', 'mask'])
+            if (all.length || svg.querySelector('filter'))
+                for (const u of svg.querySelectorAll('use')) // the <g> it becomes takes its style, and not these three
+                    for (const a of ['clip-path', 'mask', 'filter'])
                         if (u.hasAttribute(a) && !u.style.getPropertyValue(a))
                             u.style.setProperty(a, u.getAttribute(a));
             for (const el of all) {
@@ -29561,18 +30265,18 @@
                     const by = half - 0.004 * K.size;
                     return page && pts.some(p => p.x - by < K.page[0].x || p.x + by > K.page[2].x || p.y - by < K.page[0].y || p.y + by > K.page[2].y);
                 };
-            const cut = (sh, own, lined) => {
+            const cut = (sh, own, lined, free) => { // free: whatever hides part of it does so later (EFFECTS)
                 const by = (o, v) => Math.abs(v - 1) < 1e-6 ? o : Math.round(1e4 * o * v) / 1e4, // (a white is 255 parts of 255, and not quite 1)
                     seen = (p, v) => p && Object.assign(fillCopy(p), { opacity: by(p.opacity != null ? p.opacity : 1, v) }),
                     all = [sh.ring, ...sh.holes],
                     line = sh.line && sh.line.w > 0 ? sh.line : null,
                     half = line && !line.px ? line.w / 2 : 0,
                     whole = (P, R) => P.length === 1 && P[0].rings === R;
-                if (!own.length && !offPage(sh.ring.x.map((x, i) => ({ x, y: sh.ring.y[i] })), half) && !(sh.ring.ctrl || []).some(c => c && offPage([{ x: c[0], y: c[1] }, { x: c[2], y: c[3] }], half)))
+                if (!own.length && free || !own.length && !offPage(sh.ring.x.map((x, i) => ({ x, y: sh.ring.y[i] })), half) && !(sh.ring.ctrl || []).some(c => c && offPage([{ x: c[0], y: c[1] }, { x: c[2], y: c[3] }], half)))
                     return [sh];
                 const runs = runsOf(sh.open ? [] : all, sh.open ? all : []),
-                    past = runs.some(q => offPage(q.pts)),
-                    brims = !past && half > 0 && runs.some(q => offPage(q.pts, half)), // only its line's width goes past the page
+                    past = !free && runs.some(q => offPage(q.pts)),
+                    brims = !free && !past && half > 0 && runs.some(q => offPage(q.pts, half)), // only its line's width goes past the page
                     cuts = past || brims ? own.concat([page]) : own;
                 if (!cuts.length)
                     return [sh];
@@ -29611,7 +30315,77 @@
                     out.push(Object.assign({}, sh, { fill: null, line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) }));
                 return out;
             };
-            return { of: cutsOf, cut, untangled, size: K.size };
+            // EFFECTS: what the shapes under one filter are given; null when none of it is seen, undefined when it comes to nothing. Their clips, their masks and the
+            // page's edge are those the filter's own element is under, and count only where they hide some of what it paints.
+            const effect = ({ does, over, veil, shapes }) => {
+                let b = [Infinity, Infinity, -Infinity, -Infinity],
+                    strong = 0;
+                for (const sh of shapes) {
+                    const { x, y, ctrl } = sh.ring,
+                        half = sh.line && sh.line.w > 0 && !sh.line.px ? sh.line.w : 0,
+                        X = [...x, ...(ctrl || []).flatMap(c => c ? [c[0], c[2]] : [])],
+                        Y = [...y, ...(ctrl || []).flatMap(c => c ? [c[1], c[3]] : [])];
+                    b = [Math.min(b[0], Math.min(...X) - half), Math.min(b[1], Math.min(...Y) - half), Math.max(b[2], Math.max(...X) + half), Math.max(b[3], Math.max(...Y) + half)];
+                    strong = Math.max(strong, sh.fill ? sh.fill.opacity != null ? sh.fill.opacity : 1 : 0, sh.line ? sh.line.opacity : 0);
+                }
+                const far = effReach(does),
+                    B = [b[0] - far, b[1] - far, b[2] + far, b[3] + far],
+                    edge = page && offPage([{ x: B[0], y: B[1] }, { x: B[2], y: B[3] }]);
+                let rings = null,
+                    v = 1;
+                const all = edge ? over.concat([page]) : over.slice();
+                if (does.area) // (the filter's own edge, which most are given room not to reach)
+                    all.push([{ v: 1, rings: [does.area] }]);
+                for (const areas of all) {
+                    const crossed = areas.some(a => ringsCross(a.rings, B)),
+                        on = areas.filter(a => crossed || ringsContain((B[0] + B[2]) / 2, (B[1] + B[3]) / 2, a.rings));
+                    if (!on.length)
+                        return null;
+                    if (!crossed) {
+                        v *= on.reduce((s, a) => s + a.v, 0);
+                        continue;
+                    }
+                    const size = on.map(a => ringsArea(a.rings)), // (one strength for all of it: what a fading mask shows on the whole)
+                        all = on.reduce((R, a) => R ? joined(R, a.rings) : a.rings, null);
+                    v *= on.reduce((s, a, i) => s + a.v * size[i], 0) / size.reduce((s, q) => s + q, 0);
+                    rings = rings ? ringsMeet(rings, all) : all;
+                    if (!rings || !rings.length)
+                        return null;
+                }
+                const near = q => Math.round(1e4 * q) / 1e4;
+                if (v < 1 - 1e-6)
+                    for (const sh of shapes) {
+                        if (sh.fill)
+                            sh.fill = Object.assign({}, sh.fill, { opacity: near((sh.fill.opacity != null ? sh.fill.opacity : 1) * v) });
+                        if (sh.line)
+                            sh.line = Object.assign({}, sh.line, { opacity: near(sh.line.opacity * v) });
+                    }
+                const clip = rings && outlined(rings).flatMap(o => [o.ring, ...o.holes]).map(r => {
+                    const S = exactSegs(r.x, r.y, null, false, r.smooth, r.ctrl), // (each curve said outright)
+                        R = { x: [S.start.x], y: [S.start.y], ctrl: [] };
+                    S.segs.forEach((g, i) => {
+                        R.ctrl.push(g.type === 'C' ? [g.c1x, g.c1y, g.c2x, g.c2y] : null);
+                        if (i < S.segs.length - 1 || Math.hypot(g.x - S.start.x, g.y - S.start.y) > 1e-9) { // (a last straight side is not said)
+                            R.x.push(g.x);
+                            R.y.push(g.y);
+                        }
+                    });
+                    if (R.ctrl.length < R.x.length)
+                        R.ctrl.push(null);
+                    if (!R.ctrl.some(Boolean))
+                        R.ctrl = null;
+                    return R;
+                });
+                return effMade({
+                    blur: does.blur,
+                    // a shadow not cast as by something solid is as weak as what casts it
+                    cast: does.cast.map(c => Object.assign({}, c, { a: c.a * v * (c.hard ? veil : Math.min(1, strong)) })),
+                    only: does.only,
+                    clip,
+                    one: shapes.length > 1 ? effOne() : null
+                }) || undefined;
+            };
+            return { of: cutsOf, cut, untangled, effect, size: K.size };
         }
         const SVG_DRAWN = 'path, rect, circle, ellipse, polygon, polyline, line';
         // (lines: its lines are read too, so what is only a line, two points and nothing between them, is one, whatever fill the
@@ -29663,7 +30437,8 @@
                             : mark.getCTM().multiply(mark.getScreenCTM().inverse()).multiply(el.getScreenCTM());
                         return m ? [m.a, m.b, m.c, m.d, m.e, m.f] : [1, 0, 0, 1, 0, 0];
                     };
-                const shapes = [];
+                const shapes = [],
+                    effs = new Map(); // EFFECTS: a filter's element, and what it does to what is drawn in it
                 // what an element is painted with: its fill (true for one that is no colour), its line's colour, and its line
                 const paintsOf = (el, M) => {
                     const cs = getComputedStyle(el);
@@ -29866,8 +30641,20 @@
                         { fill, stroke, line, painted, lined } = paintsOf(el, M);
                     if (!painted && !lined)
                         continue;
-                    const cuts = cutter.of(el),
-                        put = sh => shapes.push(...cutter.cut(sh, cuts, lined)),
+                    let E = null; // EFFECTS: the nearest filter it is under
+                    for (let q = el; q && q !== host && !E; q = q.parentNode)
+                        if (!effs.has(q)) {
+                            const does = svgEffOf(svg, q, placeOf(q));
+                            effs.set(q, E = does && { does, over: cutter.of(q), veil: veilOf(q), shapes: [] });
+                        } else
+                            E = effs.get(q);
+                    const cuts = E ? cutter.of(el).slice(0, cutter.of(el).length - E.over.length) : cutter.of(el), // (what hides part of a blur does so after it is blurred)
+                        put = sh => {
+                            const made = cutter.cut(sh, cuts, lined, !!E);
+                            shapes.push(...made);
+                            if (E)
+                                E.shapes.push(...made);
+                        },
                         { rings, opens } = outlinesOf(el, M, painted, lines && stroke);
                     // a filled element's rings nested by containment: inside an even number of
                     // the others an outline, inside an odd number a hole of the one round it
@@ -29937,6 +30724,15 @@
                             fill: null
                         }));
                 }
+                for (const E of effs.values()) // EFFECTS, once all that each is on is known
+                    if (E && E.shapes.length) {
+                        const eff = cutter.effect(E);
+                        for (const sh of E.shapes)
+                            if (eff !== null)
+                                sh.eff = eff;
+                            else
+                                shapes.splice(shapes.indexOf(sh), 1);
+                    }
                 return {
                     shapes
                 };
@@ -29981,12 +30777,17 @@
                 y1 = -Infinity;
             for (const sh of ex.shapes) {
                 const D = exactDense(sh.ring.x, sh.ring.y, null, sh.open, sh.ring.smooth, sh.ring.ctrl);
-                for (let k = 0; k < D.x.length; k++) {
-                    x0 = Math.min(x0, D.x[k]);
-                    x1 = Math.max(x1, D.x[k]);
-                    y0 = Math.min(y0, D.y[k]);
-                    y1 = Math.max(y1, D.y[k]);
-                }
+                let b = [Infinity, Infinity, -Infinity, -Infinity];
+                for (let k = 0; k < D.x.length; k++)
+                    b = [Math.min(b[0], D.x[k]), Math.min(b[1], D.y[k]), Math.max(b[2], D.x[k]), Math.max(b[3], D.y[k])];
+                if (sh.eff && sh.eff.clip) // (what shows of it)
+                    b = effBox({ blur: 0, cast: [], clip: sh.eff.clip }, b);
+                if (!(b[2] >= b[0] && b[3] >= b[1]))
+                    continue;
+                x0 = Math.min(x0, b[0]);
+                x1 = Math.max(x1, b[2]);
+                y0 = Math.min(y0, b[1]);
+                y1 = Math.max(y1, b[3]);
             }
             const cx = (x0 + x1) / 2,
                 cy = (y0 + y1) / 2;
@@ -30004,6 +30805,7 @@
                     source: 'svg',
                     dirty: false,
                     fill: fillCopy(sh.fill, Mw),
+                    eff: effCopy(sh.eff, Mw), // EFFECTS
                     stroke: sh.stroke,
                     fileTag,
                     gname: (typeof cleanGroupName === 'function' ? cleanGroupName(sh.name) : sh.name) || null
@@ -30294,6 +31096,7 @@
                     }
                     lineStyleScale(sp, s);
                     sp.fill = fillCopy(sp.fill, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
+                    sp.eff = effCopy(sp.eff, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     for (let i = 0; i < sp.refX.length; i++) {
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
                         sp.refY[i] = (sp.refY[i] - bcy) * s + ccy;
@@ -30682,6 +31485,7 @@
             lineStyleScale(sp, Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]))); // A LINE AS ITS FILE DRAWS IT
             if (sp.fill && sp.fill.grad) // GRADIENTS go where the shape does
                 sp.fill = fillCopy(sp.fill, t);
+            sp.eff = effCopy(sp.eff, t); // and so do EFFECTS
             lz._x = lz._y = lz._box = lz._h = null;
             lz.sol = lz.solKey = null;
             lz.ver++;
@@ -30982,6 +31786,7 @@
                     dirty: sp.dirty,
                     wav: sp.wav || null,
                     fill: fillCopy(sp.fill),
+                    eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -31033,6 +31838,7 @@
                 dirty: sp.dirty,
                 wav: sp.wav || null,
                 fill: fillCopy(sp.fill),
+                eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -41247,7 +42053,61 @@
         // ── drawAll, pass 1 of 2 extracted: THE CONTOURS ───────────────────────────
         // Every shape's outline and fill, with the geometry caching and the interaction
         // level-of-detail that go with them. Lifted verbatim — see the note at the call site.
-        function drawShapeContours(CHROME, ctx, h, w) {
+        // EFFECTS ON THE PAGE: the shapes from `from` up to `to`, painted as one by `ink` and put down with the first one's effects.
+        // world: the map from the page's units to the canvas's pixels; px: how many of the screen's one of them is
+        function effOnPage(ctx, from, to, world, px, ink) {
+            const run = state.subpaths.slice(from, to),
+                fades = run.map(sp => sp._fade != null ? sp._fade : 1),
+                fade = Math.max(...fades);
+            if (!(fade > 0))
+                return;
+            const box = effInk(run, sp => lineWidthSeen(sp, px) / px),
+                was = ctx.globalAlpha;
+            ctx.globalAlpha = fade;
+            effPour(ctx, run[0].eff, world, box, run.every((sp, i) => fades[i] === fade && effSolid(sp)),
+                (c, T, x, y, z) => ink(c, x, y, z, fade));
+            ctx.globalAlpha = was;
+        }
+        // the box these shapes and their lines cover on the page, `width` giving a line's there; null when it may be anywhere
+        function effInk(sps, width) {
+            let box = [Infinity, Infinity, -Infinity, -Infinity];
+            for (const sp of sps) {
+                const half = width(sp) * (sp.lineStyle && sp.lineStyle.join === 'miter' ? 1.5 : 0.75);
+                let b = null;
+                if (sp._lazy)
+                    b = sp._lazy.box;
+                else if (sp.leafX && !(_frameMotion && effectiveMotion(sp)) && !sp.leafMotion) {
+                    b = [Infinity, Infinity, -Infinity, -Infinity];
+                    for (let i = 0; i < sp.leafX.length; i++)
+                        b = [Math.min(b[0], sp.leafX[i]), Math.min(b[1], sp.leafY[i]), Math.max(b[2], sp.leafX[i]), Math.max(b[3], sp.leafY[i])];
+                    const by = 0.1 * Math.max(b[2] - b[0], b[3] - b[1]); // (its outline runs a little past its leaves)
+                    b = [b[0] - by, b[1] - by, b[2] + by, b[3] + by];
+                }
+                if (!b) // one that is moving
+                    return null;
+                box = [Math.min(box[0], b[0] - half), Math.min(box[1], b[1] - half), Math.max(box[2], b[2] + half), Math.max(box[3], b[3] + half)];
+            }
+            return box;
+        }
+        // IN A FILE: a list of parts, put[i] what shape sps[i] is written as, those with effects gathered into groups that have
+        // them. width: a shape's line there, in the page's units
+        function effGroups(sps, put, defs, width, pad = '  ') {
+            const out = [];
+            for (let i = 0; i < sps.length;) {
+                const n = effRun(sps, i, q => q && q.eff),
+                    run = sps.slice(i, i + (n || 1)),
+                    text = put.slice(i, i + (n || 1)).filter(Boolean);
+                i += n || 1;
+                if (!text.length)
+                    continue;
+                const box = n && effInk(run, width);
+                out.push(...(box ? [`${pad}<g${defs.eff(run[0].eff, box, run.every(effSolid))}>`, ...text, pad + '</g>'] : text));
+            }
+            return out;
+        }
+        // `layer`, EFFECTS: only the shapes from `from` up to `to`, onto a canvas whose corner stands at x, y of this one's, in its
+        // pixels, each of them z of that canvas's, `fade` the fade they are given afterwards as one.
+        function drawShapeContours(CHROME, ctx, h, w, layer) {
             ctx.lineWidth = state.lineWidth;
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
@@ -41288,33 +42148,48 @@
             // pixel-true. The transform is switched lazily and only when it actually
             // changes — screen-space work (LOD rects, overlays, everything after the
             // loop) switches back through _setScreenTF.
-            const _S = _renderScale || devicePixelRatio;
+            const _S = (_renderScale || devicePixelRatio) * (layer ? layer.z : 1);
             const _worldA = drawScale * _invHR; // CSS px per world unit
+            const _ox = layer ? layer.x * layer.z : 0,
+                _oy = layer ? layer.y * layer.z : 0;
+            const _world = [_S * _worldA, 0, 0, -_S * _worldA, _S * (_cx - _vpx * drawScale) - _ox, _S * (_cy + _vpy * drawScale) - _oy];
+            if (layer)
+                ctx.setTransform(_S, 0, 0, _S, -_ox, -_oy);
+            // EFFECTS: not under the views that take a shape apart to show how it is made
+            const _effs = !layer && !state.interiorFill && !state.leafColorBlend && !state.ringHighlight && ![1, 4, 5].includes(state.cauchyView);
+            let _effTo = 0; // up to here what the shapes with effects have is painted, and only what is the editor's own is not
             let _tfWorld = false;
             const _setWorldTF = () => {
                 if (_tfWorld)
                     return;
-                ctx.setTransform(_S * _worldA, 0, 0, -_S * _worldA,
-                _S * (_cx - _vpx * drawScale), _S * (_cy + _vpy * drawScale));
+                ctx.setTransform(..._world);
                 _tfWorld = true;
             };
             const _setScreenTF = () => {
                 if (!_tfWorld)
                     return;
-                ctx.setTransform(_S, 0, 0, _S, 0, 0);
+                ctx.setTransform(_S, 0, 0, _S, -_ox, -_oy);
                 _tfWorld = false;
             };
-            for (let spi = 0; spi < state.subpaths.length; spi++) {
+            for (let spi = layer ? layer.from : 0; spi < (layer ? layer.to : state.subpaths.length); spi++) {
                 const sp = state.subpaths[spi];
+                if (_effs && sp.eff && spi >= _effTo) { // EFFECTS: it, and those drawn as one with it
+                    _effTo = spi + effRun(state.subpaths, spi, q => q && q.eff);
+                    _setScreenTF();
+                    effOnPage(ctx, spi, _effTo, _world, _worldA, (c, x, y, z, fade) => drawShapeContours(false, c, h, w, { from: spi, to: _effTo, x, y, z, fade }));
+                }
+                const _inked = _effs && !!sp.eff, // its fill and its line are there
+                    _pen = _inked ? lineGuide(sp) : !layer || !lineGuide(sp); // (the editor's own outline is drawn over them, plain)
                 // A MORPH THAT PLAYS ONCE may be faded or out of sight (its clip's show): a factor on
                 // everything the shape draws, never saved, so the shape's own colours are untouched
-                const _fd = sp._fade != null ? sp._fade : 1;
+                const _fd = (sp._fade != null ? sp._fade : 1) / (layer ? layer.fade : 1);
                 if (_fd <= 0)
                     continue;
                 // DRAWING A LINE ON: part drawn, its own way (whole, it is drawn as any shape)
                 if (sp._draw != null && sp._draw < 1 && sp._drawRun && morphRuns.includes(sp._drawRun)) {
                     _setScreenTF();
-                    drawShapeDrawingOn(sp, sp._drawRun, sp._draw, _fd, w, h);
+                    if (!_inked)
+                        drawShapeDrawingOn(sp, sp._drawRun, sp._draw, _fd, w, h, ctx);
                     continue;
                 }
                 ctx.globalAlpha = _fd;
@@ -41336,7 +42211,7 @@
                     const byy = _cy - (bx[1] * _invHR - _vpy) * drawScale;
                     const spLW = lineWidthSeen(sp, _worldA);
                     const marg = Math.max(state.lineWidth, 2 * spLW) + 8; // (a sharp corner reaches past half the width)
-                    if (bxx < -marg || ax > w + marg || byy < -marg || ay > h + marg)
+                    if (!layer && (bxx < -marg || ax > w + marg || byy < -marg || ay > h + marg))
                         continue;
                     const _wpx = bxx - ax,
                         _hpx = byy - ay;
@@ -41376,7 +42251,7 @@
                     const _lm = lz.m;
                     if (_lm)
                         ctx.transform(_lm[0], _lm[1], _lm[2], _lm[3], _lm[4], _lm[5]);
-                    if (state.showFills && sp.fill && sp.fill.color && !lz.open) {
+                    if (!_inked && state.showFills && sp.fill && sp.fill.color && !lz.open) {
                         const _a0 = ctx.globalAlpha;
                         ctx.globalAlpha = _fd * (sp.fill.opacity != null ? sp.fill.opacity : 1);
                         if (sp.fill.grad) // GRADIENTS: it lies on the page, and the canvas is in the shape's own units
@@ -41401,7 +42276,7 @@
                     // SVG painted one, or the line controls set one) or has no fill to be seen by.
                     // Converting the shape (clicking it, a leaf tool) gives it the outline back.
                     const ownLine = !!sp.stroke || sp.lineWidth != null || lz.exact || !(state.showFills && sp.fill && sp.fill.color);
-                    if (spLW > 0 && ownLine) {
+                    if (spLW > 0 && ownLine && _pen) {
                         ctx.strokeStyle = sp.stroke || 'rgba(212,160,82,1)';
                         ctx.lineWidth = spLW / _worldA;
                         const spSO = (sp.strokeOpacity != null) ? sp.strokeOpacity : 1;
@@ -41441,7 +42316,7 @@
                     if (_lm) {
                         // The canvas is under world·m, which neither flag describes: put it back
                         // to screen, the state _tfWorld = false promises.
-                        ctx.setTransform(_S, 0, 0, _S, 0, 0);
+                        ctx.setTransform(_S, 0, 0, _S, -_ox, -_oy);
                         _tfWorld = false;
                     }
                     continue;
@@ -41726,7 +42601,7 @@
                         sp._p2dFocus = _p2dFocus;
                     }
                     _setWorldTF();
-                    if (state.showFills && sp.fill && sp.fill.color) {
+                    if (!_inked && state.showFills && sp.fill && sp.fill.color) {
                         const runPath = (sp.textRun != null) ? textRunFillPath(sp, w, h, _fillRuns) : null;
                         if (runPath !== 'skip') {
                             const _a0 = ctx.globalAlpha;
@@ -41747,7 +42622,7 @@
                         ctx.stroke(p2);
                         ctx.strokeStyle = sp.stroke || 'rgba(212,160,82,1)';
                     }
-                    if (spLW > 0) {
+                    if (spLW > 0 && _pen) {
                         ctx.lineWidth = spLW / _worldA;
                         linePen(ctx, sp, spLW / _worldA);
                         const spSO = (sp.strokeOpacity != null) ? sp.strokeOpacity : 1;
@@ -41761,7 +42636,7 @@
                         }
                         linePenOff(ctx, sp);
                     }
-                    if (state.editMode)
+                    if (state.editMode && !layer)
                         deferredCircles.push({
                             sp,
                             disp
@@ -41791,7 +42666,7 @@
                 // Optional per-signal fill (cosmetic metadata; each signal is closed).
                 // Kept during preview so colored shapes stay filled as they move (the fill
                 // path is the pose contour we just built).
-                if (state.showFills && sp.fill && sp.fill.color) {
+                if (!_inked && state.showFills && sp.fill && sp.fill.color) {
                     // A word's glyph contours are separate signals, so an even-odd fill per shape
                     // paints the counter of an "a" solid instead of leaving a hole. Fill the whole
                     // run as ONE path the first time we reach it, and skip the rest.
@@ -41889,7 +42764,7 @@
                 // dragging the slider to zero drew a 1px line instead of nothing. Zero has to
                 // mean "no outline" explicitly. The selection halo above still draws, so a
                 // fill-only shape is still visibly selectable.
-                if (spLW > 0) {
+                if (spLW > 0 && _pen) {
                     ctx.lineWidth = spLW;
                     linePen(ctx, sp, spLW);
                     // …and the outline's own alpha, which is a separate number from the fill's.
@@ -41959,7 +42834,7 @@
                 // Circles are an EDIT-MODE affordance and must sit ON TOP of every shape
                 // body, so their drawing is DEFERRED to a second pass after the whole loop
                 // (drawing them here would let a later shape's body paint over them).
-                if (state.editMode)
+                if (state.editMode && !layer)
                     deferredCircles.push({
                         sp,
                         disp
@@ -48905,7 +49780,7 @@
               MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm, morphClipIO, MORPH_CLIP_PRESETS,
               morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor, morphDrawFill, morphCameraOk,
               morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk, morphBeatSpans, morphStopBefore,
-              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
+              morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphKeyMoved, morphOnes, morphEffsOf, morphEffAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
               morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
               MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig, morphSpringXform, morphLookTurn,
               morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop, morphSetParent, morphSetPath,
@@ -50116,12 +50991,15 @@
                 }
                 const C = run.cols ? morphColOf(morphColourAt(run, t)) : null, // the colour where you stand, as the new key's
                     G = run.grads ? morphFillAt(run, t, key) : null, // the gradient
+                    E = run.effs ? morphEffAt(run, t, key) : null, // the effects
                     Q = run.pens ? morphPenAt(run, t) : null; // and the line
                 run.keys.splice(at, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(at, 0, C);
                 if (run.grads)
                     run.grads.splice(at, 0, G.grad ? G : null);
+                if (run.effs) // EFFECTS THAT MORPH
+                    run.effs.splice(at, 0, E);
                 if (run.pens)
                     run.pens.splice(at, 0, Q);
                 run.spec = null;
@@ -50173,6 +51051,8 @@
                     run.cols.splice(best, 1);
                 if (run.grads)
                     run.grads.splice(best, 1);
+                if (run.effs) // EFFECTS THAT MORPH
+                    run.effs.splice(best, 1);
                 if (run.pens)
                     run.pens.splice(best, 1);
                 run.spec = null;
@@ -55592,15 +56472,18 @@
                     head += '    <desc>' + xmlEsc(nt) + '</desc>\n';
                 return '  <g>\n' + head + '  ' + body.trim() + '\n  </g>';
             };
-            for (const sp of state.subpaths) {
+            const said = []; // what each shape is written as
+            state.subpaths.forEach(sp => {
+                const paths = [];
+                said.push(paths);
                 if (!sp._lazy && (!sp.leafX || sp.leafX.length < 2))
-                    continue;
+                    return;
                 let d = contourD(sp);
                 if (!d)
-                    continue;
+                    return;
                 if (sp.textRun != null && !state.leafColorBlend) {
                     if (runDone.has(sp.textRun))
-                        continue;
+                        return;
                     const mem = runMembers(sp.textRun);
                     if (mem.length > 1) {
                         runDone.add(sp.textRun);
@@ -55685,7 +56568,8 @@
                             paths.push(`  <path d="M${t.map(q => q[0].toFixed(2) + ' ' + q[1].toFixed(2)).join(' L')} Z" fill="${sp.stroke || '#d4a052'}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
                     }
                 }
-            }
+            });
+            paths.push(...effGroups(state.subpaths, said.map(q => q.join('\n')), defs, sp => lineFileW(sp, scale) / scale)); // EFFECTS
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB} ${VB}" width="${VB}" height="${VB}">\n${defs.text('  ')}${paths.join('\n')}\n</svg>\n`;
             downloadTextFile(svg, safeFileName(state.svgName, 'svg'));
         }
@@ -56017,8 +56901,16 @@
                 for (const ring of runFrames)
                     if (ring)
                         grow(ring);
-            for (const ring of staticRings)
-                grow(ring);
+            staticRings.forEach((ring, i) => {
+                const e = statics[i].eff; // EFFECTS: as far as they reach, and no further than what shows
+                if (!e)
+                    return grow(ring);
+                const X = ring.map(p => p.x),
+                    Y = ring.map(p => p.y),
+                    b = effBox(e, [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]);
+                if (b[2] >= b[0] && b[3] >= b[1])
+                    grow([{ x: b[0], y: b[1] }, { x: b[2], y: b[3] }]);
+            });
             if (!isFinite(minx)) {
                 flashStatus('morph export: nothing to draw');
                 return null;
@@ -56071,9 +56963,9 @@
                     const title = sp.gname ? `<title>${xmlEsc(sp.gname)}</title>` : '';
                     const rule = sp._lazy && sp._lazy.holes ? ' fill-rule="evenodd"' : '';
                     return `    <path d="${d}" ${sp._lazy && sp._lazy.open ? styleOf(sp, true).replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"') : styleOf(sp)}${rule}>${title}</path>`;
-                }).filter(Boolean);
-                if (bits.length)
-                    body.push('  <g id="scene">\n' + bits.join('\n') + '\n  </g>');
+                });
+                if (bits.some(Boolean))
+                    body.push('  <g id="scene">\n' + effGroups(statics, bits, defs, sp => lineFileW(sp, scale) / scale, '    ').join('\n') + '\n  </g>');
             }
             // TRAILS IN THE FILE (25 Oct 2026). Every trail is the motion itself, earlier, so in the file it
             // is the same animation begun earlier: a negative `begin` of dur less the delay starts it
@@ -56379,6 +57271,24 @@
             });
             if (trails.length)
                 body.push('  <g id="trails">\n' + trails.join('\n') + '\n  </g>');
+            // the group that gives these runs the first one's effects, going as it goes; its clip is the nearest key's
+            const effWrap = (run, ri, runs, text) => {
+                const time = `dur="${dur.toFixed(2)}s" repeatCount="indefinite"`,
+                    ts = tsR(ri),
+                    E = ts.map(t => effCopy(morphEffAt(run, t), toFile)),
+                    solid = runs.every(q => effSolid(q.sp) && (!q.cols || q.cols.every(c => c.a >= 1)) && !q.clip && !(q.pens || []).some(P => P.a < 1)),
+                    blurs = E.some(e => e.blur > 0),
+                    parts = E.map(e => effParts(e, solid, blurs)),
+                    far = Math.max(...E.map(effRoom)),
+                    inner = effMarkup(parts, (attr, v) => `<animate attributeName="${attr}" calcMode="linear" ${time} values="${v}"/>`),
+                    F = inner ? effFilter([-far, -far, VW + far, VH + far], inner) : null,
+                    clips = E.map(e => e.clip ? effClipSvg(e.clip).replace(/^.*d="|".*$/g, '') : `M${-VB} ${-VB}H${2 * VB}V${2 * VB}H${-VB}Z`),
+                    C = E.some(e => e.clip) ? `<clipPath id=""><path clip-rule="evenodd" d="${clips[0]}">` + (clips.some(d => d !== clips[0]) ? `<animate attributeName="d" calcMode="discrete" ${time} values="${clips.join(';')}"/>` : '') + '</path></clipPath>' : null,
+                    ids = [F, C].map(q => q && gradId(q)),
+                    named = [F, C].map((q, i) => q ? q.replace(' id=""', ` id="${ids[i]}"`) : '').join('');
+                return [`  <defs>${named}</defs>`, `  <g${F ? ` filter="url(#${ids[0]})"` : ''}${C ? ` clip-path="url(#${ids[1]})"` : ''}>`, ...text, '  </g>'];
+            };
+            const said = [];
             morphRuns.forEach((run, ri) => {
                 if (!seq[ri].length || !seq[ri][0])
                     return;
@@ -56388,10 +57298,15 @@
                 // exactly what an even t schedule wants, and leaving it out keeps the file smaller
                 // and removes a second list that could disagree with the first. COLOUR THAT MORPHS:
                 // the fill is a second animation on the same schedule.
-                const m = shapeMarkup(run, ri, '', penStyle(run), title);
-                if (m)
-                    body.push('  ' + m);
+                said[ri] = shapeMarkup(run, ri, '', penStyle(run), title);
             });
+            for (let i = 0; i < morphRuns.length;) { // EFFECTS THAT MORPH: those drawn as one at the start are one here
+                const n = effRun(morphRuns, i, run => run.effs && morphEffAt(run, 0)),
+                    text = said.slice(i, i + (n || 1)).filter(Boolean).map(m => '  ' + m);
+                if (text.length)
+                    body.push(...(n ? effWrap(morphRuns[i], i, morphRuns.slice(i, i + n), text) : text));
+                i += n || 1;
+            }
             if (!body.length) {
                 flashStatus('morph export: nothing to write');
                 return null;
@@ -56465,32 +57380,28 @@
                 if (indexSet && !indexSet.has(i))
                     continue;
                 const sp = state.subpaths[i];
+                let b = null;
                 // An unconverted shape answers with its outline's box (CONVERT ON TOUCH); asking
                 // for its leaves would convert it, and this runs over every shape.
-                if (sp && sp._lazy) {
-                    const b = sp._lazy.box;
-                    if (b[0] < minx)
-                        minx = b[0];
-                    if (b[1] < miny)
-                        miny = b[1];
-                    if (b[2] > maxx)
-                        maxx = b[2];
-                    if (b[3] > maxy)
-                        maxy = b[3];
-                    continue;
+                if (sp && sp._lazy)
+                    b = sp._lazy.box;
+                else if (sp && sp.leafX) {
+                    b = [Infinity, Infinity, -Infinity, -Infinity];
+                    for (let k = 0; k < sp.leafX.length; k++) {
+                        b[0] = Math.min(b[0], sp.leafX[k]);
+                        b[1] = Math.min(b[1], sp.leafY[k]);
+                        b[2] = Math.max(b[2], sp.leafX[k]);
+                        b[3] = Math.max(b[3], sp.leafY[k]);
+                    }
                 }
-                if (!sp || !sp.leafX)
+                if (b && sp.eff) // EFFECTS: a glow reaches past its shape, and what is clipped does not
+                    b = effBox(sp.eff, b);
+                if (!b || !(b[2] >= b[0] && b[3] >= b[1]))
                     continue;
-                for (let k = 0; k < sp.leafX.length; k++) {
-                    if (sp.leafX[k] < minx)
-                        minx = sp.leafX[k];
-                    if (sp.leafX[k] > maxx)
-                        maxx = sp.leafX[k];
-                    if (sp.leafY[k] < miny)
-                        miny = sp.leafY[k];
-                    if (sp.leafY[k] > maxy)
-                        maxy = sp.leafY[k];
-                }
+                minx = Math.min(minx, b[0]);
+                miny = Math.min(miny, b[1]);
+                maxx = Math.max(maxx, b[2]);
+                maxy = Math.max(maxy, b[3]);
             }
             return isFinite(minx) ? {
                 minx,
@@ -56783,6 +57694,25 @@
             // reader drops the structure when the leaves no longer give them.
             if (subpath._exactOut && !bare)
                 lines.push(`#meta leafsum:${leafSumText(rowX, rowY)}`);
+            // EFFECTS (TVF §2.13): what is drawn as one with the shape before it says so, and a clip said just before is `same`
+            const F = subpath.eff,
+                was = meta && meta.before && meta.before.eff;
+            if (F && F.one && was && was.one === F.one)
+                lines.push(`#meta effects:joined`);
+            else if (F) {
+                const does = effText(F),
+                    C = F.clip ? effClipText(F.clip) : null,
+                    W = was && was.clip ? effClipText(was.clip) : null;
+                if (does)
+                    lines.push(`#meta effects:${does}`);
+                if (C && W && C.within === W.within && C.curves === W.curves)
+                    lines.push(`#meta within:same`);
+                else if (C) {
+                    lines.push(`#meta within:${C.within}`);
+                    if (C.curves)
+                        lines.push(`#meta withincurves:${C.curves}`);
+                }
+            }
             if (bare)
                 return lines.join('\n') + '\n';
 
@@ -56970,6 +57900,7 @@
             for (let i = 0; i < S; i++) {
                 blocks.push(encodeSubpathAsTVF(tvfSubject(state.subpaths[i]), {
                     svgName: i ? null : state.svgName,
+                    before: state.subpaths[i - 1],
                     sculpted: !!state.subpaths[i].dirty,
                 }));
             }
@@ -57013,6 +57944,7 @@
                 return null;
             const blocks = live.map((i, n) => encodeSubpathAsTVF(tvfSubject(state.subpaths[i]), {
                 svgName: n ? null : state.svgName,
+                before: state.subpaths[live[n - 1]],
                 sculpted: !!state.subpaths[i].dirty,
             }));
             return {
@@ -62421,13 +63353,14 @@
         }
         // how a file's curves are painted beyond their two colours, for each curve parseTvfText returns, read here and not
         // there for the reason above: its gradient (GRADIENTS; `#meta gradient`, TVF §2.12) and its line (A LINE AS ITS FILE
-        // DRAWS IT; `#meta width` and the rest, TVF §2.9), each null where the file says nothing of it
+        // DRAWS IT; `#meta width` and the rest, TVF §2.9) and its effects (EFFECTS; `#meta effects`), each null where the file says
+        // nothing of it
         function tvfPaintInfo(text) {
             const out = [];
             let got = null;
             for (const line of text.split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
-                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|dash|dashoffset|arrows|cap|join)\s*:(.*)$/.exec(line);
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|dash|dashoffset|arrows|cap|join|effects|within|withincurves)\s*:(.*)$/.exec(line);
                 if (h) {
                     got = {};
                     for (let r = 0; r < +h[2]; r++)
@@ -62435,6 +63368,15 @@
                 } else if (g && got)
                     got[g[1]] = g[2].trim();
             }
+            let eff = null; // the shape before's, and the clip last said
+            const effOf = q => {
+                if (q.effects === 'joined') {
+                    if (eff && !eff.one)
+                        eff.one = effOne(); // (its own is this one too)
+                    return eff;
+                }
+                return eff = q.effects || q.within ? effFrom(q.effects, q.within === 'same' ? eff && eff.clip : q.within ? effClipFrom(q.within, q.withincurves) : null) : null;
+            };
             return out.map(q => {
                 const px = /px$/.test(q.width || '') ? parseFloat(q.width) : null, // the screen's; without px it is in the shape's units
                     [join, miter] = (q.join || '').split(' '),
@@ -62453,7 +63395,8 @@
                     };
                 return {
                     grad: q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null,
-                    line: px != null && L.width != null || L.opacity != null || L.style ? L : null
+                    line: px != null && L.width != null || L.opacity != null || L.style ? L : null,
+                    eff: effOf(q)
                 };
             });
         }
@@ -62505,6 +63448,7 @@
                 sy = ky != null ? ky : sx;
             return { B0, B1, sx, sy, m: [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy] };
         }
+        const tvfEffPlaced = (sp, X, Y) => sp._eff ? effCopy(sp._eff, tvfPlaced(sp._readX, sp._readY, X, Y).m) : undefined; // EFFECTS
         const tvfFillPlaced = (sp, X, Y) => fillCopy(sp.fill, sp.fill && sp.fill.grad && sp._readX ? tvfPlaced(sp._readX, sp._readY, X, Y).m : null);
         // Make a shape just read from a .tvf exact again, from its corners.
         function tvfMakeExact(sp, info, readX, readY) {
@@ -62557,14 +63501,15 @@
                 }
                 console.log('[TVF LOAD]', file.name, '-> blocks:', parsed.blockCount, 'subpaths:', parsed.subpaths.length);
                 const exInfo = tvfExactInfo(text), // EXACT SHAPES IN A .tvf
-                    paint = tvfPaintInfo(text); // its gradient and its line
+                    paint = tvfPaintInfo(text); // its gradient, its line and its effects
                 editedElsewhere += tvfExactInfo.edited || 0; // the leaves' check (TVF §2.9)
                 for (const [k, sp] of parsed.subpaths.entries()) {
-                    const { grad, line } = paint[k] || {},
-                        more = exInfo[k] || grad || line;
+                    const { grad, line, eff } = paint[k] || {},
+                        more = exInfo[k] || grad || line || eff;
                     subpaths.push({
                         _ex: exInfo[k] || null,
                         _line: line,
+                        _eff: eff,
                         _readX: more ? Float64Array.from(sp.leafX) : null,
                         _readY: more ? Float64Array.from(sp.leafY) : null,
                         refX: sp.leafX.slice(),
@@ -62617,6 +63562,7 @@
                         fromTvf: true,
                         dirty: false,
                         fill: tvfFillPlaced(sp, X, Y),
+                        eff: tvfEffPlaced(sp, X, Y),
                         stroke: sp.stroke || null,
                         gname: sp.gname || null,
                         note: sp.note || null,
@@ -62692,6 +63638,7 @@
                 fromTvf: true,
                 dirty: false,
                 fill: tvfFillPlaced(sp, sp.leafX, sp.leafY),
+                eff: tvfEffPlaced(sp, sp.leafX, sp.leafY),
                 stroke: sp.stroke || null,
                 gname: sp.gname || null,
                 note: sp.note || null,
@@ -65052,6 +65999,7 @@
                 stroke: sp.stroke || null,
                 so: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lst: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
+                eff: effOut(sp.eff), // EFFECTS
                 lw: sp.lineWidth != null ? sp.lineWidth : null,
                 sm: sp.smoothing != null ? sp.smoothing : null,
                 tr: sp.textRun != null ? sp.textRun : null,
@@ -65170,6 +66118,7 @@
                 stroke: sp.stroke || null,
                 strokeOpacity: sp.so != null ? sp.so : null,
                 lineStyle: sp.lst || null,
+                eff: effIn(sp.eff), // EFFECTS
                 lineWidth: sp.lw != null ? sp.lw : null,
                 smoothing: typeof sp.sm === 'number' ? sp.sm : null,
                 textRun: sp.tr != null ? sp.tr : null,
@@ -65578,7 +66527,7 @@
                     items.push({ morph: runOf.get(sp) });
                     continue;
                 }
-                const it = Object.assign({ fill: fillOf(sp.fill) }, strokeOf(sp, !!(sp._lazy && sp._lazy.open))),
+                const it = Object.assign({ fill: fillOf(sp.fill), eff: effOut(sp.eff) }, strokeOf(sp, !!(sp._lazy && sp._lazy.open))),
                     lz = sp._lazy;
                 if (lz) { // a held shape as it is drawn, never turned into leaves to be written
                     it.open = !!lz.open;
@@ -65652,6 +66601,7 @@
                 trail: r.trail ? { kind: r.trail.kind || '', len: r.trail.len != null ? +r.trail.len : 0.5 } : null,
                 cols: r.cols ? r.cols.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7) })) : null,
                 grads: r.grads ? r.grads.map(F => F ? gradText(F) : null) : undefined, // GRADIENTS THAT MORPH
+                effs: r.effs ? r.effs.map(e => effOut(e) || null) : undefined, // EFFECTS THAT MORPH
                 pens: r.pens ? r.pens.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined })) : undefined, // LINES THAT BLEND
                 path: P ? {
                     x: _f32b64(P.src.x),
@@ -65688,6 +66638,7 @@
                 const F = g ? gradFrom(g) : null;
                 return F && F.grad ? F : null;
             }) : null;
+            run.effs = Array.isArray(o.effs) && o.effs.length === run.keys.length && o.effs.some(Boolean) ? o.effs.map(effIn) : null; // EFFECTS THAT MORPH
             run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0), d: Array.isArray(c.d) ? c.d.map(v => Math.max(0, +v || 0)) : null, o: +c.o || 0 })) : null; // LINES THAT BLEND
             if (run.pens && !run.pens.every(p => p.d && p.d.length && p.d.length % 2 === 0 && p.d.length === run.pens[0].d.length))
                 run.pens.forEach(p => { p.d = null; });

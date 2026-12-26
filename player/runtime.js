@@ -112,7 +112,7 @@ function loadScene(d) {
                 S.items.push({ run: S.runs[it.morph] });
             continue;
         }
-        const st = { fill: fillIn(it.fill), stroke: it.stroke || null, width: num(it.width, 0), strokeOpacity: num(it.strokeOpacity, 1), open: !!it.open, page: it.widthUnit === 'page' };
+        const st = { fill: fillIn(it.fill), stroke: it.stroke || null, width: num(it.width, 0), strokeOpacity: num(it.strokeOpacity, 1), open: !!it.open, page: it.widthUnit === 'page', eff: effIn(it.eff) };
         Object.assign(st, penOf(it));
         if (it.exact) {
             const ring = q => ({ x: arrOf(q.x), y: arrOf(q.y), r: q.r ? arrOf(q.r) : null, smooth: q.smooth || null, ctrl: q.ctrl ? q.ctrl.map(e => Array.isArray(e) && e.length === 4 ? e.map(Number) : null) : null });
@@ -267,12 +267,22 @@ function frameOf(S) {
         if (it.still) {
             const e = it.still.exact,
                 D = e && it.still.page ? exactDense(e.x, e.y, e.r, it.still.open, e.smooth, e.ctrl) : e || it.still.leaves; // (a wide line's curve, not its corners alone)
-            take(D.x, D.y);
+            if (it.still.eff) { // EFFECTS: as far as they reach, and no further than what shows
+                const b = effBox(it.still.eff, [Math.min(...D.x), Math.min(...D.y), Math.max(...D.x), Math.max(...D.y)]);
+                if (b[2] >= b[0] && b[3] >= b[1])
+                    take([b[0], b[2]], [b[1], b[3]]);
+            } else
+                take(D.x, D.y);
         }
     for (let q = 0; q < 48; q++)
         posesAt(S, q / 48).forEach((P, i) => {
             const D = S.runs[i].exact && S.runs[i].sp.page && !S.runs[i].xform ? exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, S.runs[i].open, null, hasCtrl(P.c) ? P.c : null) : P;
-            take(D.x, D.y);
+            const E = S.runs[i].effs && morphEffAt(S.runs[i], q / 48, P),
+                b = E && effBox(E, [Math.min(...D.x), Math.min(...D.y), Math.max(...D.x), Math.max(...D.y)]);
+            if (!b)
+                take(D.x, D.y);
+            else if (b[2] >= b[0] && b[3] >= b[1])
+                take([b[0], b[2]], [b[1], b[3]]);
         });
     if (!isFinite(x0))
         return { x0: -1, x1: 1, y0: -1, y1: 1 };
@@ -656,6 +666,13 @@ function drawStill(ctx, V, st) {
 // drawn poses in gold, over what they paint. Nothing in the scene says what is lit: a page asks
 // (ctl.highlight), so a scene file is unchanged and a reader that ignores it loses nothing.
 const LIT_DIM = 0.22, LIT_RING = 'rgba(214, 156, 18, 0.95)';
+// is none of an item see-through at t?
+function solidAt(it, t) {
+    if (it.still)
+        return effSolid(it.still);
+    const run = it.run;
+    return effSolid({ fill: run.cols ? morphFillAt(run, t) : run.sp.fill, strokeOpacity: run.pens ? morphPenAt(run, t).a : run.sp.strokeOpacity });
+}
 function drawScene(ctx, S, t, w, h, lit) {
     const V = viewOf(S, w, h, t),
         L = lit && lit.length ? new Set(lit) : null;
@@ -668,19 +685,46 @@ function drawScene(ctx, S, t, w, h, lit) {
     drawTrails(ctx, S, V, t);
     if (L)
         ctx.restore();
-    const rings = [];
-    for (const it of S.items) {
+    const rings = [],
+        effOf = it => it.still ? it.still.eff : it.run.effs ? morphEffAt(it.run, t, poseOf(it.run, t)) : null;
+    // EFFECTS: what is drawn as one is painted aside and put down with them
+    for (let i = 0; i < S.items.length;) {
+        const n = effRun(S.items, i, effOf),
+            some = S.items.slice(i, i + (n || 1));
+        i += n || 1;
+        if (!n) {
+            drawItem(ctx, some[0]);
+            continue;
+        }
+        const M = ctx.getTransform(),
+            fades = some.map(fadeOf),
+            fade = Math.max(...fades),
+            was = ctx.globalAlpha;
+        if (!(fade > 0))
+            continue;
+        ctx.globalAlpha = was * fade;
+        effPour(ctx, effOf(some[0]), gradAfter([M.a, M.b, M.c, M.d, M.e, M.f], [V.k, 0, 0, -V.k, V.px(0), V.py(0)]), null, some.every((it, j) => fades[j] === fade && solidAt(it, t)), (c, T, x0, y0, z) => {
+            c.setTransform(M.a * z, M.b * z, M.c * z, M.d * z, (M.e - x0) * z, (M.f - y0) * z);
+            for (const it of some)
+                drawItem(c, it, fade);
+        });
+        ctx.globalAlpha = was;
+    }
+    function fadeOf(it) {
+        const sf = it.still ? null : morphShowFactor(it.run, t); // undefined: always seen
+        return (sf == null ? 1 : sf) * (L && !it.still && !L.has(S.runs.indexOf(it.run)) ? LIT_DIM : 1);
+    }
+    function drawItem(ctx, it, over) { // over: the fade it is given afterwards
         ctx.beginPath();
         if (it.still) { // a still is left as it is: it is mostly the ground the rest stands on
             drawStill(ctx, V, it.still);
-            continue;
+            return;
         }
         const run = it.run,
             on = L && L.has(S.runs.indexOf(run)),
-            sf = morphShowFactor(run, t), // undefined: always seen
-            fade = (sf == null ? 1 : sf) * (L && !on ? LIT_DIM : 1);
+            fade = fadeOf(it) / (over || 1);
         if (!(fade > 0))
-            continue;
+            return;
         const P = poseOf(run, t),
             fill = fillOf(run, t, P),
             f = morphDrawFactor(run, t);
@@ -688,7 +732,7 @@ function drawScene(ctx, S, t, w, h, lit) {
             rings.push([run, P]);
         if (f != null && f < 1) { // DRAWING A LINE ON
             drawOn(ctx, V, run, P, f, fade, fill);
-            continue;
+            return;
         }
         if (run.exact)
             traceHoled(ctx, V, run, P);
