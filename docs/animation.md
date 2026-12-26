@@ -34,7 +34,7 @@ lines) and the live morph's settings, written into `draw.html#scene=<payload>` (
 base64url of the JSON deflated, or 'r' plain; `{v:1, name, svg, exact, morphs: [[shape indices]…], path, turn,
 mode, fx, trail, ease, hold, loop, onion, corners, lag, t, play}`, shapes named by their order in the SVG). A
 `morphs` entry is a list of shapes or an object `{keys, path, laps, at, turn, mode, rate, phase, spin, fx, trail,
-lag, inPlace, parent, follow, look, times, eases}` (a key may be a list of shapes, a whole drawing: DRAWINGS OF SEVERAL PIECES, below; `parent`: the index of another entry, whose every move and turn carries this one, measured
+lag, inPlace, parent, follow, look, times, eases, leaves}` (a key may be a list of shapes, a whole drawing: DRAWINGS OF SEVERAL PIECES, below; `leaves`: it goes by its shapes' leaves, where the link's others need not; `parent`: the index of another entry, whose every move and turn carries this one, measured
 from where the parent was drawn: ONE MORPH RIDING ANOTHER; `follow: {kind: 'lag' | 'spring', amount}` how loosely, and
 `look` an entry it keeps turning to face, from the way it faces at the link's `t`: FOLLOWING LOOSELY, AND FACING; `times` a time per key on the morph's clock, `eases` an
 ease per stretch between keys, 'linear', 'inout', 'in', 'out', 'anticipate', 'overshoot', 'elastic' or null for the bar's: KEYS AT CHOSEN TIMES): what a morph has of its own (EACH MORPH ITS OWN TIME, PATH, COLOUR, TRAIL in `draw.html`, 25 Oct
@@ -1089,7 +1089,26 @@ Eleven scenes (stills, turning, bending, spinning, drawn on, shut to a point, si
 162 and WebKitGTK 2.52 have every path of the eleven files within 0.2 of a unit of each other, three thousand loops in. Heads add 0.1 to 0.3 KB for a line that
 stands still or is moved as one, and up to 3.8 for one with a head at each end that turns all the way round a loop. The other 49 gallery scenes write the files they did, byte for byte.
 
-Not done: an echo has no heads, on the page or anywhere; a wide line's own end shows past the point of its head, everywhere, as it always has on the page; and where a drawing has a morph held as
-leaves its link is read the older way, which shuts an open curve and drops its dashes and heads.
+Not done: an echo has no heads, on the page or anywhere; a wide line's own end shows past the point of its head, everywhere, as it always has on the page. (A link of a drawing
+with a morph held as leaves shut an open curve and dropped its heads, until "one morph by its leaves", below.)
 
 Tests: "arrows" in `tests/morph.mjs`.
+
+## 26 Dec 2026: one morph by its leaves
+
+Tom: "yes", to fixing the scene links that shut open curves. A morph goes by leaves when a shape in it is held as leaves, when a pushed one has a lag or an effect, or when it was made with
+the panel's corners switch off. One such morph made a drawing's whole link `exact: false`, and every shape in it opened as leaves: open lines shut into loops and solid, their heads and a measure line's ticks not
+drawn, gradients gone, a shape with a hole two shapes (so every number after it named the wrong one), and the other morphs' corners rounded.
+
+- **Said by the morph** (`leaves: true` on its entry; LEAVES WHERE THEY ARE in `parts/scene-link.js`). The link is `exact: true` whatever is in it, and `applySceneMorphs` starts that entry alone by leaves.
+- **Not by the switch.** A link said `corners: false` when the panel's switch was off as it was made, and all its morphs opened as leaves, whatever they were on the page. The switch says how the next morph is made.
+- **A path that is ridden** was written as points in a line, grey and open. It is written as the shape it is, so it comes back as it was when it is taken off; and a shape riding a closed path of straight
+  sides goes where it did (round a triangle it was up to 0.37 of the page's units away).
+- **A link made before**, and a scene that says `exact: false` or `corners: false`, opens as it did: the gallery has six.
+
+A star into a blob by leaves, plain, with a lag, with each effect, and with the switch off: after a link its outline is within 0.0074 of its width of the drawing's at 24 moments (0.0146 before), and
+the corner morph beside it is the same to four decimals (0.042 before). The link is as long as it was, to twenty characters, and shorter with a path ridden along a curve.
+
+Not done: a still shape held as leaves opens as corners and curves fitted to it, as it did in every other link.
+
+Tests: "leaves in a link" in `tests/morph.mjs`.

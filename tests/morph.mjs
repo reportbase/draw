@@ -895,6 +895,44 @@ T.current = 'arrows';
   await ap.close();
 }
 
+/* LEAVES WHERE THEY ARE (26 Dec 2026). A drawing with one morph that goes by leaves keeps everything else in a scene link: open lines
+   open, dashes, heads, a gradient, a hole, another morph's corners; and a path a morph rides is the shape it was, and ridden the same. */
+T.current = 'leaves in a link';
+{
+  const zlib = await import('node:zlib');
+  const lp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  lp.on('pageerror', e => failures.push(`[leaves in a link] ${e.message}`));
+  await lp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 700);
+  const go = async href => { await lp.goto('about:blank'); await lp.goto(href, { waitUntil: 'load' }); await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await lp.waitForTimeout(700); if (await lp.evaluate(() => { const on = !!document.querySelector('#confirmScrim.open'); if (on) document.getElementById('confirmYes').click(); return on; })) await lp.waitForTimeout(900); };
+  const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'leaves', play: false, loop: 2, exact: true, strokes: true }, d)))).toString('base64url');
+  // each shape as it is held, but for the colours a morph is passing through; and the morphs
+  const held = () => lp.evaluate(() => { window.__box.seek(0); return [window.__box.morphDiag().map(r => (r.exact ? 'corners' : 'leaves') + r.K), window.__lab.state.subpaths.map(sp => { const z = sp._lazy, L = sp.lineStyle || {}, F = sp.fill; return [z ? z.x.length : 'leaves', z && z.open ? 'open' : '', z && z.holes ? 'holed' : '', L.dash ? 'dashed' : '', L.arrows ? 'heads' + L.arrows : '', F && F.grad ? 'gradient' : F && F.color || ''].filter(Boolean).join(' '); })]; });
+  const file = s => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g"><stop offset="0" stop-color="#ff9020"/><stop offset="1" stop-color="#2040c0"/></linearGradient></defs>${s}</svg>`;
+  const want = '[["leaves2","corners2"],["leaves #3a7bd5","4 holed #208080","4 #40a040","2 open heads2","4 open dashed heads1","4 gradient"]]';
+  try {
+    await go(link({ morphs: [], svg: file(`<path d="M40 20C80 0 120 40 100 80S20 120 10 80S10 40 40 20Z" fill="#3a7bd5"/><path d="M60 10L95 110L10 50H110L25 110Z" fill="#d53a7b"/><path d="M260 20H380V110H260Z M290 40V90H350V40Z" fill="#208080" fill-rule="evenodd"/>
+      <rect x="150" y="20" width="60" height="60" fill="#40a040"/><path d="M150 100H210V130H150Z" fill="#a0a040"/><path d="M20 160C80 110 140 210 200 160" fill="none" stroke="#c03030" stroke-width="6" data-arrows="both"/><path d="M230 140H300V190H380" fill="none" stroke="#6030c0" stroke-width="5" stroke-dasharray="14 8" data-arrows="end"/><rect x="20" y="210" width="120" height="70" fill="url(#g)"/>`) }));
+    await lp.evaluate(() => { const L = window.__lab, S = L.state, all = S.subpaths.slice(), live = q => { L.applyShapeSelection(new Set(q.map(sp => S.subpaths.indexOf(sp)))); L.morphLiveStart({ inPlace: true }); };
+      S.morphCorners = false; live(all.slice(0, 2)); S.morphCorners = true; live(all.slice(3, 5)); });
+    if (say(await held()) !== want) throw new Error('the drawing: ' + say(await held()));
+    for (const off of [false, true]) { // (the panel's switch says how the next one is made, not how these were)
+      const l = await lp.evaluate(async off => { window.__lab.state.morphCorners = !off; return (await window.__sceneShare()).link; }, off); await go(l);
+      if (say(await held()) !== want) throw new Error('its link' + (off ? ', the switch left at leaves' : '') + ': ' + say(await held()));
+    }
+    // a path ridden: where the shape is, from a still one's corner and in its size, and the path when it is taken off
+    const ride = () => lp.evaluate(() => { const S = window.__lab.state, at = u => { window.__box.seek(u); const q = S.subpaths[0]._lazy, r = S.subpaths[1]._lazy, k = r.x[1] - r.x[0]; return [(q.x[0] - r.x[0]) / k, (q.y[0] - r.y[0]) / k]; }; return [0.1, 0.35, 0.6, 0.9].flatMap(at); });
+    for (const [d, more, was] of [['M60 60H300V240Z', 'fill="#c0c040"', '3 #c0c040'], ['M20 280C120 180 260 300 380 220', 'fill="none" stroke="#c03030" stroke-width="5" data-arrows="end"', '2 open heads1']]) {
+      await go(link({ svg: file(`<rect x="100" y="30" width="50" height="50" fill="#4040c0"/><rect width="20" height="20" fill="#404040"/><path d="${d}" ${more}/>`), morphs: [{ keys: [0], path: 2 }] }));
+      const a = await ride(); await go((await lp.evaluate(() => window.__sceneShare())).link); const b = await ride();
+      if (!(Math.max(...a.map((v, i) => Math.abs(v - b[i]))) < 0.01)) throw new Error('a path ridden: ' + say([d, a, b]));
+      await lp.evaluate(() => window.__anim.press('exit')); await lp.waitForTimeout(200); const now = (await held())[1].pop(); if (now !== was) throw new Error('a path taken off: ' + say([now, was]));
+    }
+  } catch (e) { failures.push('[leaves in a link] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  leaves in a link: one morph by its leaves, and the rest as it was: open lines, dashes, heads, a gradient, a hole and another morph\'s corners; a path ridden the same, and its own shape');
+  await lp.close();
+}
+
 /* GRADIENTS THAT MORPH (25 Dec 2026). A linear one goes to a round one, one colour to one with a hard step, and one turns
    with its shape. The player draws what the page has, at the keys and between; the animated svg has each kind, seen by
    turns where it changes over; the scene link and a reload keep every key's; a colour chosen by hand is every key's; and
