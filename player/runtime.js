@@ -21,7 +21,7 @@
 //   <canvas data-tvfs="scene.tvfs">    played when the page loads (TVFPlayer.attach() does it again)
 
 const PLAYER_VERSION = 1,
-    PLAYER_SCENE_VERSION = 3; // the newest .tvfs version it reads (papers/tvf.md §2.10); version 2 adds a morph's xform, 3 the keys' holes
+    PLAYER_SCENE_VERSION = 4; // the newest .tvfs version it reads (papers/tvf.md §2.10); version 2 adds a morph's xform, 3 the keys' holes, 4 the keys' pushes
 const num = (v, d) => Number.isFinite(+v) ? +v : d;
 const arrOf = v => typeof v === 'string' ? Float64Array.from(_b64f32(v) || []) : Float64Array.from(v || []);
 
@@ -67,12 +67,7 @@ function loadScene(d) {
     use(S);
     for (const m of d.morphs || []) {
         const exact = !!m.exact;
-        const keys = (m.keys || []).map(k => exact ? {
-            x: arrOf(k.x),
-            y: arrOf(k.y),
-            r: arrOf(k.r),
-            c: (k.c || []).map(e => Array.isArray(e) && e.length === 4 ? e.map(Number) : null)
-        } : { x: arrOf(k.x), y: arrOf(k.y) });
+        const keys = exact ? m.keys && m.keys.length ? morphKeysTake(m, arrOf) || [] : [] : (m.keys || []).map(k => ({ x: arrOf(k.x), y: arrOf(k.y) }));
         const run = {
             keys,
             exact,
@@ -90,6 +85,8 @@ function loadScene(d) {
             throw new Error('a morph whose keys do not agree');
         if (exact && !morphHolesTake(keys, m.keys, m.holes)) // HOLES THAT MORPH
             throw new Error('a morph whose keys\' holes do not agree');
+        if (exact)
+            morphPushTake(run, m, arrOf); // PUSHES THAT MOVE OVER TIME
         morphRestoreOwn(run, Object.assign({}, m.own || {}, { onto: null }));
         run.touch = touchOf(m.touch, run); // PHYSICS YOU CAN TOUCH
         run.xform = keys.length === 1 ? xformOf(m.xform) : null; // ONE SHAPE, MOVED

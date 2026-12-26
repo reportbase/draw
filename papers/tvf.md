@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, a seventh time: scenes gain version 4 (§2.10, "Pushes that move over time"). A morph's keys may each say the leaves that were pushed there, beside the one shape they were pushed on. Such a morph went by all its leaves, more than four times as long, and its corners rang. A scene with no push in a morph is written as it was, and reads the same.*
+
 *Revised 26 December 2026, a sixth time: how a morph's holes keep apart on the way (§2.10, "Holes that morph"). Two that would meet, or one that would leave the outline, are drawn smaller there. The files are unchanged; a reader from before draws the same keys, and on the way holes that cross.*
 
 *Revised 26 December 2026, a fifth time: a drawn shape with holes may be pushed too, its outline and each hole (§2.9, `holepush`, "Leaves pushed"). Its holes had been left out of what could be. It is optional, a reader from the fourth revision shows the shape, or its holes, as they were before the push, and a file without it means what it did.*
@@ -780,6 +782,7 @@ TVF 0 1 2
   median file is 332 bytes before, 1,330 after, and 4,590 as all its leaves; compressed 224, 494 and 1,404.
   And 92 have a shape with holes. With one hole pulled in one place the median file is 1,406 bytes before, 1,747 after, and 12,274 as all the leaves of its rings; compressed 635, 772 and
   4,884.
+- **In a morph** the pushes can differ from key to key (§2.10, "Pushes that move over time").
 - **What it costs.** A reader that knows structure and not this tag shows the shape as it was before the
   push. And a shape pushed all over is about as long as its leaves, as it was.
 - **It can be taken off.** The structure is as it was drawn, so without the tag the
@@ -882,9 +885,9 @@ to within 10⁻⁶ of the scene's size, because its engine is the tool's own cod
 A scene is one JSON object, UTF-8, extension `.tvfs`, media type
 `application/json`.
 
-**Versions.** `format` is `"tvf-scene"` and `v` is `1`, `2` or `3`; version 2 (29 Oct 2026) adds a morph's `xform`
-(below), version 3 (25 Dec 2026) the holes of a morph's keys (`h`, below), and a writer writes the least that
-covers what the scene has. A reader:
+**Versions.** `format` is `"tvf-scene"` and `v` is `1`, `2`, `3` or `4`; version 2 (29 Oct 2026) adds a morph's `xform`
+(below), version 3 (25 Dec 2026) the holes of a morph's keys (`h`, below), version 4 (26 Dec 2026) the leaves pushed in
+them (`push` and `p`, below), and a writer writes the least that covers what the scene has. A reader:
 - refuses a document whose `v` it does not know (a larger `v` is a change a
   version-1 reader would get wrong);
 - ignores fields it does not know (a writer may add fields within a version,
@@ -898,7 +901,7 @@ by ignoring what is new.
 
 | Field | Value | Default |
 |---|---|---|
-| `format`, `v` | `"tvf-scene"`, `1`, `2` or `3` | required |
+| `format`, `v` | `"tvf-scene"`, `1`, `2`, `3` or `4` | required |
 | `name` | the scene's name | `"scene"` |
 | `loop` | the loop's length in seconds, > 0 | 4 |
 | `ease` | the ease between keys: `""` (linear), `inout`, `in`, `out`, `anticipate`, `overshoot`, `elastic` | `""` |
@@ -951,7 +954,8 @@ and round corners.
 
 | Field | Value |
 |---|---|
-| `keys` | at least one. Leaves `{x, y}`, all with one N; or, with `exact: true`, corners `{x, y, r, c}` (radius and cubic per corner and edge), all with one corner count, and `h`, the key's holes (version 3, below) |
+| `keys` | at least one. Leaves `{x, y}`, all with one N; or, with `exact: true`, corners `{x, y, r, c}` (radius and cubic per corner and edge), all with one corner count, and `h`, the key's holes (version 3, below); with `push`, `p` as well, and `x`, `y`, `r`, `c` only where they are not that shape's |
+| `push` | version 4, an exact morph: `{n, x, y, r, c}`, the shape its leaves are counted on and how many it has ("Pushes that move over time", below) |
 | `exact`, `open` | exact corners, not leaves; `open`: a line (exact only) |
 | `holes` | holes of a one-key exact morph: rings `{x, y, smooth, ctrl}` in the key's frame, moved with it |
 | `fill`, `stroke`, `width`, `strokeOpacity` | as for a still; `fill` is the colour at the loop's start when the keys' colours differ (`own.cols`), and the line is the one there when the keys' lines differ (`own.pens`) |
@@ -1060,6 +1064,30 @@ Between two keys, holes that would lie on each other, or outside the outline, ar
 they do not, by as much as it takes and the smaller of two by more; at the keys they are as given. How much is the
 reader's to work out, since nothing of it is in the file: the drawing tool looks at places along each stretch between
 two keys and blends between them. Holes that lie on each other, or outside the outline, in one of the two keys are let be.
+
+**Pushes that move over time** (`push`, version 4). An exact morph whose leaves were pushed in some key says the shape once, in
+`push`, and each key by what was pushed there. This is a square whose bottom is pulled down and let go:
+
+```
+"exact": true,
+"push": {"n": 16, "x": [0, 1, 1, 0], "y": [0, 0, 1, 1], "r": [0, 0, 0, 0], "c": [null, null, null, null]},
+"keys": [{}, {"p": [[1, 0, -0.1, 0, -0.2, 0, -0.1]]}]
+```
+
+- **A key** is a shape and its pushes. The shape is the key's own `x`, `y`, `r` and `c`, with as many corners as `push` has, or
+  `push`'s where the key gives none. `p` is a list of runs, each in the form of §2.9's `push`: the first leaf's number, then
+  how far it and those after it were moved, x and y by turns. A key without `p` has nothing pushed.
+- **Where the leaves are.** On `push`'s own shape the `n` leaves stand as §2.9 has them. In a key whose shape is
+  another, each leaf stands on the same edge, as far along it, or as far round the same corner.
+- **A pose** blends the keys' corners as in any exact morph, and the leaves with them, each where its keys have it. Between two
+  leaves side by side that no key moved, the outline is the exact shape's. Elsewhere it is the smooth curve through the leaves.
+- **How it may be drawn.** Every key has its corners and its leaves in the same order, so a reader can give all the keys one list of
+  corners and cubics, those of the shape and those of the curve wherever it is pushed in any of them, and blend that as it blends any exact morph.
+  The drawing tool does, with one cubic for several leaves where that is within a twenty-thousandth of the shape's size: about 18 corners for
+  a shape pushed in one place.
+- **What it saves.** The largest shape of each of 339 public icons and flags was made a morph with a copy of itself pushed in one place. The
+  median scene is 1,388 bytes, and was 6,077 by its leaves; compressed 686 and 2,508. The animated SVG of it is 58 KB, and was 105.
+- **Holes.** A morph with holes in its keys has no `push`. A version-3 reader would look for corners in keys that give none, which is why this is version 4.
 
 **Drawings of several pieces** (`own.piece`). A morph from one drawing of several shapes to another is a morph a piece: one
 leads, and each of the others has the leader as its `parent` and `piece: true`. A piece is carried by its parent as any

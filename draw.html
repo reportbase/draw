@@ -19007,9 +19007,18 @@
                     return;
                 }
             }
+            const liveOnes = [];
             for (const sp of selectedIndices().map(i => state.subpaths[i])) {
                 if (!modeSwitchable(sp) || isHole(sp)) // (a hole goes with its outline)
                     continue;
+                const run = morphRuns.find(r => r.exact && r.sp === sp);
+                if (run) { // PUSHES THAT MOVE OVER TIME: a live shape is worked on by its leaves, and stays exact
+                    if (morphLeavesTurn(run, toLeaves)) {
+                        liveOnes.push(run);
+                        n++;
+                    }
+                    continue;
+                }
                 if (toLeaves) {
                     const R = sp._lazy && sp._lazy.holes ? holesToRings(sp) : [sp];
                     R.forEach(q => materializeLazy(q));
@@ -19025,7 +19034,8 @@
             updateStatus();
             drawAll();
             const what = n + (n > 1 ? ' shapes' : ' shape');
-            flashStatus(toLeaves ? what + ' now leaves: push and pull them, and what you leave alone stays as it is'
+            flashStatus(liveOnes.length ? toLeaves ? 'the live shape by its leaves: pull them, and the key you stand on keeps the pull; what is not pulled stays exact' : 'the live shape by its corners again'
+            : toLeaves ? what + ' now leaves: push and pull them, and what you leave alone stays as it is'
             : what + ' now exact: straight edges, drag a corner to move it');
         }
         // ── EXACT TEXT FROM THE FONT (23 Oct 2026, Tom: "1,2") ──────────────────────
@@ -31783,8 +31793,37 @@
         // these leaves, and on a line the ones that lie on them
         const leafPairs = (N, line, ks) => line ? [...new Set(ks.flatMap(k => [k, N - 1 - k]))] : ks;
         // what share of the way along it leaf v of N stands at, and which leaf stands at a share (v between leaves too)
-        const leafShare = (B, v, N) => B.open ? Math.sin((2 * v + 1) * Math.PI / (2 * N)) ** 2 : v / N,
-            shareLeaf = (B, s, N) => B.open ? N / Math.PI * Math.asin(Math.sqrt(Math.min(1, s))) - 0.5 : s * N;
+        const evenShare = (open, v, N) => open ? Math.sin((2 * v + 1) * Math.PI / (2 * N)) ** 2 : v / N;
+        // B.at: a live morph's leaves keep their places on the shape from key to key (PUSHES THAT MOVE OVER TIME), so on a key
+        // whose corners stand otherwise they are not spaced as they would be: at[k] is how much further round leaf k is
+        function leafShare(B, v, N) {
+            const s = evenShare(B.open, v, N);
+            if (!B.at)
+                return s;
+            const M = B.at.length;
+            if (!B.open) {
+                const u = v * M / N,
+                    i = Math.floor(u);
+                return s + B.at[(i % M + M) % M] * (1 - u + i) + B.at[((i + 1) % M + M) % M] * (u - i);
+            }
+            const u = ((v > (N - 1) / 2 ? N - 1 - v : v < -0.5 ? -1 - v : v) + 0.5) * 2 * M / N - 0.5, // (the way back lies on the way out)
+                i = Math.floor(u);
+            return s + (i < 0 ? B.at[0] * (2 * u + 1) : i > M - 2 ? B.at[M - 1] * (1 - 2 * Math.max(0, u - M + 1)) : B.at[i] * (1 - u + i) + B.at[i + 1] * (u - i));
+        }
+        function shareLeaf(B, s, N) {
+            if (!B.at)
+                return B.open ? N / Math.PI * Math.asin(Math.sqrt(Math.min(1, s))) - 0.5 : s * N;
+            let lo = B.open ? -0.5 : -N,
+                hi = B.open ? N / 2 - 0.5 : 2 * N;
+            for (let i = 0; i < 60; i++) {
+                const v = (lo + hi) / 2;
+                if (leafShare(B, v, N) < s)
+                    lo = v;
+                else
+                    hi = v;
+            }
+            return B.open ? hi : (hi % N + N) % N;
+        }
         const BASE_STEPS = 32; // a curve's points
         const _baseCuts = new WeakMap(), // by base.x, which every move of a base shares
             _baseSeen = new WeakMap(); // by base
@@ -31812,7 +31851,7 @@
                     end = P[P.length - 1],
                     Q = B.open ? P.concat({ a: end.b, c: null }) : P, // (a line's last corner has no piece from it)
                     before = i => B.open && !i ? -1 : P[(i - 1 + P.length) % P.length].v;
-                return { x: Float64Array.from(Q, p => p.a[0]), y: Float64Array.from(Q, p => p.a[1]), round: null, ctrl: Q.map(p => p.c), spelt: true, open: B.open, m,
+                return { x: Float64Array.from(Q, p => p.a[0]), y: Float64Array.from(Q, p => p.a[1]), round: null, ctrl: Q.map(p => p.c), spelt: true, open: B.open, m, at: B.at,
                     smooth: B.smooth && Uint8Array.from(Q, (_, i) => before(i) >= 0 ? B.smooth[before(i)] : 0) };
             }
             return Object.assign({}, B, { m });
@@ -31916,13 +31955,14 @@
             if (seen.N === N)
                 return seen.places;
             const K = baseCut(B);
-            let R = K.places.get(N);
+            let R = !B.at && K.places.get(N);
             if (!R) {
                 R = Array.from({ length: N }, (_, k) => {
                     const [i, t] = cutAt(K, leafShare(B, k, N));
                     return pieceAt(K.P[i], t);
                 });
-                K.places.set(N, R);
+                if (!B.at)
+                    K.places.set(N, R);
             }
             const x = new Float64Array(N),
                 y = new Float64Array(N);
@@ -31993,17 +32033,15 @@
                         b = own(k + h);
                     return [(b[0] - a[0]) / h, (b[1] - a[1]) / h];
                 };
-            return v => {
+            const line = v => {
                 v = (v % N + N) % N;
                 const k = Math.min(N - 1, Math.floor(v)),
                     j = (k + 1) % N,
                     f = v - k;
                 if (!W.up[k] && !W.up[j])
                     return own(v);
-                let w = ways.get(k);
-                if (!w)
-                    ways.set(k, w = [wayAt(k, 1), wayAt(j, -1)]);
-                const g = f * f,
+                const w = line.ways(k),
+                    g = f * f,
                     e = g * f,
                     a = 2 * e - 3 * g + 1,
                     b = e - 2 * g + f,
@@ -32011,6 +32049,12 @@
                     d = e - g;
                 return [a * X[k] + b * w[0][0] + c * X[j] + d * w[1][0], a * Y[k] + b * w[0][1] + c * Y[j] + d * w[1][1]];
             };
+            line.ways = k => { // the way it goes at leaf k, leaving it, and at the next one, coming to it
+                if (!ways.has(k))
+                    ways.set(k, [wayAt(k, 1), wayAt((k + 1) % N, -1)]);
+                return ways.get(k);
+            };
+            return line;
         }
         // A leaf shape's outline as M points, point j where the bridge's is (leaf k at (k + ½)·M/N; so a line's are its first
         // M/2 + 1, end to end, and the rest the same ones back). With a base, each corner of a stretch that was not pushed is
@@ -32515,7 +32559,10 @@
             const raw = sp._lazy;
             if (!raw)
                 return;
-            if (raw.holes && state.subpaths.includes(sp)) { // LEAVES OF A SHAPE WITH HOLES, wherever they are asked for
+            const live = raw.exact && morphRuns && morphRuns.find(r => r.exact && r.sp === sp);
+            if (live && live.push && !raw.holes && morphLeavesGiven(live, sp)) // PUSHES THAT MOVE OVER TIME
+                return;
+            if (raw.holes && !live && state.subpaths.includes(sp)) { // LEAVES OF A SHAPE WITH HOLES, wherever they are asked for
                 for (const q of holesToRings(sp, true))
                     materializeLazy(q);
                 return;
@@ -50844,7 +50891,10 @@
               morphExactCurved, exactTangents, exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave,
               morphHolesLoad, morphAffineOf, HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn,
               morphHoleOpen, HOLE_STEPS, HOLE_WALL, morphHolesRoom, morphRingPlaces, morphRoomAt, ringsCrossed, ringWithin, ringsTouch,
-              morphHoleDrawn, morphHoleKey, morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake,
+              morphHoleDrawn, morphHoleKey,
+              exactOwn, baseOwn, pushSlots, pushHomes, pushedLeaves, morphKeysNew, morphPushKeys, pushSpot, morphPushStart, morphPushCount, morphWriteLeaves, morphLeavesGiven,
+              morphLeavesTurn, morphPushEdit, morphTurnOf, morphPushAdd, morphPushedKeys, morphAsDrawn, n9s, keySaved, morphPushSave, morphKeySave, morphKeysTake, morphPushTake,
+              morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake,
               morphHoleRingsAt, morphPoseKey, morphWriteExact, morphExactCubics, exactPathD,
               morphHoledCubics, morphCubicRings, cubicsToPathD, morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom,
               morphPathBuild, morphPathS, morphPathAt, morphPathOf, morphPathPlace, morphPlace, MORPH_MOTIONS,
@@ -50978,7 +51028,7 @@
             mrKeysBuild(r);
             mrKeysLayout(r);
             $('mrEven').disabled = !runs.some(q => q.times || q.eases);
-            const pairable = runs.some(q => q.exact && q.keys.length > 1); // CORNERS PAIRED BY HAND
+            const pairable = runs.some(q => q.exact && !q.push && q.keys.length > 1); // CORNERS PAIRED BY HAND
             for (const id of ['mrPairPrev', 'mrPairNext'])
                 $(id).disabled = !pairable;
         }
@@ -51128,7 +51178,7 @@
             return K === 2 ? 1 : (s.k + 1) % K;
         }
         function morphPairTurn(run, how) {
-            if (!run.exact || run.keys.length < 2)
+            if (!run.exact || run.push || run.keys.length < 2)
                 return -1;
             const k = morphPairKey(run),
                 Q = run.keys[k];
@@ -51152,8 +51202,9 @@
                     continue;
                 const K = run.keys.length,
                     s = morphStretchOf(run, morphRunT(run, morphLive.t)),
-                    A = run.keys[s.k],
-                    B = run.keys[K === 2 ? 1 : (s.k + 1) % K];
+                    own = k => run.keys[k] && run.keys[k].own || run.keys[k], // (of a pushed shape, its own corners)
+                    A = own(s.k),
+                    B = own(K === 2 ? 1 : (s.k + 1) % K);
                 if (!A || !B || A.x.length !== B.x.length)
                     continue;
                 for (let j = 0; j < A.x.length; j++) {
@@ -52037,9 +52088,19 @@
                 return 0;
             }
             const t = morphLive.t;
-            if (K === 1) {
-                flashStatus('+ key: a still has one key; morph two or more shapes to blend between them');
-                return 0;
+            if (K === 1) { // PUSHES THAT MOVE OVER TIME: a still's second key is its first again, to be changed
+                for (const run of morphRuns) {
+                    run.keys.push(run.exact ? exactKeyCopy(run.keys[0]) : { x: Float64Array.from(run.keys[0].x), y: Float64Array.from(run.keys[0].y) });
+                    for (const row of ['cols', 'grads', 'effs', 'pens'])
+                        if (run[row])
+                            run[row].push(run[row][0]);
+                    run.times = run.eases = null;
+                    morphKeysNew(run);
+                }
+                morphSetT(1);
+                pushHistory();
+                flashStatus('key 2 of 2, the same as the first: change the shape here, and it goes from the one to the other');
+                return 2;
             }
             if (morphKeyAt(morphRuns[0], t) >= 0) {
                 flashStatus('+ key: there is a key here already; move along the track first');
@@ -52059,7 +52120,7 @@
                 // the keys' blend where you stand, without the effect or the path (which act on every key)
                 let key;
                 if (run.exact)
-                    key = morphPoseKey(morphPoseExact(run, t, true));
+                    key = morphPoseKey(morphPoseExact(run, t, true, true));
                 else {
                     key = { x: new Float64Array(sp.leafX.length), y: new Float64Array(sp.leafX.length) };
                     morphPoseInto(run, t, key.x, key.y, true);
@@ -52077,9 +52138,7 @@
                     run.effs.splice(at, 0, E);
                 if (run.pens)
                     run.pens.splice(at, 0, Q);
-                run.spec = null;
-                run.freq = null;
-                run._centres = null;
+                morphKeysNew(run);
             }
             for (const run of morphRuns) {
                 if (timed && run.times) {
@@ -52130,11 +52189,7 @@
                     run.effs.splice(best, 1);
                 if (run.pens)
                     run.pens.splice(best, 1);
-                run.spec = null;
-                run.freq = null;
-                run._centres = null;
-                if (run.exact)
-                    run.curved = morphExactCurved(run.keys);
+                morphKeysNew(run);
             }
             const Q = morphKeyTimes(morphRuns[0]);
             morphSetT(Q[Math.min(best, K - 2)]);
@@ -54858,6 +54913,10 @@
                         // about whether the stale callback is about to fire.
                         if (morphLive.play) {
                             morphClockStop();
+                            if (morphRuns.some(r => r.leaves)) { // PUSHES THAT MOVE OVER TIME: at rest it has its leaves again
+                                morphWrite();
+                                drawAll();
+                            }
                             morphBarSync();
                             return;
                         }
@@ -67248,13 +67307,10 @@
                     lag: +r.lag || 0,
                     fx: r.fx && r.fx.kind ? { kind: r.fx.kind, amount: +r.fx.amount } : null,
                     exact: !!r.exact, // MORPHS THAT KEEP THEIR CORNERS: corners, radii and handles
-                    keys: r.keys.map(k => r.exact ? {
-                        x: Array.from(k.x, v => +v.toPrecision(9)),
-                        y: Array.from(k.y, v => +v.toPrecision(9)),
-                        r: Array.from(k.r, v => +v.toPrecision(9)),
-                        c: k.c.map(e => e ? e.map(v => +v.toPrecision(9)) : null),
-                        h: k.h && k.h.length ? morphHolesSave(k.h) : undefined // HOLES THAT MORPH
-                    } : {
+                    open: r.open ? true : undefined,
+                    push: morphPushSave(r), // PUSHES THAT MOVE OVER TIME
+                    leaves: r.leaves || undefined,
+                    keys: r.keys.map(k => r.exact ? morphKeySave(r, k, true) : {
                         x: _f32b64(k.x),
                         y: _f32b64(k.y)
                     }),
@@ -67893,7 +67949,8 @@
                     exact: !!r.exact,
                     open: !!r.open, // DRAWING A LINE ON: a line
                     holes: r.exact && r.keys.length === 1 && r.keys[0].h ? morphHolesSave(r.keys[0].h) : null, // a one-key morph's, as every player reads them
-                    keys: r.keys.map(k => r.exact ? { x: n9(k.x), y: n9(k.y), r: n9(k.r), c: k.c.map(e => e ? n9(e) : null), h: r.keys.length > 1 && k.h && k.h.length ? morphHolesSave(k.h) : undefined } : { x: _f32b64(k.x), y: _f32b64(k.y) }),
+                    push: morphPushSave(r), // PUSHES THAT MOVE OVER TIME
+                    keys: r.keys.map(k => r.exact ? morphKeySave(r, k, r.keys.length > 1) : { x: _f32b64(k.x), y: _f32b64(k.y) }),
                     // blended colours are posed as it plays; the fill written is where the clock starts, so the
                     // file does not depend on when it was written
                     fill: r.cols && state.showFills !== false ? morphColourAt(r, 0) : fillOf(r.sp && r.sp.fill),
@@ -67906,7 +67963,7 @@
             const P = morphLive.path;
             return {
                 format: 'tvf-scene',
-                v: morphs.some(m => m.exact && m.keys[0].h) ? 3 : 1, // HOLES THAT MORPH: a player from before them would fill them in
+                v: morphs.some(m => m.push) ? 4 : morphs.some(m => m.exact && m.keys[0].h) ? 3 : 1, // a player from before the pushes would not show them, one from before HOLES THAT MORPH would fill them in
                 name: state.svgName || 'scene',
                 loop: 1 / morphLive.speed,
                 ease: state.morphEase || '',
@@ -68029,17 +68086,11 @@
                 try {
                     if (m.exact) { // MORPHS THAT KEEP THEIR CORNERS: its shape is exact; never ask it for leaves
                         const sp = state.subpaths[m.at];
-                        if (!sp || !sp._lazy || !Array.isArray(m.keys) || !m.keys.length)
+                        if (!sp || !(sp._lazy || m.push || m.leaves) || !Array.isArray(m.keys) || !m.keys.length)
                             continue;
-                        const keys = m.keys.map(k => ({
-                            x: Float64Array.from(k.x),
-                            y: Float64Array.from(k.y),
-                            r: Float64Array.from(k.r),
-                            c: k.c.map(e => Array.isArray(e) && e.length === 4 ? e.map(Number) : null)
-                        }));
-                        const n = keys[0].x.length,
-                            open = !!sp._lazy.open; // DRAWING A LINE ON: a live line is saved as a line
-                        if (n < (open ? 2 : 3) || keys.some(k => k.x.length !== n || k.y.length !== n || k.r.length !== n || k.c.length !== n))
+                        const keys = morphKeysTake(m),
+                            open = !!(m.open || sp._lazy && sp._lazy.open); // DRAWING A LINE ON: a live line is saved as a line
+                        if (!keys || keys[0].x.length < (open ? 2 : 3))
                             continue;
                         morphHolesTake(keys, m.keys, m.holes); // HOLES THAT MORPH
                         morphRuns.push({
@@ -68047,6 +68098,7 @@
                             exact: true,
                             open,
                             curved: morphExactCurved(keys),
+                            leaves: +m.leaves || 0, // PUSHES THAT MOVE OVER TIME
                             sp,
                             inPlace: m.inPlace !== false,
                             lag: 0,
@@ -68055,6 +68107,7 @@
                             fx: null,
                             members: Array.isArray(m.members) ? m.members.map(q => { try { return spLoad(q); } catch (_) { return null; } }).filter(Boolean) : [],
                         });
+                        morphPushTake(morphRuns[morphRuns.length - 1], m);
                         morphRestoreOwn(morphRuns[morphRuns.length - 1], m.own);
                         continue;
                     }
@@ -69124,8 +69177,8 @@
             morph: () => morphRuns.length ? { K: morphRuns[0].keys.length, t: morphLive.t, loop: 1 / morphLive.speed, play: morphLive.play,
                 phases: morphKeyTimes(morphRuns[0]), ticks: [...document.querySelectorAll('#morphTickList option')].map(o => +o.value),
                 // an exact morph's corners, never its leaves (asking for them would turn it into leaves)
-                leaves: morphRuns[0].exact ? Array.from(morphRuns[0].sp._lazy.x) : Array.from(morphRuns[0].sp.leafX),
-                leavesY: morphRuns[0].exact ? Array.from(morphRuns[0].sp._lazy.y) : Array.from(morphRuns[0].sp.leafY),
+                leaves: Array.from((morphRuns[0].sp._lazy || { x: morphRuns[0].sp.leafX }).x),
+                leavesY: Array.from((morphRuns[0].sp._lazy || { y: morphRuns[0].sp.leafY }).y),
                 exact: !!morphRuns[0].exact, lazy: !!morphRuns[0].sp._lazy,
                 round: morphRuns[0].exact && morphRuns[0].pose ? Array.from(morphRuns[0].pose.r) : null,
                 ease: state.morphEase || '', hold: +state.morphHold || 0,

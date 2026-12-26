@@ -1889,4 +1889,72 @@ T.current = 'a morph goes with its shape';
   await gp.close();
 }
 
+/* PUSHES THAT MOVE OVER TIME (26 Dec 2026, Tom: "work on pushes that move over time next"). An exact shape, live, is pulled by
+   its leaves on one key: the morph stays exact, the corners that were not pulled do not move at any time, and what was pulled
+   is half way there half way. It stands as it was after undo and redo, a reload, the player and the scene link; it is exact as
+   it plays and has its leaves again when it stops; pulled between two keys it makes a key. A pushed shape beside the shape it
+   was goes live as one shape and what was pushed. It all went by leaves: the corners rang, and a key was its 256 leaves. */
+T.current = 'pushes over time';
+{
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 300);
+  const lp = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  lp.on('pageerror', e => failures.push(`[pushes over time] ${e.message}`));
+  await lp.route(/fonts\.g/, r => r.abort());
+  const box = 'TVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:-0.8 -0.25 0.8 -0.25 0.8 0.25 -0.8 0.25\n#meta radii:0 0 0.15 0\n';
+  const up = async href => { await lp.goto('about:blank'); await lp.goto(href, { waitUntil: 'load' }); await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await lp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box && window.__box.count()); await lp.waitForTimeout(400); };
+  const open = async t => { await lp.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(t) }); await lp.waitForTimeout(500); };
+  const pick = async a => { await lp.evaluate(a => window.__box.select(a), a); await lp.waitForTimeout(150); };
+  const leaves = async () => { const b = await lp.evaluate(() => { const b = window.__box.button('bt-mode'), c = document.querySelector('#cv').getBoundingClientRect(); return b && [b.cx + c.left, b.cy + c.top]; }); if (!b) throw new Error('no switch'); await lp.mouse.click(...b); await lp.waitForTimeout(300); };
+  const pull = async (a, c) => { const [A, C] = await lp.evaluate(([a, c]) => [window.__box.toPx(...a), window.__box.toPx(...c)], [a, c]); await lp.mouse.move(A.x, A.y); await lp.mouse.down(); await lp.mouse.move(C.x, C.y, { steps: 5 }); await lp.mouse.up(); await lp.waitForTimeout(250); };
+  const press = async a => { await lp.evaluate(a => window.__anim.press(a), a); await lp.waitForTimeout(250); };
+  const live = async () => { await lp.evaluate(() => document.getElementById('bMorphLive').click()); await lp.waitForTimeout(400); };
+  const scene = () => lp.evaluate(() => JSON.parse(JSON.stringify(window.__box.tvfScene()))), morph = () => lp.evaluate(() => { const M = window.__box.morph(); return M && { K: M.K, exact: M.exact, lazy: M.lazy, n: M.leaves.length }; });
+  const poses = () => lp.evaluate(() => [0, 0.25, 0.5, 1].map(t => window.__box.morphPoses(t).map(P => ({ x: [...P.x], y: [...P.y] }))[0]));
+  const apart = (A, B) => Math.max(...A.map((P, i) => P.x.length !== B[i].x.length ? Infinity : Math.max(...P.x.map((v, j) => Math.hypot(v - B[i].x[j], P.y[j] - B[i].y[j])))));
+  try {
+    await up(new URL('draw.html', base).href);
+    await open(box); await pick([0]); await live(); await press('addKey');
+    if ((await morph()).K !== 2) throw new Error('a second key on a still: ' + say(await morph()));
+    await pick([0]); await leaves(); await pull([0.3, -0.25], [0.3, -0.45]);
+    let m = await morph(), d = await scene(), k = d.morphs[0].keys;
+    if (!m.exact || m.lazy || m.n !== 256 || d.v !== 4 || !d.morphs[0].push || JSON.stringify(k[0]) !== '{}' || !k[1].p || k[1].p.length !== 1 || k[1].x || k[1].p[0].length > 200) throw new Error('pulled on key 2: ' + say(m) + ' ' + say(d.morphs));
+    const P = await poses(), low = P.map(p => Math.min(...p.y));
+    for (const [x, y] of [[-0.8, -0.25], [-0.8, 0.25]]) if (P.some(p => !p.x.some((v, i) => Math.hypot(v - x, p.y[i] - y) < 1e-7))) throw new Error('the corner at ' + x + ',' + y + ' moved');
+    if (!(low[0] > -0.2501 && low[3] < -0.35 && low.every((v, i) => Math.abs(v - low[0] - [0, 0.25, 0.5, 1][i] * (low[3] - low[0])) < 1e-6))) throw new Error('the pull does not go from the one key to the other: ' + low);
+    // as it plays, and when it stops
+    await press('play'); await lp.waitForTimeout(200); if (!(await morph()).lazy) throw new Error('it plays by its leaves');
+    await press('play'); if ((await morph()).lazy) throw new Error('stopped, its leaves are gone'); await lp.evaluate(() => window.__box.seek(1));
+    // a second pull there, undone and done again
+    await pull([-0.3, 0.25], [-0.3, 0.4]); const Q = await poses(); if ((await scene()).morphs[0].keys[1].p.length !== 2) throw new Error('a second pull: ' + say((await scene()).morphs));
+    await lp.keyboard.press('Control+z'); await lp.waitForTimeout(300); if (apart(P, await poses()) > 1e-6) throw new Error('undone, it is not as it was');
+    await lp.keyboard.press('Control+Shift+z'); await lp.waitForTimeout(300); if (apart(Q, await poses()) > 1e-6) throw new Error('done again, it is not as it was');
+    // the player, the svg, the link, a reload
+    d = await scene(); await lp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const R = await lp.evaluate(d => { const S = TVFPlayer.load(d); return [0, 0.25, 0.5, 1].map(t => { const P = TVFPlayer.poses(S, t)[0]; return { x: [...P.x], y: [...P.y] }; }); }, d);
+    if (apart(Q, R) > 1e-6) throw new Error('the player poses it ' + apart(Q, R) + ' away');
+    const size = JSON.stringify(d).length, out = await lp.evaluate(async () => ({ svg: window.__box.morphSvg({}).length, link: (await window.__sceneShare()).link }));
+    if (size > 3500 || out.svg > 120000) throw new Error('the scene file is ' + size + ' bytes, the svg ' + out.svg);
+    await lp.waitForTimeout(1200); await lp.reload(); await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await lp.waitForTimeout(700);
+    if (apart(Q, await poses()) > 1e-6 || !(await scene()).morphs[0].push) throw new Error('a reload changed it');
+    // a pull half way there
+    await lp.evaluate(() => window.__box.seek(0.5)); await pick([0]); if ((await morph()).lazy) await leaves();
+    await pull([-0.5, -0.25], [-0.5, -0.1]); k = (await scene()).morphs[0].keys;
+    if (k.length !== 3 || !k[1].p || JSON.stringify(k[0]) !== '{}') throw new Error('a pull between two keys: ' + say(k));
+    // the link opens as it plays
+    const near = async want => { const got = await poses(), box = p => [Math.min(...p.x), Math.max(...p.x), Math.min(...p.y), Math.max(...p.y)], s = p => (box(p)[3] - box(p)[2]) / (box(p)[1] - box(p)[0]); return Math.max(...want.map((p, i) => Math.abs(s(p) - s(got[i])))); };
+    await up(out.link); await lp.waitForSelector('#confirmScrim.open', { timeout: 5000 }); await lp.evaluate(() => document.getElementById('confirmYes').click()); // (over the drawing that was here)
+    await lp.waitForFunction(() => window.__box.morph() && window.__box.morph().K === 2, null, { timeout: 15000 }); await lp.waitForTimeout(300); m = await morph();
+    if (!m.exact || m.K !== 2 || await near(Q) > 1e-3) throw new Error('the scene link: ' + say(m) + ' ' + await near(Q));
+    // a shape and its pushed copy
+    await press('exit'); await open(box + '\n' + box); await pick([1]); await leaves(); await pull([0.3, -0.25], [0.3, -0.45]);
+    await pick([0, 1]); await live(); m = await morph(); d = await scene();
+    if (!m.exact || m.K !== 2 || !d.morphs[0].push || JSON.stringify(d).length > 2500) throw new Error('a shape and its pushed copy: ' + say(m) + ', ' + JSON.stringify(d).length + ' bytes');
+    const low2 = (await poses()).map(p => Math.min(...p.y)); if (Math.max(...low.map((v, i) => Math.abs(v - low2[i]))) > 1e-6) throw new Error('its pull goes elsewhere: ' + low2 + ' was ' + low);
+  } catch (e) {
+    failures.push(`[pushes over time] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} pushes that move over time: the shape stays exact, and what was pulled goes from key to key`);
+  await lp.close();
+}
+
 await T.finish();

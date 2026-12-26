@@ -747,7 +747,7 @@ share a `textRun`, each a shape of its own in the drawing but filled as one path
 - **Said by its leaves, as it was**: a word with no holes; one whose letters are painted one by one, which the canvas draws with its holes filled in too; and one ring saved from
   the edit view, by itself.
 
-Not done: a morph of a pushed shape goes by its leaves, as it did, but for one with holes. And a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
+In a morph the shape stays exact and the push goes from key to key (below, 26 Dec 2026: pushes that move over time). Not done: a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
 
 Tests: "pushed leaves", "leaves of a shape with holes" and "words and donuts saved with their holes" in `tests/exact.mjs`; what a reader makes of the tag in `tests/unit.mjs`.
 
@@ -943,6 +943,38 @@ every shape's leaves and that turns an exact shape into leaves. A scene with a c
 the foot was put away read the fallback width of 600px, and came back centred on 300: the foot brought back lays the browser out
 again (`__foot.set`). The checks that predated 1 Dec (the canvas no longer gains room when the bar goes) and 6 and 7 Dec (a click
 on the empty drawing puts the foot away; several held have the rotate grip) were brought up to date.
+
+## 26 Dec 2026: pushes that move over time
+
+Tom: "work on pushes that move over time next". A pushed shape in a morph went by all its leaves: its corners rang, its scene was 256
+places a key, and the leaves of a live exact shape could not be pulled at all. Now the drawing stays exact and what was pulled goes from one
+key to the next.
+
+**To use it**: make a shape live by itself, `+ key` (on a still it now adds a second key, the same as the first, and stands on it), switch the box to
+leaves and pull. The key the clock is on takes the pull; between two keys it makes a new one, as any edit there does. Or make a shape and a pushed copy of it live together.
+
+- **What it is** (PUSHES THAT MOVE OVER TIME in `parts/morph-engine.js`). An exact morph as any other, and beside its keys `run.push`: how many leaves, `N`, and the shape
+  they are counted on, `base`. Each key has its own shape, `key.own`, and its pushes, `key.p`, how far each leaf is off its place there.
+- **`run.keys`' own `x`, `y`, `r`, `c` are worked out from those** (`morphPushKeys`, by `morphKeysNew`): one list of corners for all the keys, the shape's own where no key was
+  pushed and the curve through the leaves where one was. So the blend, the clock, the svg, a trail, the scene link and the player know nothing of pushes. Whoever writes a key's `own` or `p` calls
+  `morphKeysNew(run)` after.
+- **One curve for several leaves**, from a leaf to a leaf, where it is within a twenty-thousandth of the shape's size in every key. A corner rounded in any key that a push comes near is written as its four curves
+  in all of them.
+- **Leaves to pull** (`run.leaves`, `morphLeavesTurn`). While the clock stands still the live shape can be held by its leaves, `sp.base` and all, pull after pull; it is exact as it plays and in every
+  picture and file, and has its leaves again when it stops. Between two keys what the leaves show is close to the blend and not quite it: the pose is the exact one's.
+- **An edit** (`morphPushEdit`) is told apart into the shape moved, turned or sized, a corner of its own dragged, and leaves pushed. A corner of the exact view that is a leaf takes the leaves up to the
+  corners either side with it, less and less.
+- **Going live** (`morphLiveStart`): shapes that are one shape moved, turned by less than an eighth or sized, with pushes or without, are keys of one shape (`morphPushedKeys`). A pushed shape with a different one is
+  taken as it is drawn (`morphAsDrawn`) and matched as exact shapes are. One that shows its leaves with none pushed is the exact shape it was.
+- **Saved** as the format has it (`papers/tvf.md` §2.10, `push` and `p`, version 4), in the `.tvfs` and in the autosave.
+
+339 icons' largest shapes, each with a copy pushed in one place, all go live exact, and each key draws as the still did, to 0.08% of the picture's pixels at the most.
+None did before. The scene is 1,388 bytes in the median for 6,077, the animated SVG 58 KB for 105.
+
+Not done: a live shape with holes is not pulled by its leaves (push it before it goes live; the status bar says so). With a lag or an effect set, a pushed shape still goes by its leaves. Unpush is with the
+selection's buttons, which are put away while a morph is live, so a pull there comes off by undo or by pulling it back.
+
+Tests: "pushes that move over time" in `tests/morph.mjs`, "a push goes from key to key" in `tests/unit.mjs`.
 
 ## 26 Dec 2026: a morph goes with its shape
 
