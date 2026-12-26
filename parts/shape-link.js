@@ -275,8 +275,8 @@
             // After the saved scene has restored, as the bucket link waits, so the restore does not
             // land on top of the shape and replace it.
             if (document.readyState === 'complete')
-                setTimeout(boot, 300);
+                setTimeout(() => _sceneBack.then(boot), 300);
             else
-                window.addEventListener('load', () => setTimeout(boot, 300));
+                window.addEventListener('load', () => setTimeout(() => _sceneBack.then(boot), 300));
             window.addEventListener('hashchange', () => boot());
 };
