@@ -57726,7 +57726,8 @@
         // two curves that have to be reconciled. That is exactly the precondition SMIL's
         // <animate attributeName="d"> imposes and cannot check: the values list interpolates
         // between path strings component by component, so every frame must have the same commands
-        // in the same order or the animation silently produces nonsense.
+        // in the same order or the animation silently produces nonsense. (cubicFramesD chooses the
+        // commands for all of a shape's frames at once, for that reason.)
         //
         // WHICH IS WHY THIS DOES NOT USE contourD. The static exporter fits cubics ADAPTIVELY —
         // segments land where the curvature asks for them, so two poses of the same shape can come
@@ -57830,6 +57831,293 @@
             }
             return Math.max(24, Math.min(MORPH_EXPORT_S_MAX, need || (run.keys[0].x.length >> 1)));
         }
+        // ── THE FEWEST FRAMES (26 Dec 2026, Tom: "yes" to smaller animated svgs) ─────────────────────────────────────
+        // A list of values in an animated svg is drawn straight from each to the next, evenly over the loop, and every one
+        // was written, whether the line between its neighbours went through it or not. Two shapes going one into the other
+        // are two shapes, and were forty-seven. So a list is looked at in its numbers and written at the fewest places that
+        // still draw it: from a place, the furthest one that a straight stretch reaches, or one straight in its way and eased
+        // in its time (what an ease, a hold and a swing are), every value between them within `tol` of where the stretch has
+        // it. The places' times are keyTimes, the eases keySplines, both SMIL's own.
+        //
+        // the ease [x1, y1, x2, y2] that is F at the times U, within `slack` everywhere, or null. SMIL's four are in 0 to 1.
+        function smilEase(U, F, slack) {
+            const n = U.length,
+                in4 = q => q.map(v => +Math.max(0, Math.min(1, v)).toFixed(4)),
+                ease = (u, [x1, y1, x2, y2]) => { // how far along at u: s with x(s) = u by Newton's steps, or by halving where those stray
+                    let s = u;
+                    for (let i = 0; i < 6; i++) {
+                        const r = 1 - s,
+                            x = 3 * r * r * s * x1 + 3 * r * s * s * x2 + s * s * s - u;
+                        if (Math.abs(x) < 1e-7)
+                            return 3 * r * r * s * y1 + 3 * r * s * s * y2 + s * s * s;
+                        s = Math.max(0, Math.min(1, s - x / Math.max(1e-3, 3 * r * r * x1 + 6 * r * s * (x2 - x1) + 3 * s * s * (1 - x2))));
+                    }
+                    return morphBezierEase(u, [x1, y1, x2, y2]);
+                },
+                fits = q => U.every((u, i) => Math.abs(ease(u, q) - F[i]) <= slack);
+            // with its handles a third of the way along in time it is a plain cubic in time, and its best heights a small sum
+            let a = 0,
+                b = 0,
+                c = 0,
+                d = 0,
+                e = 0;
+            for (let i = 0; i < n; i++) {
+                const u = U[i],
+                    p = 3 * u * (1 - u) * (1 - u),
+                    q = 3 * u * u * (1 - u),
+                    y = F[i] - u * u * u;
+                a += p * p;
+                b += p * q;
+                c += q * q;
+                d += p * y;
+                e += q * y;
+            }
+            const det = a * c - b * b,
+                more = (F[0] - U[0]) / (3 * U[0] * (1 - U[0])); // (of one place between, the plainest curve through it)
+            let P = in4(n > 1 ? [1 / 3, (d * c - e * b) / det, 2 / 3, (a * e - b * d) / det] : [1 / 3, 1 / 3 + more, 2 / 3, 2 / 3 + more]);
+            if (fits(P))
+                return P;
+            if (n < 6) // (too few to tell four numbers by: what it does between them could be anything)
+                return null;
+            // else all four, a few steps towards the least squares (Levenberg and Marquardt's), given up once they stop helping,
+            // by two dozen of the places at most
+            const some = U.map((_, i) => i).filter(i => i % Math.ceil(n / 24) === 0),
+                miss = q => some.map(i => ease(U[i], q) - F[i]),
+                sum = r => r.reduce((t, v) => t + v * v, 0);
+            let R = miss(P),
+                was = sum(R),
+                damp = 1e-3;
+            for (let go = 0; go < 10; go++) {
+                const J = P.map((v, k) => {
+                        const h = v > 0.5 ? -1e-4 : 1e-4;
+                        return miss(P.map((w, i) => i === k ? w + h : w)).map((r, i) => (r - R[i]) / h);
+                    }),
+                    A = J.map((p, i) => J.map((q, j) => p.reduce((t, v, k) => t + v * q[k], 0) + (i === j ? damp : 0))),
+                    B = J.map(p => -p.reduce((t, v, k) => t + v * R[k], 0)),
+                    step = [0, 0, 0, 0];
+                for (let i = 0; i < 4; i++)
+                    for (let j = i + 1; j < 4; j++) {
+                        const f = A[j][i] / A[i][i];
+                        for (let k = i; k < 4; k++)
+                            A[j][k] -= f * A[i][k];
+                        B[j] -= f * B[i];
+                    }
+                for (let i = 3; i >= 0; i--) {
+                    step[i] = B[i];
+                    for (let k = i + 1; k < 4; k++)
+                        step[i] -= A[i][k] * step[k];
+                    step[i] /= A[i][i];
+                }
+                const Q = P.map((v, i) => Math.max(0, Math.min(1, v + step[i]))),
+                    r = miss(Q),
+                    now = sum(r);
+                if (!(now < was)) {
+                    damp *= 8;
+                    continue;
+                }
+                const little = was - now < 1e-3 * was;
+                P = Q;
+                R = r;
+                was = now;
+                damp /= 4;
+                if (fits(in4(P)))
+                    return in4(P);
+                if (little)
+                    return null;
+            }
+            return null;
+        }
+        // one stretch, from place i of V (lists of numbers, evenly apart) to place j: 0 when it is straight in time as well,
+        // its ease when it is eased, null when the values between are not on it
+        function smilStretch(V, i, j, tol, eased) {
+            const a = V[i],
+                b = V[j],
+                n = a.length,
+                U = [],
+                F = [];
+            if (j === i + 1)
+                return 0;
+            let L = 0,
+                big = 0,
+                even = true;
+            for (let k = 0; k < n; k++) {
+                L += (b[k] - a[k]) ** 2;
+                big = Math.max(big, Math.abs(b[k] - a[k]));
+            }
+            for (let m = i + 1; m < j; m++) {
+                const v = V[m],
+                    u = (m - i) / (j - i);
+                let f = u;
+                if (big > tol) { // how far along the way it is
+                    f = 0;
+                    for (let k = 0; k < n; k++)
+                        f += (v[k] - a[k]) * (b[k] - a[k]);
+                    f = Math.max(0, Math.min(1, f / L));
+                }
+                for (let k = 0; k < n; k++) {
+                    const at = v[k] - a[k],
+                        d = b[k] - a[k];
+                    if (Math.abs(at - f * d) > tol)
+                        return null;
+                    even = even && Math.abs(at - u * d) <= tol;
+                }
+                if (!even && !eased)
+                    return null;
+                U.push(u);
+                F.push(f);
+            }
+            return even ? 0 : smilEase(U, F, tol / big);
+        }
+        // the fewest places of V, {at, ease}: ease[i] the stretch's from at[i]
+        function smilPlaces(V, tol, eased = true) {
+            const at = [0],
+                ease = [],
+                last = V.length - 1;
+            while (at[at.length - 1] < last) {
+                const i = at[at.length - 1];
+                let far = i + 1,
+                    how = 0,
+                    no = last + 1;
+                const go = j => {
+                    const e = smilStretch(V, i, j, tol, eased);
+                    if (e === null)
+                        no = j;
+                    else
+                        [far, how] = [j, e];
+                };
+                for (let step = 2; far < last && no > last; step *= 2)
+                    go(Math.min(last, i + step));
+                while (no - far > 1)
+                    go((far + no) >> 1);
+                at.push(far);
+                ease.push(how);
+            }
+            return { at, ease };
+        }
+        // a list as an animation's attributes: `P` its places (all of them when it has none), `say` the values at those
+        function smilSay(P, say, last) {
+            const at = P ? P.at : Array.from({ length: last + 1 }, (_, i) => i),
+                eased = !!P && P.ease.some(Boolean),
+                even = at.every((p, i) => p * (at.length - 1) === i * last);
+            return ` calcMode="${eased ? 'spline' : 'linear'}"` + (even && !eased ? '' : ` keyTimes="${at.map(p => +(p / last).toFixed(5)).join(';')}"`)
+                + (eased ? ` keySplines="${P.ease.map(e => e ? e.join(' ') : '0 0 1 1').join(';')}"` : '') + ` values="${say(at).join(';')}"`;
+        }
+        // a list of values given as text (numbers, several numbers, colours), in whichever way is shortest. `tol`: how far one
+        // of its numbers may be off; left out, a five-hundredth of how far that number goes, or a step of the last digit where
+        // it is written to two or more (a colour's, one of its 255).
+        function smilList(list, tol) {
+            const last = list.length - 1,
+                all = smilSay(null, at => at.map(i => list[i]), last);
+            let V = list.map(v => (String(v).match(/#[0-9a-f]{6}|-?\d*\.?\d+(e-?\d+)?/gi) || []).flatMap(q => q[0] === '#' ? [1, 3, 5].map(i => parseInt(q.slice(i, i + 2), 16)) : [+q]));
+            const n = V[0].length;
+            if (last < 2 || !n || V.some(v => v.length !== n))
+                return all;
+            if (tol === undefined) {
+                const inks = /^#/.test(list[0]),
+                    digits = list.reduce((m, v) => (String(v).match(/\.\d+/g) || []).reduce((k, q) => Math.max(k, q.length - 1), m), 0),
+                    by = V[0].map((_, k) => {
+                        let lo = Infinity,
+                            hi = -Infinity;
+                        for (const v of V) {
+                            lo = Math.min(lo, v[k]);
+                            hi = Math.max(hi, v[k]);
+                        }
+                        return Math.max((hi - lo) / 500, inks ? 1.01 : digits > 1 ? 1.01 * 10 ** -digits : 1e-9);
+                    });
+                V = V.map(v => v.map((q, k) => q / by[k]));
+                tol = 1;
+            }
+            return [false, true].map(eased => smilSay(smilPlaces(V, tol, eased), at => at.map(i => list[i]), last)).reduce((a, b) => b.length < a.length ? b : a, all);
+        }
+        // …of one that goes in steps: each value until the next that is another
+        function smilSteps(list) {
+            const at = list.map((_, i) => i).filter(i => !i || list[i] !== list[i - 1]),
+                all = ` calcMode="discrete" values="${list.join(';')}"`,
+                few = at.length < 2 ? ` calcMode="discrete" values="${list[0]};${list[0]}"` : ` calcMode="discrete" keyTimes="${at.map(i => +(i / list.length).toFixed(5)).join(';')}" values="${at.map(i => list[i]).join(';')}"`;
+            return few.length < all.length ? few : all;
+        }
+        // A leaf shape's ring as cubics, the curve ringToPathD writes
+        function ringCubics(pts) {
+            const n = pts.length,
+                out = [pts[0]];
+            for (let i = 0; i < n; i++) {
+                const [a, b, c, d] = [-1, 0, 1, 2].map(k => pts[(i + k + n) % n]);
+                out.push({ x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 }, { x: c.x - (d.x - b.x) / 6, y: c.y - (d.y - b.y) / 6 }, c);
+            }
+            return out;
+        }
+        // AN OUTLINE'S FRAMES AS PATHS. Every frame is as many cubics in the same order (morphExactCubics), and SMIL asks that
+        // every frame have the same commands: so a cubic is written as the least it is in all of them, nothing where its four
+        // points are one (a corner that is not rounded), a line where it is straight, a smooth cubic (s) where its first
+        // handle is the last one's carried on. Places are told from the one before, in whole steps of the last digit, so
+        // nothing adds up along the way.
+        function cubicFramesD(frames, dp, open, rings) {
+            const q = 10 ** dp,
+                all = f => frames.every(f),
+                kinds = [],
+                near = (x, y, X, Y, far) => Math.abs(x - X) < far && Math.abs(y - Y) < far;
+            let at = 0;
+            const ringAt = (rings || [frames[0].length]).map(n => {
+                const from = at;
+                let before = -1; // the cubic just written, that one could carry on from
+                at += n;
+                for (let i = from + 1; i + 2 < at; i += 3) {
+                    if (all(P => [0, 1, 2].every(k => near(P[i + k].x, P[i + k].y, P[i - 1].x, P[i - 1].y, 0.005))))
+                        kinds[i] = '';
+                    else if (all(P => {
+                        const a = P[i - 1],
+                            b = P[i + 2],
+                            x = (b.x - a.x) / 3,
+                            y = (b.y - a.y) / 3;
+                        return near(P[i].x, P[i].y, a.x + x, a.y + y, 0.02) && near(P[i + 1].x, P[i + 1].y, b.x - x, b.y - y, 0.02);
+                    })) {
+                        kinds[i] = 'l';
+                        before = -1;
+                    } else {
+                        kinds[i] = before > 0 && all(P => near(P[i].x, P[i].y, 2 * P[i - 1].x - P[before + 1].x, 2 * P[i - 1].y - P[before + 1].y, 0.05)) ? 's' : 'c';
+                        before = i;
+                    }
+                }
+                let end = at - 3; // a straight way home is what closing it draws
+                while (end > from && !kinds[end])
+                    end -= 3;
+                if (!open && kinds[end] === 'l' && all(P => near(P[at - 1].x, P[at - 1].y, P[from].x, P[from].y, 0.005)))
+                    kinds[end] = '';
+                return [from, at];
+            });
+            return frames.map(P => {
+                let d = '';
+                for (const [from, to] of ringAt) {
+                    let cx = Math.round(P[from].x * q),
+                        cy = Math.round(P[from].y * q),
+                        was = '';
+                    d += 'M' + cx / q + ' ' + cy / q;
+                    for (let i = from + 1; i + 2 < to; i += 3) {
+                        const kind = kinds[i];
+                        if (!kind)
+                            continue;
+                        const x = Math.round(P[i + 2].x * q),
+                            y = Math.round(P[i + 2].y * q),
+                            v = [];
+                        for (let k = kind === 'c' ? 0 : kind === 's' ? 1 : 2; k < 2; k++)
+                            v.push(Math.round(P[i + k].x * q) - cx, Math.round(P[i + k].y * q) - cy);
+                        v.push(x - cx, y - cy);
+                        v.forEach((n, k) => {
+                            const t = String(n / q).replace(/^(-?)0\./, '$1.');
+                            d += (k || kind === was ? n < 0 ? '' : ' ' : kind) + t;
+                        });
+                        was = kind;
+                        cx = x;
+                        cy = y;
+                    }
+                    d += open ? '' : 'z';
+                }
+                return d;
+            });
+        }
+        // How far off its pose a frame left out may be drawn: half a unit, in a file drawn 1000 long (a straight blend between
+        // the frames, before, was let be two)
+        const SMIL_OFF = 0.5;
         function exportMorphSvg(o) {
             o = o || {};
             morphCheckStale();
@@ -57878,28 +58166,21 @@
             // is part of the outline and cannot be told apart from it, so those are written whole.
             const split = morphRuns.map(r => !(r.fx && r.fx.kind) && !(r.lag > 0));
             const bareBuf = morphRuns.map(r => r.exact || !r.sp.leafX ? null : { x: new Float64Array(r.sp.leafX.length), y: new Float64Array(r.sp.leafX.length) });
-            const poseAt = t => {
+            const poseAt = (run, ri, t) => { // one run's outline at t, and its bare one
                 morphLive.t = t;
-                const P = morphRuns.map((run, ri) => {
-                    morphWriteRun(run);
-                    const sp = morphTargetOf(run);
+                morphWriteRun(run);
+                const sp = morphTargetOf(run),
                     // MORPHS THAT KEEP THEIR CORNERS: the pose as its fixed run of cubics, corners sharp
-                    return sp ? (run.exact ? morphHoledCubics(run, run.pose) : morphExportRing(sp, runS[ri])) : null;
-                });
-                P.bare = morphRuns.map((run, ri) => {
-                    if (!split[ri] || !P[ri])
-                        return null;
-                    if (run.exact)
-                        return morphHoledCubics(run, morphPoseExact(run, t, true));
-                    const B = bareBuf[ri];
-                    if (!B)
-                        return null;
-                    morphPoseInto(run, t, B.x, B.y, true);
-                    const ax = reconstruct1D(B.x, runS[ri]),
-                        ay = reconstruct1D(B.y, runS[ri]);
-                    return Array.from(ax, (x, k) => ({ x, y: ay[k] }));
-                });
-                return P;
+                    all = sp ? (run.exact ? morphHoledCubics(run, run.pose) : morphExportRing(sp, runS[ri])) : null,
+                    B = bareBuf[ri];
+                if (!split[ri] || !all || (!run.exact && !B))
+                    return { all, bare: null };
+                if (run.exact)
+                    return { all, bare: morphHoledCubics(run, morphPoseExact(run, t, true)) };
+                morphPoseInto(run, t, B.x, B.y, true);
+                const ax = reconstruct1D(B.x, runS[ri]),
+                    ay = reconstruct1D(B.y, runS[ri]);
+                return { all, bare: Array.from(ax, (x, k) => ({ x, y: ay[k] })) };
             };
             const ctrOf = ring => {
                 let x = 0,
@@ -57914,97 +58195,99 @@
             // everything"). SMIL draws a straight blend between two frames, so a shape going round an
             // orbit, or spinning, cuts the corner between them: a moon lapping twelve times a loop had
             // two frames a lap at the old 24 and went round a square. So the panel's frame count is the
-            // least, and it doubles (to 240) until the straight blend between every two frames lands
+            // least a morph is looked at, and it doubles until the straight blend between every two frames is
             // within 0.2% of the scene's size of the pose truly half-way between them. Each morph is
-            // held to that on its own (and a split one, its outline and its motion each on its own):
-            // SMIL spreads every values list over the loop by itself, so a slow morph keeps a short
-            // list while a fast one beside it takes a long one. A count given outright (o.frames) is
-            // used as it is.
+            // held to that on its own (and a split one, its outline and its motion each on its own).
+            // A count given outright (o.frames) is used as it is. What is then written of them is THE FEWEST FRAMES, which
+            // is why there may be many (since 26 Dec 2026; the most was 240, and fifteen pendulums at that were
+            // a hundredth of the drawing off): past 240, as long as twice as many still bring it nearer, for a jump is a
+            // jump at any count.
             const auto = !(+o.frames > 0),
-                TOL = 0.002;
-            const levels = [], // every count tried: its schedule, its poses
-                needWhole = morphRuns.map(() => -1),
-                needShape = morphRuns.map(() => -1),
-                needMove = morphRuns.map(() => -1);
-            let frames = Math.max(4, Math.min(240, +o.frames || +state.morphFrames || 24)),
-                ts;
-            const misfitOf = (A, B, M, size) => {
+                TOL = 0.002,
+                MOST = 1000,
+                frames = Math.max(4, Math.min(240, +o.frames || +state.morphFrames || 24));
+            const misfitOf = (A, B, M) => {
                 if (!A || !B || !M || A.length !== M.length || B.length !== M.length)
                     return 0;
                 let m = 0;
                 for (let j = 0; j < M.length; j++)
-                    m = Math.max(m, Math.hypot(M[j].x - (A[j].x + B[j].x) / 2, M[j].y - (A[j].y + B[j].y) / 2) / size);
+                    m = Math.max(m, Math.hypot(M[j].x - (A[j].x + B[j].x) / 2, M[j].y - (A[j].y + B[j].y) / 2));
                 return m;
             };
             const centred = ring => {
-                if (!ring)
-                    return null;
                 const c = ctrOf(ring);
                 return ring.map(q => ({ x: q.x - c.x, y: q.y - c.y }));
             };
+            // where a pose is and how much it has grown on its bare one: what moves when an outline does not change
+            const placeOf = P => {
+                const wide = ring => {
+                    const c = ctrOf(ring);
+                    return Math.sqrt(ring.reduce((t, q) => t + (q.x - c.x) ** 2 + (q.y - c.y) ** 2, 0) / ring.length);
+                };
+                return [ctrOf(P.all), { x: wide(P.all) - wide(P.bare), y: 0 }];
+            };
+            let looks; // each run's lists, {ts, poses}, evenly apart: its whole outline's, its bare one's and its motion's
             try {
-                for (;;) {
-                    ts = schedule(frames);
-                    const poses = ts.map(poseAt);
-                    levels.push({ frames, ts, poses });
-                    const L = levels.length - 1;
-                    if (!auto || frames * 2 > 240)
-                        break;
-                    let lo = Infinity,
-                        hi = -Infinity;
-                    for (const P of poses)
-                        for (const ring of P)
-                            if (ring)
-                                for (const q of ring) {
-                                    lo = Math.min(lo, q.x, q.y);
-                                    hi = Math.max(hi, q.x, q.y);
-                                }
-                    const size = Math.max(1e-9, hi - lo),
-                        mW = morphRuns.map(() => 0),
-                        mS = morphRuns.map(() => 0),
-                        mM = morphRuns.map(() => 0);
-                    for (let i = 0; i + 1 < ts.length; i++) {
-                        let a = ts[i],
-                            b = ts[i + 1];
-                        if (!bounce && b < a)
-                            b += 1; // the last frame back round to the first
-                        const M = poseAt((a + b) / 2),
-                            A = poses[i],
-                            B = poses[i + 1];
-                        for (let ri = 0; ri < morphRuns.length; ri++) {
-                            mW[ri] = Math.max(mW[ri], misfitOf(A[ri], B[ri], M[ri], size));
-                            if (!split[ri] || !M.bare[ri] || !M[ri])
-                                continue;
-                            mS[ri] = Math.max(mS[ri], misfitOf(centred(A.bare[ri]), centred(B.bare[ri]), centred(M.bare[ri]), size));
-                            const cA = ctrOf(A[ri]),
-                                cB = ctrOf(B[ri]),
-                                cM = ctrOf(M[ri]);
-                            mM[ri] = Math.max(mM[ri], Math.hypot(cM.x - (cA.x + cB.x) / 2, cM.y - (cA.y + cB.y) / 2) / size);
+                const first = schedule(frames),
+                    start = morphRuns.map((run, ri) => ({ ts: first, poses: first.map(t => poseAt(run, ri, t)) }));
+                let lo = Infinity,
+                    hi = -Infinity;
+                for (const { poses } of start)
+                    for (const { all } of poses)
+                        for (const q of all || []) {
+                            lo = Math.min(lo, q.x, q.y);
+                            hi = Math.max(hi, q.x, q.y);
                         }
+                const least = TOL * Math.max(1e-9, hi - lo);
+                looks = morphRuns.map((run, ri) => {
+                    const settled = { whole: null, shape: null, move: null };
+                    let at = start[ri],
+                        was = Infinity;
+                    while (auto) {
+                        const { ts, poses } = at,
+                            next = { ts: [ts[0]], poses: [poses[0]] },
+                            off = { whole: 0, shape: 0, move: 0 },
+                            two = split[ri] && poses.every(P => P.bare),
+                            back = bounce ? (ts.length - 1) / 2 : Infinity; // (the way back is the way out, looked at already)
+                        for (let i = 0; i + 1 < ts.length; i++) {
+                            const t = (ts[i] + (!bounce && ts[i + 1] < ts[i] ? 1 : ts[i + 1])) / 2, // (the last goes round to the first)
+                                A = poses[i],
+                                B = poses[i + 1],
+                                M = i < back ? poseAt(run, ri, t) : next.poses[4 * back - 2 * i - 1];
+                            next.ts.push(t, ts[i + 1]);
+                            next.poses.push(M, B);
+                            if (i >= back)
+                                continue;
+                            off.whole = Math.max(off.whole, misfitOf(A.all, B.all, M.all));
+                            if (two && M.bare) {
+                                const [a, b, m] = [A, B, M].map(placeOf);
+                                off.shape = Math.max(off.shape, misfitOf(...[A, B, M].map(P => centred(P.bare))));
+                                off.move = Math.max(off.move, misfitOf(a, b, m));
+                            }
+                        }
+                        for (const k in off)
+                            if (!settled[k] && off[k] <= least)
+                                settled[k] = next;
+                        at = next;
+                        const far = two ? Math.min(off.whole, Math.max(off.shape, off.move)) : off.whole,
+                            n = bounce ? back * 2 : at.ts.length;
+                        if (settled.whole || (two && settled.shape && settled.move) || n > MOST || (n > 240 && far > 0.7 * was))
+                            break;
+                        was = far;
                     }
-                    for (let ri = 0; ri < morphRuns.length; ri++) {
-                        if (needWhole[ri] < 0 && mW[ri] <= TOL)
-                            needWhole[ri] = L;
-                        if (needShape[ri] < 0 && mS[ri] <= TOL)
-                            needShape[ri] = L;
-                        if (needMove[ri] < 0 && mM[ri] <= TOL)
-                            needMove[ri] = L;
-                    }
-                    const done = ri => split[ri] ? needWhole[ri] >= 0 || (needShape[ri] >= 0 && needMove[ri] >= 0) : needWhole[ri] >= 0;
-                    if (morphRuns.every((_, ri) => done(ri)))
-                        break;
-                    frames *= 2;
-                }
+                    for (const k in settled)
+                        settled[k] = settled[k] || at;
+                    return settled;
+                });
             } finally {
                 morphLive.t = t0;
                 morphWrite();
             }
-            const top = levels.length - 1,
-                lvl = k => levels[k >= 0 ? k : top];
-            // each run's whole outline at the count it settled on, or the most tried
-            const tsR = ri => lvl(needWhole[ri]).ts;
-            const seq = morphRuns.map((_, ri) => lvl(needWhole[ri]).poses.map(P => P[ri]));
-            const seqTop = morphRuns.map((_, ri) => levels[top].poses.map(P => P[ri]));
+            const tsR = ri => looks[ri].whole.ts;
+            // What goes with an outline (its colour, line, strength, effects, whether it is seen) is looked at this often: it
+            // has jumps, a moment a shape comes in, that its outline says nothing of.
+            const tsAll = auto ? schedule(bounce ? 241 : 480) : schedule(frames);
+            const seq = looks.map(q => q.whole.poses.map(P => P.all));
             // TRAILS IN THE FILE: each run's centre at every frame, for a ribbon's segments
             const trailOf = morphRuns.map(r => morphTrailOf(r).kind);
             const centres = morphRuns.map((run, ri) => trailOf[ri] === 'ribbon' ? tsR(ri).map(t => morphCentreAt(run, t)) : null);
@@ -58036,7 +58319,7 @@
                         maxy = p.y;
                 }
             };
-            for (const runFrames of seqTop)
+            for (const runFrames of seq)
                 for (const ring of runFrames)
                     if (ring)
                         grow(ring);
@@ -58081,6 +58364,10 @@
             // at 1000px, and finer than the Catmull-Rom fit it is describing. The second decimal was
             // costing a fifth of the file to record noise.
             const DP = 1;
+            const flat = ring => ring.flatMap(q => [q.x, q.y]),
+                places = V => auto && V.length > 2 ? smilPlaces(V, SMIL_OFF) : null, // (a count asked for is written whole)
+                listed = (list, tol) => auto ? smilList(list, tol) : smilSay(null, at => at.map(i => list[i]), list.length - 1),
+                clock = begin => ` dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin || ''}`;
 
             const xmlEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const toFile = [scale, 0, 0, -scale, hx - ox * scale, hy + oy * scale],
@@ -58112,53 +58399,64 @@
             // seven times, fainter the older, as the editor draws them. A ribbon: a chain of short
             // segments, each end following the centre a little later than the one before, wider and
             // stronger toward the head. Both go under the shapes, as on the canvas.
-            // The split, where it is the smaller file and it fits: the outline centred, at the count its
-            // shape needed (one frame for a still), and the motion as each frame's centre and the turn
-            // that carries the centred outline onto the pose, found by fitting and checked to within a
-            // twentieth of a unit of the 1000-unit box; anything else is written whole.
+            // The split, where it is the smaller file and it fits: the outline centred, at the frames its
+            // shape needs (one for a still), and the motion as each frame's centre, the turn and the size
+            // that carry the centred outline onto the pose, found by fitting and checked to within a
+            // twentieth of a unit of the 1000-unit box; anything else is written whole. A size is for a still that is
+            // only filled: a line, or a gradient, would be sized with it.
+            const wholes = [],
+                wholeOf = ri => wholes[ri] = wholes[ri] || { places: seq[ri].every(Boolean) ? places(seq[ri].map(r => flat(mapRing(r)))) : null },
+                countOf = (P, n) => P ? P.at.length : n;
             const rigidOf = morphRuns.map((run, ri) => {
                 if (!split[ri])
                     return null;
-                const LS = lvl(needShape[ri]),
-                    LM = lvl(needMove[ri]);
-                if (LS.poses.some(P => !P.bare[ri]) || LM.poses.some(P => !P.bare[ri] || !P[ri]))
+                const { shape: LS, move: LM } = looks[ri];
+                if (LS.poses.some(P => !P.bare) || LM.poses.some(P => !P.bare))
                     return null;
-                const shapes = LS.poses.map(P => centred(mapRing(P.bare[ri]))),
+                const shapes = LS.poses.map(P => centred(mapRing(P.bare))),
                     n = shapes[0].length,
-                    still = shapes.every(S => S.every((q, j) => Math.abs(q.x - shapes[0][j].x) + Math.abs(q.y - shapes[0][j].y) < 1e-6));
+                    still = shapes.every(S => S.every((q, j) => Math.abs(q.x - shapes[0][j].x) + Math.abs(q.y - shapes[0][j].y) < 1e-6)),
+                    sizes = still && !run.grads && !run.pens && !(lineWidthOf(run.sp) > 0) && morphDrawFactor(run, 0) === undefined;
                 const at = [],
-                    deg = [];
+                    deg = [],
+                    size = [];
                 let prev = 0;
                 for (const P of LM.poses) {
-                    const R = mapRing(P[ri]),
-                        base = centred(mapRing(P.bare[ri]));
+                    const R = mapRing(P.all),
+                        base = centred(mapRing(P.bare));
                     if (R.length !== n || base.length !== n)
                         return null;
                     const c = ctrOf(R);
                     let sc = 0,
-                        sd = 0;
+                        sd = 0,
+                        ss = 0;
                     for (let j = 0; j < n; j++) {
                         const ux = R[j].x - c.x,
                             uy = R[j].y - c.y;
                         sc += base[j].x * uy - base[j].y * ux;
                         sd += base[j].x * ux + base[j].y * uy;
+                        ss += base[j].x ** 2 + base[j].y ** 2;
                     }
-                    let a = Math.atan2(sc, sd);
+                    const k = sizes && ss > 0 ? Math.hypot(sc, sd) / ss : 1;
+                    let a = k > 1e-6 ? Math.atan2(sc, sd) : prev; // (shut to a point it is turned no way: as it was)
                     a = prev + Math.atan2(Math.sin(a - prev), Math.cos(a - prev)); // unwrapped: the angle runs on, it never jumps back
                     prev = a;
-                    const cs = Math.cos(a),
-                        sn = Math.sin(a);
+                    const cs = k * Math.cos(a),
+                        sn = k * Math.sin(a);
                     for (let j = 0; j < n; j++)
                         if (Math.hypot(c.x + cs * base[j].x - sn * base[j].y - R[j].x, c.y + sn * base[j].x + cs * base[j].y - R[j].y) > 0.05)
                             return null;
                     at.push(c);
                     deg.push(a * 180 / Math.PI);
+                    size.push(k);
                 }
-                const shapeFrames = still ? 1 : shapes.length,
-                    wholeFrames = lvl(needWhole[ri]).ts.length;
-                if (!still && shapeFrames * n + at.length * 3 >= wholeFrames * n)
+                const S = still ? null : places(shapes.map(flat)),
+                    far = shapes.reduce((m, R) => R.reduce((k, q) => Math.max(k, Math.hypot(q.x, q.y)), m), 1),
+                    M = places(at.map((c, i) => [c.x, c.y, deg[i] * Math.PI / 180 * far, size[i] * far])),
+                    W = still || wholeOf(ri);
+                if (!still && countOf(S, shapes.length) * n + countOf(M, at.length) * 3 >= countOf(W.places, seq[ri].length) * n)
                     return null; // the whole outline is no bigger: keep it simple
-                return { shapes: still ? [shapes[0]] : shapes, ts: LS.ts, mt: LM.ts, at, deg };
+                return { shapes: still ? [shapes[0]] : shapes, places: S, at, deg, size, far };
             });
             const f1 = v => Math.round(v * 10) / 10;
             // a run's shape as the loop starts: its line is its first key's there (LINES THAT BLEND), as wide as its motion
@@ -58174,7 +58472,7 @@
             // from one to the other is not drawn in Chromium.)
             // `of`: run.grads and run.cols, or a line's (morphPenFills)
             function gradMarkup(run, ri, G, begin, on = run) {
-                const ts = !G ? tsR(ri) : G.mt.length > G.ts.length ? G.mt : G.ts,
+                const ts = tsAll,
                     seen = ts.map((t, i) => {
                         let to = toFile;
                         if (G) { // the way back from where the outline is to where it is written, between its moves' frames as the file goes
@@ -58249,9 +58547,8 @@
                 }
                 const far = (a, b) => String(a).split(' ').some((q, i) => Math.abs(q - String(b).split(' ')[i]) > 0.021),
                     moves = v => v.some(q => q !== v[0]) && (/^#/.test(v[0]) || v.some(q => far(q, v[0])) || !v.some(q => Math.abs(q) > 1.001)), // (not a rounding's worth)
-                    time = `dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}`,
-                    anim = (attr, v) => moves(v) ? `<animate attributeName="${attr}" calcMode="linear" ${time} values="${v.join(';')}"/>` : '',
-                    part = (type, v, i) => `<animateTransform attributeName="gradientTransform" type="${type}" calcMode="linear" ${time}${i ? ' additive="sum"' : ''} values="${v.join(';')}"/>`,
+                    anim = (attr, v) => moves(v) ? `<animate attributeName="${attr}"${clock(begin)}${listed(v)}/>` : '',
+                    part = (type, v, i) => `<animateTransform attributeName="gradientTransform" type="${type}"${clock(begin)}${i ? ' additive="sum"' : ''}${listed(v)}/>`,
                     stops = frames[0].s.map((_, i) => {
                         const o = frames.map(q => +q.s[i][0].toFixed(4)),
                             c = frames.map(q => q.s[i][1]),
@@ -58272,7 +58569,13 @@
             }
             // a run's animated shape, its animations begun at `begin` (a trail's lag), in `style`
             function shapeMarkup(run, ri, begin, style, inner) {
-                const anim = (attr, vals) => `<animate attributeName="${attr}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${vals}"/>`;
+                const anim = (attr, list) => `<animate attributeName="${attr}"${clock(begin)}${listed(list)}/>`,
+                    cubics = run.exact ? S => S : ringCubics,
+                    outlines = (P, S) => { // the paths at a list's places, and the animation through them
+                        const at = P ? P.at : S.map((_, i) => i),
+                            ds = cubicFramesD(at.map(i => cubics(S[i])), DP, run.open, rings);
+                        return [ds[0], ds.length > 1 ? `<animate attributeName="d"${clock(begin)}${smilSay(P, () => ds, S.length - 1)}/>` : ''];
+                    };
                 const G = rigidOf[ri];
                 const grad = run.grads && !run.open ? gradMarkup(run, ri, G, begin) : null; // GRADIENTS THAT MORPH
                 if (grad)
@@ -58281,15 +58584,15 @@
                 if (lined)
                     style = style.replace(/( |^)stroke="[^"]*"/, `$1stroke="url(#${lined.id})"`);
                 const withGrads = path => !grad && !lined ? path : (grad ? grad.el : '') + (lined ? lined.el : '') + (grad ? grad.draw : p => p)((lined ? lined.draw : p => p)(path));
-                const fillsAt = run.cols && !grad ? (G ? G.ts : tsR(ri)).map(t => morphColourAt(run, t)) : null,
+                const fillsAt = run.cols && !grad ? tsAll.map(t => morphColourAt(run, t)) : null,
                     clears = !!fillsAt && fillsAt.some(c => Math.abs(c.opacity - fillsAt[0].opacity) > 1e-3), // a fill that comes or goes
                     draws = morphDrawFactor(run, 0) !== undefined, // DRAWING A LINE ON has the fill's opacity itself
-                    fillAnim = fillsAt ? anim('fill', fillsAt.map(c => c.color).join(';')) + (clears && !draws ? anim('fill-opacity', fillsAt.map(c => +c.opacity.toFixed(3)).join(';')) : '') : '';
+                    fillAnim = fillsAt ? anim('fill', fillsAt.map(c => c.color)) + (clears && !draws ? anim('fill-opacity', fillsAt.map(c => +c.opacity.toFixed(3))) : '') : '';
                 // A CLIP SEEN ONLY WHEN IT PLAYS: its opacity on the same schedule (in steps for 'during')
-                const showTs = G ? G.ts : tsR(ri),
+                const showTs = tsAll,
                     io = morphClipIO(run.clip),
                     fadeAnim = io || morphShuts(run) // DRAWINGS OF SEVERAL PIECES: one shut to a point is out of sight
-                    ? `<animate attributeName="opacity" calcMode="${io && io.i !== 'fade' && io.o !== 'fade' ? 'discrete' : 'linear'}" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin} values="${showTs.map(t => +morphShowFactor(run, t).toFixed(3)).join(';')}"/>` : '';
+                    ? `<animate attributeName="opacity"${clock(begin)}${(io && io.i !== 'fade' && io.o !== 'fade' ? smilSteps : listed)(showTs.map(t => +morphShowFactor(run, t).toFixed(3)))}/>` : '';
                 // LINES THAT BLEND: the line's colour, strength, width and dashes, each on that schedule where it changes
                 let widthAnim = '';
                 const penAnim = (() => {
@@ -58306,9 +58609,9 @@
                         moves = v => v.some(q => q !== v[0]);
                     if (!(pens ? pens.some(p => p.w > 0) : lineWidthOf(run.sp) > 0))
                         return '';
-                    widthAnim = moves(ws) ? anim('stroke-width', ws.join(';')) : '';
-                    return (moves(cs) ? anim('stroke', cs.join(';')) : '') + (moves(as) ? anim('stroke-opacity', as.join(';')) : '') + widthAnim
-                        + (moves(ds) ? anim('stroke-dasharray', ds.join(';')) : '') + (moves(os) ? anim('stroke-dashoffset', os.join(';')) : '');
+                    widthAnim = moves(ws) ? anim('stroke-width', ws) : '';
+                    return (moves(cs) ? anim('stroke', cs) : '') + (moves(as) ? anim('stroke-opacity', as) : '') + widthAnim
+                        + (moves(ds) ? anim('stroke-dasharray', ds) : '') + (moves(os) ? anim('stroke-dashoffset', os) : '');
                 })();
                 // DRAWING A LINE ON: the outline as a dash as long as the share drawn (pathLength 1), the fill
                 // coming in at the end, and an outline the shape has not got of its own drawn in its fill's
@@ -58328,13 +58631,13 @@
                         fillA = grad ? 1 : sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                         sw = run.pens ? Math.max(...run.pens.map(p => p.w)) : lineWidthOf(sp),
                         hasLine = sw > 0 && (!!sp.stroke || !fillCol);
-                    drawAnim = anim('stroke-dashoffset', fs.map(f => +(1 - f).toFixed(4)).join(';'));
+                    drawAnim = anim('stroke-dashoffset', fs.map(f => +(1 - f).toFixed(4)));
                     if (fillCol)
-                        drawFill = anim('fill-opacity', fs.map((f, i) => +((clears ? fillsAt[i].opacity : fillA) * morphDrawFill(f)).toFixed(3)).join(';'));
+                        drawFill = anim('fill-opacity', fs.map((f, i) => +((clears ? fillsAt[i].opacity : fillA) * morphDrawFill(f)).toFixed(3)));
                     behind = hasLine && dashed(run);
                     if (!hasLine) {
                         style = style.replace(/ ?stroke="[^"]*"( stroke-[a-z]+="[^"]*")*/, '') + ` stroke="${fillCol || '#d4a052'}" stroke-width="${Math.max(1.5, state.lineWidth || 2)}" stroke-linecap="round" stroke-linejoin="round"`;
-                        drawFill += anim('stroke-opacity', fs.map(f => +(1 - morphDrawFill(f)).toFixed(3)).join(';'));
+                        drawFill += anim('stroke-opacity', fs.map(f => +(1 - morphDrawFill(f)).toFixed(3)));
                     }
                     if (!behind)
                         style += ' pathLength="1" stroke-dasharray="1 1"';
@@ -58352,18 +58655,27 @@
                     + `<path d="${d}" ${noFill} mask="url(#${id})">${shapeAnim}${penAnim}</path></g>`;
                 };
                 if (G) {
-                    const pd = S => run.exact ? cubicsToPathD(S, DP, run.open, rings) : ringToPathD(S, DP),
-                        d = pd(G.shapes[0]),
-                        shapeAnim = G.shapes.length > 1 ? anim('d', G.shapes.map(pd).join(';')) : '';
-                    const tr = (type, vals, add) => `<animateTransform attributeName="transform" type="${type}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}${add ? ' additive="sum"' : ''} values="${vals}"/>`;
-                    return `<g>${tr('translate', G.at.map(c => f1(c.x) + ' ' + f1(c.y)).join(';'))}`
-                    + `${G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3) ? tr('rotate', G.deg.map(v => +v.toFixed(2)).join(';'), true) : ''}`
+                    const [d, shapeAnim] = outlines(G.places, G.shapes),
+                        sums = [], // each after the first is on top of those before it
+                        tr = (type, vals, tol) => sums.push([type, listed(vals, tol)]),
+                        X = G.at.map(c => f1(c.x)),
+                        Y = G.at.map(c => f1(c.y)),
+                        both = listed(X.map((x, i) => x + ' ' + Y[i]), SMIL_OFF),
+                        apart = [listed(X, SMIL_OFF), listed(Y.map(y => '0 ' + y), SMIL_OFF)]; // (a lap is two swings, each a few eased stretches)
+                    if (apart.join('').length + 130 < both.length)
+                        apart.forEach(v => sums.push(['translate', v]));
+                    else
+                        sums.push(['translate', both]);
+                    if (G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3))
+                        tr('rotate', G.deg.map(v => +v.toFixed(2)), SMIL_OFF / G.far * 180 / Math.PI);
+                    if (G.size.some(k => Math.abs(k - 1) > 1e-4))
+                        tr('scale', G.size.map(k => +k.toFixed(4)), SMIL_OFF / G.far);
+                    return '<g>' + sums.map(([type, v], i) => `<animateTransform attributeName="transform" type="${type}"${clock(begin)}${i ? ' additive="sum"' : ''}${v}/>`).join('')
                     + withGrads(pathOf(d, shapeAnim)) + '</g>';
                 }
-                const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open, rings) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
-                if (ds.length < 2)
+                if (!seq[ri].every(Boolean) || seq[ri].length < 2)
                     return '';
-                return withGrads(pathOf(ds[0], anim('d', ds.join(';'))));
+                return withGrads(pathOf(...outlines(wholeOf(ri).places, seq[ri].map(mapRing))));
             }
             const lagBegin = back => ` begin="${(-(dur - back * (bounce ? dur / 2 : dur))).toFixed(3)}s"`;
             const trails = [];
@@ -58400,9 +58712,9 @@
                     r /= R0.length;
                     const col = (sp.fill && sp.fill.color) || sp.stroke || '#d4a052',
                         S = 16,
-                        xs = C.map(c => f1(c.x)).join(';'),
-                        ys = C.map(c => f1(c.y)).join(';');
-                    const an = (attr, vals, back) => `<animate attributeName="${attr}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${lagBegin(back)} values="${vals}"/>`;
+                        xs = listed(C.map(c => f1(c.x)), SMIL_OFF),
+                        ys = listed(C.map(c => f1(c.y)), SMIL_OFF);
+                    const an = (attr, vals, back) => `<animate attributeName="${attr}"${clock(lagBegin(back))}${vals}/>`;
                     for (let k = S; k >= 1; k--) {
                         const f = 1 - (k - 0.5) / S, // 0 at the tail, 1 at the head
                             bA = span * k / S,
@@ -58416,17 +58728,16 @@
                 body.push('  <g id="trails">\n' + trails.join('\n') + '\n  </g>');
             // the group that gives these runs the first one's effects, going as it goes; its clip is the nearest key's
             const effWrap = (run, ri, runs, text) => {
-                const time = `dur="${dur.toFixed(2)}s" repeatCount="indefinite"`,
-                    ts = tsR(ri),
+                const ts = tsAll,
                     E = ts.map(t => effCopy(morphEffAt(run, t), toFile)),
                     solid = runs.every(q => effSolid(q.sp) && (!q.cols || q.cols.every(c => c.a >= 1)) && !q.clip && !(q.pens || []).some(P => P.a < 1 || gradClear(P.grad))),
                     blurs = E.some(e => e.blur > 0),
                     parts = E.map(e => effParts(e, solid, blurs)),
                     far = Math.max(...E.map(effRoom)),
-                    inner = effMarkup(parts, (attr, v) => `<animate attributeName="${attr}" calcMode="linear" ${time} values="${v}"/>`),
+                    inner = effMarkup(parts, (attr, v) => `<animate attributeName="${attr}"${clock()}${listed(v.split(';'))}/>`),
                     F = inner ? effFilter([-far, -far, VW + far, VH + far], inner) : null,
                     clips = E.map(e => e.clip ? effClipSvg(e.clip).replace(/^.*d="|".*$/g, '') : `M${-VB} ${-VB}H${2 * VB}V${2 * VB}H${-VB}Z`),
-                    C = E.some(e => e.clip) ? `<clipPath id=""><path clip-rule="evenodd" d="${clips[0]}">` + (clips.some(d => d !== clips[0]) ? `<animate attributeName="d" calcMode="discrete" ${time} values="${clips.join(';')}"/>` : '') + '</path></clipPath>' : null,
+                    C = E.some(e => e.clip) ? `<clipPath id=""><path clip-rule="evenodd" d="${clips[0]}">` + (clips.some(d => d !== clips[0]) ? `<animate attributeName="d"${clock()}${smilSteps(clips)}/>` : '') + '</path></clipPath>' : null,
                     ids = [F, C].map(q => q && gradId(q)),
                     named = [F, C].map((q, i) => q ? q.replace(' id=""', ` id="${ids[i]}"`) : '').join('');
                 return [`  <defs>${named}</defs>`, `  <g${F ? ` filter="url(#${ids[0]})"` : ''}${C ? ` clip-path="url(#${ids[1]})"` : ''}>`, ...text, '  </g>'];
@@ -58437,10 +58748,7 @@
                     return;
                 const title = `<title>morph ${ri + 1} · ${run.keys.length} keys`
                 + (run.lag > 0 ? ` · detail lag ${run.lag.toFixed(2)} (baked)` : '') + `</title>`;
-                // No keyTimes: with calcMode="linear" SMIL distributes the values evenly, which is
-                // exactly what an even t schedule wants, and leaving it out keeps the file smaller
-                // and removes a second list that could disagree with the first. COLOUR THAT MORPHS:
-                // the fill is a second animation on the same schedule.
+                // COLOUR THAT MORPHS: the fill is a second animation over the same loop, at places of its own.
                 said[ri] = shapeMarkup(run, ri, '', penStyle(run), title);
             });
             for (let i = 0; i < morphRuns.length;) { // EFFECTS THAT MORPH: those drawn as one at the start are one here
@@ -58456,12 +58764,11 @@
             }
 
             const note = `<!-- ${morphRuns.length} morph${morphRuns.length === 1 ? '' : 's'}, `
-            + `${ts.length} frames, ${bounce ? 'bounce' : 'cycle'}, ${dur.toFixed(2)}s per loop.\n`
-            + `     Every frame is the same number of cubics in the same order, so the values list\n`
-            + `     interpolates component by component the way SMIL requires. Generated from a\n`
-            + `     tangent-vector morph: the poses are point-matched by construction. -->`;
+            + `${bounce ? 'bounce' : 'cycle'}, ${dur.toFixed(2)}s per loop. Every frame of a shape has the same\n`
+            + `     commands in the same order, so its values blend number by number, the way SMIL requires.\n`
+            + `     The frames are the fewest that draw the motion: straight or eased from each to the next. -->`;
             // A CAMERA: the file's viewBox goes where the camera goes, each key's box in the file's units and
-            // widened to the file's own proportions, as many frames as the moves need (48 a loop)
+            // widened to the file's own proportions, looked at 192 times a loop and written as THE FEWEST FRAMES
             const CAM = morphRuns.length ? morphCameraOk(state.morphCamera) : [];
             let vb0 = `0 0 ${VW} ${VH}`,
                 camAnim = '';
@@ -58482,26 +58789,27 @@
                         cy = (y0 + y1) / 2;
                     return [cx - w / 2, cy - h / 2, w, h].map(v => +v.toFixed(2)).join(' ');
                 };
-                const n = CAM.length > 1 ? 49 : 1,
+                const n = CAM.length > 1 ? auto ? 193 : 49 : 1,
                     vals = Array.from({ length: n }, (_, i) => vbAt(n > 1 ? i / (n - 1) : 0));
                 vb0 = vals[0];
                 if (n > 1)
-                    camAnim = `  <animate attributeName="viewBox" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite" values="${vals.join(';')}"/>\n`;
+                    camAnim = `  <animate attributeName="viewBox"${clock()}${listed(vals, 0.0005 * Math.min(...vals.map(v => +v.split(' ')[2])))}/>\n`;
             }
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb0}" width="${VW}" height="${VH}">\n`
             + camAnim + note + '\n' + defs.text('  ') + body.join('\n') + '\n</svg>\n';
+            const most = Math.max(...[...svg.matchAll(/<animate[^>]* values="([^"]*)"/g)].map(m => m[1].split(';').length), 0); // the longest list
             if (o.noDownload) // the gallery's own playing tiles are written this way (tools/build-animated.mjs)
-                return { paths: body.length, frames: ts.length, bounce, bytes: svg.length, svg, trails: trails.length };
+                return { paths: body.length, frames: most, bounce, bytes: svg.length, svg, trails: trails.length };
             downloadTextFile(svg, safeFileName((state.svgName || 'morph') + ' animated', 'svg'));
             flashStatus('morph exported · ' + morphRuns.length + ' animated path' + (morphRuns.length === 1 ? '' : 's')
-            + ' + ' + statics.length + ' static · ' + ts.length + ' frames' + (auto && frames > (+state.morphFrames || 24) ? ' (as many as the motion needs)' : '') + (trails.length ? ' · trails' : '') + ' · '
+            + ' + ' + statics.length + ' static · ' + (most > 1 ? 'at most ' + most + ' frames a shape' : 'no frames') + (auto ? ', the fewest that draw it' : '') + (trails.length ? ' · trails' : '') + ' · '
             + (bounce ? 'bounce (two keys are a ramp, so it runs out and back rather than snapping)' : 'cycle')
             + ' · ' + dur.toFixed(2) + 's per loop · ' + Math.round(svg.length / 1024) + ' kB'
             + ' — plays in any browser, no library'
             + (morphRuns.some(r => r.lag > 0) ? ' · the detail lag is BAKED into the frames: SMIL only lerps between them' : ''));
             return {
                 paths: body.length,
-                frames: ts.length,
+                frames: most,
                 bounce,
                 bytes: svg.length,
                 svg

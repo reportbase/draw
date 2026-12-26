@@ -243,8 +243,8 @@ T.current = 'corners and timing';
     const [dl] = await Promise.all([mp.waitForEvent('download', { timeout: 30000 }), mp.evaluate(() => window.__anim.press('svg'))]);
     const anim = (await readFile(await dl.path())).toString();
     const vals = (anim.match(/attributeName="d"[^>]*values="([^"]*)"/) || [, ''])[1].split(';'); // the outline's own frames
-    const counts = new Set(vals.map(v => (v.match(/C/g) || []).length));
-    if (vals.length < 4 || counts.size !== 1 || !counts.has(20)) throw new Error('the animated svg\'s frames are not twenty cubics each: ' + [...counts]);
+    const forms = new Set(vals.map(v => v.replace(/[^a-z]/gi, '') + ' ' + v.match(/-?\d*\.?\d+/g).length / 2)); // its commands, and how many points
+    if (vals.length < 4 || forms.size !== 1 || !forms.has('Mlz 10')) throw new Error('the animated svg\'s frames are not ten sharp corners each: ' + [...forms]);
     await mp.waitForTimeout(1200);
     await mp.reload(); await mp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await mp.waitForTimeout(500);
     s = await m();
@@ -410,7 +410,12 @@ T.current = 'holes apart';
       });
       if (!want) continue;
       // the svg's frames, half way: the first shape's three holes as far apart
-      const boxes = await hp.evaluate(() => { const m = window.__box.morphSvg({}).match(/attributeName="d"[^>]*values="([^"]*)"/)[1].split(';'); return m[Math.floor(m.length / 4)].split('M').slice(2).map(p => { const v = p.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; }); });
+      const boxes = await hp.evaluate(() => {
+        const div = document.createElement('div'); div.innerHTML = window.__box.morphSvg({}); document.body.append(div); // (the browser says where it is, a quarter of the way through out and back)
+        const s = div.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(div.innerHTML)[1]; s.pauseAnimations(); s.setCurrentTime(dur / 4);
+        const rings = getComputedStyle(s.querySelector('path > title').parentNode).d.replace(/^path\("|"\)$/g, '').split('M').slice(2), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.append(p);
+        const out = rings.map(d => { p.setAttribute('d', 'M' + d); const b = p.getBBox(); return [b.x, b.x + b.width, b.y, b.y + b.height]; }); div.remove(); return out;
+      });
       if (boxes.length !== 3 || boxes.some((a, i) => boxes.some((b, j) => j < i && a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3]))) throw new Error('the svg\'s holes half way: ' + JSON.stringify(boxes));
     }
   } catch (e) {
@@ -717,9 +722,12 @@ T.current = 'strokes';
     await go(link({ svg: blue, strokes: true, morphs: [[0, 1]] }));
     const ps = say(await pens());
     if (ps !== '[[0.1111,1,-0.5],[0.0278,0.5,0.51],"page"]') throw new Error('the keys\' lines: ' + ps);
-    const at = await sp.evaluate(async () => { window.__box.seek(0.5); const s = window.__box.morphSvg({}), g = a => { const m = new RegExp('attributeName="' + a + '"[^>]*values="([^"]*)"').exec(s); return m ? m[1].split(';') : []; }; return { w: g('stroke-width').map(Number), a: g('stroke-opacity').map(Number), c: g('stroke') }; });
-    const hi = Math.max(...at.w), lo = Math.min(...at.w), mid = at.w.reduce((p, v) => Math.abs(v - 0.625 * hi) < Math.abs(p - 0.625 * hi) ? v : p, 0);
-    if (Math.abs(lo / hi - 0.25) > 0.01 || Math.abs(mid / hi - 0.625) > 0.05 || Math.min(...at.a) !== 0.5 || new Set(at.c).size < 5) throw new Error('the svg\'s line: ' + say(at));
+    const at = await sp.evaluate(async () => { window.__box.seek(0.5); const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({}); document.body.append(d);
+      const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], P = s.querySelector('path > title').parentNode, out = { w: [], a: [], c: [] }; s.pauseAnimations(); // (as the browser plays it, on its way out)
+      for (let i = 0; i < 9; i++) { s.setCurrentTime(dur * i / 16); const c = getComputedStyle(P); out.w.push(parseFloat(c.strokeWidth)); out.a.push(+c.strokeOpacity); out.c.push(c.stroke); }
+      d.remove(); return out; });
+    const hi = Math.max(...at.w), lo = Math.min(...at.w), mid = at.w[4];
+    if (Math.abs(lo / hi - 0.25) > 0.01 || Math.abs(mid / hi - 0.625) > 0.01 || at.w.indexOf(hi) * at.w.indexOf(lo) !== 0 || Math.abs(Math.min(...at.a) - 0.5) > 0.001 || new Set(at.c).size < 5) throw new Error('the svg\'s line: ' + say(at));
     // the player, at both keys and between
     await sp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
     const play = await sp.evaluate(() => { const S = TVFPlayer.load(JSON.parse(JSON.stringify(window.__box.tvfScene()))); return [0, 0.5, 1].map(t => { const c = document.createElement('canvas'); c.width = c.height = 600; const g = c.getContext('2d'); TVFPlayer.draw(g, S, t, 600, 600);
@@ -815,8 +823,10 @@ T.current = 'dashes';
     await dp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
     const half = [90, 108, 198, 216, 306, 324], gaps = [72, 108, 180, 216, 288, 324], m = [await inked([20, 20], [380, 20], true, 0), await inked([20, 20], [380, 20], true, 0.5), await inked([20, 20], [380, 20], true, 1)];
     if (m[0].length || !near(m[1], half) || !near(m[2], gaps)) throw new Error('the player from solid to dashed: ' + say(m));
-    const ani = await dp.evaluate(() => { const v = /attributeName="stroke-dasharray"[^>]*values="([^"]*)"/.exec(window.__box.morphSvg({})); return v ? v[1].split(';').map(q => q.split(' ').map(Number)).map(q => +(q[1] / (q[0] + q[1])).toFixed(3)) : []; });
-    if (!ani.length || Math.min(...ani) !== 0 || Math.abs(Math.max(...ani) - 1 / 3) > 0.002 || new Set(ani).size < 5) throw new Error('the svg from solid to dashed: ' + say(ani));
+    const ani = await dp.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({}); document.body.append(d); // as the browser plays it, on its way out
+      const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], P = s.querySelector('path > title').parentNode; s.pauseAnimations();
+      const out = Array.from({ length: 9 }, (_, i) => { s.setCurrentTime(dur * i / 16); const q = getComputedStyle(P).strokeDasharray.split(/[ ,]+/).map(parseFloat); return +(q[1] / (q[0] + q[1])).toFixed(3); }); d.remove(); return out; });
+    if (ani.some((v, i) => !(Math.abs(v - i / 24) < 0.004))) throw new Error('the svg from solid to dashed: ' + say(ani));
     const l2 = (await dp.evaluate(() => window.__sceneShare())).link;
     await dp.waitForTimeout(1200); await dp.reload(); await ready();
     if (say(await pens()) !== '["108 0","72 36"]') throw new Error('a reload: ' + say(await pens()));
@@ -1072,17 +1082,25 @@ T.current = 'examples';
       if (Math.abs(dturn(r0[i], r1[i]) - 2 * Math.PI * want[i] * 0.1) > 1e-3) throw new Error('gear ' + i + ' turned ' + dturn(r0[i], r1[i]));
     }
     // THE ANIMATED SVG, AS THE EDITOR PLAYS IT: the gears written once each and turned (a small file), the
-    // orrery with as many frames as its fastest motion needs (the moon laps twelve times a loop) and its trails
+    // orrery with its trails, and every body where the page has it at 61 times of the loop (the moon laps twelve
+    // times), to a two-hundredth of the drawing
     const svgOf = () => ep.evaluate(() => { const svg = window.__box.morphSvg({}); const d = new DOMParser().parseFromString(svg, 'image/svg+xml');
       return { bytes: svg.length, bad: !!d.querySelector('parsererror'), rotates: d.querySelectorAll('animateTransform[type="rotate"]').length,
-        most: Math.max(0, ...[...d.querySelectorAll('animateTransform[type="translate"]')].map(a => a.getAttribute('values').split(';').length)),
         trails: d.querySelectorAll('#trails > *').length }; });
+    const strays = () => ep.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({}); document.body.append(d);
+      const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], P = [...s.querySelectorAll('path > title')].map(t => t.parentNode), mid = a => (Math.min(...a) + Math.max(...a)) / 2, A = [], B = []; s.pauseAnimations();
+      for (let k = 0; k < 61; k++) { const t = (k + 0.4) / 61; s.setCurrentTime(dur * t); // each body's middle, in the file and on the page
+        P.forEach(p => { const b = p.getBBox(), M = p.getCTM(), q = new DOMPoint(b.x + b.width / 2, b.y + b.height / 2).matrixTransform(M); A.push([q.x, q.y]); });
+        window.__box.morphPoses(t).forEach(q => B.push([mid(q.x), -mid(q.y)])); }
+      const lo = (R, i) => Math.min(...R.map(r => r[i])), wide = R => Math.max(...R.map(r => r[0])) - lo(R, 0), k = wide(A) / wide(B);
+      d.remove(); return A.length !== B.length ? Infinity : Math.max(...A.map((a, i) => Math.hypot(...[0, 1].map(n => a[n] - lo(A, n) - k * (B[i][n] - lo(B, n)))))) / wide(A); });
     let sv = await svgOf();
     if (sv.bad || sv.rotates < 4 || sv.bytes > 200000) throw new Error('the clockwork\'s svg: ' + JSON.stringify(sv));
     // orrery: each planet on its own orbit, lapping 5, 4, 3, 2, 1 times: back where it was a lap later; the sun has no trail
     s = await open('orrery');
     sv = await svgOf();
-    if (sv.bad || sv.most < 97 || sv.trails < 7) throw new Error('the orrery\'s svg: ' + JSON.stringify(sv));
+    const off = await strays();
+    if (sv.bad || !(off < 0.005) || sv.trails < 7) throw new Error('the orrery\'s svg: ' + JSON.stringify(sv) + ', a body ' + (100 * off).toFixed(2) + '% off');
     r0 = await runsAt(0);
     const planets = r0.slice(1);
     const moon = r0[6];
@@ -1955,6 +1973,56 @@ T.current = 'pushes over time';
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} pushes that move over time: the shape stays exact, and what was pulled goes from key to key`);
   await lp.close();
+}
+
+/* THE FEWEST FRAMES (26 Dec 2026, Tom: "yes" to smaller animated svgs). The animated svg of a square going straight to a taller one is
+   its two shapes, and so is it eased, the ease told; a corner that is not rounded is one point. Three keys on a ring, a shape on an
+   orbit that turns and is seen for a part of the loop only, and one that spins: the browser plays each file, stopped at
+   nine times, and every outline is where the page poses it, to a two-hundredth of the drawing, and shown when it is. A count
+   of frames asked for is written whole. */
+T.current = 'the fewest frames';
+{
+  const before = failures.length, say = JSON.stringify, zlib = await import('node:zlib');
+  const fp = await browser.newPage({ viewport: { width: 1000, height: 700 } }), vp = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
+  fp.on('pageerror', e => failures.push(`[the fewest frames] ${e.message}`));
+  await fp.route(/fonts\.g/, r => r.abort());
+  const go = async d => { await fp.goto('about:blank'); await fp.goto(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(say(Object.assign({ v: 1, name: 'frames', play: false, loop: 2, exact: true, ease: 'linear' }, d)))).toString('base64url'), { waitUntil: 'load' });
+    await fp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await fp.waitForFunction(() => window.__box && window.__box.morph(), null, { timeout: 15000 }); await fp.waitForTimeout(400); };
+  const svgOf = (...ds) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${ds.map((d, i) => `<path d="${d}" fill="${['#336699', '#336699', '#cc5533', '#cc5533'][i % 4]}"/>`).join('')}</svg>`;
+  const A = 'M40 40H140V140H40Z', B = 'M200 60H280V260H200Z', C = 'M320 40L380 120L300 160Z';
+  const file = o => fp.evaluate(o => window.__box.morphSvg(o || {}), o), lists = (svg, name) => [...svg.matchAll(new RegExp('attributeName="' + name + '"[^>]*values="([^"]*)"', 'g'))].map(m => m[1].split(';'));
+  // how far each outline's box is from the page's, in shares of the drawing, and whether it is shown when it is: the page's
+  // drawing is laid on the file's by the boxes of the whole loop, a scale and a shift
+  const plays = async (svg, bounce) => {
+    await vp.setContent(`<style>body{margin:0}svg{width:1000px;height:1000px;display:block}</style>${svg}`);
+    const T = [0.03, 0.14, 0.27, 0.38, 0.49, 0.61, 0.72, 0.83, 0.94], dur = +/dur="([\d.]+)s"/.exec(svg)[1];
+    const page = await fp.evaluate(T => T.map(t => { window.__box.seek(t); const M = window.__box.morph(); return window.__box.morphPoses(t).map((P, i) => [Math.min(...P.x), Math.max(...P.x), -Math.max(...P.y), -Math.min(...P.y), M.runs[i].fade]); }), T); // (the page's y goes up)
+    const seen = await vp.evaluate(([T, dur]) => { const s = document.querySelector('svg'); s.pauseAnimations(); return T.map(t => { s.setCurrentTime(t * dur); return [...s.querySelectorAll('path')].filter(p => p.querySelector('title')).map(p => { const L = p.getTotalLength(), M = p.getScreenCTM(), Q = Array.from({ length: 500 }, (_, i) => p.getPointAtLength(L * i / 500).matrixTransform(M)), X = Q.map(q => q.x), Y = Q.map(q => q.y); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), +getComputedStyle(p).opacity]; }); }); }, [bounce ? T.map(t => t / 2) : T, dur]);
+    const all = (Q, k, f) => f(...Q.flat().map(q => q[k])), W = Q => all(Q, 1, Math.max) - all(Q, 0, Math.min), k = W(seen) / W(page), x = all(seen, 0, Math.min) - k * all(page, 0, Math.min), y = all(seen, 2, Math.min) - k * all(page, 2, Math.min);
+    let far = 0, shown = 0;
+    page.forEach((P, i) => P.forEach((p, j) => { const q = seen[i][j]; p.slice(0, 4).forEach((v, n) => { far = Math.max(far, Math.abs((n < 2 ? x : y) + k * v - q[n]) / (k * W(page))); }); shown = Math.max(shown, Math.abs(p[4] - q[4])); }));
+    return { far, shown, shapes: page[0].length === seen[0].length };
+  };
+  const held = async (what, bounce) => { const svg = await file(), r = await plays(svg, bounce); if (!r.shapes || r.far > 0.005 || r.shown > 0.03) throw new Error(what + ' does not play as the page has it: ' + say(r)); return svg; };
+  try {
+    await go({ svg: svgOf(A, B), morphs: [[0, 1]] });
+    let svg = await held('a straight morph', true), d = lists(svg, 'd');
+    if (d.length !== 1 || d[0].length !== 3 || d[0][0] !== d[0][2] || /[cs]/i.test(d[0][0]) || svg.length > 1500) throw new Error('two squares are ' + svg.length + ' bytes: ' + say(d).slice(0, 200));
+    if ((d = lists(await file({ frames: 24 }), 'd'))[0].length !== 47) throw new Error('24 frames asked for are ' + d[0].length);
+    await go({ svg: svgOf(A, B), morphs: [[0, 1]], ease: 'inout', hold: 0.2 });
+    svg = await held('an eased morph', true); d = lists(svg, 'd');
+    if (d[0].length > 7 || !/calcMode="spline"[^>]*keySplines=/.test(svg) || svg.length > 2000) throw new Error('eased, two squares are ' + d[0].length + ' frames and ' + svg.length + ' bytes');
+    await go({ svg: svgOf(A, B, C), morphs: [[0, 1, 2]] });
+    svg = await held('three keys', false); d = lists(svg, 'd');
+    if (d[0].length > 48 || svg.length > 6000) throw new Error('three keys are ' + d[0].length + ' frames and ' + svg.length + ' bytes');
+    await go({ svg: svgOf(A, B, C, 'M20 220H70V270H20Z'), morphs: [{ keys: [0], path: 'M200 150m-120 0a120 80 0 1 0 240 0a120 80 0 1 0 -240 0', spin: 2, clip: { start: 0.21, len: 0.5, in: { kind: 'fade', len: 0.1 }, out: { kind: 'fade', len: 0.1 } } }, { keys: [2], spin: 1 }, { keys: [3, 1], clip: { start: 0.4, len: 0.35, show: 'during' } }] });
+    svg = await held('an orbit, a spin and clips', false); d = lists(svg, 'd');
+    if (svg.length > 12000 || !/type="rotate"/.test(svg)) throw new Error('an orbit, a spin and clips are ' + svg.length + ' bytes');
+  } catch (e) {
+    failures.push(`[the fewest frames] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an animated svg is the fewest frames that draw it, and plays as the page has it`);
+  await fp.close(); await vp.close();
 }
 
 await T.finish();
