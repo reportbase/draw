@@ -22213,6 +22213,16 @@
         // boolean.) B is nudged off A's lines first, so no corner lies on the other's edge: for a
         // union grown a hair about its middle, so shapes sharing an edge overlap by a sliver and
         // join; otherwise moved a hair sideways.
+        // The curve that joins two neighbouring points of an outline, and where on it they lie: { g, t0, t1 }, or null when the side
+        // between them is straight. A straight side may end on one curve twice (a chord: what shuts an open arc, or a cut across a
+        // disc), and is told by its reach: a curve is sampled in g.n steps, and its own neighbours are a step apart or less.
+        function curveOf(a, b) {
+            for (const sa of a.src || [])
+                for (const sb of b.src || [])
+                    if (sa.g === sb.g && sa.t !== sb.t && Math.abs(sa.t - sb.t) * sa.g.n < 2.5)
+                        return { g: sa.g, t0: sa.t, t1: sb.t };
+            return null;
+        }
         // A crossing's place on the outlines' curves: on each of its two pieces, the curve its
         // ends share, at t interpolated along the piece. undefined when either piece has a
         // point on no outline (an offset's band), so ringToExact leaves that ring to the fit.
@@ -22222,13 +22232,9 @@
                 // a point on a curve that is no outline's: none to give
                 if ((ed.a.c && ed.a.src === undefined) || (ed.b.c && ed.b.src === undefined))
                     return undefined;
-                for (const sa of ed.a.src || [])
-                    for (const sb of ed.b.src || [])
-                        if (sa.g === sb.g)
-                            out.push({
-                                g: sa.g,
-                                t: sa.t + (sb.t - sa.t) * tt
-                            });
+                const on = curveOf(ed.a, ed.b);
+                if (on)
+                    out.push({ g: on.g, t: on.t0 + (on.t1 - on.t0) * tt });
             }
             return out;
         }
@@ -22434,7 +22440,7 @@
         function booleanCandidates() {
             return selectedIndices().slice().sort((a, b) => a - b).filter(i => {
                 const sp = state.subpaths[i];
-                return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && sp._lazy.x.length >= 3;
+                return sp && sp._lazy && sp._lazy.exact && !sp._lazy.open && (sp._lazy.x.length >= 3 || hasCtrl(sp._lazy.ctrl)); // (a curve and its chord have two corners)
             });
         }
         // One ring as points: its corners where its edges are straight, else finely sampled.
@@ -22495,15 +22501,16 @@
                         d -= TAU;
                     while (d < -Math.PI)
                         d += TAU;
+                    const steps = Math.max(4, Math.ceil(Math.abs(d) / (Math.PI / 90)));
                     const seg = {
                         type: 'A',
                         cx: a.cx,
                         cy: a.cy,
                         r: a.r,
                         a1,
-                        d
+                        d,
+                        n: steps
                     };
-                    const steps = Math.max(4, Math.ceil(Math.abs(d) / (Math.PI / 90)));
                     for (let q = 0; q <= steps; q++) {
                         const t = q / steps,
                             th = a1 + d * t;
@@ -22527,7 +22534,8 @@
                         y0: cy,
                         c: [g.c1x, g.c1y, g.c2x, g.c2y],
                         x3: g.x,
-                        y3: g.y
+                        y3: g.y,
+                        n: 64
                     };
                     last.src.push({
                         g: seg,
@@ -22598,19 +22606,8 @@
                 return null;
             // each edge's curve, if its two ends lie on the same one
             const es = new Array(n);
-            for (let i = 0; i < n; i++) {
-                const a = P[i],
-                    b = P[(i + 1) % n];
-                es[i] = null;
-                for (const sa of a.src)
-                    for (const sb of b.src)
-                        if (sa.g === sb.g && sa.t !== sb.t && !es[i])
-                            es[i] = {
-                                g: sa.g,
-                                t0: sa.t,
-                                t1: sb.t
-                            };
-            }
+            for (let i = 0; i < n; i++)
+                es[i] = curveOf(P[i], P[(i + 1) % n]);
             const same = (e, f) => e && f && e.g === f.g && Math.sign(e.t1 - e.t0) === Math.sign(f.t1 - f.t0);
             // start where one run ends and another begins
             let st = -1;
@@ -22764,7 +22761,6 @@
         // rounded corner is on it. A gap of a millionth left two shapes of a union. So B is laid on A where they are nearer than
         // can be seen: its corners put on A's corners and straight edges, and A's corners into its own straight edges. A is not moved.
         // `laid`, a corner put into an edge: one the answer still has half way along a straight side is taken out again (ringsUnlaid).
-        const oneCurve = (p, q) => (p.src || []).some(s => (q.src || []).some(r => r.g === s.g && r.t !== s.t)); // are they two points of it
         function ringsUnlaid(rings, B) {
             if (!B.laid || !B.laid.size)
                 return rings;
@@ -22772,7 +22768,7 @@
                 const a = R[(i - 1 + R.length) % R.length],
                     b = R[(i + 1) % R.length],
                     L = Math.hypot(b.x - a.x, b.y - a.y);
-                return !(B.laid.has(p.x + ' ' + p.y) && !oneCurve(a, p) && !oneCurve(p, b) && (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) > 0
+                return !(B.laid.has(p.x + ' ' + p.y) && !curveOf(a, p) && !curveOf(p, b) && (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) > 0
                 && Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) <= B.near * L);
             }));
             if (rings.torn)
@@ -22804,7 +22800,7 @@
             for (const R of A)
                 R.forEach((p, i) => edges.push({ a: p, b: R[(i + 1) % R.length] }));
             const corners = edgeBands(edges.map(e => ({ a: e.a, b: e.a })), 'x'),
-                straight = edgeBands(edges.filter(e => !oneCurve(e.a, e.b)), 'x'),
+                straight = edgeBands(edges.filter(e => !curveOf(e.a, e.b)), 'x'),
                 by = (p, q) => ({ a: { x: Math.min(p.x, q.x) - tol }, b: { x: Math.max(p.x, q.x) + tol } }),
                 off = (p, q) => Math.hypot(p.x - q.x, p.y - q.y),
                 // the point of the edge from a to b nearest p, and how far along it that is
@@ -22840,7 +22836,7 @@
                     const q = P[(i + 1) % P.length],
                         on = [];
                     out.push(p);
-                    if (oneCurve(p, q))
+                    if (curveOf(p, q))
                         return;
                     corners.near(by(p, q), ({ a: v }) => {
                         const f = foot(v, p, q);
@@ -29560,21 +29556,28 @@
                 return W && (tangled || holed && ringsArea(W) > 1.002 * ringsArea(holed)) ? outlined(W) : null;
             };
             const page = K.page && [{ rings: [K.page], v: 1 }],
-                offPage = pts => page && pts.some(p => p.x < K.page[0].x - 0.004 * K.size || p.x > K.page[2].x + 0.004 * K.size || p.y < K.page[0].y - 0.004 * K.size || p.y > K.page[2].y + 0.004 * K.size);
+                // is any of these points past the page's edge, or a line's half width round it?
+                offPage = (pts, half = 0) => {
+                    const by = half - 0.004 * K.size;
+                    return page && pts.some(p => p.x - by < K.page[0].x || p.x + by > K.page[2].x || p.y - by < K.page[0].y || p.y + by > K.page[2].y);
+                };
             const cut = (sh, own, lined) => {
                 const by = (o, v) => Math.abs(v - 1) < 1e-6 ? o : Math.round(1e4 * o * v) / 1e4, // (a white is 255 parts of 255, and not quite 1)
                     seen = (p, v) => p && Object.assign(fillCopy(p), { opacity: by(p.opacity != null ? p.opacity : 1, v) }),
                     all = [sh.ring, ...sh.holes],
                     line = sh.line && sh.line.w > 0 ? sh.line : null,
+                    half = line && !line.px ? line.w / 2 : 0,
                     whole = (P, R) => P.length === 1 && P[0].rings === R;
-                if (!own.length && !offPage(sh.ring.x.map((x, i) => ({ x, y: sh.ring.y[i] }))) && !(sh.ring.ctrl || []).some(c => c && offPage([{ x: c[0], y: c[1] }, { x: c[2], y: c[3] }])))
+                if (!own.length && !offPage(sh.ring.x.map((x, i) => ({ x, y: sh.ring.y[i] })), half) && !(sh.ring.ctrl || []).some(c => c && offPage([{ x: c[0], y: c[1] }, { x: c[2], y: c[3] }], half)))
                     return [sh];
                 const runs = runsOf(sh.open ? [] : all, sh.open ? all : []),
-                    cuts = runs.some(q => offPage(q.pts)) ? own.concat([page]) : own;
+                    past = runs.some(q => offPage(q.pts)),
+                    brims = !past && half > 0 && runs.some(q => offPage(q.pts, half)), // only its line's width goes past the page
+                    cuts = past || brims ? own.concat([page]) : own;
                 if (!cuts.length)
                     return [sh];
                 const R = sh.open ? null : all.map(r => ringPoints(r.x, r.y, null, r.smooth, r.ctrl).pts),
-                    F = sh.fill && R ? under(R, cuts) : [];
+                    F = sh.fill && R ? under(R, brims ? own : cuts) : [];
                 let L = null, // the line's parts, or how much the whole of it shows by
                     lv = 0;
                 if (line) {
@@ -29589,9 +29592,10 @@
                         lv = runs.some(q => q.pts.some(p => cuts.every(areas => areas.some(a => ringsContain(p.x, p.y, a.rings))))) ? 1 : 0;
                     else {
                         const band = lineBand(runs, line),
-                            P = band.length ? under(band, cuts) : [];
+                            P = band.length ? under(band, cuts) : [],
+                            lost = P.length === 1 ? ringsArea(band) - ringsArea(P[0].rings) : Infinity;
                         // (a hairline that loses no more than the ends of its width, as a chart's do at its frame, is still a line)
-                        if (P.length === 1 && (P[0].rings === band || line.w < 0.004 * K.size && ringsArea(P[0].rings) > 0.97 * ringsArea(band) && runs.every(q => q.pts.every(p => cuts.every(areas => areas.some(a => holds(a.rings, p, line.w / 2)))))))
+                        if (P.length === 1 && (P[0].rings === band || brims && !own.length && lost < 2e-5 * K.size * K.size || line.w < 0.004 * K.size && ringsArea(P[0].rings) > 0.97 * ringsArea(band) && runs.every(q => q.pts.every(p => cuts.every(areas => areas.some(a => holds(a.rings, p, line.w / 2)))))))
                             lv = P[0].v;
                         else
                             L = P;
@@ -29599,7 +29603,7 @@
                 }
                 if (!L && (!line || lv > 0) && (!sh.fill || whole(F, R)))
                     return line || sh.fill ? [Object.assign({}, sh, { fill: sh.fill && seen(sh.fill, F[0].v) }, line ? { line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) } : null)] : [];
-                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, line: null, name: sh.name, bare: !!sh.stroke })));
+                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, line: null, name: sh.name, bare: !!sh.stroke || sh.bare })));
                 const out = !sh.fill ? [] : whole(F, R) ? [Object.assign({}, sh, { fill: seen(sh.fill, F[0].v), stroke: null, line: null, bare: true })] : shapes(F, sh.fill);
                 if (L)
                     out.push(...shapes(L, Object.assign(fillCopy(lined && lined.grad ? lined : { color: sh.stroke }), { opacity: line.opacity })));
@@ -29607,7 +29611,7 @@
                     out.push(Object.assign({}, sh, { fill: null, line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) }));
                 return out;
             };
-            return { of: cutsOf, cut, untangled };
+            return { of: cutsOf, cut, untangled, size: K.size };
         }
         const SVG_DRAWN = 'path, rect, circle, ellipse, polygon, polyline, line';
         // (lines: its lines are read too, so what is only a line, two points and nothing between them, is one, whatever fill the
@@ -29683,9 +29687,48 @@
                         line.opacity *= over * (/^url\(/.test(cs.stroke) ? lined.opacity : 1);
                     return { fill: filled && filled !== true ? filled : null, stroke, line, painted: !!filled, lined };
                 };
-                // its outlines, carried by M: closed rings and open runs (painted: what is open is shut; pair: but two points with nothing between are a line)
-                const outlinesOf = (el, M, painted, pair) => {
+                // its outlines, carried by M: closed rings and open runs (painted: what is open is shut; lined: but two points with nothing
+                // between are a line, and a ring that was left open has what it was as `run`)
+                const outlinesOf = (el, M, painted, lined) => {
                     const T = (x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
+                    const laid = (x, y, c, closed) => { // corners and edges put where M has them
+                        const X = [],
+                            Y = [];
+                        for (let k = 0; k < x.length; k++) {
+                            const w = T(x[k], y[k]);
+                            X.push(w[0]);
+                            Y.push(w[1]);
+                        }
+                        const C = c.map(c => {
+                            if (!c)
+                                return null;
+                            const a = T(c[0], c[1]),
+                                b = T(c[2], c[3]);
+                            return [a[0], a[1], b[0], b[1]];
+                        });
+                        // smooth where the outline turns smoothly between two curves
+                        const m = X.length,
+                            Sm = new Array(m).fill(0);
+                        for (let k = 0; k < m; k++) {
+                            const e = (k - 1 + m) % m;
+                            if ((!closed && (k === 0 || k === m - 1)) || !C[e] || !C[k])
+                                continue;
+                            const ux = X[k] - C[e][2],
+                                uy = Y[k] - C[e][3],
+                                vx = C[k][0] - X[k],
+                                vy = C[k][1] - Y[k];
+                            const lu = Math.hypot(ux, uy),
+                                lv = Math.hypot(vx, vy);
+                            if (lu > 0 && lv > 0 && (ux * vx + uy * vy) / (lu * lv) > Math.cos(Math.PI / 90))
+                                Sm[k] = 1;
+                        }
+                        return {
+                            x: X,
+                            y: Y,
+                            ctrl: hasCtrl(C) ? C : null,
+                            smooth: Sm.some(Boolean) ? Sm : null
+                        };
+                    };
                     const pd = el.getPathData({
                         normalize: true
                     });
@@ -29738,10 +29781,11 @@
                     const rings = [],
                         opens = [];
                     for (const sb of subs) {
-                        const closed = (sb.closed || painted) && !(pair && sb.x.length === 2 && !sb.c[0]);
+                        const closed = (sb.closed || painted) && !(lined && sb.x.length === 2 && !sb.c[0]);
                         let n = sb.x.length;
                         if (n < 2)
                             continue;
+                        const run = lined && closed && !sb.closed ? laid(sb.x, sb.y, sb.c.concat([null]), false) : null;
                         if (closed) {
                             // the last point back on the first: one corner, its edge the last
                             if (n > 1 && Math.hypot(sb.x[n - 1] - sb.x[0], sb.y[n - 1] - sb.y[0]) < 1e-9) {
@@ -29761,8 +29805,11 @@
                                         sb.c.push(sb.c.shift());
                                 }
                             }
-                            if (sb.x.length < 3 && !sb.c.some(Boolean))
+                            if (sb.x.length < 3 && !sb.c.some(Boolean)) {
+                                if (run)
+                                    opens.push(run);
                                 continue;
+                            }
                             // one curve back to its own start: cut at its middle, so that it is two corners, as every
                             // reader of a shape's corners asks (undo, the autosave and a .tvf each lost it)
                             if (sb.x.length === 1) {
@@ -29777,42 +29824,9 @@
                             }
                         } else
                             sb.c.push(null);
-                        const X = [],
-                            Y = [];
-                        for (let k = 0; k < sb.x.length; k++) {
-                            const w = T(sb.x[k], sb.y[k]);
-                            X.push(w[0]);
-                            Y.push(w[1]);
-                        }
-                        const C = sb.c.map(c => {
-                            if (!c)
-                                return null;
-                            const a = T(c[0], c[1]),
-                                b = T(c[2], c[3]);
-                            return [a[0], a[1], b[0], b[1]];
-                        });
-                        // smooth where the outline turns smoothly between two curves
-                        const m = X.length,
-                            Sm = new Array(m).fill(0);
-                        for (let k = 0; k < m; k++) {
-                            const e = (k - 1 + m) % m;
-                            if ((!closed && (k === 0 || k === m - 1)) || !C[e] || !C[k])
-                                continue;
-                            const ux = X[k] - C[e][2],
-                                uy = Y[k] - C[e][3],
-                                vx = C[k][0] - X[k],
-                                vy = C[k][1] - Y[k];
-                            const lu = Math.hypot(ux, uy),
-                                lv = Math.hypot(vx, vy);
-                            if (lu > 0 && lv > 0 && (ux * vx + uy * vy) / (lu * lv) > Math.cos(Math.PI / 90))
-                                Sm[k] = 1;
-                        }
-                        const o = {
-                            x: X,
-                            y: Y,
-                            ctrl: hasCtrl(C) ? C : null,
-                            smooth: Sm.some(Boolean) ? Sm : null
-                        };
+                        const o = laid(sb.x, sb.y, sb.c, closed);
+                        if (run)
+                            o.run = run;
                         (closed ? rings : opens).push(o);
                     }
                     return { rings, opens };
@@ -29828,6 +29842,21 @@
                             const x = page[0] + i * page[2], y = page[1] + j * page[3];
                             return { x: root[0] * x + root[2] * y + root[4], y: root[1] * x + root[3] * y + root[5], c: false };
                         }) });
+                // A LINE LEFT OPEN round something filled: would closing it draw anything more than can be seen? Its ends may meet all the same.
+                const openShows = ({ x, y, ctrl }, line) => {
+                    const n = x.length - 1,
+                        size = cutter.size,
+                        w = line.px ? 0 : line.w;
+                    if (Math.hypot(x[n] - x[0], y[n] - y[0]) > Math.max(w / 8, size / 2000))
+                        return true;
+                    if (!line.cap && !line.join || w < 0.004 * size)
+                        return false;
+                    const a = ctrl && ctrl[0] || [x[1], y[1]], // they meet, and the corner there has two flat ends and no join
+                        b = ctrl && ctrl[n - 1] && ctrl[n - 1].slice(2) || [x[n - 1], y[n - 1]],
+                        u = [a[0] - x[0], a[1] - y[0]],
+                        v = [x[n] - b[0], y[n] - b[1]];
+                    return u[0] * v[0] + u[1] * v[1] < Math.cos(Math.PI / 12) * Math.hypot(...u) * Math.hypot(...v);
+                };
                 for (const el of svg.querySelectorAll(SVG_DRAWN)) {
                     if (el.closest('defs, symbol, clipPath, mask, pattern, marker, [data-svg-cut]'))
                         continue;
@@ -29866,20 +29895,39 @@
                         line,
                         name
                     };
-                    const plain = fill && !stroke && cutter.untangled(rings, dense, getComputedStyle(el).fillRule, fill.opacity < 1 ? null : { depth });
-                    if (plain)
+                    // one whose line is left open comes in two: what is filled, and over it its line as the file has it
+                    const parted = rings.filter(r => r.run && line && line.w > 0 && openShows(r.run, line)),
+                        filled = { stroke: null, line: null, bare: true },
+                        runs = [];
+                    const plain = fill && (!stroke || parted.length) && cutter.untangled(rings, dense, getComputedStyle(el).fillRule, fill.opacity < 1 ? null : { depth });
+                    if (plain) {
                         for (const o of plain)
-                            put(Object.assign(o, { open: false }, style));
+                            put(Object.assign(o, { open: false }, style, parted.length ? filled : null));
+                        if (parted.length)
+                            runs.push(...rings);
+                    }
                     rings.forEach((r, i) => {
                         if (depth[i] % 2 || plain)
                             return;
-                        const holes = rings.filter((_, j) => depth[j] % 2 && parent[j] === i);
-                        put(Object.assign({
-                            ring: r,
-                            holes,
-                            open: false
-                        }, style));
+                        const holes = rings.filter((_, j) => depth[j] % 2 && parent[j] === i),
+                            both = !parted.includes(r) && !holes.some(h => parted.includes(h));
+                        if (!both)
+                            runs.push(r, ...holes);
+                        if (both || fill && fill.opacity !== 0 && area[i] > 1e-8 * cutter.size * cutter.size)
+                            put(Object.assign({
+                                ring: r,
+                                holes,
+                                open: false
+                            }, style, both ? null : filled));
                     });
+                    for (const r of runs)
+                        put(Object.assign({
+                            ring: parted.includes(r) ? r.run : r,
+                            holes: [],
+                            open: parted.includes(r)
+                        }, style, {
+                            fill: null
+                        }));
                     for (const l of opens)
                         put(Object.assign({
                             ring: l,

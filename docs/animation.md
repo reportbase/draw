@@ -529,6 +529,31 @@ All 40 of those pairs join, and subtracting leaves the first shape as it was, wh
 one rectangle; it was 12 shapes. Of 623 pairs of overlapping shapes from 50 drawings, combined all three ways, 618 give what they did, and the other five
 differ by less than can be seen.
 
+## Lines left open
+
+26 Dec 2026 (Tom: "yes, fix the open shapes in draw next"). In an SVG a path that is not closed is filled as if it were, and its line stops
+where the path does. A shape here is one or the other: closed, or a line with no inside. So such a path was shut, line and all, and the side
+the file left out was drawn. In `parseSvgExact`:
+
+- **It comes in two**, what is filled and over it its line, open (`openShows`, and `run`, the outline as the file has it). A clip that cuts a line
+  already did this. Nothing new is saved, and a `.tvf`, an export, a morph and the player need know nothing of it.
+- **Only where it shows.** Ends that meet (within an eighth of the line's width, or 1/2000 of the page) are one closed shape as before, unless the line is thick and there is a
+  corner there with flat ends, which leaves a notch. Of a path of several outlines, only the one left open comes apart, with its holes.
+- **A line that goes past the page's edge by its width alone** is cut there now (`brims`, in `svgCutter`), and so becomes the band of it that is
+  left, as any cut line does. Only outlines were looked at, so a flag's triangle, its side along the edge, had the outer half of its line beside the page.
+
+Of 10,285 icons and flags with a line, from 22 sets, 574 have a filled path left open where it shows, and 33 a line that goes past the page so. Opened and
+exported, 265 of the first are nearer the browser's own picture and none is further from it (1.12% of the picture wrong on average, now 0.99%; South
+Africa's flag 4.2%, now 0.8%), and four of the second (Zimbabwe 25.6%, much of it from the whole flag sitting lower and smaller, now 1.3%). 150 others came out the same.
+
+Put right with it, since the side that shuts an open arc is a chord of it: **a straight side that ends on one curve twice** was taken for the curve
+(`curveOf`), so a slice cut off a disc within one of its quarters came to nothing. And a shape of one curve and its chord, two corners, was not taken by Union,
+Subtract and Intersect.
+
+Not done: the reader for crowded or odd files (`svg-import.js`) still shuts them.
+
+Tests: "a line left open round what is filled" in `tests/exact.mjs`.
+
 ## Clips and masks
 
 25 Dec 2026 (Tom: "yes", to working on them next). A file can hide part of what it draws: a clip shows only what is inside a
@@ -548,7 +573,7 @@ SVG, a morph and the player know nothing of clips. The hidden part is gone from 
   parts, each as strong as it shows.
 - A line that is cut becomes the band of it that is left, a filled shape. A hairline that loses only the ends of its width, as a
   chart's do at its frame, stays a line.
-- The page's edge cuts only a file that is opened or pasted, and only what goes past it by more than 0.4% of the page. A scene and an
+- The page's edge cuts only a file that is opened or pasted, and only what goes past it (a line's width counted, since 26 Dec) by more than 0.4% of the page. A scene and an
   explainer keep what is off the page: a thing may wait there to come in. An explainer's files each keep clips of their own
   (`explainerIds`).
 

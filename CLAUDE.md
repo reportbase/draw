@@ -51,7 +51,7 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   goes by them; the gallery's pages carry a copy (`npm run sync`). The editor writes only what a reader would not take without being told
   (the same day, Tom: "tighten the TVF format next"; What goes without saying, there): a filled shape that says nothing of a line has none. Its corners
   are as fine as its size asks (`tvfPlaces`; 26 Dec 2026, How fine the numbers are, there), so shapes that touch are laid on each other before they are
-  combined (`ringsLaidOn`; `docs/animation.md`, Shapes that touch). Files with both still open, by the `leafsum` rule. A row tagged `#meta ends:mirror` or `chord` (an open curve,
+  combined (`ringsLaidOn`; `docs/animation.md`, Shapes that touch). A filled SVG path whose line is left open is two shapes, the fill and the line (Lines left open, there). Files with both still open, by the `leafsum` rule. A row tagged `#meta ends:mirror` or `chord` (an open curve,
   `papers/tvf.md` §2.11) comes out as itself and its mirror image, 2N leaves (25 Dec 2026). The editor writes the tag too (the same day, Tom:
   "yes, make draw save open curves with the tag"): `encodeSubpathAsTVF` asks `openEndsOf` whether the leaves run out and
   back, and writes half of them if so. A curve has as many leaves as its
