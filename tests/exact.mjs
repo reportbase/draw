@@ -215,7 +215,8 @@ T.current = 'a big drawing';
 /* GRADIENTS (25 Dec 2026, Tom: "Work on gradients next"). A shape a gradient filled came in with no fill. It has the
    gradient now: a linear one in the shape's own box, one that takes its stops from it and is round, off its centre, in a
    group that leans, a hard step, a stop part see-through, repeats; one that is not there gives the colour written after it, a
-   pattern no fill, and a line drawn with one its middle colour. The picture saved is the picture opened; a turn takes the
+   pattern no fill, and a line drawn with one has its middle colour for a reader that
+   knows no more (GRADIENTS ALONG LINES, below). The picture saved is the picture opened; a turn takes the
    gradient with the shape; an undo, a reload and the .tvf give it back, and a reader that does not know the tag has the
    middle colour. A shape made of leaves keeps its own, in its file too. */
 T.current = 'gradients';
@@ -282,6 +283,78 @@ T.current = 'gradients';
     failures.push(`[gradients] ${e.message.split('\n')[0]}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's gradients are kept`);
+  await sp.close();
+}
+/* GRADIENTS ALONG LINES (26 Dec 2026, Tom: "yes, work on line gradients next"). A line drawn with a gradient came in as one
+   colour. It has the gradient now: a hard step round a box, an oval one that leans round a curve that is filled with another,
+   one along a dashed line in a group that leans, one with a part see-through on a bent line. The page's own picture and the svg
+   saved are the picture opened, as opened and after a turn and a resize, which made a line thinner twice over on the page; the
+   colour and the strength beside the tag are for a reader that does not know it; an undo, a reload and the .tvf give it back,
+   a shape made of leaves keeps it, and a colour set by hand is the line's own. */
+T.current = 'gradients along lines';
+{
+  const sp = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[gradients along lines] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    const ready = async () => { await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await sp.waitForTimeout(600); };
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await ready();
+    const get = async id => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*\n/g, ''));
+    const tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-', tags = (t, k) => blocksOf(t).map(b => tag(b, k));
+    const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="a"><stop stop-color="#e00"/><stop offset=".5" stop-color="#fc0"/><stop offset=".5" stop-color="#0af"/><stop offset="1" stop-color="#008"/></linearGradient>'
+      + '<radialGradient id="r" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" fx=".3" fy="-.2" gradientTransform="translate(300 60) rotate(35) scale(90 28)"><stop stop-color="#fff"/><stop offset=".5" stop-color="#0a4"/><stop offset="1" stop-color="#204"/></radialGradient>'
+      + '<linearGradient id="u" gradientUnits="userSpaceOnUse" x1="200" y1="170" x2="380" y2="280"><stop stop-color="#f60"/><stop offset="1" stop-color="#06f" stop-opacity=".2"/></linearGradient></defs>'
+      + '<path fill="#ffe" stroke="url(#a)" stroke-width="14" d="M20 20H150V100H20z"/><path fill="url(#a)" stroke="url(#r)" stroke-width="16" d="M230 60C230 10 370 10 370 60C370 110 230 110 230 60z"/>'
+      + '<g transform="rotate(12 90 220)"><path fill="none" stroke="url(#a)" stroke-width="12" stroke-dasharray="18 7" d="M20 180C60 130 120 290 170 230"/></g><path fill="none" stroke="url(#u)" stroke-opacity=".8" stroke-width="20" d="M210 180L290 260L370 180"/></svg>';
+    await sp.setInputFiles('#fLoad', { name: 'l.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(file) }); await sp.waitForTimeout(1000);
+    const now = await save(), G = tags(now, 'strokeGradient');
+    if (G.length !== 4 || !/^linear .* \| 0 #ee0000, 0\.5 #ffcc00, 0\.5 #00aaff, 1 #000088$/.test(G[0]) || !/^radial .* focus .* \| /.test(G[1]) || !/^linear /.test(G[2]) || !/ \| 0 #ff6600 0\.8, 1 #0066ff 0\.16$/.test(G[3])) throw new Error('the tags: ' + G.join(' // '));
+    if (!tags(now, 'stroke').every(c => /^#[0-9a-f]{6}$/.test(c)) || tags(now, 'strokeOpacity').join() !== '-,-,-,0.480') throw new Error('what a reader without the tag has: ' + tags(now, 'stroke') + ' ' + tags(now, 'strokeOpacity'));
+    // the picture opened, and a picture made of it, each framed by what is drawn: how far apart, in % of black to white
+    const apart = (a, b) => sp.evaluate(async pair => {
+      const P = await Promise.all(pair.map(async s => {
+        const im = new Image(); im.src = s; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 1000; const g = c.getContext('2d'), k = 1000 / Math.max(im.width, im.height); g.drawImage(im, 0, 0, im.width * k, im.height * k);
+        const d = g.getImageData(0, 0, 1000, 1000).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < 1e6; i++) if (d[4 * i + 3] > 60) { const x = i % 1000, y = i / 1000 | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+        const q = document.createElement('canvas'); q.width = q.height = 300; const e = q.getContext('2d'); e.fillStyle = '#fff'; e.fillRect(0, 0, 300, 300); e.imageSmoothingQuality = 'high'; e.drawImage(c, x0, y0, x1 - x0, y1 - y0, 0, 0, 300, 300); return e.getImageData(0, 0, 300, 300).data;
+      }));
+      let n = 0; for (let i = 0; i < P[0].length; i += 4) n += Math.max(...[0, 1, 2].map(j => Math.abs(P[0][i + j] - P[1][i + j]))); return 100 * n / 255 / 90000;
+    }, [a, b]);
+    const src = s => { const [, , w, h] = s.match(/viewBox="([^"]*)"/)[1].split(/[\s,]+/).map(Number), k = 1000 / Math.max(w, h); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.replace(/<svg[^>]*>/, t => t.replace(/ (width|height)="[^"]*"/g, '').replace('<svg', `<svg width="${w * k}" height="${h * k}"`))); }, png = async () => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(() => document.getElementById('bExportPng').click())]); return 'data:image/png;base64,' + (await readFile(await dl.path())).toString('base64'); };
+    await sp.evaluate(() => { window.__box.select([]); for (const id of ['tPngTransparent', 'tExportFit']) document.getElementById(id).checked = true; });
+    const svg = await get('bExportSvg'), P = await png(), d1 = await apart(src(file), src(svg)), d2 = await apart(src(file), P), plain = await apart(src(file), src(file.replace(/stroke="url\(#\w\)"/g, 'stroke="#777"')));
+    if (!(d1 < 1 && d2 < 1 && plain > 4)) throw new Error('off the picture opened, in %: the svg saved ' + d1.toFixed(2) + ', the page ' + d2.toFixed(2) + ', in one colour ' + plain.toFixed(2));
+    // turned and made about half as big: the gradient still runs from corner to corner, and the page's lines are as wide as the file's
+    const nudged = async () => { await sp.evaluate(() => window.__box.select([0, 1, 2, 3])); for (const k of ',' + '['.repeat(20)) await sp.keyboard.press(k); await sp.waitForTimeout(200); };
+    await nudged();
+    const T1 = blocksOf(await save())[0], c = tag(T1, 'corners').split(' ').map(Number), g = tag(T1, 'strokeGradient').split(' ').slice(1, 5).map(Number), was = tag(blocksOf(now)[0], 'corners').split(' ').map(Number);
+    if (!(Math.hypot(c[2] - c[0], c[3] - c[1]) < 0.6 * Math.hypot(was[2] - was[0], was[3] - was[1])) || g.length !== 4 || g.some((v, i) => Math.abs(v - c[i]) > 1e-6)) throw new Error('turned and made smaller: ' + JSON.stringify([was, c, g]));
+    await sp.evaluate(() => window.__box.select([]));
+    const d3 = await apart(await png(), src(await get('bExportSvg')));
+    if (!(d3 < 1)) throw new Error('turned and made smaller, the page and the svg saved are ' + d3.toFixed(2) + '% apart');
+    await sp.evaluate(() => window.__box.select([0, 1, 2, 3]));
+    for (let i = 0; i < 25 && (await save()) !== now; i++) { await sp.keyboard.press('ControlOrMeta+z'); await sp.waitForTimeout(100); }
+    if ((await save()) !== now) throw new Error('an undo did not give the drawing back');
+    await sp.evaluate(() => window.__box.select([])); await sp.waitForTimeout(1500); await sp.reload({ waitUntil: 'load' }); await ready();
+    const kept = async what => { const T = tags(await save(), 'strokeGradient').map(s => s.split('| ')[1]).join(), d = await apart(src(svg), src(await get('bExportSvg'))); if (T !== G.map(s => s.split('| ')[1]).join() || !(d < 0.1)) throw new Error(`${what} changed it: ${d.toFixed(2)}% ${T}`); };
+    await kept('a reload');
+    const open = async text => { await sp.setInputFiles('#fLoadTvf', { name: 'l.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await sp.waitForTimeout(800); };
+    await open(now);
+    if ((await save()) !== now) throw new Error('the .tvf did not give the drawing back');
+    // beside leaves; and a colour set by hand
+    const ring = Array.from({ length: 64 }, (_, k) => (k + 0.5) * Math.PI / 32), row = f => '0 ' + ring.map(t => (0.5 * f(t)).toFixed(6)).join(' ');
+    await open(`TVF 64 1 2\n#meta closed:true\n#meta stroke:#804080\n#meta strokeGradient:linear -0.5 0 0.5 0 | 0 #ff0000, 1 #0000ff\n${row(Math.cos)}\n${row(Math.sin)}\n`);
+    const leaf = blocksOf(await save())[0];
+    if (!/^linear -0\.5\d* \S+ 0\.5\d* \S+ \| 0 #ff0000, 1 #0000ff$/.test(tag(leaf, 'strokeGradient')) || !leaf.startsWith('TVF 64 ')) throw new Error('beside leaves: ' + tag(leaf, 'strokeGradient'));
+    await open(now);
+    await sp.evaluate(() => { window.__box.select([0]); window.__lab.setSelectionStrokeColor('#123456'); }); await sp.waitForTimeout(200);
+    const hand = await save();
+    if (tags(hand, 'stroke')[0] !== '#123456' || tags(hand, 'strokeGradient').map(v => v === '-' ? 0 : 1).join('') !== '0111') throw new Error('a colour set by hand: ' + tags(hand, 'stroke') + ' ' + tags(hand, 'strokeGradient').join(' // '));
+  } catch (e){
+    failures.push(`[gradients along lines] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a line's gradients are kept`);
   await sp.close();
 }
 /* BLURS AND SHADOWS (26 Dec 2026). What a filter did was left out of a drawing opened. A shape has it now, as it is and not as

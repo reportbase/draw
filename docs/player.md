@@ -56,7 +56,7 @@ that ignores them draws the scene as before:
   `ctl.whereIs(k)` gives a morph's box in page pixels for tests.
 - **`widthUnit: "page"`** on a morph or a still: its line's width in page units, scaled with the view.
 - **`cap`, `join`, `miter`** on either: how its line ends and turns (`penOf`, `setPen`); without them its ends are flat and its
-  corners round, as every line was before 25 Dec 2026. **`fill.gradient`**, **`own.grads`**: a gradient as text (`papers/tvf.md` §2.12; `fillIn`, `fillOf`, `pour`). **`eff`** on a still, **`own.effs`** on a morph (26 Dec 2026): its blur and shadows (§2.13), drawn by the editor's own `effPour`; `drawScene` paints shapes that are one together. **`dash`, `dashOffset`** on either, in the unit of its `width`. **`own.pens`**: a morph's line where its keys' differ (`lineOf`).
+  corners round, as every line was before 25 Dec 2026. **`fill.gradient`**, **`own.grads`**: a gradient as text (`papers/tvf.md` §2.12; `fillIn`, `fillOf`, `pour`). **`strokeGradient`** on either, **`own.pens[k].grad`** (26 Dec 2026): a line's (`linedIn`, `inkWith`). **`eff`** on a still, **`own.effs`** on a morph (26 Dec 2026): its blur and shadows (§2.13), drawn by the editor's own `effPour`; `drawScene` paints shapes that are one together. **`dash`, `dashOffset`** on either, in the unit of its `width`. **`own.pens`**: a morph's line where its keys' differ (`lineOf`).
 - **Lottie**: `player/lottie.js` (`TVFLottie.isLottie`, `toScene`) reads Bodymovin's JSON (shape layers with
   paths, rectangles, ellipses, stars, fills, strokes with their ends, corners and dashes, groups, rounded corners; solids, nulls, parenting,
   precompositions) by drawing each frame as exact paths, following each path from frame to frame and keeping the

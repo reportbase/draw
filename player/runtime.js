@@ -78,7 +78,7 @@ function loadScene(d) {
             exact,
             open: exact && !!m.open, // DRAWING A LINE ON: a line
             curved: exact ? morphExactCurved(keys) : undefined,
-            sp: Object.assign({ fill: fillIn(m.fill), stroke: m.stroke || null, lineWidth: num(m.width, 0), strokeOpacity: num(m.strokeOpacity, 1), page: m.widthUnit === 'page' }, penOf(m)),
+            sp: Object.assign({ fill: fillIn(m.fill), stroke: m.stroke || null, lineWidth: num(m.width, 0), strokeOpacity: num(m.strokeOpacity, 1), page: m.widthUnit === 'page' }, penOf(m), linedIn(m)),
             inPlace: m.inPlace !== false,
             lag: exact ? 0 : Math.max(0, Math.min(MORPH_LAG_MAX, num(m.lag, 0))),
             spec: null,
@@ -113,7 +113,7 @@ function loadScene(d) {
             continue;
         }
         const st = { fill: fillIn(it.fill), stroke: it.stroke || null, width: num(it.width, 0), strokeOpacity: num(it.strokeOpacity, 1), open: !!it.open, page: it.widthUnit === 'page', eff: effIn(it.eff) };
-        Object.assign(st, penOf(it));
+        Object.assign(st, penOf(it), linedIn(it));
         if (it.exact) {
             const ring = q => ({ x: arrOf(q.x), y: arrOf(q.y), r: q.r ? arrOf(q.r) : null, smooth: q.smooth || null, ctrl: q.ctrl ? q.ctrl.map(e => Array.isArray(e) && e.length === 4 ? e.map(Number) : null) : null });
             st.exact = ring(it.exact);
@@ -238,6 +238,11 @@ function mapPose(P, at, k) {
 }
 // a fill as a scene holds it: a colour, an opacity and, for a GRADIENT, its line of text (papers/tvf.md §2.12)
 const fillIn = f => f && f.gradient ? fillFrom(f.color, f.opacity, f.gradient) : f || null;
+// …and a line's gradient (`strokeGradient`, §2.10), which holds the line's strength too
+function linedIn(o) {
+    const F = o.strokeGradient ? gradFrom(o.strokeGradient) : null;
+    return F ? { stroke: F.color, strokeOpacity: num(o.strokeOpacity, 1) === 0 ? 0 : F.opacity, lineGrad: F.grad || null } : {};
+}
 // a morph's fill at t, in its pose then: its keys' colours or gradients, its transform's colour, or the one it was given
 function fillOf(run, t, P) {
     if (run.xform && run.xform.c) {
@@ -416,7 +421,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
     }
     const a = fade * (line.opacity != null ? line.opacity : 1) * (hasLine ? 1 : 1 - ff);
     if (a > 0 && L > 0 && lw > 0) {
-        ctx.strokeStyle = rgba({ color: col, opacity: 1 }, a) || col;
+        inkWith(ctx, V, Object.assign({}, line, { stroke: col, grad: hasLine ? line.grad : null }), P, a);
         ctx.lineWidth = lw;
         setPen(ctx, sp, hasLine ? line : null);
         if (!hasLine || !sp.capped) // a file that says nothing of its ends has round ones here, as it always had
@@ -486,28 +491,41 @@ function penOff(ctx, line) {
 // a morph's line at t: its width on the canvas, colour, strength; its keys' where they differ (LINES THAT BLEND); as wide
 // as its pose is sized when its width is in the page's units
 function lineOf(run, t, V, P) {
-    const Q = run.pens ? morphPenAt(run, t) : null,
+    const Q = run.pens ? morphPenAt(run, t, P) : null,
         w = Q ? Q.w : run.sp.lineWidth,
         k = w > 0 && run.sp.page ? V.k * (P.wk || 1) * morphWkAt(run, t) : 1,
         d = Q ? Q.d : run.sp.dash;
     return {
         stroke: Q ? morphPenHex(Q) : run.sp.stroke,
+        grad: (Q ? Q.grad : run.sp.lineGrad) || null,
         opacity: Q ? Q.a : run.sp.strokeOpacity,
         width: w * k,
         dash: d ? d.map(v => v * k) : null,
         dashAt: (Q ? Q.o : run.sp.dashAt) * k
     };
 }
-function paint(ctx, V, fill, line, fade, open, sp) {
-    const { stroke, width, opacity: strokeOpacity } = line;
+// what to draw a line with, of this strength: its colour, or its gradient, which lies on the page. P: what it is drawn round
+function inkWith(ctx, V, line, P, strong) {
+    if (!line.grad) {
+        ctx.strokeStyle = rgba({ color: line.stroke, opacity: 1 }, strong) || line.stroke;
+        return;
+    }
+    ctx.globalAlpha *= strong;
+    const c = (P.c || []).filter(Boolean); // (a curve stays within its corners and handles)
+    ctx.strokeStyle = gradStroke(ctx, line.grad, [V.k, 0, 0, -V.k, V.px(0), V.py(0)],
+        lineCovers(morphBoxOf([P, { x: c.flatMap(q => [q[0], q[2]]), y: c.flatMap(q => [q[1], q[3]]) }]), line.width / V.k));
+}
+function paint(ctx, V, fill, line, fade, open, sp, P) {
     if (!open)
         pour(ctx, V, fill, fade);
-    if (stroke && width > 0) {
-        ctx.strokeStyle = rgba({ color: stroke, opacity: strokeOpacity }, fade) || stroke;
-        ctx.lineWidth = width;
+    if (line.stroke && line.width > 0) {
+        const a = ctx.globalAlpha;
+        inkWith(ctx, V, line, P, (line.opacity != null ? +line.opacity : 1) * fade);
+        ctx.lineWidth = line.width;
         setPen(ctx, sp, line);
         ctx.stroke();
         penOff(ctx, line);
+        ctx.globalAlpha = a;
     }
 }
 // TRAILS, as the editor's drawMorphTrails: under every shape, echoes the pose at seven earlier moments
@@ -548,7 +566,10 @@ function drawTrails(ctx, S, V, t) {
                 const L = lineOf(run, u, V, P);
                 if (lineCol && L.width > 0) {
                     ctx.globalAlpha = a;
-                    ctx.strokeStyle = L.stroke || lineCol;
+                    if (L.grad)
+                        inkWith(ctx, V, L, P, 1);
+                    else
+                        ctx.strokeStyle = L.stroke || lineCol;
                     ctx.lineWidth = L.width;
                     setPen(ctx, sp, L);
                     ctx.stroke();
@@ -650,7 +671,11 @@ function drawStill(ctx, V, st) {
     if (!st.open)
         pour(ctx, V, st.fill, 1, P);
     if (st.stroke && st.width > 0) {
-        ctx.strokeStyle = rgba({ color: st.stroke, opacity: st.strokeOpacity }, 1) || st.stroke;
+        if (st.lineGrad) {
+            ctx.globalAlpha *= st.strokeOpacity;
+            ctx.strokeStyle = gradStroke(ctx, st.lineGrad, null, lineCovers(morphBoxOf([st.exact ? exactDense(st.exact.x, st.exact.y, st.exact.r, st.open, st.exact.smooth, st.exact.ctrl) : st.leaves]), st.page ? st.width : st.width / V.k));
+        } else
+            ctx.strokeStyle = rgba({ color: st.stroke, opacity: st.strokeOpacity }, 1) || st.stroke;
         const k = st.page ? 1 : 1 / V.k, // a width in the page's units scales with the drawing
             line = { dash: st.dash && st.dash.map(v => v * k), dashAt: st.dashAt * k };
         ctx.lineWidth = st.width * k;
@@ -671,7 +696,8 @@ function solidAt(it, t) {
     if (it.still)
         return effSolid(it.still);
     const run = it.run;
-    return effSolid({ fill: run.cols ? morphFillAt(run, t) : run.sp.fill, strokeOpacity: run.pens ? morphPenAt(run, t).a : run.sp.strokeOpacity });
+    const Q = run.pens ? morphPenAt(run, t) : null;
+    return effSolid({ fill: run.cols ? morphFillAt(run, t) : run.sp.fill, strokeOpacity: Q ? Q.a : run.sp.strokeOpacity, lineGrad: Q ? Q.grad : run.sp.lineGrad });
 }
 function drawScene(ctx, S, t, w, h, lit) {
     const V = viewOf(S, w, h, t),
@@ -739,7 +765,7 @@ function drawScene(ctx, S, t, w, h, lit) {
         else
             traceLeaves(ctx, V, P.x, P.y);
         const line = lineOf(run, t, V, P);
-        paint(ctx, V, fill, line, fade, run.open, run.sp);
+        paint(ctx, V, fill, line, fade, run.open, run.sp, P);
     }
     if (rings.length) {
         ctx.save();

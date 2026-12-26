@@ -783,7 +783,7 @@
                 run._fill = sp.fill;
                 if (run.effs)
                     run._eff = sp.eff = effMade(morphEffAt(run, morphLive.t, run.pose)); // EFFECTS THAT MORPH
-                morphWritePen(run, sp); // LINES THAT BLEND
+                morphWritePen(run, sp, run.pose); // LINES THAT BLEND
                 sp._fade = morphShowFactor(run, morphLive.t); // A MORPH THAT PLAYS ONCE: out of sight, or fading
                 sp._draw = morphDrawFactor(run, morphLive.t); // DRAWING A LINE ON
                 sp._drawRun = run;
@@ -799,7 +799,7 @@
             run._fill = sp.fill;
             if (run.effs)
                 run._eff = sp.eff = effMade(morphEffAt(run, morphLive.t, { x: X, y: Y })); // EFFECTS THAT MORPH
-            morphWritePen(run, sp); // LINES THAT BLEND
+            morphWritePen(run, sp, { x: X, y: Y }); // LINES THAT BLEND
             sp._fade = morphShowFactor(run, morphLive.t); // A MORPH THAT PLAYS ONCE: out of sight, or fading
             sp._draw = morphDrawFactor(run, morphLive.t); // DRAWING A LINE ON
             sp._drawRun = run;
@@ -971,6 +971,7 @@
             }
             const edited = run.grads && sp.fill && sp.fill.grad ? fillCopy(sp.fill, mapOfPoints(back)) : null; // GRADIENTS THAT MORPH: moved as the shape was
             const effed = run.effs && sp.eff ? effCopy(sp.eff, mapOfPoints(back)) : null; // EFFECTS THAT MORPH, the same way
+            const lined = run.pens ? lineGradOf(sp, mapOfPoints(back)) : null; // and a line's gradient
             const u = morphRunT(run, t);
             // on a key: within a step of the bar's track (a thousandth of a loop) of its time, round the loop
             let at = K === 1 ? 0 : -1,
@@ -1031,13 +1032,15 @@
                     run.grads[at] = edited;
                 if (run.effs && run.effs[at] && effed && sp.eff !== run._eff)
                     run.effs[at] = effed;
+                if (run.pens && run.pens[at] && run.pens[at].grad && lined && sp.lineGrad !== run._lineGrad)
+                    run.pens[at] = Object.assign({}, run.pens[at], { grad: lined });
             } else {
                 // a new key where you stand; every other key keeps its time
                 const T = morphKeyTimes(run).slice();
                 let pos = T.filter(v => v < u).length;
                 const C = run.cols ? morphColOf(morphColourAt(run, t)) : null,
                     G = run.grads ? edited || null : null,
-                    Q = run.pens ? morphPenAt(run, t) : null;
+                    Q = run.pens ? Object.assign(morphPenAt(run, t, key), lined ? { grad: lined } : {}) : null;
                 if (K === 2) { // a ramp becomes a loop of three, its end just before the loop comes round
                     T[1] = Math.min(T[1], 0.999);
                     pos = 1;
@@ -1146,6 +1149,7 @@
                         source: 'draw',
                         dirty: false,
                         stroke: sp.stroke || null,
+                        lineGrad: lineGradOf(sp),
                         strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                         lineStyle: sp.lineStyle || null,
                         lineWidth: sp.lineWidth,
@@ -1170,6 +1174,7 @@
                 source: 'draw',
                 dirty: false,
                 stroke: sp.stroke || null,
+                lineGrad: lineGradOf(sp),
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle && sp._wk > 0 && sp.lineStyle.w > 0 ? Object.assign({}, sp.lineStyle, { w: sp.lineStyle.w * sp._wk }) : sp.lineStyle || null,
                 lineWidth: sp.lineWidth,
@@ -1460,7 +1465,7 @@
                     fill: fills[0] || null,
                     eff: src[0].eff || null
                 },
-                pens = morphPensOf(src), // LINES THAT BLEND
+                pens = morphPensOf(src, keys, o.exact, o.inPlace), // LINES THAT BLEND
                 grads = morphGradsOf(fills, src, keys, o.exact, o.inPlace), // GRADIENTS THAT MORPH
                 effs = morphEffsOf(src, keys, o.exact, o.inPlace), // EFFECTS THAT MORPH
                 page = src.some(sp => linePageW(sp) != null);
@@ -3841,7 +3846,8 @@
                         P.push(P[0]);
                     return P;
                 },
-                rings = [ring(O), ...(O.holes || []).map(ring)]; // HOLES THAT MORPH: the outline, then each hole
+                rings0 = [O, ...(O.holes || [])], // HOLES THAT MORPH: the outline, then each hole
+                rings = rings0.map(ring);
             let L = 0;
             for (const P of rings)
                 for (let i = 1; i < P.length; i++)
@@ -3871,7 +3877,7 @@
             const a = fd * so * (hasLine ? 1 : 1 - ff);
             if (a > 0 && L > 0 && lw > 0) {
                 ctx.globalAlpha = a;
-                ctx.strokeStyle = col;
+                ctx.strokeStyle = !(hasLine && sp.lineGrad) ? col : gradStroke(ctx, sp.lineGrad, pagePxMap(w, h), lineCovers(morphBoxOf(rings0), lw / pagePx(w, h)));
                 ctx.lineWidth = lw;
                 linePen(ctx, hasLine ? sp : null, lw);
                 ctx.beginPath();
@@ -4204,6 +4210,7 @@
                 fill: fillCopy(sp.fill),
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
+                lineGrad: lineGradOf(sp),
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null,
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -4386,13 +4393,17 @@
                         nr.lookRef = run.lookRef;
                     }
                     copies.forEach((q, i) => {
+                        if (q !== nr) {
+                            morphRestoreOwn(q, Object.assign({}, owns[i], { phase: (nr.phase + (pieces[i].phase || 0) - (run.phase || 0) + 1) % 1, onto: null }));
+                            q.parent = nr;
+                        }
                         if (pieces[i].grads) // each copy's lies where the copy does
                             q.grads = pieces[i].grads.map(F => fillCopy(F, t));
                         if (pieces[i].effs) // EFFECTS THAT MORPH, too
                             q.effs = pieces[i].effs.map(e => effCopy(e, t));
-                        if (q !== nr) {
-                            morphRestoreOwn(q, Object.assign({}, owns[i], { phase: (nr.phase + (pieces[i].phase || 0) - (run.phase || 0) + 1) % 1, onto: null }));
-                            q.parent = nr;
+                        if (pieces[i].pens) { // and its line, as wide as the copy is large
+                            const by = morphPenPage(pieces[i].sp) ? k : 1;
+                            q.pens = pieces[i].pens.map(p => Object.assign({}, p, { w: p.w * by, o: (p.o || 0) * by, d: p.d && p.d.map(v => v * by), grad: p.grad ? gradMoved(p.grad, t) : null }));
                         }
                     });
                     morphRuns.push(...copies);
@@ -5052,7 +5063,7 @@
             const same = !told && cols.every(c => Math.abs(c.r - cols[0].r) + Math.abs(c.g - cols[0].g) + Math.abs(c.b - cols[0].b) + Math.abs(c.a - cols[0].a) < 1e-9);
             return same ? null : cols;
         }
-        function morphColourAt(run, t) {
+        function morphColourAt(run, t, on = run) { // on: whose cols, the run's own or its line's (morphPenFills)
             const K = run.keys.length,
                 w = morphWeightsOf(morphRunT(run, t), K, run);
             let r = 0,
@@ -5060,7 +5071,7 @@
                 b = 0,
                 a = 0;
             for (let k = 0; k < K; k++) {
-                const c = run.cols[k];
+                const c = on.cols[k];
                 r += w[k] * c.r;
                 g += w[k] * c.g;
                 b += w[k] * c.b;
@@ -5093,8 +5104,10 @@
                 b = at(key);
             return [1, 0, 0, 1, b.x - a.x, b.y - a.y];
         }
-        // the map that takes a key to a pose of it, by least squares over its points and handles
-        function morphFrameOf(K, P) {
+        // the map that takes a key to a pose of it, by least squares over its points and handles. Points that lie on one line
+        // say nothing of what is beside it: there it is the turn and size that fit best, which the map is drawn to a very
+        // little, and more so for an open line, which has no inside (line)
+        function morphFrameOf(K, P, line) {
             const n = Math.min(K.x.length, P.x.length),
                 A = { x: Array.from(K.x).slice(0, n), y: Array.from(K.y).slice(0, n) },
                 B = { x: Array.from(P.x).slice(0, n), y: Array.from(P.y).slice(0, n) };
@@ -5118,42 +5131,58 @@
                 size = Math.max(size, Math.abs(A.x[i] - cx), Math.abs(A.y[i] - cy));
             if (!(size > 0))
                 return [1, 0, 0, 1, mid(B.x) - cx, mid(B.y) - cy];
-            const M = morphAffineOf({ x: A.x.map(v => (v - cx) / size), y: A.y.map(v => (v - cy) / size) }, B);
-            return gradAfter(M, [1 / size, 0, 0, 1 / size, -cx / size, -cy / size]);
+            const bx = mid(B.x),
+                by = mid(B.y);
+            let xx = 0, xy = 0, yy = 0, ux = 0, uy = 0, vx = 0, vy = 0;
+            for (let i = 0; i < A.x.length; i++) {
+                const x = (A.x[i] - cx) / size, y = (A.y[i] - cy) / size, X = B.x[i] - bx, Y = B.y[i] - by;
+                xx += x * x; xy += x * y; yy += y * y;
+                ux += X * x; uy += X * y;
+                vx += Y * x; vy += Y * y;
+            }
+            const all = xx + yy,
+                p = (ux + vy) / all, // the turn and size: [p q -q p]
+                q = (vx - uy) / all,
+                e = (line ? 1e-2 : 1e-9) * all,
+                det = (xx + e) * (yy + e) - xy * xy,
+                solve = (u, v) => [(u * (yy + e) - v * xy) / det, (v * (xx + e) - u * xy) / det],
+                [a, c] = solve(ux + e * p, uy - e * q),
+                [b, d] = solve(vx + e * q, vy + e * p);
+            return gradAfter([a, b, c, d, bx, by], [1 / size, 0, 0, 1 / size, -cx / size, -cy / size]);
         }
         // the keys' gradients made ready to blend, once for as long as the keys are these: for each kind there is, a list
         // of {m, f, s: [[how far, r, g, b, opacity], …]} in linear light, each with as many stops, null for a key shut to a
         // point, which has none of its own
-        function morphGradKeys(run) {
-            const was = run._gradOf,
-                now = [...run.keys, ...run.grads, ...run.cols];
+        function morphGradKeys(run, on = run) {
+            const was = on._gradOf,
+                now = [...run.keys, ...on.grads, ...on.cols];
             if (was && was.length === now.length && was.every((q, i) => q === now[i]))
-                return run._gradKeys;
+                return on._gradKeys;
             const shut = morphShuts(run) || [],
                 K = run.keys.length,
                 of = kind => {
-                    const on = run.keys.map((_, k) => k).filter(k => run.grads[k] && run.grads[k].grad.type === kind && !shut[k]);
-                    if (!on.length)
+                    const has = run.keys.map((_, k) => k).filter(k => on.grads[k] && on.grads[k].grad.type === kind && !shut[k]);
+                    if (!has.length)
                         return null;
                     const Q = new Array(K).fill(null),
-                        first = run.grads[on[0]].grad.m;
-                    for (const k of on) {
-                        const F = run.grads[k],
+                        first = on.grads[has[0]].grad.m;
+                    for (const k of has) {
+                        const F = on.grads[k],
                             m = F.grad.m;
                         let g = { m, f: F.grad.f, s: F.grad.stops.map(s => [s[0], s[1], s[2] * F.opacity]) };
-                        if (kind === 'linear' && k !== on[0]) { // the way round that turns less, from the first
-                            const w = gradTidy(kind, gradAfter(morphFrameOf(run.keys[on[0]], run.keys[k]), first), null);
+                        if (kind === 'linear' && k !== has[0]) { // the way round that turns less, from the first
+                            const w = gradTidy(kind, gradAfter(morphFrameOf(run.keys[has[0]], run.keys[k], run.open), first), null);
                             if (w && w.m[0] * m[0] + w.m[1] * m[1] < 0)
                                 g = { m: [-m[0], -m[1], -m[2], -m[3], m[4] + m[0], m[5] + m[1]], f: null, s: g.s.slice().reverse().map(s => [1 - s[0], s[1], s[2]]) };
                         }
                         Q[k] = g;
                     }
-                    if (on.some(k => Q[k].s.length !== Q[on[0]].s.length)) { // a stop wherever another has one, and two where it has a step
+                    if (has.some(k => Q[k].s.length !== Q[has[0]].s.length)) { // a stop wherever another has one, and two where it has a step
                         const at = new Map();
-                        for (const k of on)
+                        for (const k of has)
                             Q[k].s.forEach((s, i, S) => at.set(s[0], at.get(s[0]) || (i > 0 && S[i - 1][0] === s[0])));
                         const U = [...at].sort((a, b) => a[0] - b[0]);
-                        for (const k of on) {
+                        for (const k of has) {
                             const say = (u, before) => {
                                 const c = gradAt(Q[k].s, u, before);
                                 return [u, gradHex(c), c[3]];
@@ -5161,30 +5190,30 @@
                             Q[k].s = U.flatMap(([u, two]) => two ? [say(u, true), say(u)] : [say(u)]);
                         }
                     }
-                    for (const k of on)
+                    for (const k of has)
                         Q[k].s = Q[k].s.map(s => [s[0], ...gradRgb(s[1]).map(_lin), s[2]]);
-                    const near = morphNearest(K, on);
+                    const near = morphNearest(K, has);
                     for (let k = 0; k < K; k++)
                         if (!Q[k] && !shut[k]) { // of one colour, or a gradient of the other kind
-                            const q = Q[on[near[k]]],
-                                c = run.cols[k],
-                                w = gradTidy(kind, gradAfter(morphFrameOf(run.keys[on[near[k]]], run.keys[k]), q.m), q.f) || q;
-                            Q[k] = { m: w.m, f: w.f, s: q.s.map(s => c.a > 0 ? [s[0], c.r, c.g, c.b, c.a] : [s[0], s[1], s[2], s[3], 0]) };
+                            const q = Q[has[near[k]]],
+                                c = on.cols[k],
+                                w = gradTidy(kind, gradAfter(morphFrameOf(run.keys[has[near[k]]], run.keys[k], run.open), q.m), q.f) || q;
+                            Q[k] = { m: w.m, f: w.f, s: q.s.map(s => c.thin ? s : c.a > 0 ? [s[0], c.r, c.g, c.b, c.a] : [s[0], s[1], s[2], s[3], 0]) };
                         }
                     return Q;
                 };
-            run._gradOf = now;
-            return run._gradKeys = { linear: of('linear'), radial: of('radial') };
+            on._gradOf = now;
+            return on._gradKeys = { linear: of('linear'), radial: of('radial') };
         }
-        // a morph's fill at t, in a pose it has then (the one it is seen in, if none is given)
-        function morphFillAt(run, t, P) {
-            const flat = morphColourAt(run, t);
-            if (!run.grads)
+        // a morph's fill at t, in a pose it has then (the one it is seen in, if none is given); or its line's paint, given its (on)
+        function morphFillAt(run, t, P, on = run) {
+            const flat = morphColourAt(run, t, on);
+            if (!on.grads)
                 return flat;
-            const M = morphGradKeys(run),
+            const M = morphGradKeys(run, on),
                 K = run.keys.length,
                 w = morphWeightsOf(morphRunT(run, t), K, run),
-                much = kind => M[kind] ? run.grads.reduce((s, F, k) => s + (F && F.grad.type === kind && M[kind][k] ? Math.max(0, w[k]) : 0), 0) : 0,
+                much = kind => M[kind] ? on.grads.reduce((s, F, k) => s + (F && F.grad.type === kind && M[kind][k] ? Math.max(0, w[k]) : 0), 0) : 0,
                 a = much('linear'),
                 b = much('radial'),
                 kind = !M.linear || (M.radial && b > a) ? 'radial' : 'linear',
@@ -5206,7 +5235,7 @@
             for (let k = 0; k < K; k++) {
                 if (!Q[k] || !w[k])
                     continue;
-                const g = gradTidy(kind, gradAfter(morphFrameOf(run.keys[k], P), Q[k].m), Q[k].f),
+                const g = gradTidy(kind, gradAfter(morphFrameOf(run.keys[k], P, run.open), Q[k].m), Q[k].f),
                     u = w[k] / all;
                 if (!g) // shut to a line: there is nothing to see it in
                     return flat;
@@ -5311,23 +5340,54 @@
         // Its dashes too (d, dash and gap by turns, and o, how far into them the line starts; 25 Dec 2026, Tom: "Work on dashes
         // next"), in the widths' unit, or null when no key has any. Every key's list is made as long as the others' by
         // going through it again. A solid line among dashed ones has the nearest one's with the gaps shut, so gaps open in it.
-        function morphPensOf(src) {
-            if (src.length < 2)
+        // And its gradient (grad, sp.lineGrad as it lies on that key; 26 Dec 2026), which blends as a fill's does: a pen is then
+        // a key's colour and gradient both (morphPenFills), and is there even when every key's is the same, to go with the shape.
+        function morphPensOf(src, keys, exact, inPlace) {
+            if (src.length < 2 && !(src[0] && src[0].lineGrad))
                 return null;
             const page = src.some(sp => linePageW(sp) != null),
                 px = page ? pagePx() : 1,
-                own = src.map(sp => {
+                own = src.map((sp, k) => {
                     const w = linePageW(sp) != null ? linePageW(sp) : lineWidthOf(sp) / px;
                     if (!(w > 0) || lineGuide(sp)) // (the editor's own outline is no line to blend from)
                         return null;
                     const L = lineStyleOf(sp),
                         d = L.dash ? dashPattern(L.dash, w) : null;
-                    return Object.assign({ w, d, o: d ? (L.dashAt || 0) * w : 0 }, morphColOf({ color: sp.stroke || STROKE_DEFAULT, opacity: strokeOpacityOf(sp) }));
+                    return Object.assign({ w, d, o: d ? (L.dashAt || 0) * w : 0, grad: sp.lineGrad ? lineGradOf(sp, morphKeyMoved(sp, keys[k], exact, inPlace)) : null }, morphColOf({ color: sp.stroke || STROKE_DEFAULT, opacity: strokeOpacityOf(sp) }));
                 }),
                 near = k => own.reduce((b, c, i) => c && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1);
             if (near(0) < 0 || own.some(c => c && c.r == null)) // (a colour that is not a plain one is not blended, as with fills)
                 return null;
-            return morphPensTold(morphDashesTogether(own.map((c, k) => c || Object.assign({}, own[near(k)], { w: 0 }))));
+            return morphPensTold(morphDashesTogether(own.map((c, k) => c || Object.assign({}, own[near(k)], { w: 0, grad: null }))));
+        }
+        // the box some outlines are in
+        function morphBoxOf(rings) {
+            const b = [Infinity, Infinity, -Infinity, -Infinity];
+            for (const { x, y } of rings)
+                for (let i = 0; i < x.length; i++) {
+                    b[0] = Math.min(b[0], x[i]);
+                    b[1] = Math.min(b[1], y[i]);
+                    b[2] = Math.max(b[2], x[i]);
+                    b[3] = Math.max(b[3], y[i]);
+                }
+            return b;
+        }
+        const morphPenGrads = run => !!run.pens && run.pens.some(p => p.grad);
+        // the pens as a run's grads and cols are, for what blends those: a colour's strength there is a gradient's on the whole.
+        // One of no width takes the nearest gradient as it is, and thins away in it.
+        function morphPenFills(pens) {
+            const was = morphPenFills.of || (morphPenFills.of = new WeakMap()),
+                M = was.get(pens[0]);
+            if (M && M.pens.length === pens.length && M.pens.every((p, k) => p === pens[k]))
+                return M;
+            const grads = pens.map(p => p.grad ? { color: morphPenHex(p), opacity: p.a, grad: p.grad } : null),
+                Q = {
+                    pens: pens.slice(),
+                    grads: grads.some(Boolean) ? grads : null,
+                    cols: pens.map((p, k) => p.grad ? Object.assign({}, p, { a: fillFlat(grads[k]).opacity }) : p.w > 0 ? p : Object.assign({}, p, { thin: true }))
+                };
+            was.set(pens[0], Q);
+            return Q;
         }
         // the keys' dashes made lists of one length, a solid line's from the nearest dashed one
         function morphDashesTogether(pens) {
@@ -5346,14 +5406,14 @@
         // the list, or null when every key's is the same
         function morphPensTold(pens) {
             const same = (a, b) => Math.abs(a - b) < 1e-9;
-            return pens.every(p => ['r', 'g', 'b', 'a', 'w', 'o'].every(q => same(p[q] || 0, pens[0][q] || 0))
+            return !pens.some(p => p.grad) && pens.every(p => ['r', 'g', 'b', 'a', 'w', 'o'].every(q => same(p[q] || 0, pens[0][q] || 0))
                 && (p.d || []).every((v, i) => same(v, pens[0].d[i]))) ? null : pens;
         }
         function morphPenPage(sp) {
             return !!(sp && sp.lineStyle && sp.lineStyle.w > 0);
         }
-        // the line at t, in run.pens' terms
-        function morphPenAt(run, t) {
+        // the line at t, in run.pens' terms; its gradient in the pose P (the one it is seen in then, if none is given)
+        function morphPenAt(run, t, P0) {
             const w = morphWeightsOf(morphRunT(run, t), run.keys.length, run),
                 P = { r: 0, g: 0, b: 0, a: 0, w: 0, o: 0 };
             run.pens.forEach((p, k) => {
@@ -5368,6 +5428,10 @@
                 P.d[i] = Math.max(0, Math.min(both, P.d[i]));
                 P.d[i + 1] = both - P.d[i];
             }
+            if (morphPenGrads(run)) {
+                const F = morphFillAt(run, t, P0, morphPenFills(run.pens));
+                Object.assign(P, morphColOf(F), { grad: F.grad || null }); // its colour and strength, and the gradient's when it has one
+            }
             return P;
         }
         function morphPenHex(P) {
@@ -5376,6 +5440,7 @@
         // a line given to a shape, in the unit the shape has
         function morphPenGive(sp, P) {
             sp.stroke = morphPenHex(P);
+            sp.lineGrad = P.grad || null;
             sp.strokeOpacity = P.a < 1 ? P.a : null;
             const page = morphPenPage(sp);
             sp.lineWidth = !page ? P.w : P.w > 0 ? null : 0;
@@ -5386,7 +5451,7 @@
         // the live shape's look with its line as it is at t (or as given), for whatever writes it out
         function morphPenned(run, t, P) {
             const sp = run.sp,
-                o = { fill: sp.fill, stroke: sp.stroke, strokeOpacity: sp.strokeOpacity, lineWidth: sp.lineWidth, lineStyle: sp.lineStyle };
+                o = { fill: sp.fill, stroke: sp.stroke, lineGrad: sp.lineGrad || null, strokeOpacity: sp.strokeOpacity, lineWidth: sp.lineWidth, lineStyle: sp.lineStyle };
             if (run.pens)
                 morphPenGive(o, P || morphPenAt(run, t));
             return o;
@@ -5399,7 +5464,7 @@
             const c = o.color ? morphColOf({ color: o.color }) : null,
                 most = Math.max(...run.pens.map(p => p.w));
             run.pens = morphPensTold(run.pens.map(p => {
-                const q = Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {});
+                const q = Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b, grad: null } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {});
                 if (o.w > 0 && p.d) { // the dashes are sized by the line
                     const k = o.w / (p.w || most);
                     q.d = p.d.map(v => v * k);
@@ -5430,9 +5495,10 @@
             return Math.sqrt(k);
         }
         // and the live shape given its line for the moment
-        function morphWritePen(run, sp) {
+        function morphWritePen(run, sp, P) {
             if (run.pens)
-                morphPenGive(sp, morphPenAt(run, morphLive.t));
+                morphPenGive(sp, morphPenAt(run, morphLive.t, P));
+            run._lineGrad = sp.lineGrad;
             if (morphPenPage(sp))
                 sp._wk = morphWkAt(run, morphLive.t);
             else if (sp._wk != null)
@@ -5990,12 +6056,13 @@
                             else
                                 ctx.fill('evenodd');
                         }
-                        const Q = run.pens ? morphPenAt(run, u) : null; // and the line
+                        const Q = run.pens ? morphPenAt(run, u) : null, // and the line
+                            lg = Q ? Q.grad : sp.lineGrad;
                         if (lineCol && (Q ? Q.w : lw) > 0) {
                             ctx.globalAlpha = a;
-                            ctx.strokeStyle = Q ? morphPenHex(Q) : lineCol;
                             const lk = Q ? morphPenned(run, u, Q) : sp;
                             ctx.lineWidth = Q ? Q.w * (morphPenPage(sp) ? pagePx(w, h) * morphWkAt(run, u) : 1) : lw;
+                            ctx.strokeStyle = lg ? gradStroke(ctx, lg, toPx, lineCovers(morphBoxOf([g, ...(g.holes || [])]), ctx.lineWidth / pagePx(w, h))) : Q ? morphPenHex(Q) : lineCol;
                             linePen(ctx, lk, ctx.lineWidth);
                             if (ctx.lineWidth > 0)
                                 ctx.stroke();
@@ -6090,7 +6157,7 @@
             morphClipIO, MORPH_CLIP_PRESETS, morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor,
             morphDrawFill, morphCameraOk, morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk,
             morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphKeyMoved, morphOnes, morphEffsOf, morphEffAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
-            morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen,
+            morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen,
             morphApplyPath, morphBareCentre, MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig,
             morphSpringXform, morphLookTurn, morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop,
             morphSetParent, morphSetPath, morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions,

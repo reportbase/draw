@@ -12799,6 +12799,7 @@
                     fill: fillCopy(sp.fill, [1, 0, 0, 1, off, off]),
                     eff: effCopy(sp.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                     stroke: sp.stroke || null,
+                    lineGrad: lineGradOf(sp, [1, 0, 0, 1, off, off]),
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -12962,6 +12963,8 @@
                 sp.fill = fillCopy(sp.fill, mapOfPoints(fx));
             if (sp.eff) // and so do EFFECTS
                 sp.eff = effCopy(sp.eff, mapOfPoints(fx));
+            if (sp.lineGrad)
+                sp.lineGrad = lineGradOf(sp, mapOfPoints(fx));
             if (sp.motion && sp.motion.leafX) {
                 const m = sp.motion;
                 for (let k = 0; k < m.leafX.length; k++) {
@@ -13205,6 +13208,7 @@
                     fill: fillCopy(sp.fill, mapOfPoints(xform)),
                     eff: effCopy(sp.eff, mapOfPoints(xform)), // EFFECTS
                     stroke: sp.stroke || null,
+                    lineGrad: lineGradOf(sp, mapOfPoints(xform)),
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -13591,6 +13595,7 @@
                 fill: fillCopy(src.fill),
                 eff: src.eff && Object.assign({}, src.eff, { one: null }), // EFFECTS
                 stroke: src.stroke || null,
+                lineGrad: lineGradOf(src),
                 strokeOpacity: src.strokeOpacity != null ? src.strokeOpacity : null,
                 lineStyle: src.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 lineWidth: src.lineWidth != null ? src.lineWidth : null,
@@ -14630,6 +14635,7 @@
                 fill: fillCopy(sp.fill),
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
+                lineGrad: lineGradOf(sp),
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -14669,6 +14675,7 @@
                         fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                         eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                         stroke: c.stroke || null,
+                        lineGrad: lineGradOf(c, [1, 0, 0, 1, off, off]),
                         strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
                         lineStyle: c.lineStyle || null,
                         lineWidth: c.lineWidth != null ? c.lineWidth : null,
@@ -14722,6 +14729,7 @@
                     fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                     eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                     stroke: c.stroke || null,
+                    lineGrad: lineGradOf(c, [1, 0, 0, 1, off, off]),
                     strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
                     lineStyle: c.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: c.lineWidth != null ? c.lineWidth : null,
@@ -16441,6 +16449,10 @@
         //
         // It moves as its shape does: lazyXform and xformMotionStructs, which every move, turn and resize goes through, move
         // it by the same map. A corner dragged leaves it where it is. It is never changed in place, so copies share one.
+        //
+        // A LINE'S GRADIENT (26 Dec 2026, Tom: "yes, work on line gradients next") is such a record too, sp.lineGrad, or null:
+        // sp.stroke is then its middle colour and sp.strokeOpacity how strong its strongest stop is. Until then an opened
+        // file's line had the middle colour all along it. Whoever gives a line a colour takes its gradient away.
         const gradAfter = (t, m) => [ // the map t after the map m
             t[0] * m[0] + t[2] * m[1], t[1] * m[0] + t[3] * m[1],
             t[0] * m[2] + t[2] * m[3], t[1] * m[2] + t[3] * m[3],
@@ -16504,6 +16516,10 @@
                 delete c.grad;
             return c;
         }
+        // a line's, for another shape, moved by the map t if there is one; and a line's paint as a fill's is held
+        const lineGradOf = (sp, t) => !sp || !sp.lineGrad ? null : t ? gradMoved(sp.lineGrad, t) : sp.lineGrad,
+            linePaintOf = sp => Object.assign({ color: sp.stroke || STROKE_DEFAULT, opacity: strokeOpacityOf(sp) }, sp.lineGrad ? { grad: sp.lineGrad } : {}),
+            gradClear = g => !!g && g.stops.some(s => s[2] < 1); // is some of it seen through?
         const gradRgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)),
             gradHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
         // the colour and opacity a share u of the way along
@@ -16684,6 +16700,53 @@
             } else
                 g2.fill('evenodd');
             g2.restore();
+        }
+        // What to stroke a path with: g, moved by the map t (null when the path is in the page's units). box: what the line covers, on
+        // the page. A fill's oval is drawn round in leaned units, but there a line's width would lean too: it is laid on a
+        // square instead, once, as far out as the line goes, and given to the canvas as a pattern, which may lean by itself.
+        const GRAD_TILE = 256,
+            gradTiles = new WeakMap(); // by the stops, which a gradient keeps as it is moved
+        function gradStroke(g2, g, t, box) {
+            const m = t ? gradAfter(t, g.m) : g.m,
+                p = gradPaint(g2, g, m);
+            if (p)
+                return p;
+            const last = g.stops[g.stops.length - 1][1],
+                B = gradBack(g.m);
+            if (!B.every(Number.isFinite))
+                return last;
+            // how far the line goes, in the gradient's own unit, by steps, so that what grows or turns has the same one for a while
+            let u = 1,
+                v = 1;
+            for (const [x, y] of [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]]) {
+                u = Math.max(u, Math.abs(B[0] * x + B[2] * y + B[4]));
+                v = Math.max(v, Math.abs(B[1] * x + B[3] * y + B[5]));
+            }
+            [u, v] = [u, v].map(q => Math.pow(2, Math.ceil(2 * Math.log2(1.02 * q)) / 2));
+            if (!Number.isFinite(u * v))
+                return last;
+            const key = [u, v, ...(g.f || [0, 0]).map(q => q.toFixed(5))].join(' ');
+            let own = gradTiles.get(g.stops);
+            if (!own)
+                gradTiles.set(g.stops, own = new Map());
+            let tile = own.get(key);
+            if (!tile) {
+                const c = gradStroke.on || (gradStroke.on = Object.assign(document.createElement('canvas'), { width: GRAD_TILE, height: GRAD_TILE })),
+                    k = c.getContext('2d'),
+                    half = GRAD_TILE / 2;
+                k.setTransform(1, 0, 0, 1, 0, 0);
+                k.clearRect(0, 0, GRAD_TILE, GRAD_TILE);
+                k.setTransform(half / u, 0, 0, half / v, half, half);
+                k.fillStyle = gradPaint(k, g, [1, 0, 0, 1, 0, 0]);
+                k.fillRect(-u, -v, 2 * u, 2 * v);
+                tile = g2.createPattern(c, 'repeat');
+                if (own.size > 7)
+                    own.clear();
+                own.set(key, tile);
+            }
+            const q = gradAfter(m, [2 * u / GRAD_TILE, 0, 0, 2 * v / GRAD_TILE, -u, -v]);
+            tile.setTransform({ a: q[0], b: q[1], c: q[2], d: q[3], e: q[4], f: q[5] });
+            return tile;
         }
         // the map that undoes m
         function gradBack(m) {
@@ -16945,7 +17008,7 @@
         }
         // is a shape seen through nowhere? (its shadows are cast by all of it either way)
         const effSolid = sp => (!sp.fill || !sp.fill.color || (sp.fill.opacity == null || sp.fill.opacity >= 1) && !(sp.fill.grad && sp.fill.grad.stops.some(s => s[2] < 1)))
-            && !(sp.strokeOpacity != null && sp.strokeOpacity < 1);
+            && !(sp.strokeOpacity != null && sp.strokeOpacity < 1) && !gradClear(sp.lineGrad);
         // AS TEXT, in a .tvf (#meta effects, papers/tvf.md §2.13), a scene and the autosave:
         //   blur 0.012, shadow 0.01 -0.02 0.015 #000000 0.5, inner 0 0.01 0.02 #ffffff
         // (`only` before them when the shape is not drawn), and what shows of it as corners and curves, the rings' " | " between, as a shape's holes are (#meta within, withincurves)
@@ -17676,6 +17739,7 @@
                 const sp = state.subpaths[i];
                 if (sp) {
                     sp.stroke = color;
+                    sp.lineGrad = null;
                     morphPenSet(sp, { color });
                 }
             }
@@ -19350,6 +19414,7 @@
                     fill: fillCopy(lead.fill),
                     eff: lead.eff || null, // EFFECTS
                     stroke: lead.stroke || null,
+                    lineGrad: lineGradOf(lead),
                     strokeOpacity: lead.strokeOpacity != null ? lead.strokeOpacity : null,
                     lineWidth: lead.lineWidth != null ? lead.lineWidth : null,
                     gname: lead.gname || (lead.textMeta && lead.textMeta.text) || null,
@@ -22337,6 +22402,8 @@
             }
             return Math.min(w, h) * 0.40 * state.view.zoom / (state.hRun || 1);
         }
+        // what a line this wide covers, round a shape in this box, its sharp corners and arrowheads with it
+        const lineCovers = (b, wide) => [b[0] - 5 * wide, b[1] - 5 * wide, b[2] + 5 * wide, b[3] + 5 * wide];
         // …and the map from the page's units to the canvas's
         const pagePxMap = (w, h) => mapOfPoints((x, y) => {
             const p = worldToPx(x, y, w, h);
@@ -22395,17 +22462,19 @@
                 c.lineDashOffset = 0;
             }
         }
-        // and in an SVG: the line's attributes, its width given in the file's units. `ends`: the line has ends to be seen
-        function lineSvg(sp, width, ends) {
+        // and in an SVG: the line's attributes, its width given in the file's units. `ends`: the line has ends to be seen.
+        // defs: the file's gradients (gradDefs)
+        function lineSvg(sp, width, ends, defs) {
             const L = lineStyleOf(sp),
                 so = strokeOpacityOf(sp),
                 D = L.dash && width > 0 ? dashPattern(L.dash, width) : [],
                 cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
-            return `stroke="${sp.stroke || STROKE_DEFAULT}" stroke-width="${width}"` + (so < 1 ? ` stroke-opacity="${so}"` : '')
+            return `stroke="${lineInk(sp, defs)}" stroke-width="${width}"` + (so < 1 ? ` stroke-opacity="${so}"` : '')
             + ((ends || D.length) && cap !== 'butt' ? ` stroke-linecap="${cap}"` : '')
             + (L.join !== 'miter' ? ` stroke-linejoin="${L.join || 'round'}"` : L.miter ? ` stroke-miterlimit="${L.miter}"` : '')
             + (D.length ? ` stroke-dasharray="${dashSay(D)}"` + (L.dashAt ? ` stroke-dashoffset="${+(L.dashAt * width).toFixed(3)}"` : '') : '');
         }
+        const lineInk = (sp, defs) => sp.lineGrad && defs ? defs.url(sp.lineGrad) : sp.stroke || STROKE_DEFAULT; // what it is drawn with there
         // a shape's width in the units of a file that has `scale` of them to one of the page's: the page's own scaled, a
         // screen width as it is
         function lineFileW(sp, scale, open) {
@@ -23591,6 +23660,7 @@
             const base = shapes[0];
             const style = {
                 stroke: base.stroke || null,
+                lineGrad: lineGradOf(base),
                 strokeOpacity: base.strokeOpacity != null ? base.strokeOpacity : null,
                 lineStyle: lineStyleMade(Object.assign(lineStyleOf(base), { arrows: 0 })),
                 lineWidth: base.lineWidth != null ? base.lineWidth : null,
@@ -24261,6 +24331,7 @@
                         source: 'polygon',
                         dirty: false,
                         stroke: sp.stroke || null,
+                        lineGrad: lineGradOf(sp),
                         strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                         lineStyle: lineStyleMade(Object.assign(lineStyleOf(sp), { arrows: 0 })),
                         lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -24476,14 +24547,14 @@
                         source: 'polygon',
                         dirty: false,
                         stroke: sp.stroke || null,
+                        lineGrad: lineGradOf(sp),
                         strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                         lineStyle: lineStyleMade(Object.assign(lineStyleOf(sp), { arrows: 0 })),
                         lineWidth: kind === 'outline' && linePageW(sp) != null ? 0 : sp.lineWidth != null ? sp.lineWidth : null, // the line made a shape: a wide one is not drawn round itself again
                         smoothing: sp.smoothing != null ? sp.smoothing : null,
-                        fill: kind === 'outline' ? {
-                            color: sp.stroke || '#d4a052',
+                        fill: kind === 'outline' ? Object.assign(linePaintOf(sp), {
                             opacity: 1
-                        } : fillCopy(sp.fill),
+                        }) : fillCopy(sp.fill),
                         eff: sp.eff || null, // EFFECTS
                         gname: sp.gname || null,
                         note: sp.note || null
@@ -29403,16 +29474,18 @@
                     continue;
                 if (on) {
                     const col = (sp.fill && sp.fill.color) || sp.stroke || '#ffffff';
+                    if (sp.fill && sp.fill.color)
+                        sp.lineGrad = sp.fill.grad || null;
                     sp.stroke = col;
                     sp.lineWidth = (sp.lineWidth > 0) ? sp.lineWidth : TEXT_OUTLINE_WIDTH;
                     sp.fill = null;
                 } else {
                     const col = sp.stroke || (sp.fill && sp.fill.color) || '#ffffff';
-                    sp.fill = {
+                    sp.fill = Object.assign({
                         color: col,
                         opacity: 1
-                    };
-                    sp.stroke = null;
+                    }, sp.lineGrad ? { grad: sp.lineGrad } : {});
+                    sp.stroke = sp.lineGrad = null;
                     sp.lineWidth = 0;
                 }
                 if (sp.textMeta)
@@ -30158,7 +30231,7 @@
                         paint(inner(covers(el, M, getComputedStyle(el).fillRule), el, st, T, seen), ...amount(P.fill));
                     if (P.line && P.line.w > 0 && !P.line.px) {
                         const O = K.outlinesOf(el, M, false);
-                        paint(inner(lineBand(runsOf(O.rings, O.opens), P.line), el, st, T, seen), ...amount({ color: P.stroke, opacity: P.line.opacity }));
+                        paint(inner(lineBand(runsOf(O.rings, O.opens), P.line), el, st, T, seen), ...amount(Object.assign({}, P.lined, { opacity: P.line.opacity })));
                     }
                 }
                 return areas;
@@ -30307,8 +30380,8 @@
                 }
                 if (!L && (!line || lv > 0) && (!sh.fill || whole(F, R)))
                     return line || sh.fill ? [Object.assign({}, sh, { fill: sh.fill && seen(sh.fill, F[0].v) }, line ? { line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) } : null)] : [];
-                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, line: null, name: sh.name, bare: !!sh.stroke || sh.bare })));
-                const out = !sh.fill ? [] : whole(F, R) ? [Object.assign({}, sh, { fill: seen(sh.fill, F[0].v), stroke: null, line: null, bare: true })] : shapes(F, sh.fill);
+                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, lineGrad: null, line: null, name: sh.name, bare: !!sh.stroke || sh.bare })));
+                const out = !sh.fill ? [] : whole(F, R) ? [Object.assign({}, sh, { fill: seen(sh.fill, F[0].v), stroke: null, lineGrad: null, line: null, bare: true })] : shapes(F, sh.fill);
                 if (L)
                     out.push(...shapes(L, Object.assign(fillCopy(lined && lined.grad ? lined : { color: sh.stroke }), { opacity: line.opacity })));
                 else if (line && lv > 0)
@@ -30455,7 +30528,7 @@
                             return other ? { color: other, opacity: o } : /^url\([^)]*\)\s*$/.test(v);
                         },
                         filled = paintOf(cs.fill, Math.max(0, Math.min(1, num(cs.opacity, 1) * over * num(cs.fillOpacity, 1)))),
-                        lined = paintOf(cs.stroke, 1), // (a line is one colour here: a gradient's middle one)
+                        lined = paintOf(cs.stroke, 1),
                         stroke = lined && lined !== true ? lined.color : null,
                         line = svgLineOf(el, cs, Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])), stroke); // A LINE AS ITS FILE DRAWS IT
                     if (line)
@@ -30679,12 +30752,13 @@
                     const style = {
                         fill,
                         stroke,
+                        lineGrad: lined && lined.grad || null,
                         line,
                         name
                     };
                     // one whose line is left open comes in two: what is filled, and over it its line as the file has it
                     const parted = rings.filter(r => r.run && line && line.w > 0 && openShows(r.run, line)),
-                        filled = { stroke: null, line: null, bare: true },
+                        filled = { stroke: null, lineGrad: null, line: null, bare: true },
                         runs = [];
                     const plain = fill && (!stroke || parted.length) && cutter.untangled(rings, dense, getComputedStyle(el).fillRule, fill.opacity < 1 ? null : { depth });
                     if (plain) {
@@ -30807,6 +30881,7 @@
                     fill: fillCopy(sh.fill, Mw),
                     eff: effCopy(sh.eff, Mw), // EFFECTS
                     stroke: sh.stroke,
+                    lineGrad: lineGradOf(sh, Mw),
                     fileTag,
                     gname: (typeof cleanGroupName === 'function' ? cleanGroupName(sh.name) : sh.name) || null
                 };
@@ -31097,6 +31172,7 @@
                     lineStyleScale(sp, s);
                     sp.fill = fillCopy(sp.fill, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     sp.eff = effCopy(sp.eff, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
+                    sp.lineGrad = lineGradOf(sp, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     for (let i = 0; i < sp.refX.length; i++) {
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
                         sp.refY[i] = (sp.refY[i] - bcy) * s + ccy;
@@ -31485,6 +31561,8 @@
             lineStyleScale(sp, Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]))); // A LINE AS ITS FILE DRAWS IT
             if (sp.fill && sp.fill.grad) // GRADIENTS go where the shape does
                 sp.fill = fillCopy(sp.fill, t);
+            if (sp.lineGrad)
+                sp.lineGrad = lineGradOf(sp, t);
             sp.eff = effCopy(sp.eff, t); // and so do EFFECTS
             lz._x = lz._y = lz._box = lz._h = null;
             lz.sol = lz.solKey = null;
@@ -31788,6 +31866,7 @@
                     fill: fillCopy(sp.fill),
                     eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
+                    lineGrad: lineGradOf(sp),
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -31840,6 +31919,7 @@
                 fill: fillCopy(sp.fill),
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
+                lineGrad: lineGradOf(sp),
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
@@ -42262,11 +42342,16 @@
                         }
                         ctx.globalAlpha = _a0;
                     }
+                    // the line is drawn under the shape's map, and is as wide after it as it is said to be: the same all round, too,
+                    // when the map is wider one way than the other
+                    const _k = _lm ? Math.sqrt(Math.abs(_lm[0] * _lm[3] - _lm[1] * _lm[2])) || 1 : 1,
+                        _penA = _worldA * _k,
+                        _even = !_lm || Math.abs(_lm[0] * _lm[2] + _lm[1] * _lm[3]) + Math.abs(Math.hypot(_lm[0], _lm[1]) - Math.hypot(_lm[2], _lm[3])) * _k < 1e-6 * _k * _k;
                     linePen(ctx, sp);
                     // the selection halo, as the Path2D fast path draws it
                     if (CHROME && !state.playing && state.activeSet && state.activeSet.has(spi) && sp.gid == null) {
                         ctx.strokeStyle = 'rgba(212,160,82,0.30)';
-                        ctx.lineWidth = (spLW + 6) / _worldA;
+                        ctx.lineWidth = (spLW + 6) / _penA;
                         ctx.stroke(p2);
                     }
                     // NO DEFAULT OUTLINE ON A HELD FILLED SHAPE (22 Oct 2026, Tom, "4": drop the outline
@@ -42277,19 +42362,34 @@
                     // Converting the shape (clicking it, a leaf tool) gives it the outline back.
                     const ownLine = !!sp.stroke || sp.lineWidth != null || lz.exact || !(state.showFills && sp.fill && sp.fill.color);
                     if (spLW > 0 && ownLine && _pen) {
-                        ctx.strokeStyle = sp.stroke || 'rgba(212,160,82,1)';
-                        ctx.lineWidth = spLW / _worldA;
+                        ctx.strokeStyle = !sp.lineGrad ? sp.stroke || 'rgba(212,160,82,1)' : gradStroke(ctx, sp.lineGrad, _lm && gradBack(_lm), lineCovers(lz.box, Math.max(2, spLW) / _worldA));
+                        ctx.lineWidth = spLW / _penA;
                         const spSO = (sp.strokeOpacity != null) ? sp.strokeOpacity : 1;
                         if (spSO > 0) {
                             const _a1 = ctx.globalAlpha;
                             ctx.globalAlpha = _fd * Math.min(1, spSO);
                             // LINE STYLE: dashes, and arrowheads on an exact line
                             const LS = lz.exact ? lineStyleOf(sp) : null;
-                            linePen(ctx, sp, spLW / _worldA);
-                            ctx.stroke(p2);
+                            if (_even) {
+                                linePen(ctx, sp, spLW / _penA);
+                                ctx.stroke(p2);
+                            } else {
+                                const q2 = new Path2D(), T = ctx.getTransform(), was = ctx.strokeStyle;
+                                q2.addPath(p2, new DOMMatrix(_lm));
+                                _tfWorld = false;
+                                _setWorldTF();
+                                ctx.lineWidth = spLW / _worldA;
+                                linePen(ctx, sp, spLW / _worldA);
+                                if (sp.lineGrad)
+                                    ctx.strokeStyle = gradStroke(ctx, sp.lineGrad, null, lineCovers(lz.box, Math.max(2, spLW) / _worldA));
+                                ctx.stroke(q2);
+                                ctx.setTransform(T);
+                                ctx.strokeStyle = was;
+                                ctx.lineWidth = spLW / _penA;
+                            }
                             linePenOff(ctx, sp);
                             if (LS && LS.arrows === 4 && lz.open) { // A MEASURE LINE's ticks
-                                const mm = exactMeasure(lz.rx, lz.ry, Math.max(6, 2.5 * spLW) / _worldA);
+                                const mm = exactMeasure(lz.rx, lz.ry, Math.max(6, 2.5 * spLW) / _penA);
                                 if (mm) {
                                     ctx.beginPath();
                                     for (const t of mm.ticks) {
@@ -42301,7 +42401,7 @@
                             }
                             if (LS && LS.arrows && lz.open) {
                                 ctx.fillStyle = ctx.strokeStyle;
-                                for (const t of exactArrowHeads(lz.rx, lz.ry, lz.round, lz.smooth, LS.arrows, Math.max(9, 3.5 * spLW) / _worldA)) {
+                                for (const t of exactArrowHeads(lz.rx, lz.ry, lz.round, lz.smooth, LS.arrows, Math.max(9, 3.5 * spLW) / _penA)) {
                                     ctx.beginPath();
                                     ctx.moveTo(t[0][0], t[0][1]);
                                     ctx.lineTo(t[1][0], t[1][1]);
@@ -42623,6 +42723,8 @@
                         ctx.strokeStyle = sp.stroke || 'rgba(212,160,82,1)';
                     }
                     if (spLW > 0 && _pen) {
+                        if (sp.lineGrad)
+                            ctx.strokeStyle = gradStroke(ctx, sp.lineGrad, null, lineCovers([_mnx, _mny, _mxx, _mxy], spLW / _worldA));
                         ctx.lineWidth = spLW / _worldA;
                         linePen(ctx, sp, spLW / _worldA);
                         const spSO = (sp.strokeOpacity != null) ? sp.strokeOpacity : 1;
@@ -42765,6 +42867,8 @@
                 // mean "no outline" explicitly. The selection halo above still draws, so a
                 // fill-only shape is still visibly selectable.
                 if (spLW > 0 && _pen) {
+                    if (sp.lineGrad)
+                        ctx.strokeStyle = gradStroke(ctx, sp.lineGrad, gradAfter(pagePxMap(w, h), [1, 0, 0, 1, ddx, ddy]), lineCovers([_mnx, _mny, _mxx, _mxy], spLW / _worldA));
                     ctx.lineWidth = spLW;
                     linePen(ctx, sp, spLW);
                     // …and the outline's own alpha, which is a separate number from the fill's.
@@ -49781,7 +49885,7 @@
               morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor, morphDrawFill, morphCameraOk,
               morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk, morphBeatSpans, morphStopBefore,
               morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphKeyMoved, morphOnes, morphEffsOf, morphEffAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
-              morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
+              morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
               MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig, morphSpringXform, morphLookTurn,
               morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop, morphSetParent, morphSetPath,
               morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions, drawMorphPath,
@@ -50992,7 +51096,7 @@
                 const C = run.cols ? morphColOf(morphColourAt(run, t)) : null, // the colour where you stand, as the new key's
                     G = run.grads ? morphFillAt(run, t, key) : null, // the gradient
                     E = run.effs ? morphEffAt(run, t, key) : null, // the effects
-                    Q = run.pens ? morphPenAt(run, t) : null; // and the line
+                    Q = run.pens ? morphPenAt(run, t, key) : null; // and the line
                 run.keys.splice(at, 0, morphKeyMade(run, key));
                 if (run.cols)
                     run.cols.splice(at, 0, C);
@@ -56538,7 +56642,7 @@
                     // arrowheads as filled triangles beside it, sized by the line as on screen
                     const LS = (sp._lazy && sp._lazy.exact) ? lineStyleOf(sp) : null;
                     const strokeAttr = sw > 0
-                    ? lineSvg(sp, sw, !!(LS && sp._lazy.open))
+                    ? lineSvg(sp, sw, !!(LS && sp._lazy.open), defs)
                     : 'stroke="none"';
                     paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} ${strokeAttr} fill-rule="evenodd"/>`));
                     if (LS && LS.arrows === 4 && sp._lazy.open && sw > 0) { // A MEASURE LINE: its ticks and its length
@@ -56549,7 +56653,7 @@
                             mw = exactMeasure(lz4.x, lz4.y, 0);
                         if (mm && mm.mid && mw) {
                             const col = sp.stroke || '#d4a052';
-                            paths.push(`  <path d="${mm.ticks.map(t => 'M' + t[0].toFixed(2) + ' ' + t[1].toFixed(2) + ' L' + t[2].toFixed(2) + ' ' + t[3].toFixed(2)).join(' ')}" fill="none" stroke="${col}" stroke-width="${sw}"/>`);
+                            paths.push(`  <path d="${mm.ticks.map(t => 'M' + t[0].toFixed(2) + ' ' + t[1].toFixed(2) + ' L' + t[2].toFixed(2) + ' ' + t[3].toFixed(2)).join(' ')}" fill="none" stroke="${lineInk(sp, defs)}" stroke-width="${sw}"/>`);
                             let sx = mm.mid.nx,
                                 sy = mm.mid.ny;
                             if (sy > 0 || (sy === 0 && sx < 0)) {
@@ -56565,7 +56669,7 @@
                         const X3 = Float64Array.from(lz3.x, x => half + (x - ox) * scale),
                             Y3 = Float64Array.from(lz3.y, y => half - (y - oy) * scale);
                         for (const t of exactArrowHeads(X3, Y3, R3 ? R3.map(r => r * scale) : null, lz3.smooth, LS.arrows, Math.max(9, 3.5 * sw)))
-                            paths.push(`  <path d="M${t.map(q => q[0].toFixed(2) + ' ' + q[1].toFixed(2)).join(' L')} Z" fill="${sp.stroke || '#d4a052'}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
+                            paths.push(`  <path d="M${t.map(q => q[0].toFixed(2) + ' ' + q[1].toFixed(2)).join(' L')} Z" fill="${lineInk(sp, defs)}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
                     }
                 }
             });
@@ -56950,7 +57054,7 @@
                 const fill = defs.paint(sp.fill);
                 // exactly as exportSvg writes it — the two files should agree about weight.
                 const sw = lineFileW(sp, scale, open);
-                return fill + ' ' + (sw > 0 || always ? lineSvg(sp, sw, !!ends) : 'stroke="none" stroke-linejoin="round"');
+                return fill + ' ' + (sw > 0 || always ? lineSvg(sp, sw, !!ends, defs) : 'stroke="none" stroke-linejoin="round"');
             };
 
             const body = [];
@@ -57026,14 +57130,15 @@
             // has it, and has ends to be seen when it is a line or is being drawn on
             const wkOf = (run, t) => morphPenPage(run.sp) ? morphWkAt(run, t) : 1,
                 dashed = run => run.pens ? !!run.pens[0].d : !!lineStyleOf(run.sp).dash,
-                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }, run.grads ? { fill: { color: morphColourAt(run, 0).color, opacity: 1 } } : {}), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens, !!run.open);
+                penStyle = run => styleOf(Object.assign(morphPenned(run, 0), { _wk: wkOf(run, 0) }, run.grads ? { fill: { color: morphColourAt(run, 0).color, opacity: 1 } } : {}, morphPenGrads(run) ? { lineGrad: null, strokeOpacity: null } : {}), run.open || dashed(run) || morphDrawFactor(run, 0) !== undefined, !!run.pens, !!run.open);
             let masks = 0;
             // GRADIENTS THAT MORPH, in a file: what a run is filled with, in the file's units or, where the run's outline is
             // written still and moved, in that outline's (G). The element, with what changes in it on the shape's own
             // schedule; its stops hold its strength. A run that goes from a linear one to a radial one is written once with each,
             // seen by turns: they change over at the middle colour, which both have there. (An animation of the fill itself
             // from one to the other is not drawn in Chromium.)
-            function gradMarkup(run, ri, G, begin) {
+            // `of`: run.grads and run.cols, or a line's (morphPenFills)
+            function gradMarkup(run, ri, G, begin, on = run) {
                 const ts = !G ? tsR(ri) : G.mt.length > G.ts.length ? G.mt : G.ts,
                     seen = ts.map((t, i) => {
                         let to = toFile;
@@ -57049,7 +57154,7 @@
                                 s = Math.sin(d);
                             to = gradAfter([c, -s, s, c, -c * x - s * y, s * x - c * y], toFile);
                         }
-                        const F = morphFillAt(run, t);
+                        const F = morphFillAt(run, t, null, on);
                         return { F, g: F.grad ? gradMoved(F.grad, to) : null };
                     }),
                     made = ['linear', 'radial'].map(kind => gradElement(seen, kind, begin)).filter(Boolean);
@@ -57065,9 +57170,9 @@
                     }
                 });
                 const el = '<defs>' + made.map(q => q.el).join('') + '</defs>',
-                    of = path => made.length < 2 ? path : ['linear', 'radial'].map((kind, i) => `<g><animate attributeName="visibility" calcMode="discrete" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}`
+                    draw = path => made.length < 2 ? path : ['linear', 'radial'].map((kind, i) => `<g><animate attributeName="visibility" calcMode="discrete" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}`
                         + ` keyTimes="${at.join(';')}" values="${turns.map(k => k === kind ? 'visible' : 'hidden').join(';')}"/>${path.split(made[0].id).join(made[i].id).replace(/\bdrawn(\d+)/g, i ? 'drawn$1b' : '$&')}</g>`).join('');
-                return { id: made[0].id, draw: path => el + of(path) };
+                return { id: made[0].id, el, draw };
             }
             function gradElement(seen, kind, begin) {
                 const some = seen.find(q => q.g && q.g.type === kind);
@@ -57137,6 +57242,10 @@
                 const grad = run.grads && !run.open ? gradMarkup(run, ri, G, begin) : null; // GRADIENTS THAT MORPH
                 if (grad)
                     style = style.replace(/fill="[^"]*"/, `fill="url(#${grad.id})"`);
+                const lined = morphPenGrads(run) ? gradMarkup(run, ri, G, begin, morphPenFills(run.pens)) : null; // …and its line's
+                if (lined)
+                    style = style.replace(/( |^)stroke="[^"]*"/, `$1stroke="url(#${lined.id})"`);
+                const withGrads = path => !grad && !lined ? path : (grad ? grad.el : '') + (lined ? lined.el : '') + (grad ? grad.draw : p => p)((lined ? lined.draw : p => p)(path));
                 const fillsAt = run.cols && !grad ? (G ? G.ts : tsR(ri)).map(t => morphColourAt(run, t)) : null,
                     clears = !!fillsAt && fillsAt.some(c => Math.abs(c.opacity - fillsAt[0].opacity) > 1e-3), // a fill that comes or goes
                     draws = morphDrawFactor(run, 0) !== undefined, // DRAWING A LINE ON has the fill's opacity itself
@@ -57153,8 +57262,8 @@
                         wks = morphPenPage(run.sp) ? showTs.map(t => morphWkAt(run, t)) : null,
                         k = morphPenPage(run.sp) ? scale : 1,
                         ws = pens || wks ? showTs.map((t, i) => +((pens ? pens[i].w : run.sp.lineStyle.w) * k * (wks ? wks[i] : 1)).toFixed(3)) : [],
-                        cs = pens ? pens.map(morphPenHex) : [],
-                        as = pens && !begin ? pens.map(p => +p.a.toFixed(3)) : [], // (a trail's strength is its own)
+                        cs = pens && !lined ? pens.map(morphPenHex) : [],
+                        as = pens && !begin && !lined ? pens.map(p => +p.a.toFixed(3)) : [], // (a trail's strength is its own)
                         LS = lineStyleOf(run.sp),
                         ks = i => k * (wks ? wks[i] : 1),
                         ds = !dashed(run) || !ws.length ? [] : ws.map((w, i) => dashSay(pens ? pens[i].d.map(v => v * ks(i)) : dashPattern(LS.dash, w))),
@@ -57214,13 +57323,12 @@
                     const tr = (type, vals, add) => `<animateTransform attributeName="transform" type="${type}" calcMode="linear" dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin}${add ? ' additive="sum"' : ''} values="${vals}"/>`;
                     return `<g>${tr('translate', G.at.map(c => f1(c.x) + ' ' + f1(c.y)).join(';'))}`
                     + `${G.deg.some(v => Math.abs(v - G.deg[0]) > 1e-3) ? tr('rotate', G.deg.map(v => +v.toFixed(2)).join(';'), true) : ''}`
-                    + (grad ? grad.draw(pathOf(d, shapeAnim)) : pathOf(d, shapeAnim)) + '</g>';
+                    + withGrads(pathOf(d, shapeAnim)) + '</g>';
                 }
                 const ds = seq[ri].map(r => r ? (run.exact ? cubicsToPathD(mapRing(r), DP, run.open, rings) : ringToPathD(mapRing(r), DP)) : null).filter(Boolean);
                 if (ds.length < 2)
                     return '';
-                const path = pathOf(ds[0], anim('d', ds.join(';')));
-                return grad ? grad.draw(path) : path;
+                return withGrads(pathOf(ds[0], anim('d', ds.join(';'))));
             }
             const lagBegin = back => ` begin="${(-(dur - back * (bounce ? dur / 2 : dur))).toFixed(3)}s"`;
             const trails = [];
@@ -57276,7 +57384,7 @@
                 const time = `dur="${dur.toFixed(2)}s" repeatCount="indefinite"`,
                     ts = tsR(ri),
                     E = ts.map(t => effCopy(morphEffAt(run, t), toFile)),
-                    solid = runs.every(q => effSolid(q.sp) && (!q.cols || q.cols.every(c => c.a >= 1)) && !q.clip && !(q.pens || []).some(P => P.a < 1)),
+                    solid = runs.every(q => effSolid(q.sp) && (!q.cols || q.cols.every(c => c.a >= 1)) && !q.clip && !(q.pens || []).some(P => P.a < 1 || gradClear(P.grad))),
                     blurs = E.some(e => e.blur > 0),
                     parts = E.map(e => effParts(e, solid, blurs)),
                     far = Math.max(...E.map(effRoom)),
@@ -57684,8 +57792,12 @@
                 lines.push(`#meta cap:${LS.cap}`);
             if (LS.join)
                 lines.push(`#meta join:${LS.join}${LS.miter ? ' ' + fmtSig(LS.miter, 6) : ''}`);
-            if (subpath.strokeOpacity != null && subpath.strokeOpacity < 1)
-                lines.push(`#meta strokeOpacity:${(+subpath.strokeOpacity).toFixed(3)}`);
+            const inked = linePaintOf(subpath),
+                shown = fillFlat(inked).opacity; // (a gradient's on the whole)
+            if (shown < 1)
+                lines.push(`#meta strokeOpacity:${(inked.opacity > 0 && inked.grad ? Math.max(0.001, shown) : shown).toFixed(3)}`);
+            if (inked.grad) // A LINE'S GRADIENT
+                lines.push(`#meta strokeGradient:${gradText(inked)}`);
             // THE LEAVES' CHECK (24 Oct 2026, Tom: "yes, do both"; TVF §2.9), where leaves are
             // written at all. The structure above wins over the leaves below only while the leaves are the ones written with
             // it. Another tool that edits the leaves and carries these tags through would
@@ -63360,7 +63472,7 @@
             let got = null;
             for (const line of text.split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
-                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|dash|dashoffset|arrows|cap|join|effects|within|withincurves)\s*:(.*)$/.exec(line);
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|cap|join|effects|within|withincurves)\s*:(.*)$/.exec(line);
                 if (h) {
                     got = {};
                     for (let r = 0; r < +h[2]; r++)
@@ -63383,6 +63495,7 @@
                     L = {
                         width: px >= 0 && isFinite(px) ? px : null,
                         opacity: q.strokeOpacity && +q.strokeOpacity >= 0 && +q.strokeOpacity < 1 ? +q.strokeOpacity : null,
+                        paint: q.strokeGradient ? gradFrom(q.strokeGradient) : null, // A LINE'S GRADIENT, its strength in it
                         style: lineStyleMade(lineStyleOf({ lineStyle: {
                             dash: q.dash === 'dash' || q.dash === 'dot' ? q.dash : q.dash ? q.dash.split(/\s+/).map(Number) : null,
                             dashAt: +q.dashoffset,
@@ -63395,7 +63508,7 @@
                     };
                 return {
                     grad: q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null,
-                    line: px != null && L.width != null || L.opacity != null || L.style ? L : null,
+                    line: px != null && L.width != null || L.opacity != null || L.style || L.paint ? L : null,
                     eff: effOf(q)
                 };
             });
@@ -63415,6 +63528,11 @@
                 sp.lineWidth = L.width;
             if (L.opacity != null)
                 sp.strokeOpacity = L.opacity;
+            if (L.paint) {
+                sp.stroke = L.paint.color;
+                sp.strokeOpacity = L.opacity === 0 ? 0 : L.paint.opacity < 1 ? L.paint.opacity : null;
+                sp.lineGrad = L.paint.grad ? gradMoved(L.paint.grad, tvfPlaced(read._readX, read._readY, read.leafX, read.leafY).m) : null;
+            }
         }
         // a curve's fill as its file says it
         function tvfFill(fill, G) {
@@ -65997,6 +66115,7 @@
                     g: sp.fill.grad ? gradText(sp.fill) : undefined // GRADIENTS
                 } : null,
                 stroke: sp.stroke || null,
+                sg: sp.lineGrad ? gradText({ grad: sp.lineGrad, opacity: 1 }) : undefined, // A LINE'S GRADIENT
                 so: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lst: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 eff: effOut(sp.eff), // EFFECTS
@@ -66116,6 +66235,7 @@
                 srcCoV: sp.coV,
                 fill: sp.fill ? fillFrom(sp.fill.c, sp.fill.o, sp.fill.g) : null,
                 stroke: sp.stroke || null,
+                lineGrad: sp.sg ? (gradFrom(sp.sg) || {}).grad || null : null, // A LINE'S GRADIENT
                 strokeOpacity: sp.so != null ? sp.so : null,
                 lineStyle: sp.lst || null,
                 eff: effIn(sp.eff), // EFFECTS
@@ -66512,10 +66632,18 @@
                         w = page ? L.w : lineWidthOf(sp),
                         D = w > 0 && L.dash ? dashPattern(L.dash, w) : [],
                         cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
-                    return w > 0 && !(state.showFills !== false && lineLeftOut(sp, open, onPage)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: strokeOpacityOf(sp) },
+                    return w > 0 && !(state.showFills !== false && lineLeftOut(sp, open, onPage)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: sp.lineGrad ? +fillFlat(linePaintOf(sp)).opacity.toFixed(4) : strokeOpacityOf(sp) },
+                        sp.lineGrad ? { strokeGradient: gradText(linePaintOf(sp)) } : {},
                         page ? { widthUnit: 'page' } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
                         D.length ? { dash: D.map(v => +v.toPrecision(7)) } : {}, D.length && L.dashAt ? { dashOffset: +(L.dashAt * w).toPrecision(7) } : {},
                         L.join ? { join: L.join } : {}, L.miter ? { miter: L.miter } : {}) : { stroke: null, width: 0 };
+                },
+                // a morph's as it starts; one that starts with none and has one later still says what its widths are in, and its ends
+                penOut = r => {
+                    const P = r.pens ? morphPenAt(r, 0) : null,
+                        shut = P && !(P.w > 0),
+                        o = strokeOf(P ? morphPenned(r, 0, shut ? Object.assign(P, { w: Math.max(...r.pens.map(p => p.w)), d: null }) : P) : r.sp, r.open || !!(r.pens && r.pens[0].d));
+                    return shut && o.stroke ? Object.assign(o, { width: 0 }) : o;
                 },
                 n9 = a => Array.from(a, v => +(+v).toPrecision(9)),
                 ringOf = (x, y, r, smooth, ctrl) => ({ x: n9(x), y: n9(y), r: r ? n9(r) : null, smooth: smooth ? Array.from(smooth, Boolean) : null, ctrl: ctrl ? ctrl.map(e => e ? n9(e) : null) : null });
@@ -66555,7 +66683,7 @@
                     lag: +r.lag || 0,
                     fx: r.fx && r.fx.kind ? { kind: r.fx.kind, amount: +r.fx.amount } : null,
                     own
-                }, r.sp ? strokeOf(r.pens ? morphPenned(r, 0) : r.sp, r.open || !!(r.pens && r.pens[0].d)) : {});
+                }, r.sp ? penOut(r) : {});
             });
             const P = morphLive.path;
             return {
@@ -66602,7 +66730,7 @@
                 cols: r.cols ? r.cols.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7) })) : null,
                 grads: r.grads ? r.grads.map(F => F ? gradText(F) : null) : undefined, // GRADIENTS THAT MORPH
                 effs: r.effs ? r.effs.map(e => effOut(e) || null) : undefined, // EFFECTS THAT MORPH
-                pens: r.pens ? r.pens.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined })) : undefined, // LINES THAT BLEND
+                pens: r.pens ? morphPenFills(r.pens).cols.map((c, k) => ({ grad: r.pens[k].grad ? gradText({ grad: r.pens[k].grad, opacity: r.pens[k].a }) : undefined, r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined })) : undefined, // LINES THAT BLEND
                 path: P ? {
                     x: _f32b64(P.src.x),
                     y: _f32b64(P.src.y),
@@ -66640,6 +66768,11 @@
             }) : null;
             run.effs = Array.isArray(o.effs) && o.effs.length === run.keys.length && o.effs.some(Boolean) ? o.effs.map(effIn) : null; // EFFECTS THAT MORPH
             run.pens = Array.isArray(o.pens) && o.pens.length === run.keys.length ? o.pens.map(c => ({ r: +c.r || 0, g: +c.g || 0, b: +c.b || 0, a: +c.a || 0, w: Math.max(0, +c.w || 0), d: Array.isArray(c.d) ? c.d.map(v => Math.max(0, +v || 0)) : null, o: +c.o || 0 })) : null; // LINES THAT BLEND
+            for (let k = 0; run.pens && k < run.pens.length; k++) { // …and their gradients, each with its strength in it
+                const F = o.pens[k].grad ? gradFrom(o.pens[k].grad) : null;
+                if (F && F.grad)
+                    Object.assign(run.pens[k], { a: F.opacity, grad: F.grad });
+            }
             if (run.pens && !run.pens.every(p => p.d && p.d.length && p.d.length % 2 === 0 && p.d.length === run.pens[0].d.length))
                 run.pens.forEach(p => { p.d = null; });
             if (o.path) {
