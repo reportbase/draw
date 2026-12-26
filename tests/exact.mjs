@@ -1331,6 +1331,87 @@ T.current = 'pushed leaves';
   await lp.close();
 }
 
+/* LEAVES OF A SHAPE WITH HOLES (26 Dec 2026, Tom: "work on holes next"). A shape with holes made leaves looks the same and
+   saves the same, and each hole has leaves of its own. A hole is pulled, and the outline, and the file is the one shape with
+   both pulls beside its corners; it opens as it was, from the file and after a reload. It is picked, moved, copied and undone
+   as one shape, a press inside a hole is not on it, and made exact it is one shape with holes again. A press inside a group
+   of exact shapes leaves them exact. */
+T.current = 'leaves with holes';
+{
+  const hp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  hp.on('pageerror', e => failures.push(`[leaves with holes] ${e.message}`));
+  await hp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    const go = async () => { await hp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await hp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await hp.waitForTimeout(500); };
+    const save = async () => { const [d] = await Promise.all([hp.waitForEvent('download', { timeout: 30000 }), hp.evaluate(() => document.getElementById('bSaveTvf').click())]);
+      return (await readFile(await d.path(), 'utf8')).replace(/#meta source:.*\n/, ''); };
+    const none = async () => { await hp.keyboard.press('Escape'); await hp.waitForTimeout(300); }, all = async () => { await none(); await hp.keyboard.press('ControlOrMeta+a'); await hp.waitForTimeout(300); };
+    const open = async text => { await hp.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await hp.waitForTimeout(600); await all(); };
+    const toggle = async () => { const b = await hp.evaluate(() => { const b = window.__box.button('bt-mode'), c = document.querySelector('#cv').getBoundingClientRect(); return b && [b.cx + c.left, b.cy + c.top]; });
+      if (!b) throw new Error('nothing is picked that could be made leaves or exact'); await hp.mouse.click(...b); await hp.waitForTimeout(300); };
+    const mode = () => hp.evaluate(() => window.__box.mode()), tag = (text, k) => (text.match(new RegExp('^#meta ' + k + ':(.*)$', 'm')) || [])[1], picked = async () => await mode() !== 'mixed'; // ('mixed' is nothing picked, too)
+    const px = (x, y) => hp.evaluate(([x, y]) => { const p = window.__box.toPx(x, y); return [p.x, p.y]; }, [x, y]);
+    const drag = async (a, b) => { await hp.mouse.move(...await px(...a)); await hp.mouse.down(); await hp.mouse.move(...await px(...b), { steps: 5 }); await hp.mouse.up(); await hp.waitForTimeout(400); };
+    // the places in a row that are blue (1) or not (0), nothing picked
+    const blue = async (...P) => { await none(); return hp.evaluate(async P => { const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const r = document.querySelector('#cv').getBoundingClientRect(), k = im.width / r.width; return P.map(([x, y]) => { const q = window.__box.toPx(x, y), d = g.getImageData(Math.round((q.x - r.left) * k), Math.round((q.y - r.top) * k), 1, 1).data; return d[2] > 150 && d[0] < 100 ? 1 : 0; }).join(''); }, P); };
+    await go();
+    await open('TVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:-0.8 -0.6 0.8 -0.6 0.8 0.6 -0.8 0.6\n#meta radii:0 0 0.15 0\n#meta holes:-0.6 -0.3 0 -0.3 0 0.3 -0.6 0.3 | 0.25 0 0.55 0\n#meta holecurves: | 0 0.25 0.2 0.55 0.2, 1 0.55 -0.2 0.25 -0.2\n');
+    const drawn = await save(), spots = [[-0.7, 0], [-0.3, 0], [0.12, 0], [0.4, 0], [0.7, 0]];
+    await toggle();
+    if (await mode() !== 'leaves') throw new Error('it did not turn into leaves');
+    if ((await save()).replace(/#meta leafcount:.*\n/, '') !== drawn) throw new Error('leaves nobody pushed are not saved as the shape: ' + await save());
+    if (await blue(...spots) !== '10101') throw new Error('as leaves its holes are not where they were: ' + await blue(...spots));
+    // a press inside a hole is not on it, one on it picks the whole of it
+    await hp.mouse.click(...await px(-0.3, 0)); await hp.waitForTimeout(400);
+    if (await picked()) throw new Error('a press inside a hole picked the shape');
+    await hp.mouse.click(...await px(0.12, 0.1)); await hp.waitForTimeout(400);
+    if (await mode() !== 'leaves') throw new Error('a press on it did not pick it');
+    // the hole's bottom edge pulled down, then the outline's
+    await drag([-0.3, -0.3], [-0.3, -0.45]);
+    const one = await save();
+    if (tag(one, 'push') || !/^\d+ .+ \| $/.test(tag(one, 'holepush') || '')) throw new Error('a pull on the first hole is saved as ' + one);
+    await all(); await drag([0.4, -0.6], [0.4, -0.75]);
+    const pushed = await save();
+    if (!pushed.startsWith('TVF 0 1 2\n') || pushed.split('\n').some(isRow) || !tag(pushed, 'push') || tag(pushed, 'holepush') !== tag(one, 'holepush') || /next subpath/.test(pushed)) throw new Error('pulled twice it is not saved as one shape and its pushes: ' + pushed);
+    for (const k of ['corners', 'radii', 'holes', 'holecurves', 'fill']) if (tag(pushed, k) !== tag(drawn, k)) throw new Error('pushed, its ' + k + ' changed: ' + tag(pushed, k));
+    const pulled = [[-0.3, -0.4], [0.4, -0.7], [-0.3, 0], [0.4, 0], [0.12, 0]];
+    if (await blue(...pulled) !== '01001') throw new Error('pulled it is not drawn where it was pulled to: ' + await blue(...pulled));
+    // back from the file and after a reload
+    await open(pushed);
+    if (await mode() !== 'leaves' || await save() !== pushed || await blue(...pulled) !== '01001') throw new Error('opened and saved again it is another file: ' + await save());
+    await hp.waitForTimeout(1500); await go(); await all();
+    if (await save() !== pushed) throw new Error('after a reload it is another file: ' + await save());
+    // moved, its pushes go with it, holes and all; copied, it is two; undone, one
+    await hp.keyboard.press('ArrowRight'); await hp.waitForTimeout(300);
+    const moved = await save();
+    if (tag(moved, 'holes') === tag(pushed, 'holes') || tag(moved, 'holepush') !== tag(pushed, 'holepush') || tag(moved, 'push') !== tag(pushed, 'push')) throw new Error('moved, its pushes are others: ' + moved);
+    await hp.keyboard.press('ControlOrMeta+c'); await hp.waitForTimeout(300); await hp.keyboard.press('ControlOrMeta+v'); await hp.waitForTimeout(500);
+    const two = await save();
+    if (blocksOf(two).length !== 2 || (two.match(/#meta holepush:/g) || []).length !== 2) throw new Error('copied and pasted it is not two such shapes: ' + two);
+    await hp.keyboard.press('ControlOrMeta+z'); await hp.waitForTimeout(300);
+    if (await save() !== moved) throw new Error('undo did not leave the one: ' + await save());
+    // exact, one shape with its holes, each corner that was not pushed where it was
+    await all(); await toggle();
+    if (await mode() !== 'exact') throw new Error('it did not turn into one exact shape');
+    const exact = await save(), H = (tag(exact, 'holes') || '').split(' | '), W = tag(moved, 'holes').split(' | ');
+    if (tag(exact, 'push') || tag(exact, 'holepush') || H.length !== 2 || H[1] !== W[1] || !tag(exact, 'radii').split(' ').includes('0.15')) throw new Error('made exact: ' + exact);
+    const near = pulled.map(([x, y]) => [x + (parseFloat(tag(moved, 'corners')) + 0.8), y]);
+    if (await blue(...near) !== '01001') throw new Error('made exact it is drawn differently: ' + await blue(...near));
+    // a press between two exact shapes of one group leaves them exact
+    await open('TVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:-0.8 -0.5 -0.2 -0.5 -0.2 0.5 -0.8 0.5\n#meta holes:-0.6 -0.2 -0.4 -0.2 -0.4 0.2 -0.6 0.2\n\n# --- next subpath ---\nTVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:0.2 -0.5 0.8 -0.5 0.8 0.5 0.2 0.5\n');
+    const pair = await save();
+    await hp.evaluate(() => document.getElementById('bGroup').click()); await hp.waitForTimeout(300); await none();
+    await hp.mouse.click(...await px(0, 0)); await hp.waitForTimeout(400);
+    if (await mode() !== 'exact' || await save() !== pair) throw new Error('a press inside a group of exact shapes changed them: ' + await mode() + ', ' + await save());
+  } catch (e) {
+    failures.push(`[leaves with holes] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} exact shapes: leaves of a shape with holes`);
+  await hp.close();
+}
+
 /* Combining exact shapes, their line style, and push and pull. Two overlapping squares drawn
    with the shape tool: union, subtract and intersect each give one exact shape of the right area
    (exact: its corners are the squares' own and their crossings), undo brings the two back; a

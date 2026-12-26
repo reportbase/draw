@@ -321,7 +321,7 @@
         const MORPH_STEPS = 9;
         function morphLadder(o) {
             o = o || {};
-            const sel = selectedIndices();
+            const sel = ringsJoined(selectedIndices()); // (a shape with holes made leaves morphs as the exact one it is)
             if (sel.length < 2) {
                 flashStatus('morph: select two shapes (or four, for a grid)');
                 return null;
@@ -1881,7 +1881,7 @@
             const inPlaceWanted = o.inPlace !== undefined ? !!o.inPlace : (state.morphInPlace !== false);
             if (!inPlaceWanted && morphRuns.length)
                 morphAbandon();
-            const sel = o.sets ? o.sets.flat() : selectedIndices();
+            const sel = o.sets ? o.sets.flat() : ringsJoined(selectedIndices());
             // ONE SHAPE GOES LIVE TOO (DETAIL EFFECTS): a single key is a still, which an effect animates.
             if (sel.length < 1) {
                 flashStatus('morph: select one shape to animate, or two or more to blend between');
@@ -4195,7 +4195,7 @@
         // not yet in the drawing. The AI's animCopy, written again here where the scene link can reach it:
         // a held exact shape stays exact, anything else is copied leaf by leaf.
         function spCopyXform(sp, t) {
-            const lz = sp._lazy;
+            const lz = sp._lazy || (sp.ring ? wholeRecord(sp, 2e-4) : null); // (one with holes made leaves, as one shape again)
             if (!lz) {
                 const at = cloneSubpathsWith([state.subpaths.indexOf(sp)], (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]]);
                 const made = at.length ? state.subpaths.splice(at[0], 1)[0] : null;
@@ -5805,7 +5805,7 @@
                 return 0;
             }
             const live = new Set(morphRuns.map(r => r.sp));
-            const idx = (o.index != null ? [o.index] : selectedIndices()).filter(i => state.subpaths[i] && !live.has(state.subpaths[i]));
+            const idx = ringsJoined(o.index != null ? [o.index] : selectedIndices()).filter(i => state.subpaths[i] && !live.has(state.subpaths[i]));
             const sp = idx.length ? state.subpaths[idx[0]] : null;
             const poly = morphPathFrom(sp);
             const P = poly && morphPathBuild(poly.x, poly.y, poly.closed);

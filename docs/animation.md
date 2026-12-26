@@ -622,7 +622,7 @@ leaves are heavy as indicated."; then "yes, build saving only the pushed leaves 
 all its leaves, 6,070 bytes in the median for 418. Now it stays as it was drawn until it is pushed, and then only where it was. The file is its corners and
 the leaves that moved (`papers/tvf.md` §2.9, "Leaves pushed"), 806 bytes for the same shapes pushed in one place.
 
-**What it is** (PUSHED LEAVES in `draw.html`). A shape without holes that is made leaves keeps what it was as `sp.base`: its corners, radii, smooth corners
+**What it is** (PUSHED LEAVES in `draw.html`). A shape that is made leaves keeps what it was as `sp.base`: its corners, radii, smooth corners
 and curves, never written to, and replaced when the shape is moved. Nothing keeps a list of pushes, so no tool has to know of them. `pushOf(sp)` finds them, by holding each leaf against its
 place on the base (`basePlaces`). A leaf counts as moved when it is off by half the last decimal its file would have.
 
@@ -652,10 +652,28 @@ leaf N − 1 − k on leaf k, close together at the ends.
 
 600 lines made leaves are drawn, saved, opened and exported in less time than before: their file is 210 KB, and was 2,012.
 
-Not done: a shape with holes is still not made leaves at all (they are one ring). A morph of a pushed shape goes by its leaves, as it did. And
-a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
+**Shapes with holes** (LEAVES OF A SHAPE WITH HOLES, below that; 26 Dec 2026, Tom: "work on holes next"). One with holes could not be made leaves by the switch, and a brush or
+a click that did it anyway filled the holes in. Now each hole has leaves of its own, so the outline or a hole can be pulled, and all of the above holds for each ring.
 
-Tests: "pushed leaves" in `tests/exact.mjs`, lines too; what a reader makes of the tag in `tests/unit.mjs`.
+- **It is several rings in `state.subpaths` and one shape to whoever uses it**: its outline, the same object the shape was, and each hole after it, each with a base. They share a
+  `textRun`, so they are filled as one path, and a `gid`, so they are picked, moved, copied, ordered and deleted together. `sp.ring` says they are one shape: its own group number on the
+  outline, the same below 0 on a hole.
+- **Ask `isFrozen(sp)`, not `sp.gid != null`**, where the question is whether a group's leaves are off limits, and `shapesIn(indices)`, not how many indices there are, where it is how
+  many shapes. `isHole`, `ringsOf` and `placesOf` give the rest.
+- **What asks a held shape with holes for its leaves** (`sp.leafX`) splits it there and then. Its holes go to the end of the list, so that no number a loop is holding changes, and
+  behind their outline at the next `pushHistory` (`ringsTidy`). A tool that goes on to replace the shapes it was given has to ask first and tidy, as `mergeSilhouette` does.
+- **Exact again** (`ringsToHoles`) it is one shape with holes, each ring by its own corners where they were not pushed. A morph, a copy the AI panel makes and a path do that first
+  (`ringsJoined`).
+- **What writes a drawing shape by shape** goes through `wholeShapes()` and `wholeRecord(sp)`: the animated SVG, a scene, a scene link. That gives a word's letters and a donut their
+  holes there as well, which came out filled in.
+- **In a `.tvf`** it is one shape, with `push` for its outline and `holepush` for its holes.
+
+A press inside a group of exact shapes had turned all of them into leaves (`groupHullRects` asked for them). It reads their outlines now.
+
+Not done: a word or a donut that is still leaves is saved to a `.tvf` contour by contour, as it was, so its holes are filled in when it is opened; made exact first, it keeps them.
+A morph of a pushed shape goes by its leaves, as it did, but for one with holes. And a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
+
+Tests: "pushed leaves" and "leaves of a shape with holes" in `tests/exact.mjs`; what a reader makes of the tag in `tests/unit.mjs`.
 
 ## Clips and masks
 

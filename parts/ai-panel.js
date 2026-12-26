@@ -872,7 +872,7 @@
             // a copy of a shape, in the page's units, under the map t: a held exact shape stays exact (its
             // corners, radii, curves and holes carried by the same map), anything else is copied leaf by leaf
             function animCopy(sp, t) {
-                const lz = sp._lazy;
+                const lz = sp._lazy || (sp.ring ? wholeRecord(sp, 2e-4) : null); // (one with holes made leaves, as one shape again)
                 if (!lz) {
                     const at = cloneSubpathsWith([state.subpaths.indexOf(sp)], (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]]);
                     if (!at.length)
@@ -1008,10 +1008,14 @@
             // undo step. S and R are the shapes and the box the request described.
             // opts.strict ("animate it"): a shape the reply added that became no key and no path is thrown away, so
             // the reply animates the drawing that is there instead of drawing a scene round it (MAKE A SCENE does that)
+            // (the shapes: one with holes made leaves is its outline, and is made exact again when the reply is applied, so
+            // that it is copied and morphed as one shape)
+            const animShapes = () => state.subpaths.filter(sp => !isHole(sp));
             function animApply(reply, S, R, runs, opts) {
                 if (S.some(sp => state.subpaths.indexOf(sp) < 0) || runs.some(r => morphRuns.indexOf(r) < 0))
                     throw new Error('the drawing changed while the answer was on its way — ask again');
                 const base = history.stack[history.index]; // the page before the reply (an index would move if the history is full)
+                ringsJoined(state.subpaths.keys());
                 const all = S.slice();
                 let added = 0;
                 clearSelectionsForLoad();
@@ -1072,10 +1076,10 @@
                 drawAll();
                 return { added: added - unused, unused, made: made.filter(Boolean).length, changed: Array.isArray(reply.change) ? reply.change.length - ended : 0, ended };
             }
-            window.__animApply = (reply, S, R, opts) => animApply(reply, S || state.subpaths.slice(), R || animRect(), morphRuns.slice(), opts); // for the smoke test
+            window.__animApply = (reply, S, R, opts) => animApply(reply, S || animShapes(), R || animRect(), morphRuns.slice(), opts); // for the smoke test
             window.__animSketch = () => {
                 const R = animRect(),
-                    S = state.subpaths.slice();
+                    S = animShapes();
                 return R ? { R, svg: animSketch(R, S, morphRuns.slice()), morphs: animMorphsNow(S, morphRuns.slice()), n: S.length, held: S.filter(sp => sp._lazy && sp._lazy.exact).length, play: morphLive.play, loop: 1 / morphLive.speed } : null;
             };
             async function animate(change) {
@@ -1102,7 +1106,7 @@
                     setStatus('nothing is moving yet — animate it first', 'err');
                     return;
                 }
-                const S = state.subpaths.slice(),
+                const S = animShapes(),
                     runs = morphRuns.slice();
                 const sketch = animSketch(R, S, runs),
                     live = runs.length ? JSON.stringify(animMorphsNow(S, runs)) : '';
@@ -1757,8 +1761,8 @@
                 recolorBtn.textContent = 'recoloring…';
                 setStatus('asking for a palette: ' + (mood.length > 40 ? mood.slice(0, 40) + '…' : mood), 'busy');
                 try {
-                    const lines = state.subpaths.map((sp, i) =>
-                    i + ' · fill ' + (sp.fill ? sp.fill.color : 'none') + ' · stroke ' + (sp.stroke || 'none')).join('\n');
+                    const lines = state.subpaths.map((sp, i) => isHole(sp) ? '' :
+                    i + ' · fill ' + (sp.fill ? sp.fill.color : 'none') + ' · stroke ' + (sp.stroke || 'none')).filter(Boolean).join('\n');
                     const data = await apiCall({
                         model: modelEl.value,
                         max_tokens: 4000,
@@ -1791,6 +1795,8 @@
                             sp.lineGrad = null;
                             touched++;
                         }
+                        for (const q of ringsOf(sp).slice(1)) // (its holes are painted as it is)
+                            Object.assign(q, paintOf(sp));
                     }
                     if (!touched)
                         throw new Error('the reply changed nothing — try a more specific mood');
