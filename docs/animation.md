@@ -622,7 +622,7 @@ leaves are heavy as indicated."; then "yes, build saving only the pushed leaves 
 all its leaves, 6,070 bytes in the median for 418. Now it stays as it was drawn until it is pushed, and then only where it was. The file is its corners and
 the leaves that moved (`papers/tvf.md` §2.9, "Leaves pushed"), 806 bytes for the same shapes pushed in one place.
 
-**What it is** (PUSHED LEAVES in `draw.html`). A closed shape without holes that is made leaves keeps what it was as `sp.base`: its corners, radii, smooth corners
+**What it is** (PUSHED LEAVES in `draw.html`). A shape without holes that is made leaves keeps what it was as `sp.base`: its corners, radii, smooth corners
 and curves, never written to, and replaced when the shape is moved. Nothing keeps a list of pushes, so no tool has to know of them. `pushOf(sp)` finds them, by holding each leaf against its
 place on the base (`basePlaces`). A leaf counts as moved when it is off by half the last decimal its file would have.
 
@@ -640,10 +640,22 @@ place on the base (`basePlaces`). A leaf counts as moved when it is off by half 
 
 Opening, saving and exporting a drawing of 1,500 shapes made leaves takes less time than it did (its file is 0.6 MB, and was 9.2). Drawing it takes as long.
 
-Not done: a line is leaves and nothing else once it is made leaves, and is saved so. A shape with holes is still not made leaves at all (they are one ring). A morph of a pushed shape goes by its leaves, as it did. And
+**Lines** (A LINE'S LEAVES, in the same place; 26 Dec 2026, Tom: "Work on strokes next"). A line made leaves had been a closed ring to every tool: a pull opened it into a loop,
+its arrowheads and dashes were lost, and it was saved as all its leaves. Now it stays a line, and all of the above holds for it. Its leaves run out along it and back,
+leaf N − 1 − k on leaf k, close together at the ends.
+
+- **The two leaves on one place move together.** A tool that moves leaves asks `isLine(sp)`, and then either moves both (`leafPairs(N, true, ks)`) or works on
+  the way out and copies it back (`lineBack(X, Y)`). One that moves only one of them makes a loop, which `isLine` then says is no line.
+- **How far a pull reaches** is measured along the line and not in leaves (`wayAlong`), since they crowd at the ends. Without that the free end hooked towards the pull.
+- **It is drawn as the way out**, not closed and not filled, and `lineMarks` puts on the arrowheads or the ticks and the length, as on an exact one. An arrowhead on a curve points along the curve's end.
+- **A line of leaves with no corners** (a row tagged `ends`, a line with leaves taken out) is a line as well. Made exact it is fitted, an open line of a few curves (`fittedLine`).
+
+600 lines made leaves are drawn, saved, opened and exported in less time than before: their file is 210 KB, and was 2,012.
+
+Not done: a shape with holes is still not made leaves at all (they are one ring). A morph of a pushed shape goes by its leaves, as it did. And
 a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
 
-Tests: "pushed leaves" in `tests/exact.mjs`; what a reader makes of the tag in `tests/unit.mjs`.
+Tests: "pushed leaves" in `tests/exact.mjs`, lines too; what a reader makes of the tag in `tests/unit.mjs`.
 
 ## Clips and masks
 
