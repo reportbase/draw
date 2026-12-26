@@ -3426,6 +3426,7 @@
                     const keys = run.keys.map(Q => Q.h[i]);
                     return { keys, curved: morphExactCurved(keys) };
                 });
+                run._room = new Map();
             }
             let a = 0,
                 b = K === 1 ? 0 : 1,
@@ -3439,9 +3440,143 @@
                 f = W.f != null ? W.f : v - Math.floor(v);
             }
             f = Math.max(0, Math.min(1, f));
-            if (K > 2 && !run.straight) // round the keys without a jolt at each
+            const room = K > 1 && f > 0 && f < 1 ? morphHolesRoom(run, a, b) : null;
+            return run._holes.map((q, i) => Object.assign(exactBlend(q, w),
+                { o: morphHoleOpen(run, q, a, b, f) * (room && room[i] ? Math.max(0, Math.min(1, morphRoomAt(room[i], f))) : 1) }));
+        }
+        // how open a hole is a share f of the way from key a to key b
+        function morphHoleOpen(run, q, a, b, f) {
+            if (run.keys.length > 2 && !run.straight) // round the keys without a jolt at each
                 f = f * f * (3 - 2 * f);
-            return run._holes.map(q => Object.assign(exactBlend(q, w), { o: (1 - f) * q.keys[a].o + f * q.keys[b].o }));
+            return (1 - f) * q.keys[a].o + f * q.keys[b].o;
+        }
+        // HOLES THAT KEEP APART (26 Dec 2026, Tom: "yes, work on holes in morphs next"). Each hole goes straight from its place
+        // to its partner's, and three in a row that became three in a column met on their ways: where two lay on each other the
+        // shape was solid, and one that left the outline drew a piece of itself outside. Now holes that would meet, or leave the
+        // outline, draw in toward their middles as much as it takes to pass, the smaller of two the more, and open again before
+        // the next key. How much is worked out once for each stretch between two keys, at HOLE_STEPS places along it, closest
+        // together at the keys, from the keys alone, and nothing of it is saved. Two that lie on each other in a key, as it was
+        // drawn, are let be.
+        // (Tried and left out: a hole going by its place in the outline, exactPlaceIn, not straight. No more was open for it.)
+        const HOLE_STEPS = 16,
+            HOLE_WALL = 0.06; // what is left between them half way, as a share of their size
+        // for the stretch from key a to key b: null, or for each hole null or how far it is drawn in at each place
+        function morphHolesRoom(run, a, b) {
+            const key = a + (run.straight ? ' straight' : '');
+            if (run._room.has(key))
+                return run._room.get(key);
+            const K = run.keys.length,
+                H = run._holes,
+                n = HOLE_STEPS,
+                at = q => {
+                    const f = (1 - Math.cos(Math.PI * q / n)) / 2;
+                    let w = new Float64Array(K);
+                    if (K === 2 || run.straight) {
+                        w[a] = 1 - f;
+                        w[b] = f;
+                    } else
+                        w = morphWeights((a + 0.5 + f) / K, K);
+                    return { out: morphRingPlaces(exactBlend(run, w)), holes: H.map(h => {
+                        const R = exactBlend(h, w),
+                            D = morphRingPlaces(R),
+                            g = exactCentre(R),
+                            o = morphHoleOpen(run, h, a, b, f);
+                        return { g, x: D.x.map(v => o * (v - g.x)), y: D.y.map(v => o * (v - g.y)), seen: o > HOLE_SEEN, size: o * o * Math.abs(exactArea(R)) };
+                    }) };
+                },
+                drawn = (h, s) => h.seen && s ? { x: h.x.map(v => h.g.x + s * v), y: h.y.map(v => h.g.y + s * v) } : null,
+                ends = [at(0), at(n)].map(E => ({ out: E.out, holes: E.holes.map(h => drawn(h, 1)) })),
+                free = H.map((_, i) => ends.every(E => !E.holes[i] || ringWithin(E.holes[i], E.out))), // (not outside its outline to begin with)
+                apart = H.map((_, i) => H.map((_, j) => ends.every(E => !E.holes[i] || !E.holes[j] || !ringsTouch(E.holes[i], E.holes[j])))),
+                room = H.map(() => new Float64Array(n + 1).fill(1));
+            for (let q = 1; q < n; q++) {
+                const { out, holes } = at(q),
+                    wide = 1 + HOLE_WALL * Math.sin(Math.PI * q / n),
+                    now = holes.map(h => drawn(h, wide));
+                for (let moved = new Set(H.keys()); moved.size;) { // until none moved: those that did are looked at again
+                    const less = new Map(),
+                        need = (i, v) => less.set(i, Math.max(v, less.get(i) || 0));
+                    now.forEach((A, i) => {
+                        if (A && free[i] && moved.has(i) && !ringWithin(A, out))
+                            need(i, 1);
+                        for (let j = 0; A && j < i; j++)
+                            if (now[j] && apart[i][j] && (moved.has(i) || moved.has(j)) && ringsTouch(A, now[j])) {
+                                const [a, b] = [holes[i].size, holes[j].size];
+                                need(i, a + b > 0 ? 2 * b / (a + b) : 1);
+                                need(j, a + b > 0 ? 2 * a / (a + b) : 1);
+                            }
+                    });
+                    for (const [i, v] of less) {
+                        room[i][q] = room[i][q] > 0.04 ? room[i][q] * 0.95 ** v : 0;
+                        now[i] = drawn(holes[i], wide * room[i][q]);
+                    }
+                    moved = new Set(less.keys());
+                }
+            }
+            const all = room.map(v => {
+                if (v.every(x => x === 1))
+                    return null;
+                // the least of each place and its neighbours, then evened out: nowhere more than there is room for, and no jerks
+                const m = v.map((x, q) => Math.min(x, v[Math.max(0, q - 1)], v[Math.min(n, q + 1)]));
+                return m.map((x, q) => q && q < n ? (m[q - 1] + 2 * x + m[q + 1]) / 4 : 1);
+            });
+            run._room.set(key, all.some(Boolean) ? all : null);
+            return run._room.get(key);
+        }
+        // a ring as points: its corners, and eight to a curve
+        function morphRingPlaces(K) {
+            if (hasRound(K.r))
+                return exactDenseOf(K);
+            const x = [],
+                y = [];
+            for (let i = 0; i < K.x.length; i++) {
+                const j = (i + 1) % K.x.length,
+                    c = K.c[i];
+                x.push(K.x[i]);
+                y.push(K.y[i]);
+                for (let q = 1; c && q < 8; q++) {
+                    const t = q / 8,
+                        u = 1 - t;
+                    x.push(u * u * u * K.x[i] + 3 * u * t * (u * c[0] + t * c[2]) + t * t * t * K.x[j]);
+                    y.push(u * u * u * K.y[i] + 3 * u * t * (u * c[1] + t * c[3]) + t * t * t * K.y[j]);
+                }
+            }
+            return { x, y };
+        }
+        function morphRoomAt(R, f) { // between its places, on a curve through them
+            const u = Math.acos(1 - 2 * f) / Math.PI * HOLE_STEPS,
+                i = Math.min(HOLE_STEPS - 1, Math.floor(u)),
+                t = u - i,
+                [p, q, r, s] = [R[Math.max(0, i - 1)], R[i], R[i + 1], R[Math.min(HOLE_STEPS, i + 2)]];
+            return q + t * ((r - p) / 2 + t * (p - 2.5 * q + 2 * r - s / 2 + t * ((s - p) / 2 + 1.5 * (q - r))));
+        }
+        // does a ring's edge cross an edge of the other
+        function ringsCrossed(A, B) {
+            const box = R => {
+                    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+                    for (let i = 0; i < R.x.length; i++) {
+                        x0 = Math.min(x0, R.x[i]); x1 = Math.max(x1, R.x[i]);
+                        y0 = Math.min(y0, R.y[i]); y1 = Math.max(y1, R.y[i]);
+                    }
+                    return [x0, x1, y0, y1];
+                },
+                near = (R, b) => { // the edges of a ring that come near a box
+                    const E = [];
+                    for (let i = 0, j = R.x.length - 1; i < R.x.length; j = i++)
+                        if (Math.max(R.x[i], R.x[j]) >= b[0] && Math.min(R.x[i], R.x[j]) <= b[1] && Math.max(R.y[i], R.y[j]) >= b[2] && Math.min(R.y[i], R.y[j]) <= b[3])
+                            E.push([R.x[j], R.y[j], R.x[i], R.y[i]]);
+                    return E;
+                },
+                side = (e, x, y) => (e[2] - e[0]) * (y - e[1]) - (e[3] - e[1]) * (x - e[0]),
+                E = near(A, box(B)),
+                F = E.length ? near(B, box(A)) : [];
+            return E.some(e => F.some(f => side(e, f[0], f[1]) * side(e, f[2], f[3]) < 0 && side(f, e[0], e[1]) * side(f, e[2], e[3]) < 0));
+        }
+        function ringWithin(A, B) {
+            return exactInside(B, A.x[0], A.y[0]) && !ringsCrossed(A, B);
+        }
+        function ringsTouch(A, B) {
+            return exactInside(B, A.x[0], A.y[0]) || exactInside(A, B.x[0], B.y[0]) || ringsCrossed(A, B);
         }
         // a hole of a pose as it is drawn: drawn in toward its middle by how far it is shut
         function morphHoleDrawn(h) {
@@ -6146,6 +6281,7 @@
             exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys, morphExactCurved, exactTangents,
             exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,
             HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn, morphHoleDrawn, morphHoleKey,
+            morphHoleOpen, HOLE_STEPS, HOLE_WALL, morphHolesRoom, morphRingPlaces, morphRoomAt, ringsCrossed, ringWithin, ringsTouch,
             morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake, morphHoleRingsAt, morphPoseKey,
             morphWriteExact, morphExactCubics, exactPathD, morphHoledCubics, morphCubicRings, cubicsToPathD,
             morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom, morphPathBuild, morphPathS, morphPathAt,
