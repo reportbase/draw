@@ -14822,10 +14822,9 @@
             // clipboard would leave "copied" standing over a clipboard that has nothing in it.
             if (n)
                 copyTvf(true).then(ok => {
-                    const t = tvfForCurrent();
-                    flashStatus(ok && t
+                    flashStatus(ok
                     ? 'copied ' + n + ' shape' + (n > 1 ? 's' : '') + ' — and .tvf to the clipboard, '
-                    + (t.text.length / 1024).toFixed(1) + ' kB'
+                    + (_lastTvfCopied.length / 1024).toFixed(1) + ' kB'
                     : 'copied ' + n + ' shape' + (n > 1 ? 's' : ''));
                 });
             flashStatus(n ? ('copied ' + n + ' shape' + (n > 1 ? 's' : '')) : 'nothing selected to copy');
@@ -19447,35 +19446,14 @@
                     x,
                     y: SY[k]
                 }));
-                loops.push({
-                    fit,
-                    ring,
-                    area: Math.abs(ringArea(ring)),
-                    depth: 0,
-                    parent: null,
-                    holes: []
-                });
+                loops.push({ fit, ring });
             }
             if (!loops.length)
                 return null;
-            for (const L of loops) {
-                let best = null;
-                for (const K of loops)
-                    if (K !== L && K.area > L.area && ringContains(L.ring[0].x, L.ring[0].y, K.ring)) {
-                        L.depth++;
-                        if (!best || K.area < best.area)
-                            best = K;
-                    }
-                L.parent = best;
-            }
-            for (const L of loops)
-                if (L.depth % 2 === 1 && L.parent)
-                    L.parent.holes.push(L.fit);
             const lead = state.subpaths[idx[0]];
             const shapes = [];
-            for (const L of loops) {
-                if (L.depth % 2 === 1)
-                    continue;
+            // (a font's own outlines are not filled even-odd where they cross)
+            for (const [fit, ...holes] of outlinesNested(loops.map(L => L.fit), ringsNested(loops.map(L => L.ring)), outlines ? 0 : tol)) {
                 const ns = {
                     refLength: 0,
                     source: 'text',
@@ -19489,11 +19467,11 @@
                     gname: lead.gname || (lead.textMeta && lead.textMeta.text) || null,
                     note: lead.note || null
                 };
-                makeLazy(ns, L.fit.x, L.fit.y, 0, null, {
+                makeLazy(ns, fit.x, fit.y, 0, null, {
                     exact: true,
-                    smooth: L.fit.smooth,
-                    ctrl: L.fit.ctrl || null,
-                    holes: L.holes.length ? L.holes : null
+                    smooth: fit.smooth,
+                    ctrl: fit.ctrl || null,
+                    holes: holes.length ? holes : null
                 });
                 shapes.push(ns);
             }
@@ -22982,6 +22960,59 @@
                     inside = !inside;
             }
             return inside;
+        }
+        function outlinesCross(A, B) { // does an edge of one ring cross an edge of the other? (touching is not crossing)
+            const near = (P, b) => P.map((p, i) => [p, P[(i + 1) % P.length]]).filter(([p, q]) => Math.max(p.x, q.x) >= b[0] && Math.min(p.x, q.x) <= b[2] && Math.max(p.y, q.y) >= b[1] && Math.min(p.y, q.y) <= b[3]),
+                side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x),
+                E = near(A, ringsBox([B])),
+                F = E.length ? near(B, ringsBox([A])) : [];
+            return E.some(([p, q]) => F.some(([r, s]) => side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0));
+        }
+        // Rings filled together, as shapes with holes: for each, which of them is the outline it goes with, itself for an
+        // outline. One inside an even number of the others is an outline, and one inside an odd number a hole in what the
+        // smallest round it goes with. Two that cross are neither inside the other, and `crossed` on the answer has them, by
+        // twos; it is not asked of rings that are known not to (apart).
+        function ringsNested(rings, apart) {
+            const L = rings.map((P, i) => ({ P, i, area: Math.abs(ringArea(P)), box: ringsBox([P]),
+                    some: P.filter((_, k) => k % Math.ceil(P.length / 15) === 0) })).sort((a, b) => b.area - a.area || a.i - b.i),
+                of = [];
+            of.crossed = [];
+            L.forEach((r, q) => {
+                const within = L.slice(0, q).filter(o => {
+                    if (r.box[0] > o.box[2] || r.box[2] < o.box[0] || r.box[1] > o.box[3] || r.box[3] < o.box[1])
+                        return false;
+                    if (!apart && outlinesCross(r.P, o.P)) {
+                        of.crossed.push([r.i, o.i]);
+                        return false;
+                    }
+                    return r.some.filter(p => ringContains(p.x, p.y, o.P)).length > r.some.length / 2; // (most of it: they may touch)
+                });
+                of[r.i] = within.length % 2 ? of[within[within.length - 1].i] : r.i;
+            });
+            return of;
+        }
+        // Exact outlines filled together, and how they nest (ringsNested), as shapes: [[an outline, its holes …], …], each
+        // with `at`, which of the outlines it was. Those that cross, filled even-odd, are cut into the shapes that are seen
+        // (evenOdd: how small a piece is none), their curves pieces of the same curves.
+        function outlinesNested(outs, of, evenOdd) {
+            const dense = o => exactDenseTagged(o.x, o.y, o.round, o.smooth, o.ctrl);
+            outs = outs.map((o, at) => ({ ...o, at }));
+            if (of.crossed.length && evenOdd) {
+                const one = outs.map((_, i) => [i]); // of each, those it is one piece with
+                for (const [i, j] of of.crossed)
+                    if (one[i] !== one[j]) {
+                        const both = [...one[i], ...one[j]].sort((a, b) => a - b);
+                        both.forEach(k => one[k] = both);
+                    }
+                outs = [...new Set(one)].flatMap(s => {
+                    const W = s.length > 1 && ringsWound(s.map(i => dense(outs[i])), 'evenodd');
+                    return W ? W.map(P => finishBooleanRing(P, evenOdd)).filter(Boolean).map(o => ({ ...o, at: s[0] })) : s.map(i => outs[i]);
+                });
+                of = ringsNested(outs.map(dense), true);
+            }
+            const shapes = outs.map((o, i) => of[i] === i ? [o] : null);
+            outs.forEach((o, i) => of[i] !== i && shapes[of[i]].push(o));
+            return shapes.filter(Boolean);
         }
         // Inside a set of rings, even-odd: inside an outline and not inside one of its holes.
         function ringsContain(x, y, rings) {
@@ -58902,17 +58933,72 @@
         // far (PUSHED LEAVES).
         // One with holes is said by its outline, the pushes on each ring beside its corners (LEAVES OF A SHAPE WITH HOLES), and
         // its holes are not said again (tvfSaid).
-        const tvfSaid = sps => sps.filter(sp => sp && !isHole(sp));
+        // A WORD, A DONUT (26 Dec 2026, Tom: "yes, fix words and donuts next"): leaves in several rings filled as one
+        // (textRunFillPath), which a file had ring by ring, and so opened with its holes filled in. Where one of them is a hole
+        // the word is said as its letters, each an outline with its holes, by curves through the leaves; where two cross, as
+        // the shapes that are seen, cut apart. A word with neither is said by its leaves, as it was, and so is one whose letters
+        // are painted one by one, holes and all.
+        // [[a shape to say, its outline and its holes, or null for one said as it is], …]
+        function tvfSaid(sps) {
+            const here = new Set(sps),
+                words = new Map(), // of each run, what is said at each of its rings' places; null when it is said ring by ring
+                said = [];
+            for (const sp of sps) {
+                if (!sp || isHole(sp) || !(sp._lazy || sp.leafX))
+                    continue;
+                if (sp._lazy || sp.textRun == null || sp.ring) {
+                    said.push([sp, null]);
+                    continue;
+                }
+                if (!words.has(sp.textRun))
+                    words.set(sp.textRun, wordSaid(runOf(sp).filter(q => here.has(q))));
+                const W = words.get(sp.textRun);
+                said.push(...W ? W.get(sp) : [[sp, null]]);
+            }
+            return said;
+        }
+        function wordSaid(R) {
+            const P = R.map(q => Array.from(q.leafX, (x, k) => ({ x, y: q.leafY[k] }))),
+                of = ringsNested(P),
+                b = ringsBox(P),
+                said = new Map(R.map(q => [q, []])),
+                unnamed = new Set(R); // (what a word is called is on its first ring, which may be a hole)
+            if (!of.crossed.length && of.every((o, i) => o === i))
+                return null;
+            const cut = new Set(of.crossed.flat()),
+                outs = R.map((q, i) => {
+                    const S = ringSaid(q);
+                    return S.push && cut.has(i) ? ringShape(q, 2e-4) : S;
+                });
+            for (const rings of outlinesNested(outs, of, Math.max(b[2] - b[0], b[3] - b[1]) / 2000)) {
+                const from = rings.map(o => R[o.at]).filter(q => unnamed.delete(q)),
+                    [gname, note] = ['gname', 'note'].map(k => from.map(q => q[k]).find(Boolean) || null),
+                    q = R[rings[0].at];
+                said.get(q).push([{ ...q, gname, note }, rings.map(o => ({ N: 256, ...o }))]);
+            }
+            return said;
+        }
+        // the blocks that say these shapes, in their order
+        const tvfBlocks = sps => tvfSaid(sps).map(([sp, rings], n, all) => encodeSubpathAsTVF(tvfSubject(sp, rings), {
+            svgName: n ? null : state.svgName,
+            before: n ? all[n - 1][0] : null,
+            sculpted: !!sp.dirty
+        }));
         function ringSaid(sp) {
             const S = pushSaid(sp);
             if (S)
                 return S;
-            const R = ringShape(sp, 2e-4); // (no exact shape beside it: curves through its leaves)
+            // No exact shape beside it: curves through its leaves, a sixteenth of a pixel away at the page's own size, and no more
+            // than a thousandth of a small one. Leaves too jagged for that, their curves longer to write than they are, have a third.
+            const [w, h] = [sp.leafX, sp.leafY].map(v => v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b))),
+                tol = Math.min(2e-4, Math.max(w, h) / 1000),
+                fine = ringShape(sp, tol),
+                R = fine.x.length > sp.leafX.length / 2 ? ringShape(sp, 5 * tol) : fine;
             return { x: R.x, y: R.y, round: R.round, smooth: R.smooth, ctrl: R.ctrl, N: sp.leafX.length, push: null };
         }
-        function tvfSubject(sp) {
-            const rings = sp && sp.ring ? ringsOf(sp).map(ringSaid) : null,
-                pushed = rings ? Object.assign(rings[0], { open: false, holes: rings.slice(1) }) : pushSaid(sp);
+        function tvfSubject(sp, said) { // said: a word's letter, its outline and its holes
+            const rings = said || (sp && sp.ring ? ringsOf(sp).map(ringSaid) : null),
+                pushed = rings ? Object.assign(rings[0], { open: false, holes: rings.length > 1 ? rings.slice(1) : null }) : pushSaid(sp);
             if (!pushed && !(sp && sp._lazy && sp._lazy.exact))
                 return sp;
             const c = {};
@@ -58954,17 +59040,13 @@
                 $('status').innerHTML = '<span style="color:var(--red)">nothing to save — load an svg first</span>';
                 return;
             }
-            const all = tvfSaid(state.subpaths),
-                S = all.length;
+            const blocks = tvfBlocks(state.subpaths),
+                S = blocks.length;
             const baseName = safeFileName(state.svgName, '').replace(/\.$/, '');
 
             if (S === 1) {
                 // Single subpath: one file, no number suffix
-                const text = encodeSubpathAsTVF(tvfSubject(all[0]), {
-                    svgName: state.svgName,
-                    sculpted: !!all[0].dirty,
-                });
-                downloadTextFile(text, `${baseName}.tvf`);
+                downloadTextFile(blocks[0], `${baseName}.tvf`);
                 return;
             }
 
@@ -58981,14 +59063,7 @@
             // and the loader has always read it — its own note lists concatenated blocks as one
             // of the three shapes of file it handles. One click, one gesture, one file, and the
             // count in the status line is now the count that actually left the browser.
-            const blocks = [];
-            for (let i = 0; i < S; i++) {
-                blocks.push(encodeSubpathAsTVF(tvfSubject(all[i]), {
-                    svgName: i ? null : state.svgName,
-                    before: all[i - 1],
-                    sculpted: !!all[i].dirty,
-                }));
-            }
+            //
             // An empty line between blocks, for the eye: each starts with its own header, and that is what a reader goes
             // by (TVF §2.5). (Until 25 Dec 2026 a comment stood there too, `# --- next subpath ---`.)
             downloadTextFile(blocks.join('\n'), `${baseName}.tvf`);
@@ -59023,18 +59098,12 @@
             const idx = state.editMode && state.activeSp >= 0
             ? [state.activeSp]
             : (selectedIndices().length ? selectedIndices() : state.subpaths.map((_, i) => i));
-            // _lazy first: reading leafX off a held or exact shape converts it
-            const live = tvfSaid(idx.map(i => state.subpaths[i])).filter(sp => sp._lazy || sp.leafX);
-            if (!live.length)
+            const blocks = tvfBlocks(idx.map(i => state.subpaths[i]));
+            if (!blocks.length)
                 return null;
-            const blocks = live.map((sp, n) => encodeSubpathAsTVF(tvfSubject(sp), {
-                svgName: n ? null : state.svgName,
-                before: live[n - 1],
-                sculpted: !!sp.dirty,
-            }));
             return {
                 text: blocks.join('\n'),
-                count: live.length
+                count: blocks.length
             };
         }
 

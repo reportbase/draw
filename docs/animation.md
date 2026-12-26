@@ -670,10 +670,22 @@ a click that did it anyway filled the holes in. Now each hole has leaves of its 
 
 A press inside a group of exact shapes had turned all of them into leaves (`groupHullRects` asked for them). It reads their outlines now.
 
-Not done: a word or a donut that is still leaves is saved to a `.tvf` contour by contour, as it was, so its holes are filled in when it is opened; made exact first, it keeps them.
-A morph of a pushed shape goes by its leaves, as it did, but for one with holes. And a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
+**Words and donuts** (`tvfSaid`; 26 Dec 2026, Tom: "yes, fix words and donuts next"). A word, a holed shape from the library and a traced picture are leaves in several rings that
+share a `textRun`, each a shape of its own in the drawing but filled as one path. A `.tvf` had them ring by ring, so their holes were filled in when it was opened.
 
-Tests: "pushed leaves" and "leaves of a shape with holes" in `tests/exact.mjs`; what a reader makes of the tag in `tests/unit.mjs`.
+- **In a file they are shapes with holes now**: a donut one, a word one a letter, a bullseye two. `ringsNested` says which ring is a hole in which, for this and for a word made exact.
+- **Rings that cross are cut apart** (`outlinesNested`, by the cutter Combine has), a mandala's petals and a hole pulled out through its rim: what is written is the shapes that are seen, their
+  curves pieces of the same curves. A reader need not then fill even-odd, and 3d, which hung on holes that cross, has the right volume. A mandala made exact looks as it did for the same reason.
+- **Each ring is curves through its leaves** (`ringSaid`), a sixteenth of a pixel away at the page's own size, or a third where the leaves are so jagged that their curves would be
+  longer to write. The 24 filled shapes of the library with holes, saved and opened, differ from what was saved in 0.16% of the canvas's pixels at the most and half of them in under 0.05%, where up to 37% was wrong.
+  20 of the 24 files are shorter than they were, a donut's 3.4 KB for 12.
+- **They open exact**, with leaves when they are asked for (`bt-mode`). What a word says and what the library made a donut from are not in a `.tvf`, as they were not.
+- **Said by its leaves, as it was**: a word with no holes; one whose letters are painted one by one, which the canvas draws with its holes filled in too; and one ring saved from
+  the edit view, by itself.
+
+Not done: a morph of a pushed shape goes by its leaves, as it did, but for one with holes. And a corner cannot be dragged from under a push that stays a push: made exact first, both are corners.
+
+Tests: "pushed leaves", "leaves of a shape with holes" and "words and donuts saved with their holes" in `tests/exact.mjs`; what a reader makes of the tag in `tests/unit.mjs`.
 
 ## Clips and masks
 
