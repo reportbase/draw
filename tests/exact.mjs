@@ -568,6 +568,64 @@ T.current = 'corners as fine as their shape';
   await fp.close();
 }
 
+/* A LINE LEFT OPEN ROUND WHAT IS FILLED (26 Dec 2026, Tom: "yes, fix the open shapes in draw next"; docs/animation.md, Lines left open). It comes in two,
+   what is filled and over it the line as the file leaves it; a line that goes past the page's edge by its width alone is cut there; and a
+   straight side that ends on one curve twice stays straight when shapes are combined. */
+T.current = 'a line left open round what is filled';
+{
+  const op = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  op.on('pageerror', e => failures.push(`[a line left open round what is filled] ${e.message}`));
+  await op.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await op.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await op.waitForFunction(() => window.__lab && window.__box, null, { timeout: 60000 });
+    // each shape: what it is filled with, its line's colour, how many corners, open or not, how many holes
+    const told = () => op.evaluate(() => window.__lab.state.subpaths.map(s => [(s.fill && s.fill.color) || '-', s.stroke || '-', s._lazy.x.length + (s._lazy.open ? ' open' : ''), ...(s._lazy.holes || []).map(h => 'hole ' + h.x.length)].join(' ')).join(', '));
+    const load = s => op.evaluate(s => { const L = window.__lab; L.state.subpaths = []; L.loadSvg(s, 'open', false, true); }, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#cc0000" stroke="#0000cc" stroke-width="6">${s}</g></svg>`);
+    const two = '#cc0000 - 3, - #0000cc 3 open';
+    for (const [what, s, want] of [
+      ['a corner left open', '<path d="M20 20L80 50L20 80"/>', two],
+      ['as a polyline', '<polyline points="20,20 80,50 20,80"/>', two],
+      ['closed', '<path d="M20 20L80 50L20 80Z"/>', '#cc0000 #0000cc 3'],
+      ['not filled', '<path fill="none" d="M20 20L80 50L20 80"/>', '- #0000cc 3 open'],
+      ['its ends meeting, round', '<path stroke-linecap="round" stroke-linejoin="round" d="M20 20L80 50L20 80L20 20"/>', '#cc0000 #0000cc 3'],
+      ['its ends meeting, flat', '<path d="M20 20L80 50L20 80L20 20"/>', '#cc0000 - 3, - #0000cc 4 open'],
+      ['a hole left open', '<path fill-rule="evenodd" d="M10 10H90V90H10ZM30 30H70V70H30"/>', '#cc0000 - 4 hole 4, - #0000cc 4, - #0000cc 4 open'],
+      ['one of two', '<path d="M10 10H40V40H10ZM60 60H90V90H60"/>', '#cc0000 #0000cc 4, #cc0000 - 4, - #0000cc 4 open'],
+      ['a line round the page', '<rect width="100" height="100"/>', '#cc0000 - 4, #0000cc - 4 hole 4'],
+      ['a line across it', '<path fill="none" d="M0 50H100"/>', '- #0000cc 2 open'],
+      ['a line inside it', '<rect x="4" y="4" width="92" height="92"/>', '#cc0000 #0000cc 4'],
+    ]) {
+      await load(s);
+      const got = await told();
+      if (got !== want) throw new Error(`${what}: ${got}, and not ${want}`);
+    }
+    // saved and opened again, it is the same two
+    await load('<path d="M20 20L80 50L20 80"/>');
+    const text = await op.evaluate(() => { window.__lab.applyShapeSelection(new Set()); return window.__lab.tvfForCurrent().text; });
+    await op.setInputFiles('#fLoadTvf', { name: 'open.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await op.waitForTimeout(600);
+    if (await told() !== two || !(await op.evaluate(() => window.__lab.state.subpaths[0].lineWidth === 0))) throw new Error('opened again: ' + await told());
+    // a disc cut twice in one quarter, and a curve shut by its chord: what is in both and what is left come to the whole, and each is what it should be
+    const cuts = await op.evaluate(() => {
+      const L = window.__lab, path = s => { const z = s._lazy, one = (x, y, c) => { let a = 0; const P = []; x.forEach((v, i) => { const j = (i + 1) % x.length, k = c && c[i]; for (let q = 0; q < (k ? 400 : 1); q++) { const t = q / 400, u = 1 - t; P.push(k ? [u ** 3 * v + 3 * u * u * t * k[0] + 3 * u * t * t * k[2] + t ** 3 * x[j], u ** 3 * y[i] + 3 * u * u * t * k[1] + 3 * u * t * t * k[3] + t ** 3 * y[j]] : [v, y[i]]); } }); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(a / 2); }; return one(Array.from(z.x), Array.from(z.y), z.ctrl) - (z.holes || []).reduce((s, h) => s + one(Array.from(h.x), Array.from(h.y), h.ctrl), 0); };
+      const sum = () => L.state.subpaths.reduce((s, q) => s + path(q), 0), out = [];
+      for (const [a, b] of [['M50 20C66.57 20 80 33.43 80 50C80 66.57 66.57 80 50 80C33.43 80 20 66.57 20 50C20 33.43 33.43 20 50 20Z', 'M52 14L90 52L98 8Z'], ['M10 40C20 100 80 100 90 40Z', 'M45 30H55V60H45Z']]) {
+        const go = o => { L.state.subpaths = []; L.loadSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${a}"/><path d="${b}"/></svg>`, 'cut', false, true); const w = [path(L.state.subpaths[0]), path(L.state.subpaths[1])]; L.applyShapeSelection(new Set([0, 1])); L.combineExactShapes(o); return [sum(), ...w]; };
+        const [and, A, B] = go('and'), [sub] = go('sub'), [or] = go('or');
+        out.push([and / A, (and + sub) / A, (or + and) / (A + B)].map(v => v.toFixed(4)).join(' '));
+      }
+      return out.join(', ');
+    });
+    if (cuts !== '0.0199 1.0000 1.0000, 0.0741 1.0000 1.0000') throw new Error('cut across one curve: ' + cuts);
+  } catch (e){
+    failures.push(`[a line left open round what is filled] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a line left open stays open, one past the page is cut there, and a chord stays straight`);
+  await op.close();
+}
+
 /* AN OPENED .tvf KEEPS ITS NAMES AND COLOURS. Pasting one always did; opening it dropped them, and saving again lost
    them from the file. A shape held exact, one held as leaves and a line, opened and saved: what the file says of each
    is still there, and the drawing wears it. A colour that is not one is left out. So is its line, whichever way it is held: its
