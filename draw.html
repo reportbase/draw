@@ -57968,8 +57968,8 @@
             }
             return even ? 0 : smilEase(U, F, tol / big);
         }
-        // the fewest places of V, {at, ease}: ease[i] the stretch's from at[i]
-        function smilPlaces(V, tol, eased = true) {
+        // the fewest places of V, {at, ease}: ease[i] the stretch's from at[i]; null where that is `most` or more
+        function smilPlaces(V, tol, eased = true, most = Infinity) {
             const at = [0],
                 ease = [],
                 last = V.length - 1;
@@ -57991,6 +57991,8 @@
                     go((far + no) >> 1);
                 at.push(far);
                 ease.push(how);
+                if (at.length >= most)
+                    return null;
             }
             return { at, ease };
         }
@@ -58035,6 +58037,118 @@
                 all = ` calcMode="discrete" values="${list.join(';')}"`,
                 few = at.length < 2 ? ` calcMode="discrete" values="${list[0]};${list[0]}"` : ` calcMode="discrete" keyTimes="${at.map(i => +(i / list.length).toFixed(5)).join(';')}" values="${at.map(i => list[i]).join(';')}"`;
             return few.length < all.length ? few : all;
+        }
+        // ── A LOOP IS A FEW WAVES (26 Dec 2026, Tom: "yes, work on loops next") ───────────────────────────────────────
+        // Three keys or more go round a circle in time, and between them every number is a sum of waves, once round the loop, twice
+        // round, up to half as many as there are keys: a curve in all its numbers at once, which no few straight stretches draw. SMIL
+        // adds an animation to what is under it (additive="sum"), so the outline is written as what is left of it when its
+        // waves are taken out, one outline or a few, and each wave on top as two lists that are nothing as the loop starts, so
+        // the file with nothing playing is still the first frame: how far it swings with the cosine, there and back, and with the
+        // sine, one way and the other. A wave h times round is a list h times as short, where that is a whole number of milliseconds:
+        // Firefox keeps time in those, and a wave a third of one short is out of step within minutes. The half wave and the
+        // quarter are each one ease, to two parts in ten thousand, and what they are off by stays in what is left.
+        const SMIL_HALF = [0.3643, 0, 0.6357, 1],
+            SMIL_QUARTER = [0.329, 0.5173, 0.6397, 1]; // from the middle out; back in, it is turned about
+        // the lists of a wave h times round a loop of `ms`: its cosine's, less what it starts at and turned over, and its sine's
+        function smilWave(h, ms) {
+            let over = h;
+            while (h % over || ms % over)
+                over--;
+            const r = h / over,
+                each = Array.from({ length: 2 * r }, (_, i) => i),
+                back = SMIL_QUARTER.map((_, i, q) => +(1 - q[(i + 2) % 4]).toFixed(4));
+            return [
+                { over, at: [...each, 2 * r].map(i => i / (2 * r)), to: [...each, 0].map(i => i % 2), ease: each.map(() => SMIL_HALF) },
+                { over, at: [0, ...each.map(i => (i + 0.5) / (2 * r)), 1], to: [0, ...each.map(i => i % 2 ? -1 : 1), 0], ease: [SMIL_QUARTER, ...each.slice(1).map(() => SMIL_HALF), back] }];
+        }
+        // where a list {at, to, ease} is, u of the way through
+        function smilAt(L, u) {
+            let i = 0;
+            while (i + 2 < L.at.length && L.at[i + 1] <= u)
+                i++;
+            const f = Math.max(0, Math.min(1, (u - L.at[i]) / (L.at[i + 1] - L.at[i])));
+            return L.to[i] + (L.ease[i] ? morphBezierEase(f, L.ease[i]) : f) * (L.to[i + 1] - L.to[i]);
+        }
+        // V: a loop's outlines as numbers, evenly apart, the last the first again. `turn`: how far round its keys each is, where
+        // that is not even (eased, held, keys at times of their own), else null. `most`: half its keys.
+        // The way that is fewest outlines: {at, ease, V, sums, cost}, `sums` the lists on top {at, to, ease, by, over}, each `to` times
+        // the numbers `by`, `over` times in a loop of `ms`
+        function smilWaves(V, tol, ms, turn, most) {
+            const plain = Object.assign(smilPlaces(V, tol), { V, sums: [] }),
+                m = V.length - 1,
+                n = V[0].length,
+                NONE = 0.45; // what an outline of noughts costs, of one with numbers
+            plain.cost = plain.at.length;
+            if (m < 16 || plain.cost < 7 || V[0].some((v, k) => Math.abs(v - V[m][k]) > 1e-6))
+                return plain;
+            let best = plain;
+            const biggest = by => by.reduce((a, v) => Math.max(a, Math.abs(v)), 0),
+                keep = (sums, slack) => { // what is left with these taken out, and whether that is fewer
+                    const lists = sums.reduce((t, L) => t + L.to.reduce((c, v) => c + (v ? 1 : NONE), 0.3), 0);
+                    if (lists + 1 >= best.cost)
+                        return;
+                    const W = sums.map(L => V.map((_, i) => smilAt(L, i * L.over / m % 1))),
+                        left = V.map((v, i) => v.map((q, k) => sums.reduce((t, L, j) => t - W[j][i] * L.by[k], q))),
+                        P = smilPlaces(left, slack, true, best.cost - lists + 1);
+                    if (!P)
+                        return;
+                    if (P.at.every(i => left[i].every((q, k) => Math.abs(q - left[0][k]) < 0.05)))
+                        Object.assign(P, { at: [0], ease: [] }); // it stands still
+                    if (P.at.length + lists < best.cost)
+                        best = Object.assign(P, { V: left, sums, cost: P.at.length + lists });
+                };
+            if (turn) { // its own waves, up to half its keys, as they go with its time
+                const H = Math.floor(most),
+                    B = turn.map(u => Array.from({ length: 2 * H }, (_, j) => {
+                        const x = 2 * Math.PI * ((j >> 1) + 1);
+                        return j % 2 ? Math.sin(x * u) - Math.sin(x * turn[0]) : Math.cos(x * u) - Math.cos(x * turn[0]);
+                    })),
+                    // the least squares of V less its first, in those; one the others already say is left out
+                    A = B[0].map((_, i) => B[0].map((_, j) => B.reduce((t, b) => t + b[i] * b[j], 0))),
+                    D = B[0].map((_, i) => V[0].map((q, k) => V.reduce((t, v, r) => t + B[r][i] * (v[k] - q), 0))),
+                    on = [];
+                for (let i = 0; i < A.length; i++) {
+                    if (A[i][i] < 1e-6 * m)
+                        continue;
+                    on.push(i);
+                    for (let j = 0; j < A.length; j++) {
+                        if (j === i)
+                            continue;
+                        const f = A[j][i] / A[i][i];
+                        if (!f)
+                            continue;
+                        for (let k = 0; k < A.length; k++)
+                            A[j][k] -= f * A[i][k];
+                        for (let k = 0; k < n; k++)
+                            D[j][k] -= f * D[i][k];
+                    }
+                }
+                const sums = on.map(i => ({ i, by: D[i].map(v => v / A[i][i]) })).filter(L => biggest(L.by) > 0.05).map(({ i, by }) => {
+                    const f = B.map(b => [b[i]]),
+                        P = smilPlaces(f, 0.3 * tol / biggest(by));
+                    return { at: P.at.map(p => p / m), to: P.at.map(p => Math.abs(f[p][0]) < 1e-9 ? 0 : +f[p][0].toFixed(5)), ease: P.ease, by, over: 1 };
+                });
+                keep(sums, 0.8 * tol);
+            }
+            const waves = [];
+            for (let h = 1; h <= Math.min(12, m / 8); h++) {
+                const c = new Array(n).fill(0),
+                    d = new Array(n).fill(0);
+                for (let i = 0; i < m; i++) {
+                    const x = 2 * Math.PI * h * i / m,
+                        cs = -4 * Math.cos(x) / m, // (a cosine from its top is -2 of it, down and back)
+                        sn = 2 * Math.sin(x) / m;
+                    for (let k = 0; k < n; k++) {
+                        c[k] += cs * V[i][k];
+                        d[k] += sn * V[i][k];
+                    }
+                }
+                waves.push([Math.max(biggest(c) / 2, biggest(d)), [c, d].map((by, j) => Object.assign({ by }, smilWave(h, ms)[j])).filter(L => biggest(L.by) > 0.05)]);
+            }
+            waves.sort((a, b) => b[0] - a[0]); // the widest first
+            for (const k of [1, 2, 3, 4, 6, 8, 12].filter(k => k <= waves.length && waves[k - 1][0] > 0.2 * tol))
+                keep(waves.slice(0, k).flatMap(q => q[1]), Math.max(0.5, 1 - 0.1 * k) * tol);
+            return best;
         }
         // A leaf shape's ring as cubics, the curve ringToPathD writes
         function ringCubics(pts) {
@@ -58366,6 +58480,19 @@
             const DP = 1;
             const flat = ring => ring.flatMap(q => [q.x, q.y]),
                 places = V => auto && V.length > 2 ? smilPlaces(V, SMIL_OFF) : null, // (a count asked for is written whole)
+                // a run's outlines, of the times ts: {at, ease, V, sums, cost}
+                drawn = (run, ts, rings) => {
+                    if (!auto || rings.length < 3)
+                        return null;
+                    const V = rings.map(flat),
+                        K = run.keys.length,
+                        U = K > 2 ? ts.map(t => morphRunT(run, t)) : [],
+                        W = U.map(u => morphWarpOf(u, K, run)),
+                        turn = W.some((w, i) => Math.abs((w.t - U[i] + 9.5) % 1 - 0.5) > 1e-9) ? W.map(w => w.t) : null;
+                    // (not one that goes out and back, or from key to key by two at a time)
+                    return bounce || W.some(w => w.f !== null && (run.straight || w.f < 0 || w.f > 1)) ? Object.assign(smilPlaces(V, SMIL_OFF), { V, sums: [] })
+                        : smilWaves(V, SMIL_OFF, Math.round(1000 * dur.toFixed(2)), turn, K / 2);
+                },
                 listed = (list, tol) => auto ? smilList(list, tol) : smilSay(null, at => at.map(i => list[i]), list.length - 1),
                 clock = begin => ` dur="${dur.toFixed(2)}s" repeatCount="indefinite"${begin || ''}`;
 
@@ -58405,8 +58532,8 @@
             // twentieth of a unit of the 1000-unit box; anything else is written whole. A size is for a still that is
             // only filled: a line, or a gradient, would be sized with it.
             const wholes = [],
-                wholeOf = ri => wholes[ri] = wholes[ri] || { places: seq[ri].every(Boolean) ? places(seq[ri].map(r => flat(mapRing(r)))) : null },
-                countOf = (P, n) => P ? P.at.length : n;
+                wholeOf = ri => wholes[ri] = wholes[ri] || { places: seq[ri].every(Boolean) ? drawn(morphRuns[ri], tsR(ri), seq[ri].map(mapRing)) : null },
+                countOf = (P, n) => P ? P.cost || P.at.length : n;
             const rigidOf = morphRuns.map((run, ri) => {
                 if (!split[ri])
                     return null;
@@ -58450,7 +58577,7 @@
                     deg.push(a * 180 / Math.PI);
                     size.push(k);
                 }
-                const S = still ? null : places(shapes.map(flat)),
+                const S = still ? null : drawn(run, LS.ts, shapes),
                     far = shapes.reduce((m, R) => R.reduce((k, q) => Math.max(k, Math.hypot(q.x, q.y)), m), 1),
                     M = places(at.map((c, i) => [c.x, c.y, deg[i] * Math.PI / 180 * far, size[i] * far])),
                     W = still || wholeOf(ri);
@@ -58573,8 +58700,19 @@
                     cubics = run.exact ? S => S : ringCubics,
                     outlines = (P, S) => { // the paths at a list's places, and the animation through them
                         const at = P ? P.at : S.map((_, i) => i),
-                            ds = cubicFramesD(at.map(i => cubics(S[i])), DP, run.open, rings);
-                        return [ds[0], ds.length > 1 ? `<animate attributeName="d"${clock(begin)}${smilSay(P, () => ds, S.length - 1)}/>` : ''];
+                            sums = P && P.sums || [], // A LOOP IS A FEW WAVES
+                            V = at.map(i => P && P.V ? P.V[i] : flat(S[i])),
+                            // told as themselves or, where that is shorter (it is when little moves), as how far each is from the first
+                            far = auto && at.length > 1 ? V.map(v => v.map((q, k) => q - V[0][k])) : [],
+                            // (all at once, so that all have the same commands)
+                            ds = cubicFramesD([...V, ...far, ...sums.flatMap(L => L.to.map(f => L.by.map(q => f * q)))].map(v => cubics(S[0].map((_, i) => ({ x: v[2 * i], y: v[2 * i + 1] })))), DP, run.open, rings),
+                            first = ds[0],
+                            next = n => ds.splice(0, n),
+                            anim = (add, when, say) => `<animate attributeName="d"${add ? ' additive="sum"' : ''}${when}${say}/>`,
+                            ways = [next(V.length), next(far.length)].map((list, i) => list.length > 1 ? anim(i, clock(begin), smilSay(P, () => list, S.length - 1)) : '');
+                        return [first, (ways[1] && ways[1].length < 0.9 * ways[0].length ? ways[1] : ways[0]) + sums.map(L => anim(1,
+                            L.over > 1 ? clock(begin).replace(/dur="[^"]*"/, `dur="${+(+dur.toFixed(2) / L.over).toFixed(3)}s"`) : clock(begin),
+                            ` calcMode="spline" keyTimes="${L.at.map(u => +u.toFixed(5)).join(';')}" keySplines="${L.ease.map(e => e ? e.join(' ') : '0 0 1 1').join(';')}" values="${next(L.to.length).join(';')}"`)).join('')];
                     };
                 const G = rigidOf[ri];
                 const grad = run.grads && !run.open ? gradMarkup(run, ri, G, begin) : null; // GRADIENTS THAT MORPH

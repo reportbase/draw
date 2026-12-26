@@ -1026,8 +1026,43 @@ Against the poses the page has, at 240 times of the loop, the outlines are on th
 (1.4 at the worst for 11), 0.22 for 0.30 over the icons (0.8 for 2.7). The camera is ten times nearer. Simple straight morphs are further off than before, by
 up to 0.4 of a unit, where they were all but exact (0.5 at the worst for 0.1).
 
-Not much smaller: a loop of three keys or more, whose way is a curve in all its numbers at once, so it needs its frames (8 of the 29 are a little bigger zipped).
+Not much smaller: a loop of three keys or more, whose way is a curve in all its numbers at once, so it needs its frames (8 of the 29 are a little bigger zipped);
+put right the same day, below.
 Two gallery scenes are bigger: the pendulums, 42 KB to 112, which were drawn wrong, and the procession, 36 to 39. The `.tvfs` scenes had been a seventeenth of
-their animated SVGs in the median; they are now two thirds, and 12 of the 49 are smaller as an SVG. Played in Chromium only; other browsers are not tried.
+their animated SVGs in the median; they are now two thirds, and 12 of the 49 are smaller as an SVG. Played in Chromium only; tried in Firefox and WebKit the same day, below.
 
 Tests: "an animated svg is the fewest frames that draw it" in `tests/morph.mjs`. Five older checks read the lists by position; they now count corners, or ask the browser where things are at a given time.
+
+## 26 Dec 2026: a loop is a few waves
+
+Tom: "yes, work on loops next". Three keys or more on a ring were only halved by the fewest frames. Between them every number of the outline is a sum of waves,
+once round the loop, twice round, up to half as many as there are keys, and a wave is what no few straight stretches draw.
+
+- **Written** (`smilWaves`). SMIL adds an animation to what is under it (`additive="sum"`). The outline is what is left when its waves are taken out, one
+  outline or a few, and each wave is two short lists on top, a cosine's and a sine's, whose quarters and halves are one ease each, to two parts in ten
+  thousand. What they are off by stays in what is left, so an outline is still within half a unit of where it was, in a drawing 1000 long.
+- **Every sum is nothing as the loop starts**, so a file that is not playing is its first frame, as before.
+- **A wave twice in a loop is a list half as long**, where that is a whole number of milliseconds. Firefox keeps time in those: a third of a loop of 4 s, told as
+  1.3333333 s, was off by 15% of its travel there after 100 loops, and by nothing to speak of in the other two.
+- **Eased, held, or with keys at times of their own**, the waves go by the morph's own time and are lists of a few more places.
+- **What is left is told as how far it is from the first**, also a sum, where that is a tenth shorter: it is when little of the outline moves.
+- Waves are taken only where they come to fewer outlines, and only for a morph that goes round: not one out and back, one whose ease goes past its keys, or one
+  told to go straight from key to key.
+
+| median | before the fewest frames | with them | now | gzip before | with them | now |
+| --- | --- | --- | --- | --- | --- | --- |
+| 29 loops of three icons | 57.1 KB | 29.1 KB | 9.1 KB | 16.1 KB | 11.8 KB | 2.7 KB |
+| 6 of four | 91.0 KB | 41.9 KB | 13.1 KB | 26.2 KB | 16.9 KB | 4.5 KB |
+| 7 of five | 129.4 KB | 88.0 KB | 18.8 KB | 36.5 KB | 33.8 KB | 4.6 KB |
+| 8 of three, eased | 78.4 KB | 27.3 KB | 12.2 KB | 18.3 KB | 11.3 KB | 4.1 KB |
+| 8 of three, eased and held | 132.6 KB | 32.0 KB | 18.9 KB | 27.1 KB | 13.1 KB | 5.7 KB |
+
+None of the 58 is bigger than it was. Over the gallery, where few scenes are such loops, 1.94 MB is 1.82 (0.48 zipped is 0.45): the murmuration 54 KB to 23, the
+lagging one 47 to 32, the boil 73 to 52. The metamorphosis, six keys eased and held with seven echoes, gains nothing: 467 KB. 14 of the 49 are now smaller as an SVG than as
+a `.tvfs` scene. The loops' outlines are nearer the page's than they were, 0.19 of a unit off in the mean for 0.38 (three icons). Writing one takes as long as
+before, but for the ripple, 1.1 s for 0.5.
+
+**Played in three browsers.** The 49 scenes and the 58 loops were stopped at five times, three thousand loops in, in Chromium, Firefox 162 and WebKitGTK 2.52. WebKit has every
+shape where Chromium has it, to a hundredth of a unit; Firefox to half a unit, but for one that goes fast (2.4, the snap), which is its millisecond. Safari itself is not tried.
+
+Tests: the block "an animated svg is the fewest frames that draw it" in `tests/morph.mjs` now plays four such loops, in the first loop and the thousandth.

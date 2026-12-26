@@ -1979,7 +1979,10 @@ T.current = 'pushes over time';
    its two shapes, and so is it eased, the ease told; a corner that is not rounded is one point. Three keys on a ring, a shape on an
    orbit that turns and is seen for a part of the loop only, and one that spins: the browser plays each file, stopped at
    nine times, and every outline is where the page poses it, to a two-hundredth of the drawing, and shown when it is. A count
-   of frames asked for is written whole. */
+   of frames asked for is written whole.
+   A LOOP IS A FEW WAVES (26 Dec 2026, Tom: "yes, work on loops next"). Three keys and more on a ring, even, eased and held, and starting
+   elsewhere, are waves summed on an outline or a few: where the page has them in the first loop and a thousand in, and with
+   nothing playing the first frame, every sum starting from nothing. */
 T.current = 'the fewest frames';
 {
   const before = failures.length, say = JSON.stringify, zlib = await import('node:zlib');
@@ -1993,17 +1996,17 @@ T.current = 'the fewest frames';
   const file = o => fp.evaluate(o => window.__box.morphSvg(o || {}), o), lists = (svg, name) => [...svg.matchAll(new RegExp('attributeName="' + name + '"[^>]*values="([^"]*)"', 'g'))].map(m => m[1].split(';'));
   // how far each outline's box is from the page's, in shares of the drawing, and whether it is shown when it is: the page's
   // drawing is laid on the file's by the boxes of the whole loop, a scale and a shift
-  const plays = async (svg, bounce) => {
+  const plays = async (svg, bounce, loops = 0) => {
     await vp.setContent(`<style>body{margin:0}svg{width:1000px;height:1000px;display:block}</style>${svg}`);
     const T = [0.03, 0.14, 0.27, 0.38, 0.49, 0.61, 0.72, 0.83, 0.94], dur = +/dur="([\d.]+)s"/.exec(svg)[1];
     const page = await fp.evaluate(T => T.map(t => { window.__box.seek(t); const M = window.__box.morph(); return window.__box.morphPoses(t).map((P, i) => [Math.min(...P.x), Math.max(...P.x), -Math.max(...P.y), -Math.min(...P.y), M.runs[i].fade]); }), T); // (the page's y goes up)
-    const seen = await vp.evaluate(([T, dur]) => { const s = document.querySelector('svg'); s.pauseAnimations(); return T.map(t => { s.setCurrentTime(t * dur); return [...s.querySelectorAll('path')].filter(p => p.querySelector('title')).map(p => { const L = p.getTotalLength(), M = p.getScreenCTM(), Q = Array.from({ length: 500 }, (_, i) => p.getPointAtLength(L * i / 500).matrixTransform(M)), X = Q.map(q => q.x), Y = Q.map(q => q.y); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), +getComputedStyle(p).opacity]; }); }); }, [bounce ? T.map(t => t / 2) : T, dur]);
+    const seen = await vp.evaluate(([T, dur, loops]) => { const s = document.querySelector('svg'); s.pauseAnimations(); return T.map(t => { s.setCurrentTime((loops + t) * dur); return [...s.querySelectorAll('path')].filter(p => p.querySelector('title')).map(p => { const L = p.getTotalLength(), M = p.getScreenCTM(), Q = Array.from({ length: 500 }, (_, i) => p.getPointAtLength(L * i / 500).matrixTransform(M)), X = Q.map(q => q.x), Y = Q.map(q => q.y); return [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), +getComputedStyle(p).opacity]; }); }); }, [bounce ? T.map(t => t / 2) : T, dur, loops]);
     const all = (Q, k, f) => f(...Q.flat().map(q => q[k])), W = Q => all(Q, 1, Math.max) - all(Q, 0, Math.min), k = W(seen) / W(page), x = all(seen, 0, Math.min) - k * all(page, 0, Math.min), y = all(seen, 2, Math.min) - k * all(page, 2, Math.min);
     let far = 0, shown = 0;
     page.forEach((P, i) => P.forEach((p, j) => { const q = seen[i][j]; p.slice(0, 4).forEach((v, n) => { far = Math.max(far, Math.abs((n < 2 ? x : y) + k * v - q[n]) / (k * W(page))); }); shown = Math.max(shown, Math.abs(p[4] - q[4])); }));
     return { far, shown, shapes: page[0].length === seen[0].length };
   };
-  const held = async (what, bounce) => { const svg = await file(), r = await plays(svg, bounce); if (!r.shapes || r.far > 0.005 || r.shown > 0.03) throw new Error(what + ' does not play as the page has it: ' + say(r)); return svg; };
+  const held = async (what, bounce, loops) => { const svg = await file(), r = await plays(svg, bounce, loops); if (!r.shapes || r.far > 0.005 || r.shown > 0.03) throw new Error(what + ' does not play as the page has it: ' + say(r)); return svg; };
   try {
     await go({ svg: svgOf(A, B), morphs: [[0, 1]] });
     let svg = await held('a straight morph', true), d = lists(svg, 'd');
@@ -2012,9 +2015,15 @@ T.current = 'the fewest frames';
     await go({ svg: svgOf(A, B), morphs: [[0, 1]], ease: 'inout', hold: 0.2 });
     svg = await held('an eased morph', true); d = lists(svg, 'd');
     if (d[0].length > 7 || !/calcMode="spline"[^>]*keySplines=/.test(svg) || svg.length > 2000) throw new Error('eased, two squares are ' + d[0].length + ' frames and ' + svg.length + ' bytes');
-    await go({ svg: svgOf(A, B, C), morphs: [[0, 1, 2]] });
-    svg = await held('three keys', false); d = lists(svg, 'd');
-    if (d[0].length > 48 || svg.length > 6000) throw new Error('three keys are ' + d[0].length + ' frames and ' + svg.length + ' bytes');
+    const D = 'M60 200Q140 160 160 240T40 280Z';
+    for (const [what, o, most] of [['three keys', { morphs: [[0, 1, 2]] }, 2500], ['three keys, eased and held', { morphs: [[0, 1, 2]], ease: 'inout', hold: 0.2 }, 4500],
+      ['three keys starting elsewhere', { morphs: [{ keys: [0, 1, 2], phase: 0.3 }] }, 2500], ['four keys', { morphs: [[0, 1, 2, 3]] }, 5500]]) {
+      await go(Object.assign({ svg: svgOf(A, B, C, D) }, o));
+      svg = await held(what, false); await held(what + ', a thousand loops in,', false, 1000);
+      const sums = [...svg.matchAll(/attributeName="d" additive="sum"[^>]*values="([^"]*)"/g)].map(m => m[1].split(';'));
+      if (sums.length < 2 || svg.length > most) throw new Error(`${what} are ${sums.length} sums and ${svg.length} bytes`);
+      if (sums.some(q => q[0] !== q[q.length - 1] || /[1-9]/.test(q[0]))) throw new Error(`${what}: a sum starts from something, ${sums.map(q => q[0])}`);
+    }
     await go({ svg: svgOf(A, B, C, 'M20 220H70V270H20Z'), morphs: [{ keys: [0], path: 'M200 150m-120 0a120 80 0 1 0 240 0a120 80 0 1 0 -240 0', spin: 2, clip: { start: 0.21, len: 0.5, in: { kind: 'fade', len: 0.1 }, out: { kind: 'fade', len: 0.1 } } }, { keys: [2], spin: 1 }, { keys: [3, 1], clip: { start: 0.4, len: 0.35, show: 'during' } }] });
     svg = await held('an orbit, a spin and clips', false); d = lists(svg, 'd');
     if (svg.length > 12000 || !/type="rotate"/.test(svg)) throw new Error('an orbit, a spin and clips are ' + svg.length + ' bytes');
