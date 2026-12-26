@@ -1232,9 +1232,10 @@ T.current = 'pushed leaves';
       if (!b) throw new Error('no ' + name); await lp.mouse.click(...b); await lp.waitForTimeout(300); };
     const mode = () => lp.evaluate(() => window.__box.mode()), tag = (text, k) => (text.match(new RegExp('^#meta ' + k + ':(.*)$', 'm')) || [])[1];
     const seen = async () => { await lp.keyboard.press('Escape'); await lp.waitForTimeout(300); await lp.evaluate(() => { const im = new Image(); im.src = window.__box.canvasUrl(); return im.decode().then(() => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); (window.__seen = window.__seen || []).push(g.getImageData(0, 0, c.width, c.height).data); }); }); await all(); };
-    const changed = () => lp.evaluate(() => { const [a, b] = window.__seen.slice(-2); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 120) n++; return n; });
+    // pixels that are not what they were; an edge half a pixel off changes one by 165 at most, half of blue against the page's black
+    const changed = (by = 120) => lp.evaluate(by => { const [a, b] = window.__seen.slice(-2); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > by) n++; return n; }, by);
     await go();
-    await open('TVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:-0.5 -0.4 0.5 -0.4 0.5 0.4 -0.5 0.4\n#meta radii:0 0 0.15 0\n#meta curves:3 -0.7 0.2 -0.7 -0.2\n');
+    await open('TVF 0 1 2\n#meta fill:#3366cc\n#meta exact:polygon\n#meta corners:-0.8 -0.25 0.8 -0.25 0.8 0.25 -0.8 0.25\n#meta radii:0 0 0.15 0\n#meta curves:3 -0.9 0.1 -0.9 -0.1\n');
     const drawn = await save();
     await seen();
     await press('bt-mode');
@@ -1244,15 +1245,15 @@ T.current = 'pushed leaves';
     const still = await save();
     if (still.replace(/#meta leafcount:.*\n/, '') !== drawn) throw new Error('leaves nobody pushed are not saved as the shape: ' + still);
     if (await lp.evaluate(() => window.__box.button('bt-unpush'))) throw new Error('nothing was pushed and it can be taken off');
-    // the leaf in the middle of the bottom edge pulled down, and those beside it with it, no corner among them
-    const [a, b] = await lp.evaluate(() => [window.__box.toPx(0, -0.4), window.__box.toPx(0, -0.5)]);
+    // the leaf in the middle of the bottom edge pulled down, and those beside it with it, no corner among them (a pull reaches a seventh of the way round, and it is a fifth to the nearest)
+    const [a, b] = await lp.evaluate(() => [window.__box.toPx(0, -0.25), window.__box.toPx(0, -0.35)]);
     await lp.mouse.move(a.x, a.y); await lp.mouse.down(); await lp.mouse.move(b.x, b.y, { steps: 5 }); await lp.mouse.up();
     await lp.waitForTimeout(400);
     const pushed = await save(), N = +(tag(pushed, 'leafcount') || 256), runs = (tag(pushed, 'push') || '').split(', ').map(r => r.split(' ').map(Number)), n = runs.reduce((t, r) => t + (r.length - 1) / 2, 0);
     if (!pushed.startsWith('TVF 0 1 2\n') || pushed.split('\n').some(isRow) || !(n > 0 && n < N / 3)) throw new Error('a pushed shape is not saved as its corners and the leaves pushed: ' + n + ' of ' + N + ', ' + pushed.slice(0, 300));
     for (const k of ['corners', 'radii', 'curves', 'fill']) if (tag(pushed, k) !== tag(drawn, k)) throw new Error('pushed, its ' + k + ' changed: ' + tag(pushed, k));
     const low = Math.min(...Array.from(parseTvfText(pushed).subpaths[0].leafY)); // what any other reader makes of it
-    if (Math.abs(low + 0.5) > 0.01) throw new Error('its leaves as read are not where they were pulled to: ' + low);
+    if (Math.abs(low + 0.35) > 0.01) throw new Error('its leaves as read are not where they were pulled to: ' + low);
     // back from the file, and from the autosave
     await seen();
     await open(pushed);
@@ -1278,7 +1279,7 @@ T.current = 'pushed leaves';
     await press('bt-mode');
     if (await mode() !== 'exact') throw new Error('it did not turn exact');
     await seen();
-    if (await changed() > 12) throw new Error('turned exact it looks different: ' + await changed() + ' pixels');
+    if (await changed(240)) throw new Error('turned exact it looks different: ' + await changed(240) + ' pixels'); // (it is fitted to half a pixel)
     const exact = await save(), has = tag(exact, 'corners').split(' '), was = tag(moved, 'corners').split(' ');
     for (let k = 0; k < 4; k++) if (!has.some((x, i) => i % 2 === 0 && x === was[2 * k] && has[i + 1] === was[2 * k + 1])) throw new Error('made exact it lost its corner ' + k + ': ' + has);
     if (tag(exact, 'push') || has.length > 24 || !tag(exact, 'radii').split(' ').includes('0.15')) throw new Error('made exact: ' + exact);
