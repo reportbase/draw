@@ -174,14 +174,14 @@
                     const seen = new Set();
                     for (const i of sel) {
                         const sp = state.subpaths[i];
-                        if (sp && sp.gid != null && !seen.has(sp.gid)) {
+                        if (isFrozen(sp) && !seen.has(sp.gid)) {
                             seen.add(sp.gid);
                             grouped++;
                         }
                     }
                     metaNote.textContent = !sel.length ? 'nothing selected.'
                     : grouped ? ('naming ' + (grouped > 1 ? grouped + ' groups' : 'the group') + ' — the name lands on its leader.')
-                    : (sel.length > 1 ? 'applies to all ' + sel.length + ' selected shapes.' : '');
+                    : (shapesIn(sel) > 1 ? 'applies to all ' + shapesIn(sel) + ' selected shapes.' : '');
                 }
             }
             // ONE HISTORY FRAME PER EDIT, NOT PER KEYSTROKE. Typing "mushroom" is one act and

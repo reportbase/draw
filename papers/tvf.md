@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, a fifth time: a drawn shape with holes may be pushed too, its outline and each hole (§2.9, `holepush`, "Leaves pushed"). Its holes had been left out of what could be. It is optional, a reader from the fourth revision shows the shape, or its holes, as they were before the push, and a file without it means what it did.*
+
 *Revised 26 December 2026, a fourth time: an open line is saved by its corners and its pushed leaves too (§2.9, "Leaves pushed"). Its leaves run out along it and back, so a leaf is moved together with the one that lies on it. It was saved as all its leaves, about fourteen times as long. A reader from the third revision passes a line's `push` over and shows the line as it was before.*
 
 *Revised 26 December 2026, a third time: a drawn shape whose leaves were pushed or pulled is saved as its corners and those leaves alone (§2.9, `push`, "Leaves pushed"). It was saved as all its leaves, about fifteen times as long, and its corners were lost. §1.2 now says what the leaves are for in a drawing, which it had left out. It is optional, a reader from before shows the shape as it was before the push, and a file without it means what it did.*
@@ -759,18 +761,23 @@ TVF 0 1 2
 - **An open line.** Its leaves go out along it and back (above), so leaf N − 1 − k lies on leaf k, and a push moves
   the two together. The drawing tool writes the way out alone, leaves 0 to N/2 − 1. Pushed, a line is still one line,
   with its ends, its dashes and its arrowheads.
+- **A shape with holes.** `push` is its outline's. Each hole has leaves of its own, evenly along it from its first corner, and `holepush` says how those were moved, in the form of
+  `push`, a vertical bar between holes. `holeleafcount` says how many each hole has where that is not `leafcount`. A reader that wants a hole's leaves reads the hole as a shape: its part
+  of `holes`, `holesmooth`, `holecurves` and `holepush` as `corners`, `smooth`, `curves` and `push`.
 - **What a reader makes of it.** The leaves are worked out from the structure as above,
   and each push is added to its leaf. A reader that draws leaves draws those. The drawing tool draws the
   structure itself wherever two leaves side by side were not moved, corners sharp and
   arcs round, and a smooth curve through the leaves where they were.
-- **What it leaves out.** Shapes with holes. A run that is not one (an even count of
-  numbers, a first leaf that is no whole number, a word) is passed over. A corner among
+- **What it passes over.** A run that is not one (an even count of
+  numbers, a first leaf that is no whole number, a word). A corner among
   leaves that were moved is as sharp as they make it.
 - **What it saves.** 337 shapes, the largest of each of as many public icons and flags, were pushed in one place, about 1 leaf in 17
   moved. The median file is 418 bytes before the push and 806 after it. Saved as
   all its leaves, which is how it was done until this, it was 6,070. Compressed they are 239, 375 and 2,435. Saved and opened, each looks the
   same. Of the same icons 264 have an open line of some length. Pushed in one place, which on a line so short is about 2 leaves in 5, the
   median file is 332 bytes before, 1,330 after, and 4,590 as all its leaves; compressed 224, 494 and 1,404.
+  And 92 have a shape with holes. With one hole pulled in one place the median file is 1,406 bytes before, 1,747 after, and 12,274 as all the leaves of its rings; compressed 635, 772 and
+  4,884.
 - **What it costs.** A reader that knows structure and not this tag shows the shape as it was before the
   push. And a shape pushed all over is about as long as its leaves, as it was.
 - **It can be taken off.** The structure is as it was drawn, so without the tag the
@@ -799,7 +806,9 @@ shape was saved as leaves.
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
-| `push` | With no rows and without holes: `k dx dy dx dy …, k dx dy …`, how far leaf k and those after it were moved off their places, and on an open line the leaves that lie on them ("Leaves pushed", above). |
+| `push` | With no rows: `k dx dy dx dy …, k dx dy …`, how far leaf k and those after it were moved off their places, and on an open line the leaves that lie on them ("Leaves pushed", above). |
+| `holepush` | With no rows: the same for each hole, a vertical bar between holes, nothing between two bars for a hole that was not pushed. |
+| `holeleafcount` | How many leaves each hole has, in the holes' order, for `holepush`; `leafcount` for all of them without it. |
 | `leafsum` | The leaves' check, below. Required of a writer that writes leaves beside structure, from 24 October 2026. |
 
 **How fine the numbers are.** A reader takes any decimals. Since 26 December 2026 the drawing tool writes 6 of them for an outline a

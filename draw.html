@@ -11837,7 +11837,7 @@
             // (a held shape is a shape: asking it for leaves only to test that it has some would
             // convert it, and grouping needs none — see CONVERT ON TOUCH)
             const sel = selectedIndices().filter(i => state.subpaths[i] && (state.subpaths[i]._lazy || state.subpaths[i].leafX));
-            if (sel.length < 2)
+            if (shapesIn(sel) < 2)
                 return {
                     ok: false,
                     reason: 'select two or more shapes first'
@@ -11862,7 +11862,7 @@
             // One level is what is promised.
             for (const i of sel) {
                 const s = state.subpaths[i];
-                if (s.gid != null) {
+                if (isFrozen(s)) {
                     s._innerGid = s.gid;
                     s._innerLead = !!s.groupLead;
                     s._innerName = s.gname || s._gnameWas || null;
@@ -11878,7 +11878,7 @@
             applyShapeSelection(new Set(sel));
             return {
                 ok: true,
-                count: sel.length
+                count: shapesIn(sel)
             };
         }
         // Dissolve the group(s) in the current selection: members go independent again.
@@ -11886,7 +11886,7 @@
             const gids = new Set();
             for (const i of selectedIndices()) {
                 const s = state.subpaths[i];
-                if (s && s.gid != null)
+                if (isFrozen(s))
                     gids.add(s.gid);
             }
             if (!gids.size)
@@ -11907,8 +11907,8 @@
                         s._gnameWas = s.gname;
                         s.gname = null;
                     }
-                    s.gid = null;
-                    s.groupLead = false;
+                    s.gid = s.ring ? Math.abs(s.ring) : null; // (LEAVES OF A SHAPE WITH HOLES: its rings stay together)
+                    s.groupLead = s.ring > 0;
                     freed.push(i);
                 }
             // ── AND THE GROUPS THIS ONE WAS BUILT OUT OF COME BACK ────────────────────
@@ -11964,7 +11964,7 @@
 
         // Is the current selection a group (any selected shape carries a gid)?
         function selectionIsGrouped() {
-            return selectedIndices().some(i => state.subpaths[i] && state.subpaths[i].gid != null);
+            return selectedIndices().some(i => isFrozen(state.subpaths[i]));
         }
         // The toolbar button toggles: a grouped selection ungroups; otherwise it groups.
         function toggleGroupSelection() {
@@ -11998,7 +11998,7 @@
             const groups = {};
             for (let i = 0; i < state.subpaths.length; i++) {
                 const sp = state.subpaths[i];
-                if (!sp || sp.gid == null || !sp.leafX)
+                if (!sp || !isFrozen(sp) || !sp._lazy && !sp.leafX)
                     continue;
                 (groups[sp.gid] ||= []).push(i);
             }
@@ -12011,11 +12011,13 @@
                     maxy = -Infinity;
                 for (const idx of members) {
                     const sp = state.subpaths[idx];
+                    // (a held shape's outline as it is: asked for its leaves it would be made leaves, by a click beside it)
+                    const { x: X, y: Y } = sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX, y: sp.leafY };
                     const mdx = sp._mdx || 0,
                         mdy = sp._mdy || 0;
-                    for (let k = 0; k < sp.leafX.length; k++) {
-                        const x = sp.leafX[k] + mdx,
-                            y = sp.leafY[k] + mdy;
+                    for (let k = 0; k < X.length; k++) {
+                        const x = X[k] + mdx,
+                            y = Y[k] + mdy;
                         if (x < minx)
                             minx = x;
                         if (x > maxx)
@@ -12125,7 +12127,8 @@
         // as much the shape's outline as the outer one. In canvas pixels: whether (px, py) is in
         // a hole, and how near it is to a hole's edge.
         function holesHitPx(sp, px, py, w, h) {
-            const H = sp && sp._lazy && sp._lazy.holes ? lzHolesBaked(sp._lazy) : null;
+            const H = sp && sp._lazy && sp._lazy.holes ? lzHolesBaked(sp._lazy)
+                : sp && sp.ring > 0 ? ringsOf(sp).slice(1).map(q => ({ x: q.leafX, y: q.leafY })) : null; // (LEAVES OF A SHAPE WITH HOLES)
             let inHole = false,
                 d = Infinity;
             if (!H)
@@ -12170,6 +12173,8 @@
                 const sp = state.subpaths[spi];
                 // An unconverted shape is tested on its imported outline (CONVERT ON TOUCH):
                 // this runs over every shape and must not convert them all.
+                if (isHole(sp)) // (it goes with its outline: holesHitPx)
+                    continue;
                 const LX = sp && sp._lazy ? lzOutlinePts(sp._lazy).x : sp && sp.leafX,
                     LY = sp && sp._lazy ? lzOutlinePts(sp._lazy).y : sp && sp.leafY;
                 const OPEN = isLine(sp); // a line: no inside, no closing edge (EXACT SHAPES, A LINE'S LEAVES)
@@ -12256,7 +12261,7 @@
                         continue;
                     seen.add('g' + sp.gid);
                     out.push({
-                        kind: 'group',
+                        kind: isFrozen(sp) ? 'group' : 'shape',
                         sp: spi,
                         members: membersOfGroup(sp.gid)
                     });
@@ -12836,9 +12841,12 @@
             const sel = selectedIndices();
             if (!sel.length || state.subpaths.length < 2)
                 return 0;
-            const S = new Set(sel);
-            const L = state.subpaths.length;
-            if (sel.length >= L)
+            const rows = state.subpaths.filter(sp => !isHole(sp)).map(sp => sp && sp.ring ? ringsOf(sp) : [sp]), // (a shape's holes go where it goes)
+                picked = new Set(sel.map(i => state.subpaths[i]));
+            const S = new Set(rows.keys());
+            rows.forEach((row, i) => picked.has(row[0]) || S.delete(i));
+            const L = rows.length;
+            if (S.size >= L)
                 return 0; // everything selected: no-op
             const activeObj = (state.activeSp >= 0) ? state.subpaths[state.activeSp] : null;
             const editLeafObj = (state.editLeafSp >= 0) ? state.subpaths[state.editLeafSp] : null;
@@ -12870,7 +12878,7 @@
             } else
                 return 0;
 
-            state.subpaths = order.map(i => state.subpaths[i]);
+            state.subpaths = order.flatMap(i => rows[i]);
             if (activeObj)
                 state.activeSp = state.subpaths.indexOf(activeObj);
             if (editLeafObj)
@@ -13175,14 +13183,18 @@
         // transform is not.
         function cloneSubpathsWith(sel, xform) {
             const made = [];
-            const runRemap = new Map();
+            const runs = runsAnew();
             for (const i of sel) {
                 const sp = state.subpaths[i];
+                if (sp && sp._lazy) { // a held shape's copy is held too, corners, holes and all
+                    const c = Object.assign({ refLength: 0, source: sp.source, fromTvf: sp.fromTvf, dirty: !!sp.dirty, gname: sp.gname || null, note: sp.note || null }, paintOf(sp, mapOfPoints(xform)));
+                    heldAs(c, sp._lazy, mapOfPoints(xform));
+                    state.subpaths.push(c);
+                    made.push(state.subpaths.length - 1);
+                    continue;
+                }
                 if (!sp || !sp.leafX)
                     continue;
-                if (sp.textRun != null && !runRemap.has(sp.textRun)) {
-                    runRemap.set(sp.textRun, state.nextTextRun = (state.nextTextRun || 0) + 1);
-                }
                 const lx = new Float64Array(sp.leafX.length),
                     ly = new Float64Array(sp.leafX.length);
                 for (let k = 0; k < lx.length; k++) {
@@ -13223,7 +13235,7 @@
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                     smoothing: sp.smoothing != null ? sp.smoothing : null,
-                    textRun: sp.textRun != null ? runRemap.get(sp.textRun) : null,
+                    ...runs(sp),
                     textMeta: sp.textMeta ? Object.assign({}, sp.textMeta) : null,
                     // A copy of a named thing is that thing again — the name and the note travel,
                     // where the group binding and the shared orbit deliberately do not (see below).
@@ -13247,7 +13259,7 @@
         const ARRAY_MAX = 64;
         function arrayActive(o) {
             o = o || {};
-            const sel = selectedIndices().filter(i => state.subpaths[i] && state.subpaths[i].leafX);
+            const sel = selectedIndices().filter(i => state.subpaths[i] && (state.subpaths[i]._lazy || state.subpaths[i].leafX));
             if (!sel.length)
                 return {
                     ok: false,
@@ -13318,7 +13330,7 @@
 
             const flat = [];
             for (const copy of made) {
-                if (copy.length > 1) {
+                if (shapesIn(copy) > 1) {
                     const gid = state.nextGid++;
                     for (const j of copy) {
                         const s = state.subpaths[j];
@@ -13328,7 +13340,7 @@
                     state.subpaths[copy[0]].groupLead = true;
                     if (gname)
                         state.subpaths[copy[0]].gname = gname;
-                } else if (copy.length === 1 && gname) {
+                } else if (copy.length && gname) {
                     state.subpaths[copy[0]].gname = gname;
                 }
                 for (const j of copy)
@@ -13403,6 +13415,11 @@
             return out;
         }
         function mergeSilhouette() {
+            // (one with holes made leaves here is more places in the list, all of which go: LEAVES OF A SHAPE WITH HOLES)
+            for (const sp of selectedIndices().map(i => state.subpaths[i]))
+                sp && sp._lazy && materializeLazy(sp);
+            ringsTidy();
+            const count = shapesIn(selectedIndices());
             const sel = selectedIndices().filter(i => {
                 const sp = state.subpaths[i];
                 return sp && sp.leafX && sp.leafX.length >= 3;
@@ -13620,7 +13637,7 @@
                 applyShapeSelection(new Set([insertAt]));
             return {
                 ok: true,
-                count: sel.length,
+                count,
                 regions,
                 N
             };
@@ -14673,6 +14690,8 @@
                 // the pasted set its own group.)
                 gname: sp.gname || null,
                 note: sp.note || null,
+                textRun: !lz && sp.textRun != null ? sp.textRun : null, // (contours filled as one: a word's, a holed shape's)
+                ring: !lz && sp.ring || null,
             };
         }
         // Copy the selected shapes into the clipboard. Returns the count.
@@ -14691,6 +14710,7 @@
                 return 0;
             const off = 0.03 * (1 + (_pasteSeq++ % 12));
             const made = [];
+            const runs = runsAnew();
             for (const c of _shapeClipboard) {
                 if (c.lazy) {
                     const L = c.lazy,
@@ -14763,6 +14783,7 @@
                     lineStyle: c.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: c.lineWidth != null ? c.lineWidth : null,
                     smoothing: c.smoothing != null ? c.smoothing : null,
+                    ...runs(c),
                     gname: c.gname || null,
                     note: c.note || null,
                 });
@@ -14794,7 +14815,7 @@
         // caller appears: the button ends up not pushing history, or flashing different words,
         // and the two ways of doing the same thing stop being the same thing.
         function doCopy() {
-            const n = copyActive();
+            const n = copyActive() && shapesIn(selectedIndices());
             // …and the same gesture puts the .tvf on the system clipboard. The in-app copy is
             // synchronous and the clipboard write is not, so the status line is written here
             // and amended when the write lands — never the other way round, or a refused
@@ -14813,7 +14834,7 @@
             return n;
         }
         function doCut() {
-            const n = copyActive();
+            const n = copyActive() && shapesIn(selectedIndices());
             if (!n) {
                 flashStatus('nothing selected to cut');
                 return 0;
@@ -14899,7 +14920,8 @@
             const targetN = (state.subpaths && state.subpaths.length)
             ? (state.N || state.subpaths[0].leafX.length) : null;
             const off = 0.03 * (1 + (_pasteSeq++ % 12)); // same staircase as the in-app paste
-            const made = [];
+            const made = [],
+                was = state.subpaths.length;
             for (const sp of incoming) {
                 let X = sp.leafX,
                     Y = sp.leafY;
@@ -14940,6 +14962,9 @@
             fileLinesOnly(state.subpaths.slice(-made.length), made.length >= LAZY_MIN_SHAPES, state.subpaths);
             if (!targetN)
                 state.N = incoming[0].leafX.length; // first shapes in an empty scene set the document N
+            ringsRead(state.subpaths.slice(was));
+            for (let i = was + made.length; i < state.subpaths.length; i++)
+                made.push(i);
             effApart(made.map(i => state.subpaths[i])); // EFFECTS
             state.activeSet = new Set(made);
             state.isolateHide = false;
@@ -14986,7 +15011,7 @@
             // pasted is what is selected" true of composites and false of everything else, which
             // is the kind of inconsistency you only notice by tripping over it.
             const nm = cleanGroupName(name);
-            if (idx.length < 2) {
+            if (shapesIn(idx) < 2) {
                 // A single pasted shape is not a group, but it is still named — the browser reads
                 // gname off an ungrouped shape too, so a lone "key" arrives labelled like the rest.
                 if (nm)
@@ -15096,13 +15121,14 @@
             // more and fall through, so an in-app clipboard still answers the gesture.
             // Text first, when it is genuinely news (see the precedence note above).
             if (typeof sysText === 'string' && /^\s*TVF\s/.test(sysText) && sysText !== _lastTvfCopied) {
-                const n = pasteTvfShapes(sysText);
+                let n = pasteTvfShapes(sysText);
                 if (n) {
                     // AFTER rebuildSignalSelect, not before: that call resets the selection to "all
                     // shapes, nothing isolated" (see its note), so a group made ahead of it lost the
                     // selection it had just been given and the paste landed with nothing picked.
                     rebuildSignalSelect();
                     const g = groupTail(n);
+                    n = shapesIn(selectedIndices()); // (a shape with holes made leaves is several places in the list)
                     rebuildScroller();
                     pushHistory();
                     drawAll();
@@ -15118,13 +15144,14 @@
             }
             // A TVF header that failed to parse has already said so; fall through so an
             // in-app clipboard, if there is one, still answers the gesture.
-            const n = pasteClipboard();
+            let n = pasteClipboard();
             if (!n) {
                 flashStatus('nothing to paste — copy shapes here, or .tvf or .svg text anywhere');
                 return 0;
             }
             rebuildSignalSelect();
             const g = groupTail(n); // after the rebuild — see the note in the .tvf branch
+            n = shapesIn(selectedIndices());
             rebuildScroller();
             pushHistory();
             drawAll();
@@ -18574,7 +18601,7 @@
                 return;
             }
             if (name === 'bt-unpush') {
-                const n = selectedIndices().filter(i => takePushOff(state.subpaths[i])).length;
+                const n = shapesIn(selectedIndices().filter(i => takePushOff(state.subpaths[i])));
                 if (!n)
                     return;
                 pushHistory();
@@ -18673,6 +18700,24 @@
         // polygon of a couple of dozen corners or fewer (within half a pixel) keeps them, exact. Per-leaf data
         // (colours, motion) has no leaves to hang on any more and goes; undo has it.
         function makeShapeExact(sp) {
+            const R = ringsOf(sp),
+                outs = R.map(exactShapeOf);
+            if (outs.some(o => !o))
+                return false;
+            if (sp.ring) { // LEAVES OF A SHAPE WITH HOLES: one shape again
+                ringsToHoles(R, outs);
+                return true;
+            }
+            for (const key of LAZY_KEYS)
+                delete sp[key];
+            sp._lazy = null;
+            sp.leafColor = null;
+            sp.leafMotion = null;
+            makeLazy(sp, outs[0].x, outs[0].y, 0, null, Object.assign({ exact: true }, outs[0]));
+            return true;
+        }
+        // one outline as an exact shape's {open, x, y, round, smooth, ctrl}, or null
+        function exactShapeOf(sp) {
             const r = cv.getBoundingClientRect();
             const a = pxToWorld(0, 0, r.width, r.height),
                 b = pxToWorld(0.5, 0, r.width, r.height);
@@ -18715,25 +18760,7 @@
             }
             if (!out)
                 out = fitExactOutline(SX, SY, 4 * tol); // two pixels: leaves ripple, and a corner chasing a ripple is noise
-            if (!out || out.x.length < (out.open || out.ctrl ? 2 : 3))
-                return false;
-            if (sp._lazy) {
-                for (const key of LAZY_KEYS)
-                    delete sp[key];
-                sp._lazy = null;
-            }
-            for (const key of LAZY_KEYS)
-                delete sp[key];
-            sp.leafColor = null;
-            sp.leafMotion = null;
-            makeLazy(sp, out.x, out.y, 0, null, {
-                exact: true,
-                open: out.open,
-                round: out.round,
-                smooth: out.smooth,
-                ctrl: out.ctrl
-            });
-            return true;
+            return out && out.x.length >= (out.open || out.ctrl ? 2 : 3) ? out : null;
         }
         // Fit a closed outline, given as fine samples (SX, SY, no repeated end), with sharp and
         // smooth corners at some of its samples, to within tol everywhere.
@@ -18965,15 +18992,14 @@
         // A press: an all-exact selection becomes leaves; anything else becomes exact.
         function switchShapeMode() {
             const toLeaves = selectionShapeMode() === 'exact';
-            let n = 0,
-                kept = 0;
+            let n = 0;
             // TEXT TO EXACT SHAPES: each word selected, whole, before anything else moves the
             // indices (the conversion replaces its glyph contours with its letters)
             if (!toLeaves) {
                 const runs = new Set();
                 for (const i of selectedIndices()) {
                     const sp = state.subpaths[i];
-                    if (sp && !sp._lazy && sp.textRun != null)
+                    if (sp && !sp._lazy && sp.textRun != null && !sp.ring)
                         runs.add(sp.textRun);
                 }
                 if (runs.size) {
@@ -18981,30 +19007,24 @@
                     return;
                 }
             }
-            for (const i of selectedIndices()) {
-                const sp = state.subpaths[i];
-                if (!modeSwitchable(sp))
+            for (const sp of selectedIndices().map(i => state.subpaths[i])) {
+                if (!modeSwitchable(sp) || isHole(sp)) // (a hole goes with its outline)
                     continue;
                 if (toLeaves) {
-                    if (sp._lazy && sp._lazy.holes) { // HOLES: leaves are one ring
-                        kept++;
-                        continue;
-                    }
-                    materializeLazy(sp);
+                    const R = sp._lazy && sp._lazy.holes ? holesToRings(sp) : [sp];
+                    R.forEach(q => materializeLazy(q));
                     n++;
                 } else if (!(sp._lazy && sp._lazy.exact) && makeShapeExact(sp))
                     n++;
             }
-            if (!n) {
-                if (kept)
-                    flashStatus('a shape with holes stays exact: leaves are one ring, and the holes would go');
+            if (!n)
                 return;
-            }
+            rebuildScroller(); // (the rings of a shape with holes are more places in the list, and fewer when it is one again)
             pushHistory();
             scheduleSave();
             updateStatus();
             drawAll();
-            const what = n + (n > 1 ? ' shapes' : ' shape') + (kept ? ' (' + kept + ' with holes kept exact)' : '');
+            const what = n + (n > 1 ? ' shapes' : ' shape');
             flashStatus(toLeaves ? what + ' now leaves: push and pull them, and what you leave alone stays as it is'
             : what + ' now exact: straight edges, drag a corner to move it');
         }
@@ -31712,7 +31732,8 @@
         //   · a push comes off again (takePushOff, the restore brush);
         //   · made exact, it has its own corners back where it was not pushed, and curves where it was (pushedShape).
         // Moved without its base, a shape has every leaf off its place and is drawn and saved by all of them, as a shape
-        // with no base is: heavier, never wrong. A shape with holes has no base (it is not made leaves at all).
+        // with no base is: heavier, never wrong. A shape with holes is made leaves ring by ring, each with its base (LEAVES OF
+        // A SHAPE WITH HOLES, below).
         //
         // A LINE'S LEAVES (26 Dec 2026, Tom: "Work on strokes next") are a ring too, so they run out along it and back over
         // themselves, leaf N − 1 − k on leaf k, at a chord row's places (TVF §2.11), which are closer together at its ends.
@@ -32248,12 +32269,225 @@
             return out;
         }
 
+        // ── LEAVES OF A SHAPE WITH HOLES (26 Dec 2026, Tom: "work on holes next") ──────────────────────────────
+        // Leaves are a ring, so a shape with holes made leaves is several rings in the drawing: its outline, which is the
+        // shape it was, and each hole after it, all with leaves and an exact shape of their own beside them (PUSHED
+        // LEAVES). They are filled as one even-odd path, as a word's contours are (sp.textRun), and picked and moved
+        // together, as a group is (sp.gid). sp.ring says that they are one shape: the group number they have when they are
+        // in no other group, below 0 on a hole. A group is frozen and one shape's rings are not: isFrozen is what asks,
+        // wherever leaves are shown, found or moved. Made exact, they are one shape with holes again (ringsToHoles); a .tvf
+        // holds that shape, with what was pushed on each ring (tvfSubject, TVF §2.9).
+        const isHole = sp => !!sp && sp.ring < 0,
+            isFrozen = sp => !!sp && sp.gid != null && sp.gid !== Math.abs(sp.ring || 0),
+            // the rings of the shape one is of, its outline first
+            ringsOf = sp => sp.ring ? state.subpaths.filter(s => s && s.ring && s.textRun === sp.textRun).sort((a, b) => (a.ring < 0) - (b.ring < 0)) : [sp],
+            // how many shapes these places in the drawing hold
+            shapesIn = idx => new Set(Array.from(idx, i => state.subpaths[i]).filter(Boolean).map(sp => sp.ring ? 'r' + sp.textRun : sp)).size;
+        // where in the drawing the whole of the shape at place i is
+        const placesOf = i => (R => R.length > 1 ? R.map(sp => state.subpaths.indexOf(sp)) : [i])(ringsOf(state.subpaths[i]));
+        // what a shape is painted with, for another one, moved by the map t
+        const paintOf = (sp, t) => ({
+            fill: fillCopy(sp.fill, t),
+            eff: effCopy(sp.eff, t), // EFFECTS
+            stroke: sp.stroke || null,
+            lineGrad: lineGradOf(sp, t),
+            strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
+            lineStyle: sp.lineStyle || null,
+            lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
+            smoothing: sp.smoothing != null ? sp.smoothing : null
+        });
+        // a shape held as this record is, moved by the map t
+        function heldAs(sp, lz, t) {
+            const o = lz.m || [1, 0, 0, 1, 0, 0];
+            makeLazy(sp, lz.rx, lz.ry, lz.scale, !t ? lz.m : [
+                t[0] * o[0] + t[2] * o[1], t[1] * o[0] + t[3] * o[1],
+                t[0] * o[2] + t[2] * o[3], t[1] * o[2] + t[3] * o[3],
+                t[0] * o[4] + t[2] * o[5] + t[4], t[1] * o[4] + t[3] * o[5] + t[5]
+            ], lz);
+        }
+        // for copies: contours filled as one get a run of their own, and one shape's rings a number of their own, the same for
+        // each contour of one run
+        function runsAnew() {
+            const by = new Map();
+            return sp => {
+                if (sp.textRun == null)
+                    return { textRun: null, ring: null };
+                if (!by.has(sp.textRun))
+                    by.set(sp.textRun, { run: state.nextTextRun = (state.nextTextRun || 0) + 1, g: sp.ring ? state.nextGid++ : null });
+                const { run, g } = by.get(sp.textRun);
+                return !g ? { textRun: run, ring: null } : { textRun: run, ring: sp.ring < 0 ? -g : g, gid: g, groupLead: sp.ring > 0 };
+            };
+        }
+        // The drawing's list changed by `change`, with what was picked still picked. `now` says what stands for a shape that went.
+        function keepPicked(change, now) {
+            const L = state.subpaths,
+                one = L[state.activeSp],
+                circle = L[state.editLeafSp],
+                sets = ['activeSet', 'editSet'].map(k => state[k] && [...state[k]].map(i => L[i])),
+                leaves = [...(state.selected || [])].map(key => {
+                    const { sp, k } = unpackKey(key);
+                    return [L[sp], k];
+                }),
+                anchor = state.leafAnchor && L[state.leafAnchor.sp];
+            change();
+            const at = new Map(state.subpaths.map((sp, i) => [sp, i])),
+                place = sp => at.has(sp) ? at.get(sp) : now && at.has(now(sp)) ? at.get(now(sp)) : -1;
+            state.activeSp = one ? place(one) : -1;
+            state.editLeafSp = circle ? place(circle) : -1;
+            ['activeSet', 'editSet'].forEach((k, q) => {
+                if (sets[q])
+                    state[k] = new Set(sets[q].map(place).filter(i => i >= 0));
+            });
+            state.selected = new Set(leaves.filter(([sp]) => at.has(sp)).map(([sp, k]) => leafKey(at.get(sp), k)));
+            if (state.leafAnchor)
+                state.leafAnchor = anchor && at.has(anchor) ? Object.assign({}, state.leafAnchor, { sp: at.get(anchor) }) : null;
+            state.hover = null;
+        }
+        // A shape with holes in the drawing as its rings, each still held exact: the outline first. `after`: the holes go to the
+        // end of the list, for a caller that is going through it by number, and to their place at the next step kept for undo
+        // (ringsTidy).
+        let _ringsLoose = false;
+        function holesToRings(sp, after) {
+            const lz = sp._lazy,
+                g = state.nextGid++,
+                run = state.nextTextRun = (state.nextTextRun || 0) + 1,
+                H = lzHolesBaked(lz);
+            if (sp.eff && !sp.eff.one) // EFFECTS: of the shape, not of each ring
+                sp.eff = Object.assign({}, sp.eff, { one: effOne() });
+            makeLazy(sp, lz.x, lz.y, lz.scale, null, { exact: true, round: lzRoundBaked(lz), smooth: lz.smooth, ctrl: lzCtrlBaked(lz) });
+            sp.textRun = run;
+            sp.ring = g;
+            if (sp.gid == null) {
+                sp.gid = g;
+                sp.groupLead = true;
+            }
+            const holes = H.map(h => {
+                const q = Object.assign({ refLength: 0, source: sp.source, fromTvf: sp.fromTvf, dirty: !!sp.dirty }, paintOf(sp), { textRun: run, ring: -g, gid: sp.gid, groupLead: false });
+                makeLazy(q, h.x, h.y, lz.scale, null, { exact: true, smooth: h.smooth, ctrl: h.ctrl });
+                return q;
+            });
+            const at = state.subpaths.indexOf(sp),
+                picked = state.activeSet ? state.activeSet.has(at) : state.activeSp === at,
+                edited = state.editSet && state.editSet.has(at);
+            if (after) {
+                state.subpaths.push(...holes);
+                _ringsLoose = true;
+            } else
+                keepPicked(() => state.subpaths.splice(at + 1, 0, ...holes));
+            if (picked)
+                state.activeSet = new Set(state.activeSet || [at]);
+            for (const q of holes) {
+                const i = state.subpaths.indexOf(q);
+                if (picked)
+                    state.activeSet.add(i);
+                if (edited)
+                    state.editSet.add(i);
+            }
+            if (picked && !after)
+                state.activeSp = -1;
+            return [sp, ...holes];
+        }
+        function ringsTidy() {
+            if (!_ringsLoose)
+                return;
+            _ringsLoose = false;
+            keepPicked(() => {
+                const L = state.subpaths;
+                state.subpaths = L.filter(sp => !isHole(sp)).flatMap(sp => sp && sp.ring ? [sp, ...L.filter(q => isHole(q) && q.textRun === sp.textRun)] : [sp]);
+            });
+            if (state.activeSet && state.activeSet.size > 1)
+                state.activeSp = -1;
+            rebuildScroller();
+        }
+        // The rings as one exact shape with holes: `outs`, each ring's {x, y, round, smooth, ctrl}
+        function ringsToHoles(R, outs) {
+            const sp = R[0],
+                rest = new Set(R.slice(1));
+            keepPicked(() => {
+                state.subpaths = state.subpaths.filter(s => !rest.has(s));
+            }, s => rest.has(s) ? sp : null);
+            for (const key of LAZY_KEYS)
+                delete sp[key];
+            sp.leafColor = null;
+            sp.leafMotion = null;
+            makeLazy(sp, outs[0].x, outs[0].y, 0, null, Object.assign({ exact: true }, holedKind(outs)));
+            for (const k of ['gid', '_editGid'])
+                if (sp[k] === sp.ring) {
+                    sp[k] = null;
+                    sp.groupLead = false;
+                }
+            sp.textRun = sp.ring = null;
+            if (sp.eff && !state.subpaths.some(s => s && s !== sp && s.eff && s.eff.one === sp.eff.one)) // (nothing left to be one with)
+                sp.eff = Object.assign({}, sp.eff, { one: null });
+            if (state.activeSet && state.activeSet.size === 1)
+                state.activeSp = [...state.activeSet][0];
+        }
+        const holedKind = outs => ({ round: outs[0].round, smooth: outs[0].smooth, ctrl: outs[0].ctrl, holes: outs.slice(1).map(h => ({ x: h.x, y: h.y, smooth: h.smooth, ctrl: h.ctrl })) });
+        // a ring of leaves as an exact one, within tol: its own corners where it has them (pushedShape), else curves all round
+        function ringShape(sp, tol) {
+            const S = pushedShape(sp, tol);
+            if (S)
+                return S;
+            const M = ceilPow2(Math.min(4096, Math.max(1024, sp.leafX.length * 4))),
+                { x, y } = leafOutline(sp, M),
+                fit = _fitCubics(Array.from({ length: M + 1 }, (_, i) => ({ x: x[i % M] * 1e3, y: y[i % M] * 1e3 })), tol * 1e3);
+            return cornersOf(cubicCorners(fit));
+        }
+        // What is drawn as one with a shape, the first of them first: the rings of one with holes, the contours of a word.
+        function runOf(sp) {
+            if (sp._lazy || sp.textRun == null)
+                return [sp];
+            if (sp.ring)
+                return ringsOf(sp);
+            const of = s => s.fill ? s.fill.color + '|' + (s.fill.opacity != null ? s.fill.opacity : 1) : '',
+                R = state.subpaths.filter(s => s && !s._lazy && s.textRun === sp.textRun && s.leafX && s.leafX.length >= 3);
+            return R.every(s => of(s) === of(sp)) ? R : [sp]; // (as textRunFillPath)
+        }
+        // For what writes a drawing shape by shape: the shapes to write, a run by its first, and each as a held record, null for
+        // one that has only its leaves
+        function wholeShapes() {
+            const first = new Map(); // of each run, null where its shapes are drawn one by one
+            return state.subpaths.filter(sp => {
+                if (!sp || sp._lazy || sp.textRun == null)
+                    return !!sp;
+                if (!first.has(sp.textRun)) {
+                    const R = runOf(sp);
+                    first.set(sp.textRun, R.length > 1 ? R[0] : null);
+                }
+                const lead = first.get(sp.textRun);
+                return !lead || lead === sp;
+            });
+        }
+        function wholeRecord(sp, tol) {
+            if (sp._lazy)
+                return sp._lazy;
+            const R = runOf(sp);
+            if (R.length < 2)
+                return pushedRecord(sp, tol);
+            const outs = R.map(q => ringShape(q, tol));
+            return lazyRecord(outs[0].x, outs[0].y, 0, null, Object.assign({ exact: true }, holedKind(outs)));
+        }
+        // for what takes whole shapes: the holed ones among these places in the drawing made exact again, and where they all are now
+        function ringsJoined(idx) {
+            const S = [...new Set(Array.from(idx, i => state.subpaths[i]).map(sp => sp && sp.ring ? ringsOf(sp)[0] : sp))];
+            if (S.some(sp => sp && sp.ring)) {
+                S.forEach(sp => sp && sp.ring && makeShapeExact(sp));
+                rebuildScroller();
+            }
+            return S.map(sp => state.subpaths.indexOf(sp));
+        }
+
         // The load's own steps, for one shape: resampleFromReference's two passes, then the
         // auto-rung at the fit scale, as resampleFromReference asks for it.
         function materializeLazy(sp, count) { // count: how many leaves, no less for being enough (a file's own)
             const raw = sp._lazy;
             if (!raw)
                 return;
+            if (raw.holes && state.subpaths.includes(sp)) { // LEAVES OF A SHAPE WITH HOLES, wherever they are asked for
+                for (const q of holesToRings(sp, true))
+                    materializeLazy(q);
+                return;
+            }
             const base = raw.exact ? baseOf(raw) : null; // PUSHED LEAVES: the exact shape stays beside them
             if (lazyStats.trace) {
                 const at = (new Error().stack || '').split('\n')[3] || '?';
@@ -32523,6 +32757,7 @@
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                     textRun: sp.textRun != null ? sp.textRun : null,
+                    ring: sp.ring || null, // LEAVES OF A SHAPE WITH HOLES
                     smoothing: sp.smoothing != null ? sp.smoothing : null,
                     textMeta: sp.textMeta ? Object.assign({}, sp.textMeta) : null,
                     // Group membership was NOT in this list, so every undo quietly dissolved every
@@ -32557,6 +32792,12 @@
         }
 
         function applySnapshot(snap) {
+            const nth = () => { // which shape each place is, a hole with its outline (LEAVES OF A SHAPE WITH HOLES)
+                    let n = -1;
+                    return state.subpaths.map(sp => isHole(sp) ? n : ++n);
+                },
+                was = nth(),
+                hadHoles = state.subpaths.some(isHole);
             state.N = snap.N;
             state.subpaths = snap.subpaths.map(sp => relazy(sp.lazy, {
                 leafX: sp.leafX ? Float64Array.from(sp.leafX) : null,
@@ -32577,6 +32818,7 @@
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                 textRun: sp.textRun != null ? sp.textRun : null,
+                ring: sp.ring || null,
                 smoothing: sp.smoothing != null ? sp.smoothing : null,
                 textMeta: sp.textMeta ? Object.assign({}, sp.textMeta) : null,
                 gid: sp.gid != null ? sp.gid : null,
@@ -32612,8 +32854,14 @@
             // where there is nothing to keep. Undo is not a load: dropping the selection after
             // every undo made the transform handles vanish the moment you undid a transform,
             // which is exactly when you want them still there. Carry it across.
-            const _keepSet = state.activeSet ? new Set(state.activeSet) : null;
-            const _keepSp = state.activeSp;
+            let _keepSet = state.activeSet ? new Set(state.activeSet) : null;
+            let _keepSp = state.activeSp;
+            if (_keepSet && (hadHoles || state.subpaths.some(isHole))) {
+                const kept = new Set([..._keepSet].map(i => was[i])),
+                    now = nth();
+                _keepSet = new Set([...now.keys()].filter(i => kept.has(now[i])));
+                _keepSp = _keepSet.size === 1 ? [..._keepSet][0] : -1;
+            }
             rebuildSignalSelect();
             state.activeSet = _keepSet;
             state.activeSp = _keepSp;
@@ -32657,6 +32905,7 @@
         // Record the resulting state as a new history entry. Call this AFTER a
         // committed change (and once at load). Truncates any redo branch.
         function pushHistory() {
+            ringsTidy(); // LEAVES OF A SHAPE WITH HOLES
             if (typeof morphAbsorbEdits === 'function' && _morphReady)
                 morphAbsorbEdits(); // EDITING A KEY ON THE CANVAS: an edit to a live shape lands in its keys first
             if (history.index < history.stack.length - 1) {
@@ -32790,7 +33039,7 @@
                 const sp = state.subpaths[spi];
                 if (!sp.leafX || sp.leafX.length < 3)
                     continue;
-                if (sp.gid != null)
+                if (isFrozen(sp))
                     continue; // grouped = frozen: no brush reaches a group's leaves
                 // Reach is a property of the shape being edited, so the radius is read per shape
                 // rather than hoisted out of the loop.
@@ -33668,7 +33917,7 @@
                 return '';
             if (ent.name)
                 return ent.name;
-            if (ent.members.length > 1)
+            if (ent.members.length > 1 && isFrozen(state.subpaths[ent.lead]))
                 return 'group';
             return '';
         }
@@ -33760,7 +34009,8 @@
                 nm.style.display = '';
             } else if (nm)
                 nm.style.display = 'none';
-            const many = ent && ent.members.length > 1 ? String(ent.members.length) : '';
+            const count = ent ? shapesIn(ent.members) : 0, // (one with holes made leaves is one)
+                many = count > 1 ? String(count) : '';
             let cnt = tile.querySelector('.tcount');
             if (many) {
                 if (!cnt) {
@@ -33782,8 +34032,8 @@
             const parts = [];
             if (label)
                 parts.push(label);
-            if (ent && ent.members.length > 1)
-                parts.push(ent.members.length + ' shapes');
+            if (count > 1)
+                parts.push(count + ' shapes');
             if (note)
                 parts.push(note);
             // (13 Nov 2026, Tom: "'double click to name' tooltip of footer should be changed to 'Long press to
@@ -35580,10 +35830,16 @@
             const run = sp.textRun;
             if (seen.has(run))
                 return 'skip';
-            const members = [];
-            for (const s of state.subpaths)
-                if (s && s.textRun === run && s.leafX && s.leafX.length >= 2)
-                    members.push(s);
+            if (!seen.runs) { // every run's members, found once a frame
+                seen.runs = new Map();
+                for (const s of state.subpaths)
+                    if (s && s.textRun != null && !s._lazy && s.leafX && s.leafX.length >= 2) {
+                        if (!seen.runs.has(s.textRun))
+                            seen.runs.set(s.textRun, []);
+                        seen.runs.get(s.textRun).push(s);
+                    }
+            }
+            const members = seen.runs.get(run) || [];
             if (members.length < 2)
                 return null;
             // The single fill is one colour by construction, so only take this path while the
@@ -35592,7 +35848,7 @@
             const key = s => (s.fill ? s.fill.color + '|' + (s.fill.opacity != null ? s.fill.opacity : 1) : 'none');
             const k0 = key(sp);
             for (const s of members) {
-                if (key(s) !== k0)
+                if (!s.ring && key(s) !== k0) // (one shape with holes has one fill: LEAVES OF A SHAPE WITH HOLES)
                     return null;
                 if (s._mdx || s._mdy || s._dispLX || s._spin)
                     return null; // anything displaced: per-shape
@@ -41678,7 +41934,7 @@
             const order = prefer >= 0 ? [prefer, ...state.editSet] : [...state.editSet];
             for (const i of order) {
                 const sp = state.subpaths[i];
-                if (!sp || !sp.leafX || !sp.leafX.length || sp.gid != null)
+                if (!sp || !sp.leafX || !sp.leafX.length || isFrozen(sp))
                     continue;
                 // The leaf it was on, when that leaf still exists — a rung change can shorten the
                 // ladder under it — else the first.
@@ -42117,7 +42373,7 @@
                     // reachable. Drawing them invited a sculpt the hit-test then refused, and made a
                     // grouped word read as a pile of separate contours instead of a single thing.
                     // Ungroup to get the leaves back.
-                    if (S && S.gid != null)
+                    if (S && isFrozen(S))
                         return;
                     const hasCircle = !state.editMotion && !state.editLeafMotion && S && S.leafMotion && !!S.leafMotion[k]; // this leaf carries a motion circle → draw it double size
                     const thinned = fish && !fish.shown.has(key) && !isHover && !isSelected && !hasCircle; // outside the fisheye's full-size set
@@ -42349,7 +42605,7 @@
                 ctx.lineWidth = 1.3;
                 for (const spi of targets) {
                     const S = state.subpaths[spi];
-                    if (!S || S.gid != null || spMoving(S))
+                    if (!S || isFrozen(S) || spMoving(S))
                         continue;
                     const hc = baseRuleContour(spi);
                     if (!hc)
@@ -42399,7 +42655,7 @@
                 ctx.lineCap = 'round';
                 for (const spi of targets) {
                     const S = state.subpaths[spi];
-                    if (!S || S.gid != null || spMoving(S))
+                    if (!S || isFrozen(S) || spMoving(S))
                         continue;
                     const s0 = editLeaves(spi);
                     if (!s0 || !s0.leafX || s0.leafX.length < 3)
@@ -42488,7 +42744,7 @@
                 ctx.lineJoin = 'miter';
                 forEachLeaf((sp, k, x, y) => {
                     const S = state.subpaths[sp];
-                    if (S && S.gid != null)
+                    if (S && isFrozen(S))
                         return; // grouped: frozen, no leaves
                     if (spMoving(S) && !(state.activeSet && state.activeSet.has(sp)))
                         return;
@@ -42570,7 +42826,7 @@
                     const S = state.subpaths[asp];
                     if (!S || !S.leafX)
                         continue; // stubs (non-isolated shapes) carry no leaves → skipped
-                    if (S.gid != null)
+                    if (isFrozen(S))
                         continue; // grouped = frozen, no leaves (same rule as the main pass)
                     const rad = fishS ? BASE_RADIUS : (radiusBySp[asp] || BASE_RADIUS);
                     for (let k = 0; k < S.leafX.length; k++) {
@@ -43015,7 +43271,7 @@
                         _even = !_lm || Math.abs(_lm[0] * _lm[2] + _lm[1] * _lm[3]) + Math.abs(Math.hypot(_lm[0], _lm[1]) - Math.hypot(_lm[2], _lm[3])) * _k < 1e-6 * _k * _k;
                     linePen(ctx, sp);
                     // the selection halo, as the Path2D fast path draws it
-                    if (CHROME && !state.playing && state.activeSet && state.activeSet.has(spi) && sp.gid == null) {
+                    if (CHROME && !state.playing && state.activeSet && state.activeSet.has(spi) && !isFrozen(sp)) {
                         ctx.strokeStyle = 'rgba(212,160,82,0.30)';
                         ctx.lineWidth = (spLW + 6) / _penA;
                         ctx.stroke(p2);
@@ -43365,7 +43621,7 @@
                         }
                     }
                     if (CHROME && !state.editMotion && !state.editLeafMotion && !state.playing &&
-                    state.activeSet && state.activeSet.has(spi) && sp.gid == null) {
+                    state.activeSet && state.activeSet.has(spi) && !isFrozen(sp)) {
                         ctx.strokeStyle = 'rgba(212,160,82,0.30)';
                         ctx.lineWidth = (spLW + 6) / _worldA;
                         ctx.stroke(p2);
@@ -43503,7 +43759,7 @@
                 // thing is selected, and haloing each glyph on top of that re-advertises the
                 // members as separate objects — the opposite of what a frozen group is.
                 if (CHROME && !state.editMotion && !state.editLeafMotion && !state.playing && state.activeSet && state.activeSet.has(spi)
-                && sp.gid == null) {
+                && !isFrozen(sp)) {
                     const _ss = ctx.strokeStyle,
                         _lw = ctx.lineWidth; // cheaper than save/restore — see the fill above
                     ctx.strokeStyle = 'rgba(212,160,82,0.30)';
@@ -43941,7 +44197,7 @@
                     const S = state.subpaths[sp];
                     if (!S || !S.leafX)
                         continue;
-                    if (S.gid != null)
+                    if (isFrozen(S))
                         continue; // grouped = frozen; its leaves are not drawn, so they must not be grabbable either
                     for (let k = 0; k < S.leafX.length; k++) {
                         let lx,
@@ -43982,7 +44238,7 @@
                     return; // normal view: hidden while moving → not grabbable
                 {
                     const S = state.subpaths[sp];
-                    if (S && S.gid != null)
+                    if (S && isFrozen(S))
                         return;
                 } // grouped = frozen
                 const pX = _fcx + (x * _finvHR - _fpx) * _fs;
@@ -44094,6 +44350,8 @@
                 const sp = state.subpaths[spi];
                 // An unconverted shape is hit on its imported outline (CONVERT ON TOUCH): this
                 // runs over every shape on every click, and must not convert them all.
+                if (isHole(sp)) // (its outline's: holesHitPx)
+                    continue;
                 const LX = sp._lazy ? lzOutlinePts(sp._lazy).x : sp.leafX,
                     LY = sp._lazy ? lzOutlinePts(sp._lazy).y : sp.leafY;
                 const OPEN = isLine(sp); // a line: no inside, no closing edge (EXACT SHAPES, A LINE'S LEAVES)
@@ -44158,7 +44416,7 @@
         // True if (px,py) lies inside a shape's leaf polygon, or within tol px of its
         // outline. Shared by the move hit-test.
         function shapeContainsPx(sp, px, py, w, h, tol) {
-            if (!sp)
+            if (!sp || isHole(sp))
                 return false;
             // An unconverted shape is tested on its imported outline, as in findShapeAt.
             const LX = sp._lazy ? lzOutlinePts(sp._lazy).x : sp.leafX,
@@ -44235,7 +44493,7 @@
             const S = state.subpaths[asp];
             if (!S || !S.leafX)
                 return null;
-            if (S.gid != null)
+            if (isFrozen(S))
                 return null; // grouped = frozen
             const r = cv.getBoundingClientRect();
             let best = null,
@@ -44983,8 +45241,8 @@
                             navigator.vibrate(12);
                         } catch (_) {}
                     }
-                    const n = cur.size;
-                    flashStatus((set.length > 1 ? 'group' : 'shape ' + idx) + (had ? ' removed from' : ' added to')
+                    const n = shapesIn(cur);
+                    flashStatus((shapesIn(set) > 1 ? 'group' : 'shape ' + idx) + (had ? ' removed from' : ' added to')
                     + ' the selection · ' + n + (n === 1 ? ' shape' : ' shapes') + ' held'
                     + (n === 1 ? ' — hold another to add it. The last one standing cannot be held off.'
                     : ' — hold another to add it, hold it again to drop it. Same as ⌘/Ctrl-click.'));
@@ -45092,6 +45350,8 @@
                 const sp = state.subpaths[spi];
                 // An unconverted shape is tested on its imported outline (CONVERT ON TOUCH):
                 // this runs over every shape and must not convert them all.
+                if (isHole(sp)) // (it goes with its outline: holesHitPx)
+                    continue;
                 const LX = sp && sp._lazy ? lzOutlinePts(sp._lazy).x : sp && sp.leafX,
                     LY = sp && sp._lazy ? lzOutlinePts(sp._lazy).y : sp && sp.leafY;
                 if (!sp || !LX || LX.length < 1)
@@ -45108,7 +45368,7 @@
                 }
                 const q = worldToPx(cx / LX.length, cy / LX.length, w, h);
                 if (pointInPoly(q.x, q.y, pts))
-                    out.push(spi);
+                    out.push(...placesOf(spi));
             }
             return out;
         }
@@ -45119,6 +45379,8 @@
                 const sp = state.subpaths[spi];
                 // An unconverted shape is tested on its imported outline (CONVERT ON TOUCH):
                 // this runs over every shape and must not convert them all.
+                if (isHole(sp)) // (it goes with its outline: holesHitPx)
+                    continue;
                 const LX = sp && sp._lazy ? lzOutlinePts(sp._lazy).x : sp && sp.leafX,
                     LY = sp && sp._lazy ? lzOutlinePts(sp._lazy).y : sp && sp.leafY;
                 if (!sp || !LX || LX.length < 1)
@@ -45139,7 +45401,7 @@
                         by1 = p.y;
                 }
                 if (bx0 >= minx && bx1 <= maxx && by0 >= miny && by1 <= maxy)
-                    out.push(spi);
+                    out.push(...placesOf(spi));
             }
             return out;
         }
@@ -45554,7 +45816,7 @@
                 const lmx = e.clientX - rl.left,
                     lmy = e.clientY - rl.top;
                 const hit0 = findLeafAt(lmx, lmy);
-                const okLeaf = hit0 && !(state.subpaths[hit0.sp] && state.subpaths[hit0.sp].gid != null && !state.editMode);
+                const okLeaf = hit0 && !(isFrozen(state.subpaths[hit0.sp]) && !state.editMode);
                 e.preventDefault();
                 // A press catches the page mid-glide and stops it dead — and that press means
                 // ONLY "stop". Letting it also fall through to tap-select would change the
@@ -45735,14 +45997,14 @@
             // In EDIT MODE this never applies — you isolated the shape precisely to sculpt
             // its leaves, so leaf hits are ALWAYS honored, grouped or not.
             if (hit && !state.editMode && !state.editMotion && !state.editLeafMotion && state.brush === 'drag'
-            && state.subpaths[hit.sp] && state.subpaths[hit.sp].gid != null)
+            && isFrozen(state.subpaths[hit.sp]))
                 hit = null;
             // SEVERAL HELD MOVE AS ONE (16 Nov 2026, Tom: "With multi selected objects, you should not be able to adjust
             // the leaves, you should only be able to move the selected shapes together as a selection"). With two
             // shapes or more selected in the scene view a press on a leaf (or an exact shape's corner) is a press on
             // its shape: no leaf is taken, and the drag carries the whole selection, as a group's does. One shape
             // selected, or none, and its leaves answer as before.
-            if (hit && !state.editMode && !state.editMotion && !state.editLeafMotion && selectedIndices().length > 1)
+            if (hit && !state.editMode && !state.editMotion && !state.editLeafMotion && shapesIn(selectedIndices()) > 1)
                 hit = null;
             // A click while the shape is in motion just stops it — the circles stay up.
             // EXCEPT in edit mode when a leaf is under the cursor: selecting the leaf wins,
@@ -45773,7 +46035,7 @@
                         cycled: true
                     };
                     flashStatus((deeper.depth + 1) + ' of ' + deeper.of + ' under the pointer — '
-                    + (deeper.kind === 'group' ? 'a group of ' + deeper.members.length + ' shapes'
+                    + (deeper.kind === 'group' ? 'a group of ' + shapesIn(deeper.members) + ' shapes'
                     : 'shape ' + deeper.sp)
                     + ' · click again to go deeper — the stack resets when you move away or pause');
                     drawAll();
@@ -46036,7 +46298,7 @@
                 && pointInsideSelectedShapes(mx, my, r.width, r.height);
                 // Pressing any member of a group grabs the WHOLE group to move it in one gesture
                 // (no select-first needed).
-                const grpUnder = !state.editMotion && spUnder >= 0 && state.subpaths[spUnder] && state.subpaths[spUnder].gid != null;
+                const grpUnder = !state.editMotion && spUnder >= 0 && isFrozen(state.subpaths[spUnder]);
                 // Groups sit at the TOP of the z-order: a press inside a group's hull box —
                 // over empty space or over a non-grouped, non-selected shape — hits the
                 // group first. (A press on a grouped shape already resolves to ITS group
@@ -46055,7 +46317,7 @@
                 // hull, which wins. Shift keeps toggle-select and alt keeps
                 // marquee-subtract; empty-space drags still rubber-band.
                 const soloUnder = !state.editMotion && !e.altKey && !insideSel && !hullUnder && spUnder >= 0
-                && state.subpaths[spUnder] && state.subpaths[spUnder].gid == null;
+                && state.subpaths[spUnder] && !isFrozen(state.subpaths[spUnder]);
                 // PUNCH-THROUGH IS GONE, and its absence is the point. Alt over a solo shape trapped
                 // inside a group's hull used to select the shape, reaching past the hull — a
                 // workaround for the hull outranking the shape, which it no longer does. The general
@@ -47681,7 +47943,7 @@
                 const S = state.subpaths[i];
                 if (!S || !S.leafX)
                     continue;
-                if (S.gid != null)
+                if (isFrozen(S))
                     continue;
                 for (let k = 0; k < S.leafX.length; k++) {
                     let lx,
@@ -48233,9 +48495,9 @@
                             set.add(i);
                     applyShapeSelection(set);
                     flashStatus(inside.length
-                    ? 'lassoed ' + inside.length + ' shape' + (inside.length > 1 ? 's' : '')
+                    ? 'lassoed ' + shapesIn(inside) + ' shape' + (shapesIn(inside) > 1 ? 's' : '')
                     + (L.mod ? ' — removed' : L.shift ? ' — added' : '')
-                    + '   (' + set.size + ' selected)'
+                    + '   (' + shapesIn(set) + ' selected)'
                     : 'lasso caught nothing — a shape is caught when its centre is inside the loop');
                     drawAll();
                     return;
@@ -49253,7 +49515,7 @@
             if (state.selected && !state.selected.size) {
                 for (const i of sel) {
                     const sp = state.subpaths[i];
-                    if (!sp || !sp.leafX || !sp.leafX.length || sp.gid != null)
+                    if (!sp || !sp.leafX || !sp.leafX.length || isFrozen(sp))
                         continue;
                     state.selected.add(leafKey(i, 0));
                     state.leafAnchor = {
@@ -49426,7 +49688,7 @@
             // A group in edit mode gets the mode's isolation but none of its leaf tools, so the
             // brush and the two repairs come off the bar rather than sitting there inert.
             document.body.classList.toggle('editing-group',
-            !!state.editMode && (state.editSet ? [...state.editSet] : []).some(i => state.subpaths[i] && state.subpaths[i].gid != null));
+            !!state.editMode && (state.editSet ? [...state.editSet] : []).some(i => isFrozen(state.subpaths[i])));
             const tb = document.querySelector('.topbar'); // swap the top header for the Cancel panel in edit mode
             if (tb)
                 tb.classList.toggle('editing', !!state.editMode);
@@ -56249,7 +56511,7 @@
                 }
                 else {
                     fitToView(new Set(sel));
-                    flashStatus(sel.length === 1 ? 'framed the selected shape' : ('framed ' + sel.length + ' shapes'));
+                    flashStatus(shapesIn(sel) === 1 ? 'framed the selected shape' : ('framed ' + shapesIn(sel) + ' shapes'));
                 }
                 return;
             }
@@ -56793,7 +57055,8 @@
                 // reference polyline on the next rung change, which would hand the corners
                 // straight back; a dirty one is re-evaluated from the leaves themselves.
                 sp.dirty = true;
-                done++;
+                if (!isHole(sp)) // (a shape is one, however many holes it has)
+                    done++;
                 leaves += N;
             }
             if (!done) {
@@ -57633,8 +57896,8 @@
 
             // An exact shape goes in as its own outline (exactPathD), corners and curves as drawn; asking it for
             // its leaves, as this once did of every shape, turned each exact shape in the drawing into leaves.
-            const statics = state.subpaths.filter(sp => sp && !liveSet.has(sp) && (sp._lazy ? sp._lazy.x.length >= 2 : sp.leafX && sp.leafX.length >= 3));
-            const staticHeld = statics.map(sp => sp._lazy || pushedRecord(sp, 2e-4)); // PUSHED LEAVES
+            const statics = wholeShapes().filter(sp => !liveSet.has(sp) && (sp._lazy ? sp._lazy.x.length >= 2 : sp.leafX && sp.leafX.length >= 3));
+            const staticHeld = statics.map(sp => wholeRecord(sp, 2e-4)); // PUSHED LEAVES, and what is drawn as one
             const staticRings = statics.map((sp, i) => {
                 if (!staticHeld[i])
                     return morphExportRing(sp, morphExportS(sp));
@@ -57722,7 +57985,7 @@
                     if (!d)
                         return '';
                     const title = sp.gname ? `<title>${xmlEsc(sp.gname)}</title>` : '';
-                    const rule = sp._lazy && sp._lazy.holes ? ' fill-rule="evenodd"' : '';
+                    const rule = staticHeld[i] && staticHeld[i].holes ? ' fill-rule="evenodd"' : '';
                     return `    <path d="${d}" ${isLine(sp) ? styleOf(sp, true).replace(/fill="[^"]*"( fill-opacity="[^"]*")?/, 'fill="none"') : styleOf(sp)}${rule}>${title}</path>`;
                 });
                 if (bits.some(Boolean))
@@ -58359,6 +58622,9 @@
             if (bare) {
                 if (subpath._leafCount !== 256) // how many leaves a reader that needs some should make: the drawing's own count
                     lines.push(`#meta leafcount:${subpath._leafCount}`);
+                const H = subpath._exactOut.holes; // (each hole's own, where a push needs them and they are not the outline's)
+                if (H && [subpath._exactOut, ...H].some(r => r.push) && H.some(h => h.N !== subpath._leafCount))
+                    lines.push(`#meta holeleafcount:${H.map(h => h.N).join(' ')}`);
             } else {
                 lines.push(`#meta type:curve`);
                 lines.push(`#meta closed:${!ends}`);
@@ -58425,10 +58691,16 @@
                     if (E.holes.some(h => h.smooth))
                         lines.push(`#meta holesmooth:${E.holes.map(h => h.smooth ? Array.from(h.smooth).map((v, k) => v ? k : -1).filter(k => k >= 0).join(' ') : '').join(' | ')}`);
                 }
-                if (E.push) { // PUSHED LEAVES: "k dx dy dx dy …" for each run of leaves pushed, from the k-th on, ", " between
-                    const d = tvfPlaces(E.x, E.y, E.ctrl);
-                    lines.push(`#meta push:${E.push.map(r => r.k + ' ' + r.d.map(v => fmtPlaces(v, d)).join(' ')).join(', ')}`);
-                }
+                // PUSHED LEAVES: "k dx dy dx dy …" for each run of leaves pushed, from the k-th on, ", " between, and the
+                // holes' the same, ring by ring, " | " between
+                const pushText = R => {
+                    const d = tvfPlaces(R.x, R.y, R.ctrl);
+                    return (R.push || []).map(r => r.k + ' ' + r.d.map(v => fmtPlaces(v, d)).join(' ')).join(', ');
+                };
+                if (E.push)
+                    lines.push(`#meta push:${pushText(E)}`);
+                if (E.holes && E.holes.some(h => h.push))
+                    lines.push(`#meta holepush:${E.holes.map(pushText).join(' | ')}`);
             }
             // ITS LINE, which a shape made of leaves has as much as one held by its corners (until 25 Dec 2026 only the
             // second had these written, so a thick line saved from leaves came back thin)
@@ -58628,8 +58900,19 @@
         // into leaves. (A held import is converted in place, as before.)
         // A shape of leaves that was exact is saved as it was, its corners again, with the leaves that were pushed and how
         // far (PUSHED LEAVES).
+        // One with holes is said by its outline, the pushes on each ring beside its corners (LEAVES OF A SHAPE WITH HOLES), and
+        // its holes are not said again (tvfSaid).
+        const tvfSaid = sps => sps.filter(sp => sp && !isHole(sp));
+        function ringSaid(sp) {
+            const S = pushSaid(sp);
+            if (S)
+                return S;
+            const R = ringShape(sp, 2e-4); // (no exact shape beside it: curves through its leaves)
+            return { x: R.x, y: R.y, round: R.round, smooth: R.smooth, ctrl: R.ctrl, N: sp.leafX.length, push: null };
+        }
         function tvfSubject(sp) {
-            const pushed = pushSaid(sp);
+            const rings = sp && sp.ring ? ringsOf(sp).map(ringSaid) : null,
+                pushed = rings ? Object.assign(rings[0], { open: false, holes: rings.slice(1) }) : pushSaid(sp);
             if (!pushed && !(sp && sp._lazy && sp._lazy.exact))
                 return sp;
             const c = {};
@@ -58671,14 +58954,15 @@
                 $('status').innerHTML = '<span style="color:var(--red)">nothing to save — load an svg first</span>';
                 return;
             }
-            const S = state.subpaths.length;
+            const all = tvfSaid(state.subpaths),
+                S = all.length;
             const baseName = safeFileName(state.svgName, '').replace(/\.$/, '');
 
             if (S === 1) {
                 // Single subpath: one file, no number suffix
-                const text = encodeSubpathAsTVF(tvfSubject(state.subpaths[0]), {
+                const text = encodeSubpathAsTVF(tvfSubject(all[0]), {
                     svgName: state.svgName,
-                    sculpted: !!state.subpaths[0].dirty,
+                    sculpted: !!all[0].dirty,
                 });
                 downloadTextFile(text, `${baseName}.tvf`);
                 return;
@@ -58699,10 +58983,10 @@
             // count in the status line is now the count that actually left the browser.
             const blocks = [];
             for (let i = 0; i < S; i++) {
-                blocks.push(encodeSubpathAsTVF(tvfSubject(state.subpaths[i]), {
+                blocks.push(encodeSubpathAsTVF(tvfSubject(all[i]), {
                     svgName: i ? null : state.svgName,
-                    before: state.subpaths[i - 1],
-                    sculpted: !!state.subpaths[i].dirty,
+                    before: all[i - 1],
+                    sculpted: !!all[i].dirty,
                 }));
             }
             // An empty line between blocks, for the eye: each starts with its own header, and that is what a reader goes
@@ -58740,13 +59024,13 @@
             ? [state.activeSp]
             : (selectedIndices().length ? selectedIndices() : state.subpaths.map((_, i) => i));
             // _lazy first: reading leafX off a held or exact shape converts it
-            const live = idx.filter(i => state.subpaths[i] && (state.subpaths[i]._lazy || state.subpaths[i].leafX));
+            const live = tvfSaid(idx.map(i => state.subpaths[i])).filter(sp => sp._lazy || sp.leafX);
             if (!live.length)
                 return null;
-            const blocks = live.map((i, n) => encodeSubpathAsTVF(tvfSubject(state.subpaths[i]), {
+            const blocks = live.map((sp, n) => encodeSubpathAsTVF(tvfSubject(sp), {
                 svgName: n ? null : state.svgName,
-                before: state.subpaths[live[n - 1]],
-                sculpted: !!state.subpaths[i].dirty,
+                before: live[n - 1],
+                sculpted: !!sp.dirty,
             }));
             return {
                 text: blocks.join('\n'),
@@ -62885,7 +63169,7 @@
                 // Selection button (THE SELECTION'S STRIP IS ASKED FOR); when the selection changes to two shapes or more
                 // the strip comes by itself, since that is where Group is. Closed by hand it stays closed until the
                 // selection changes again, and a tool's strip is not taken.
-                const several = selectedIndices().length > 1;
+                const several = shapesIn(selectedIndices()) > 1;
                 if (window.__selAuto && want && (!mode || (picked && mode !== 'select' && !tool)))
                     setMode('select');
                 else if (several && want && picked && mode !== 'select' && !tool)
@@ -63525,9 +63809,9 @@
             // one — merging a single shape is a legal no-op that rebuilds it through the raster, and
             // occasionally a useful one for cleaning a self-intersection — but as a BUTTON that
             // reads as broken, so the bar asks for two and says so.
-            setAll(['bMergeTop'], !editing && nSel >= 2,
+            setAll(['bMergeTop'], !editing && shapesIn(selectedIndices()) >= 2,
             editing ? 'merge — not in edit mode'
-            : (nSel >= 2 ? 'merge the selected shapes into one silhouette — overlaps absorbed, enclosed gaps filled. The parts are gone; undo brings them back.'
+            : (shapesIn(selectedIndices()) >= 2 ? 'merge the selected shapes into one silhouette — overlaps absorbed, enclosed gaps filled. The parts are gone; undo brings them back.'
             : 'select two or more shapes to merge into one silhouette'));
             // Paste stays live whenever the mode allows it: it answers to TWO clipboards now —
             // the in-app one (canPaste) and the system one, which may hold .tvf text from
@@ -64145,12 +64429,16 @@
                             ctrl,
                             holes
                         };
-                        if (info && !holes && meta.push && +h[1] === 0) { // PUSHED LEAVES
-                            const c = Math.round(+meta.leafcount),
-                                off = meta.push.split(',').map(part => part.trim().split(/\s+/).map(Number))
-                                .filter(w => w.length > 2 && w.length % 2 && w.every(Number.isFinite) && Number.isInteger(w[0]) && w[0] >= 0);
-                            if (off.length)
-                                info.push = { N: c >= 3 && c <= 65536 ? c : 256, off: off.map(w => ({ k: w[0], d: w.slice(1) })) };
+                        if (info && (meta.push || holes && meta.holepush) && +h[1] === 0) { // PUSHED LEAVES
+                            const count = (t, or) => Math.round(+t) >= 3 && +t <= 65536 ? Math.round(+t) : or,
+                                offOf = t => (t || '').split(',').map(part => part.trim().split(/\s+/).map(Number))
+                                .filter(w => w.length > 2 && w.length % 2 && w.every(Number.isFinite) && Number.isInteger(w[0]) && w[0] >= 0).map(w => ({ k: w[0], d: w.slice(1) })),
+                                N = count(meta.leafcount, 256),
+                                hp = (meta.holepush || '').split('|'),
+                                hn = (meta.holeleafcount || '').split(/\s+/),
+                                P = { N, off: offOf(meta.push), holes: (holes || []).map((_, i) => ({ N: count(hn[i], N), off: offOf(hp[i]) })) }; // LEAVES OF A SHAPE WITH HOLES
+                            if (P.off.length || P.holes.some(q => q.off.length))
+                                info.push = P;
                         }
                     }
                 }
@@ -64287,8 +64575,19 @@
                     ctrl: ctrlMapped(h.ctrl, [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy])
                 })) : null
             });
-            if (info.push)
+            if (info.push && info.holes) // (once the shape has its paint, which its rings share: ringsRead)
+                sp._pushes = [info.push, ...info.push.holes].map(p => q => pushBack(q, p.N, p.off, sx, sy));
+            else if (info.push)
                 pushBack(sp, info.push.N, info.push.off, sx, sy); // PUSHED LEAVES
+        }
+        // the shapes with holes whose rings a file says were pushed, as those rings
+        function ringsRead(sps) {
+            for (const sp of [...sps]) {
+                const P = sp._pushes;
+                delete sp._pushes;
+                if (P && sp._lazy && sp._lazy.holes)
+                    holesToRings(sp).forEach((q, i) => P[i](q));
+            }
         }
 
         function loadTvfFiles(files, append) {
@@ -64389,6 +64688,7 @@
                     added++;
                 }
                 fileLinesOnly(state.subpaths.slice(-added), added >= LAZY_MIN_SHAPES, state.subpaths);
+                ringsRead(state.subpaths.slice(-added));
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (sources[0] || 'tvf');
                 state.lastLoadInfo = {
                     totalElements: state.subpaths.length,
@@ -64467,6 +64767,7 @@
                 tvfLineSet(state.subpaths[i], sp);
             });
             fileLinesOnly(state.subpaths, state.subpaths.length >= LAZY_MIN_SHAPES); // no line said is no line (THE EDITOR'S OWN OUTLINE)
+            ringsRead(state.subpaths);
             console.log('[TVF LOAD] state.subpaths installed:', state.subpaths.length, 'N=', state.N);
             if (typeof syncRung === 'function')
                 syncRung(); // per-shape rungs, not the anchor
@@ -66823,6 +67124,7 @@
                 lw: sp.lineWidth != null ? sp.lineWidth : null,
                 sm: sp.smoothing != null ? sp.smoothing : null,
                 tr: sp.textRun != null ? sp.textRun : null,
+                rg: sp.ring || undefined, // LEAVES OF A SHAPE WITH HOLES
                 tm: sp.textMeta || null,
                 gid: sp.gid != null ? sp.gid : null,
                 lead: !!sp.groupLead,
@@ -66943,6 +67245,7 @@
                 lineWidth: sp.lw != null ? sp.lw : null,
                 smoothing: typeof sp.sm === 'number' ? sp.sm : null,
                 textRun: sp.tr != null ? sp.tr : null,
+                ring: sp.rg || null,
                 textMeta: sp.tm || null,
                 gid: sp.gid != null ? sp.gid : null,
                 groupLead: !!sp.lead,
@@ -67326,7 +67629,7 @@
         }
         // onPage: it will be seen on the page's own ground (lineLeftOut)
         function morphTvfScene(onPage) {
-            const runOf = new Map(morphRuns.map((r, i) => [r.sp, i])),
+            const liveOf = new Map(morphRuns.map((r, i) => [r.sp, i])),
                 fillOf = f => state.showFills !== false && f && f.color ? fillOut(f) : null,
                 // a line as it is drawn: its width in screen pixels or the page's units, and its ends (a line's) and corners where
                 // they are not a player's own, which are flat and round
@@ -67352,15 +67655,13 @@
                 n9 = a => Array.from(a, v => +(+v).toPrecision(9)),
                 ringOf = (x, y, r, smooth, ctrl) => ({ x: n9(x), y: n9(y), r: r ? n9(r) : null, smooth: smooth ? Array.from(smooth, Boolean) : null, ctrl: ctrl ? ctrl.map(e => e ? n9(e) : null) : null });
             const items = [];
-            for (const sp of state.subpaths) {
-                if (!sp)
-                    continue;
-                if (runOf.has(sp)) {
-                    items.push({ morph: runOf.get(sp) });
+            for (const sp of wholeShapes()) {
+                if (liveOf.has(sp)) {
+                    items.push({ morph: liveOf.get(sp) });
                     continue;
                 }
                 const it = Object.assign({ fill: fillOf(sp.fill), eff: effOut(sp.eff) }, strokeOf(sp, isLine(sp))),
-                    lz = sp._lazy || pushedRecord(sp, 3e-4); // PUSHED LEAVES: corners and all
+                    lz = wholeRecord(sp, 3e-4); // PUSHED LEAVES: corners and all
                 if (lz) { // a held shape as it is drawn, never turned into leaves to be written
                     it.open = !!lz.open;
                     it.exact = ringOf(lz.x, lz.y, lzRoundBaked(lz), lz.smooth, lzCtrlBaked(lz));

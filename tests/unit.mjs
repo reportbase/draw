@@ -226,6 +226,8 @@ step('a shape saved by its corners alone gets its leaves from them, on the shape
   const way = read('exact:line', 'corners:0 0 1 0', 'leafcount:8'), gone = read('exact:line', 'corners:0 0 1 0', 'leafcount:8', 'push:1 1 2');
   want(Array.from(gone.leafX, (x, i) => (x - way.leafX[i]).toFixed(9) + ',' + (gone.leafY[i] - way.leafY[i]).toFixed(9)).join(' ') === [0, 1, 0, 0, 0, 0, 1, 0].map(v => v.toFixed(9) + ',' + (2 * v).toFixed(9)).join(' '), 'a line pushed: ' + at8(gone));
   want(read('exact:line', 'corners:0 0 1 0', 'leafcount:7', 'push:3 0 1').leafY[3] === 1, 'the middle leaf of an odd count, at the line\'s end, is moved once');
+  // a shape with holes: its outline's leaves are moved, and a hole's are had by reading its own part of each tag as a shape's
+  want(at8(read(...square, 'holes:.2 .2 .8 .2 .8 .8 .2 .8', 'push:1 0 -.2', 'holepush:0 .1 .1')) === at8(read(...square, 'push:1 0 -.2')), 'an outline pushed round a hole');
   // an open line's leaves sit where a chord row's do, out along it and back
   const line = read('exact:line', 'corners:0 0 1 0 1 3', 'leafcount:64'), at = Array.from(line.leafX, (x, i) => x + line.leafY[i]);
   want(at.every((v, i) => Math.abs(v - at[63 - i]) < 1e-12), 'the way back is not the way out');
