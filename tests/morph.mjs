@@ -1825,4 +1825,68 @@ T.current = 'the animation\'s bar and strip';
   await ap.close();
 }
 
+/* A MORPH GOES WITH ITS SHAPE (26 Dec 2026, Tom: "fix the leftover morph bar next"). A live morph, still or playing, and then
+   another drawing in its place: an svg opened, a .tvf, a new scene, or its shape deleted. The morph has ended, its bar and its
+   keys are put away and the shape browser is back, with the new drawing's shapes in the middle of it. Deleted and undone, it is live again. And of two
+   morphs, the one whose shape is still there goes on. */
+T.current = 'a morph goes with its shape';
+{
+  const before = failures.length;
+  const file = (n, c) => ({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">${Array.from({ length: n }, (_, i) => `<path d="M${10 + 60 * i} 10h${20 + 8 * i}v${40 + 10 * (i % 3)}h-20Z" fill="${c}"/>`).join('')}</svg>`) });
+  const gp = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  gp.on('pageerror', e => failures.push(`[a morph goes with its shape] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  const look = () => gp.evaluate(() => { const up = s => [...document.querySelectorAll(s)].filter(e => { const r = e.getBoundingClientRect(); return r.height && getComputedStyle(e).visibility !== 'hidden'; }).length;
+    const middle = () => { const R = [...document.querySelectorAll('#shapeScroller .shape-tile')].map(e => e.getBoundingClientRect()).filter(r => r.width); return R.length ? Math.round((Math.min(...R.map(r => r.left)) + Math.max(...R.map(r => r.right))) / 2 - innerWidth / 2) : 0; }; // how far the row stands off the middle
+    const M = window.__box.morph(); return { shapes: window.__box.count(), morphs: M ? M.runs.length : 0, bar: up('#animBar') + up('.anim-tile'), live: document.body.classList.contains('morphing'), tiles: up('#shapeScroller .shape-tile'), off: middle() }; });
+  const until = async (what, want) => { let got; for (let i = 0; i < 40; i++) { got = JSON.stringify(await look()); if (got === JSON.stringify(want)) return; await gp.waitForTimeout(100); } throw new Error(`${what}: ${got}, not ${JSON.stringify(want)}`); };
+  const live = async (play, picks = [[0, 1, 2]]) => {
+    await gp.setInputFiles('#fLoad', file(4, '#cc3333'));
+    await until('four shapes', { shapes: 4, morphs: 0, bar: 0, live: false, tiles: 4, off: 0 });
+    for (const pick of picks) await gp.evaluate(pick => { window.__box.select(pick); document.getElementById('bMorphLive').click(); }, pick);
+    if (play) await gp.evaluate(() => window.__anim.press('play'));
+    await gp.waitForFunction(n => document.body.classList.contains('morphing') && window.__box.morph().runs.length === n && document.getElementById('animBar').getBoundingClientRect().height > 0, picks.length, { timeout: 10000 });
+    if (play && !await gp.evaluate(() => window.__box.morph().play)) throw new Error('the morph does not play');
+  };
+  const erase = pick => gp.evaluate(pick => { window.__box.select(pick); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); }, pick);
+  const gone = (shapes, tiles = shapes) => ({ shapes, morphs: 0, bar: 0, live: false, tiles, off: 0 });
+  try {
+    await gp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await gp.waitForFunction(() => window.__box, null, { timeout: 60000 });
+    await gp.setInputFiles('#fLoad', file(3, '#33cc33')); await until('three shapes', gone(3));
+    const [dl] = await Promise.all([gp.waitForEvent('download', { timeout: 30000 }), gp.evaluate(() => document.getElementById('bSaveTvf').click())]), tvf = await readFile(await dl.path());
+    for (const play of [false, true]) {
+      const how = play ? 'over a morph that plays' : 'over a morph';
+      await live(play); await gp.setInputFiles('#fLoad', file(3, '#33cc33')); await until('an svg opened ' + how, gone(3));
+      await live(play); await gp.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: tvf }); await until('a .tvf opened ' + how, gone(3));
+    }
+    await live(false);
+    await gp.evaluate(() => document.getElementById('bNewScene').click()); await gp.waitForSelector('#confirmScrim.open', { timeout: 5000 }); await gp.evaluate(() => document.getElementById('confirmYes').click());
+    await until('a new scene over a morph', gone(1));
+    await live(false); await erase([0]);
+    await until('its shape deleted', gone(1));
+    await gp.evaluate(() => document.getElementById('bUndo').click());
+    await gp.waitForFunction(() => window.__box.morph() && window.__box.morph().K === 3 && document.getElementById('animBar').getBoundingClientRect().height > 0, null, { timeout: 5000 }).catch(() => { throw new Error('deleted and undone, the morph is not live again'); });
+    // all within one frame: the browser put away for the bar and shown again before the page sees either
+    await gp.setInputFiles('#fLoad', file(4, '#cc3333')); await until('four shapes', { shapes: 4, morphs: 0, bar: 0, live: false, tiles: 4, off: 0 });
+    const quick = await gp.evaluate(() => new Promise(done => {
+      window.__box.select([0, 1, 2]); document.getElementById('bMorphLive').click();
+      const go = k => requestAnimationFrame(() => {
+        if (getComputedStyle(document.getElementById('shapeScroller')).display !== 'none') return k < 60 ? go(k + 1) : done(false);
+        window.__box.select([0]); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); done(true);
+      });
+      go(0);
+    }));
+    if (!quick) throw new Error('the bar did not come up');
+    await until('its shape deleted in the frame its bar came up', gone(1));
+    await live(false, [[0, 1], [1, 2]]); // (the second pair's places, once the first is one shape)
+    await erase([0]);
+    await gp.waitForFunction(() => window.__box.count() === 1 && window.__box.morph() && window.__box.morph().runs.length === 1, null, { timeout: 5000 }).catch(async () => { throw new Error('one of two morphs deleted: ' + JSON.stringify(await look())); });
+  } catch (e) {
+    failures.push(`[a morph goes with its shape] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a morph ends when its shape is gone, and its bar with it`);
+  await gp.close();
+}
+
 await T.finish();
