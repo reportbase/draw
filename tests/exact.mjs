@@ -977,6 +977,106 @@ T.current = 'words typed over';
   await wp.context().close();
 }
 
+/* A BOX FITTED TO ITS WORDS (27 Dec 2026, Tom: "yes, add the fit button"). Every label begins and ends with one letter, so what is between
+   the ink and the box's edge, on each side, is what was there before: a box, a turned one, one of round corners, an ellipse, a diamond;
+   a longer label, a shorter one, one with a line more. The lines that end on it still do, a square corner square, and what else there is stays. A title stays in
+   the middle over a list, and the line under it goes from side to side. A second press does nothing, one undo puts it back. The margin a
+   file had is kept with the words when they are saved too long for their box. And a box drawn here, under a word of the text tool. */
+T.current = 'a box fitted to its words';
+{
+  const fp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
+  fp.on('pageerror', e => failures.push(`[a box fitted to its words] ${e.message}`));
+  await fp.route(/fonts\.g/, r => r.abort());
+  const up = async () => { await fp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await fp.waitForTimeout(400); };
+  const open = async (id, name, text) => { await fp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await fp.waitForTimeout(500); };
+  const save = async id => { const [dl] = await Promise.all([fp.waitForEvent('download', { timeout: 30000 }), fp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+  // by colour, in the units of the file: the rectangle a shape is in (turned back by t degrees), and a line's corners
+  const seen = (t = 0) => fp.evaluate(t => {
+    const S = window.__lab.state.subpaths, G = {}, W = S.find(s => (s.fill && s.fill.color || s.stroke) === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]), c = Math.cos(t * Math.PI / 180), n = Math.sin(t * Math.PI / 180);
+    for (const s of S) {
+      const L = s._lazy, open = L ? L.open : false, X = [], q = s.fill && s.fill.color || (s.lineStyle && s.lineStyle.color) || s.stroke, g = G[q] = G[q] || { r: [1e9, 1e9, -1e9, -1e9], n: 0, ends: [] };
+      const at = (x, y) => { x = (x - W[0]) * k - 200; y = (W[3] - y) * k - 150; return [c * x + n * y + 200, c * y - n * x + 150]; };
+      const P = L ? Array.from(L.x, (x, i) => at(x, L.y[i])) : Array.from(s.leafX, (x, i) => at(x, s.leafY[i]));
+      for (const [x, y] of P) g.r = [Math.min(g.r[0], x), Math.min(g.r[1], y), Math.max(g.r[2], x), Math.max(g.r[3], y)];
+      g.n++; if (open) g.ends.push(...P);
+    }
+    return G;
+  }, t);
+  const at = i => fp.evaluate(i => {
+    const S = window.__lab.state.subpaths, L = S.map((s, i) => s.typed ? i : -1).filter(k => k >= 0), a = L[i], b = L[i + 1] || S.length, ink = JSON.stringify(S[a].fill), was = window.__box.selected(), r = document.getElementById('cv').getBoundingClientRect(), I = [];
+    for (let k = a; k < b && JSON.stringify(S[k].fill) === ink; k++) I.push(k);
+    window.__box.select(I); const h = window.__box.handles().box; window.__box.select(was); return { x: r.left + (h.x0 + h.x1) / 2, y: r.top + (h.y0 + h.y1) / 2 };
+  }, i);
+  const type = async (i, text) => {
+    const p = await at(i); await fp.mouse.dblclick(p.x, p.y); if (!await fp.evaluate(() => document.querySelector('#textAt textarea'))) throw new Error('no box to retype label ' + i + ' in');
+    for (const [k, line] of text.split('\n').entries()) { if (k) await fp.keyboard.press('Shift+Enter'); await fp.keyboard.type(line); }
+    await fp.keyboard.press('Enter'); await fp.waitForTimeout(80);
+  };
+  // the button of the strip that is up, and what the status line says then
+  const said = () => fp.evaluate(() => (window.__flashLog || []).slice(-1)[0]);
+  const fit = async (mode = 'text') => { await fp.click(mode === 'text' ? '.add-strip [data-mode="text"] [aria-label="Fit box"]' : '.add-strip > .controls[data-mode="select"] .sel-btn[data-name="bt-fit"]', { timeout: 5000 }); await fp.waitForTimeout(80); return said(); };
+  const near = (a, b, eps = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < eps);
+  const file = (body, t = 0) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 16px sans-serif }</style><rect width="400" height="300" fill="#ffffff"/><g transform="rotate(${t} 200 150)">${body}</g></svg>`;
+  const rect = (x = 100, w = 80, more = '') => `<rect x="${x}" y="100" width="${w}" height="40" ${more} fill="#e0e0ff" stroke="#8080ff"/>`, mid = (s, x = 140) => `<text x="${x}" y="125" text-anchor="middle" fill="#a00000">${s}</text>`;
+  const lines = (l = 100, r = 180) => `<path d="M${r} 120H330" stroke="#00a000" fill="none"/><path d="M20 120H${l}" stroke="#0000a0" fill="none"/><path d="M140 140V220" stroke="#a0a000" fill="none"/><path d="M${r} 110L330 40" stroke="#00a0a0" fill="none"/><path d="M${r} 130H290V220" stroke="#804000" fill="none"/>`;
+  const gaps = (b, w) => [w[0] - b[0], w[1] - b[1], b[2] - w[2], b[3] - w[3]], f1 = v => v.map(v => +v.toFixed(1)).join(' ');
+  const before = failures.length;
+  try {
+    await fp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await up();
+    for (const [how, body, text, t = 0] of [['longer', rect() + mid('HiH') + lines(), 'Hi there all of them H'], ['turned', rect() + mid('HiH') + lines(), 'Hi there all of them H', 30], ['round corners', rect(100, 80, 'rx="12"') + mid('HiH') + lines(), 'Hi there all of them H'],
+      ['shorter', rect(40, 200) + mid('Hi there all of them and H') + lines(40, 240), 'Hi them H'], ['a line more', rect() + mid('HiH') + lines(), 'HiH\nHiH']]) {
+      await open('#fLoad', 'a.svg', file(body, t)); const was = await seen(t); await type(0, text); const typed = await seen(t); await fit(); const now = await seen(t), box = now['#e0e0ff'].r, old = was['#e0e0ff'].r;
+      if (!near(gaps(box, now['#a00000'].r), gaps(old, was['#a00000'].r))) throw new Error(`${how}: the box has ${gaps(box, now['#a00000'].r).map(v => v.toFixed(2))} round its words and had ${gaps(old, was['#a00000'].r).map(v => v.toFixed(2))}`);
+      if (!near(typed['#a00000'].r, now['#a00000'].r)) throw new Error(`${how}: its words have moved`);
+      const ends = { '#00a000': [[box[2], 120], [330, 120]], '#0000a0': [[20, 120], [box[0], 120]], '#a0a000': [[140, box[3]], [140, 220]], '#00a0a0': [[box[2], 110], [330, 40]], '#804000': [[box[2], 130], [290, 130], [290, 220]] };
+      for (const k in ends) if (!near(now[k].ends.flat(), ends[k].flat())) throw new Error(`${how}: the line ${k} goes ${now[k].ends.flat().map(v => v.toFixed(1))} and not ${ends[k].flat().map(v => v.toFixed(1))}`);
+      const steps = JSON.stringify(now); await fit(); if (JSON.stringify(await seen(t)) !== steps) throw new Error(`${how}: a second press changed it`);
+      await fp.evaluate(() => window.__lab.undo()); if (JSON.stringify(await seen(t)) !== JSON.stringify(typed)) throw new Error(`${how}: one undo does not put it back`);
+    }
+    // a title over a list with a line under it, and a box beside it with a line of its own: a longer item widens it one way, a longer title the same,
+    // and it lies over its neighbour then, whose line stays
+    const list = `<rect x="60" y="60" width="90" height="90" fill="#e0e0ff"/><path d="M60 90H150" stroke="#00a000"/><text x="105" y="80" text-anchor="middle" fill="#a00000">Name</text><text x="68" y="110" fill="#0000a0">HiH</text><text x="68" y="135" fill="#a0a000">HiiiiiiiiH</text>
+      <rect x="190" y="50" width="120" height="110" fill="#ffe0e0"/><path d="M190 90H310" stroke="#00a0a0"/><text x="250" y="80" text-anchor="middle" fill="#603000">Next</text><text x="198" y="130" fill="#306000">other</text>`;
+    for (const [how, i, text, ink] of [['an item', 1, 'Hi there all of them H', '#0000a0'], ['a title', 0, 'Ham and other thiN', '#a00000']]) {
+      await open('#fLoad', 'b.svg', file(list)); const was = await seen(); await type(i, text); if (!/past its box/.test(await said())) throw new Error(`${how} too long for its box, the status line says: ${await said()}`);
+      const typed = await seen(); await fit(); const now = await seen(), b = now['#e0e0ff'].r, w = now[ink].r, t = now['#a00000'].r;
+      if (!near(b.slice(0, 2), [60, 60]) || !near([b[3]], [150]) || !near([b[2] - w[2]], [150 - was[i ? '#a0a000' : '#a00000'].r[2]], 0.7)) throw new Error(`${how} longer, its box is ${f1(b)} round ${f1(w)}`);
+      if (Math.abs((t[0] + t[2] - b[0] - b[2]) / 2) > 0.6 || !near(now['#00a000'].ends.flat(), [60, 90, b[2], 90])) throw new Error(`${how} longer, the title is at ${f1(t)} and the line under it ${f1(now['#00a000'].ends.flat())} in ${f1(b)}`);
+      for (const k of ['#ffe0e0', '#00a0a0', '#603000', '#306000', '#a0a000']) if (!near(now[k].r, was[k].r)) throw new Error(`${how} longer, ${k} has moved`);
+      await type(i, i ? 'HiH' : 'Name'); await fit(); const back = await seen(); for (const k in was) if (!near(back[k].r, was[k].r, 0.7)) throw new Error(`${how} as it was again, ${k} is at ${f1(back[k].r)} and not ${f1(was[k].r)}`);
+    }
+    // an ellipse and a diamond, whose room is at the words' corners: as tall as they were, the lines on them still on them
+    for (const [how, shape, on] of [['an ellipse', '<ellipse cx="140" cy="120" rx="40" ry="30" fill="#e0e0ff"/>', (x, y, b) => ((x - (b[0] + b[2]) / 2) / (b[2] - b[0]) * 2) ** 2 + ((y - 120) / 30) ** 2], ['a diamond', '<path d="M140 70L200 120L140 170L80 120Z" fill="#e0e0ff"/>', (x, y, b) => Math.abs(x - (b[0] + b[2]) / 2) / (b[2] - b[0]) * 2 + Math.abs(y - 120) / 50]]) {
+      const e = how === 'an ellipse' ? [40, 30, Math.SQRT1_2] : [60, 50, 0.5], [x, y] = [140 + e[0] * e[2], 120 - e[1] * e[2]];
+      await open('#fLoad', 'c.svg', file(shape + mid('HiH') + `<path d="M${x} ${y}L300 40" stroke="#00a000" fill="none"/>`)); const was = await seen(); await type(0, 'Hi there all of them H'); await fit(); const now = await seen(), b = now['#e0e0ff'].r, w = now['#a00000'].r, o = was['#e0e0ff'].r, end = now['#00a000'].ends;
+      const corner = [[0, 1], [2, 1], [0, 3], [2, 3]].map(([i, j]) => on(w[i], w[j], b));
+      if (!near([b[1], b[3]], [o[1], o[3]]) || !(Math.max(...corner) < 0.98) || !(b[2] - b[0] < 3.2 * (w[2] - w[0]))) throw new Error(`${how} is ${f1(b)} round ${f1(w)}`);
+      if (Math.abs(on(...end[0], b) - 1) > 0.03 || !near(end[1], [300, 40])) throw new Error(`the line on ${how} goes ${f1(end.flat())}`);
+    }
+    // words with no box, or with a background of their own: it says so, and nothing changes
+    for (const [why, body, want] of [['no box', mid('HiH') + '<rect x="250" y="20" width="60" height="40" fill="#e0e0ff"/>', /no box/], ['a background', '<foreignObject x="60" y="80" width="150" height="40"><div xmlns="http://www.w3.org/1999/xhtml" style="text-align:center;font:16px/20px serif;color:#a00000"><span style="background:#ffe0a0">HiH</span></div></foreignObject>', /background of their own/]]) {
+      await open('#fLoad', 'd.svg', file(body).replace('<rect width="400" height="300" fill="#ffffff"/>', '<path d="M0 0H1V1H0ZM399 299H400V300H399Z" fill="#ffffff"/>')); await type(0, 'Hi there H'); const was = JSON.stringify(await seen()), says = await fit();
+      if (!want.test(says) || JSON.stringify(await seen()) !== was) throw new Error(`words with ${why}: ${says}`);
+    }
+    // too long for their box and saved so, they keep the margin the file had: then fitted, by the box's own button
+    const wide = file('<rect x="80" y="90" width="120" height="60" fill="#e0e0ff"/>' + mid('HiiiiiiiiiiH')); await open('#fLoad', 'e.svg', wide); const first = await seen(), room = gaps(first['#e0e0ff'].r, first['#a00000'].r); await type(0, 'Hi there all of them that are here H');
+    const tvf = await save('bSaveTvf'), svg = await save('bExportSvg');
+    for (const [how, id, name, text] of [['a .tvf', '#fLoadTvf', 'e.tvf', tvf], ['a saved SVG', '#fLoad', 'e.svg', svg]]) {
+      await open(id, name, text); await fp.evaluate(() => { if (window.__strip.mode === 'text') document.getElementById('bText').click(); const S = window.__lab.state.subpaths; window.__box.select([S.findIndex(s => s.fill && s.fill.color === '#e0e0ff')]); }); await fp.waitForTimeout(150); const says = await fit('select'), now = await seen();
+      if (!near(gaps(now['#e0e0ff'].r, now['#a00000'].r), room, 0.3)) throw new Error(`${how}: ${says}, with ${f1(gaps(now['#e0e0ff'].r, now['#a00000'].r))} round the words and not ${f1(room)}`);
+    }
+    // a square made here, whose shape is leaves, under a word of the text tool
+    await fp.evaluate(() => { window.__lab.state.subpaths = []; window.__strip.open('add'); document.querySelector('#addRing .add-pick[data-shape="square"]').click(); window.__strip.open(null); }); await fp.waitForTimeout(150); await fp.keyboard.press('Escape');
+    const cv = await fp.locator('#cv').boundingBox(), own = () => fp.evaluate(() => { const S = window.__lab.state.subpaths, b = L => { const x = L.flatMap(s => [...s.leafX]), y = L.flatMap(s => [...s.leafY]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }; return [b(S.filter(s => s.textRun == null)), b(S.filter(s => s.textRun != null)), S.filter(s => s.textRun != null).length]; });
+    await fp.click('#bText'); await fp.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2); await fp.keyboard.type('Hi all H'); await fp.keyboard.press('Enter'); await fp.waitForTimeout(100); await fit(); const [b, w, n] = await own(), g = gaps(b, w), z = w[3] - w[1];
+    if (n < 8 || !(Math.min(...g) > 0.1 * z && Math.max(...g) < 3.5 * z) || !near([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(w[0] + w[2]) / 2, (w[1] + w[3]) / 2], 0.02 * (b[2] - b[0]))) throw new Error(`a square under ${n} letters is ${b.map(v => v.toFixed(2))} round ${w.map(v => v.toFixed(2))}`);
+  } catch (e) {
+    failures.push(`[a box fitted to its words] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box is fitted to the words on it, and the lines that end on it follow`);
+  await fp.context().close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */

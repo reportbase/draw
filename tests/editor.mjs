@@ -470,7 +470,7 @@ try {
   // ALIGN, ORDER AND ANIMATE GATHER THEIR SHAPES BY TAPS (14 Nov 2026, Tom: "1 2 3 4 5 6", the fourth and fifth): with
   // nothing selected Align is there all the same; two shapes tapped are both selected and the strip stays; a tile
   // aligns them. Animate with nothing selected turns the strip to Start: the shapes tapped, Start begins the morph.
-  // And on a phone the selection's eight tiles all show (the sixth).
+  // And on a phone the selection's nine tiles all show (the sixth).
   await step('align and animate gather their shapes by taps; a phone shows every selection tile', async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><circle cx="50" cy="50" r="40" fill="#c84"/>'
       + '<rect x="170" y="30" width="80" height="60" fill="#48c"/></svg>';
@@ -526,7 +526,7 @@ try {
       await pp.waitForTimeout(500);
       const row = await pp.evaluate(() => { const t = [...document.querySelectorAll('.add-strip > .controls.on .sel-btn')].map(b => b.getBoundingClientRect());
         return [window.__strip.mode, t.length, t.every(r => r.width > 0 && r.left >= 0 && r.right <= innerWidth), t.every((r, i) => !i || r.left >= t[i - 1].right)].join(); });
-      if (row !== 'select,8,true,true') throw new Error("a phone's selection tiles: " + row);
+      if (row !== 'select,9,true,true') throw new Error("a phone's selection tiles: " + row);
     } finally {
       await pc.close();
     }
@@ -605,7 +605,7 @@ try {
       const r2 = await act(async () => { await sp.mouse.move(mx - 150, my); await sp.mouse.down(); await sp.mouse.move(mx - 120, my, { steps: 5 }); await sp.mouse.up(); });
       const r3 = await act(() => sp.mouse.click(mx + 150, my));
       if ([r0, r1, r2, r3].join(' ') !== 'false,true,true true,false,false true,false,false false,true,true') throw new Error('the rows and a click on a shape: ' + [r0, r1, r2, r3].join(' '));
-      if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,visible,8' || other !== shown || gone !== none)
+      if (none !== 'null,true,false,visible,0' || picked !== 'null,false,false,visible,0' || shown !== 'select,false,true,visible,9' || other !== shown || gone !== none)
         throw new Error('the Selection button: ' + JSON.stringify({ none, picked, shown, other, gone }));
     } finally {
       await sp.close();
@@ -1170,7 +1170,7 @@ T.current = 'the selection\'s options in the strip';
     const st = await sp.evaluate(() => ({ mode: window.__strip.mode, slider: !!document.querySelector('.sel-slider'),
       tiles: [...document.querySelectorAll('.add-strip > .controls[data-mode="select"] .sel-btn')].map(t => (t.disabled ? '-' : '+') + t.dataset.name),
       under: !!window.__box.track() }));
-    if (st.mode !== 'select' || st.slider || st.tiles.length !== 8 || st.tiles.some(t => /bt-mode/.test(t)) || !st.tiles.includes('-bt-union') || !st.tiles.includes('-bt-unpush') || !st.under)
+    if (st.mode !== 'select' || st.slider || st.tiles.length !== 9 || !st.tiles.some(t => /bt-fit$/.test(t)) || st.tiles.some(t => /bt-mode/.test(t)) || !st.tiles.includes('-bt-union') || !st.tiles.includes('-bt-unpush') || !st.under)
       throw new Error('a circle selected, the strip says ' + JSON.stringify(st));
     // the track under the box: dragged end to end it writes to the shape, and one undo puts it back
     const tr = await sp.evaluate(() => window.__box.track()), cv = await sp.locator('#cv').boundingBox();
@@ -1557,7 +1557,7 @@ T.current = 'the text tool';
     await xp2.click('#bText');
     const t0 = await xp2.evaluate(() => ({ mode: window.__strip.mode, pop: document.getElementById('textPop').classList.contains('open'),
       tiles: [...document.querySelectorAll('.add-strip [data-mode="text"] .strip-tile')].map(t => t.getAttribute('aria-label')) }));
-    if (t0.mode !== 'text' || t0.pop || t0.tiles.slice(0, 6).join() !== 'Small,Medium,Large,Bold,Italic,Outline' || t0.tiles.length < 7)
+    if (t0.mode !== 'text' || t0.pop || t0.tiles.slice(0, 7).join() !== 'Small,Medium,Large,Fit box,Bold,Italic,Outline' || t0.tiles.length < 8)
       throw new Error('Text pressed: ' + JSON.stringify(t0));
     const cv = await xp2.locator('#cv').boundingBox();
     await xp2.mouse.click(cv.x + 300, cv.y + 200);

@@ -2905,9 +2905,13 @@
                       .add-strip > .controls[data-mode="select"] > .sel-btn { width: 42px; height: 64px; margin: -32px 0 0 -21px; border-radius: 12px; }
                       .add-strip > .controls[data-mode="select"] > .sel-btn canvas { width: 42px; height: 42px; }
                     }
-                    @media (max-width: 380px) { /* eight again since Unpush (PUSHED LEAVES, 26 Dec 2026) */
+                    @media (max-width: 440px) { /* nine since Fit box (A BOX FITTED TO ITS WORDS, 27 Dec 2026) */
                       .add-strip > .controls[data-mode="select"] > .sel-btn { width: 38px; margin-left: -19px; }
                       .add-strip > .controls[data-mode="select"] > .sel-btn canvas { width: 38px; height: 38px; }
+                    }
+                    @media (max-width: 380px) {
+                      .add-strip > .controls[data-mode="select"] > .sel-btn { width: 32px; margin-left: -16px; }
+                      .add-strip > .controls[data-mode="select"] > .sel-btn canvas { width: 32px; height: 32px; }
                     }
                     /* a library tile lifted out of the strip, following the pointer to where it will be dropped */
                     .strip-ghost {
@@ -18151,6 +18155,11 @@
             name: 'bt-unpush',
             title: 'unpush: every leaf back where it was before it was pushed',
             show: () => selectedIndices().some(i => (pushOf(state.subpaths[i]) || {}).n > 0)
+        }, // A BOX FITTED TO ITS WORDS: words that stand on a shape, or the shape
+        {
+            name: 'bt-fit',
+            title: 'fit box: the box made to fit the words on it, and the lines that end on it moved to its new edge',
+            show: () => canFitBox()
         },
 
 
@@ -18783,6 +18792,10 @@
                 updateStatus();
                 drawAll();
                 flashStatus('push taken off ' + n + (n > 1 ? ' shapes' : ' shape'));
+                return;
+            }
+            if (name === 'bt-fit') {
+                runFitBox();
                 return;
             }
             // ROUND AND CORNERS ARE ONE BUTTON (14 Nov 2026, Tom: "merge round corners"). Round rounded a leaves shape off
@@ -19907,6 +19920,21 @@
                 c.lineTo(0, -3.4);
                 c.stroke();
             }
+            // FIT BOX: a line of words in a box, its two sides set to them
+            if (b.name === 'bt-fit') {
+                c.strokeRect(-8, -5, 16, 10);
+                c.beginPath();
+                c.moveTo(-2, 0);
+                c.lineTo(2, 0);
+                for (const s of [-1, 1]) {
+                    c.moveTo(3 * s, 0);
+                    c.lineTo(6 * s, 0);
+                    c.moveTo(4.4 * s, -1.8);
+                    c.lineTo(6 * s, 0);
+                    c.lineTo(4.4 * s, 1.8);
+                }
+                c.stroke();
+            }
             // ROUND OFF: a CLOSED figure with its corners taken off, and pointedly WITHOUT the
             // two pinned end squares the other two carry. Those squares are the whole difference
             // in kind — they say "a run, held at both ends" — so their absence says "the whole
@@ -20530,6 +20558,7 @@
             'bt-straighten': 'pointer',
             'bt-smooth': 'pointer',
             'bt-unpush': 'pointer',
+            'bt-fit': 'pointer',
             'bt-group': 'pointer',
             'bt-mode': 'pointer',
             'bt-dash': 'pointer',
@@ -30492,6 +30521,7 @@
         //   of        of each shape of the label, which part of it that is: 4n a letter in font n, 4n + 1 the same one painted over
         //             that (which is then its halo), 4n + 2 a line under it, over it or through it, -1 what is behind the words
         //   c         held by the middle of them all, however its lines are (labelCentred)
+        //   b         how far the box it stands on went past its words before they were first retyped (boxRoom)
         //   m         the map from those units to the page; it moves as a gradient does (gradMoved), and like one is never
         //             changed in place, so copies share it
         //
@@ -30512,6 +30542,8 @@
                 for (const k of ['v', 'c'])
                     if (as[k])
                         out[k] = 1;
+                if (Array.isArray(as.b) && (as.b.length === 6 || as.b.length === 7) && as.b.every(num))
+                    out.b = as.b;
                 const ok = Array.isArray(out.f) && out.f.length && out.f.every(f => typeof f.f === 'string' && f.z > 0 && num(f.z) && opt(f.s) && /^\d*$/.test(f.w || '') && /^[a-z -]*$/.test(f.d || ''))
                     && Array.isArray(out.l) && out.l.length && out.l.every(L => num(L.x) && num(L.y) && opt(L.a) && opt(L.k) && Array.isArray(L.r) && L.r.length && L.r.every(([t, n, down, off]) => typeof t === 'string' && Number.isInteger(n) && out.f[n] && opt(down) && opt(off)))
                     && Array.isArray(out.of) && out.of.length && out.of.every(Number.isInteger) && Array.isArray(out.m) && out.m.length === 6 && out.m.every(num) && Math.abs(out.m[0] * out.m[3] - out.m[1] * out.m[2]) > 1e-18;
@@ -30626,21 +30658,10 @@
                     return sp;
                 }),
                 back = gradBack(as.m),
-                boxIn = sps => { // in the label's own units
-                    const b = [Infinity, Infinity, -Infinity, -Infinity];
-                    for (const sp of sps) {
-                        const P = sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX, y: sp.leafY };
-                        for (let i = 0; i < P.x.length; i++) {
-                            const x = back[0] * P.x[i] + back[2] * P.y[i] + back[4],
-                                y = back[1] * P.x[i] + back[3] * P.y[i] + back[5];
-                            b[0] = Math.min(b[0], x);
-                            b[1] = Math.min(b[1], y);
-                            b[2] = Math.max(b[2], x);
-                            b[3] = Math.max(b[3], y);
-                        }
-                    }
-                    return b;
-                },
+                boxIn = sps => rectIn(sps, back), // in the label's own units
+                words = wordsOf(lead),
+                box = boxUnder(words),
+                room = box && !words.own.includes(box) ? boxRoom(words, box, wordsOn(box)) : as.b, // (A BOX FITTED TO ITS WORDS)
                 A = boxIn(all.filter((_, i) => as.of[i] >= 0));
             let M = gradAfter(as.m, gradBack(ex.at)), // from what was just read to the page
                 made = make(M),
@@ -30677,6 +30698,8 @@
                 now.v = 1;
             if (centred) // (its box may be too small for it now)
                 now.c = 1;
+            if (room)
+                now.b = room;
             const { gname, motion, note } = head || lead;
             L.forEach((sp, i) => Object.assign(sp, {
                 typed: i ? null : now,
@@ -30697,6 +30720,547 @@
             drawAll();
             pushHistory();
             return { ok: true, count: L.length, label: labelOf(L[0]) };
+        }
+
+        // ── A BOX FITTED TO ITS WORDS (27 Dec 2026, Tom: "yes, add the fit button") ──────────────────────────────
+        // An SVG does not say which box a label belongs to, so no box is resized until that is asked for: Fit box, in the
+        // selection's strip and the text tool's. The box is then the smallest shape the words stand on (boxUnder), and all the
+        // words that stand on it count. It goes as far past them as it did before the first of them was retyped, which that label
+        // keeps (typed.b); and where that is not known, or was no margin but room to spare, a usual one is left (fitPlan).
+        //
+        // Everything is reckoned in the words' own units, so a turned or a stretched box is fitted the way it lies. A box with
+        // straight sides is cut down its middle and its halves moved, so its corners stay as they are; one without, an ellipse or
+        // a diamond, is stretched until the words have the room they had inside it. What was drawn over the whole of the box, or
+        // along a side of it, goes with it; and a line that ends on it has that end moved to the same place on its new edge.
+        const FIT_NEAR = 0.35; // how close is on it, in letter sizes
+        const rectOf = (P, m) => { // of points, by the map m
+                const b = [Infinity, Infinity, -Infinity, -Infinity];
+                for (let i = 0; i < P.x.length; i++) {
+                    const x = m[0] * P.x[i] + m[2] * P.y[i] + m[4],
+                        y = m[1] * P.x[i] + m[3] * P.y[i] + m[5];
+                    b[0] = Math.min(b[0], x);
+                    b[1] = Math.min(b[1], y);
+                    b[2] = Math.max(b[2], x);
+                    b[3] = Math.max(b[3], y);
+                }
+                return b;
+            },
+            outlinePts = sp => sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX, y: sp.leafY },
+            rectsJoined = L => L.reduce((a, b) => a.map((v, i) => (i < 2 ? Math.min : Math.max)(v, b[i])), [Infinity, Infinity, -Infinity, -Infinity]),
+            rectIn = (sps, m) => rectsJoined(sps.map(sp => rectOf(outlinePts(sp), m))),
+            onMap = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]],
+            sizeOfMap = m => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+        // the words a shape is a letter of, a label's (WORDS TYPED OVER) or the text tool's: all of its shapes, m the map from the
+        // words' own units to the page, b the rectangle they take up in those, and where they are held (hold: a place that
+        // stays where it is when they are retyped)
+        function wordsOf(sp) {
+            const lab = labelOf(sp);
+            if (!lab) {
+                if (!sp || sp.textRun == null || !sp.textMeta)
+                    return null;
+                const t = sp.textMeta.angle || 0,
+                    m = [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0],
+                    all = state.subpaths.filter(q => q && q.textRun === sp.textRun),
+                    b = rectIn(all, gradBack(m));
+                return { all, own: [], m, b, size: (b[3] - b[1]) / 0.75, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] };
+            }
+            const as = lab.lead.typed,
+                own = lab.all.filter((_, i) => as.of[i] < 0),
+                b = rectIn(lab.all.filter((_, i) => as.of[i] >= 0), gradBack(as.m)),
+                z = L => Math.max(...L.r.map(r => as.f[r[1]].z)),
+                size = as.f[0].z,
+                a = as.c ? 1 : as.l[0].a || 0;
+            b[1] = Math.min(...as.l.map(L => L.y - 0.8 * z(L))); // from line to line, whichever letters are in them
+            b[3] = Math.max(...as.l.map(L => L.y + 0.2 * z(L)));
+            return { all: [...lab.all, ...lab.holes], own, m: as.m, b, size, pad: as.b, start: !a,
+                hold: [a === 1 ? (b[0] + b[2]) / 2 : a ? b[2] - size / 4 : b[0] + size / 4, as.v ? (b[1] + b[3]) / 2 : as.l[0].y - 0.3 * z(as.l[0])] };
+        }
+        // the box some words stand on: the smallest shape, drawn before them or with nothing inside it, that has the place in it
+        // where they are held. That is their own background, if they have one.
+        function boxUnder(W) {
+            const first = Math.min(...W.all.map(sp => state.subpaths.indexOf(sp))),
+                mine = new Set(W.all.filter(sp => !W.own.includes(sp))),
+                under = (u, v) => {
+                    const [x, y] = onMap(W.m, u, v);
+                    let best = null,
+                        least = Infinity;
+                    state.subpaths.forEach((sp, i) => {
+                        if (!sp || mine.has(sp) || isHole(sp) || sp.textMeta || !(sp._lazy || sp.leafX))
+                            return;
+                        const filled = sp.fill && sp.fill.color,
+                            b = boxOfIndices([i]);
+                        if (!b || x < b.minx || x > b.maxx || y < b.miny || y > b.maxy || (filled ? i > first && !W.own.includes(sp) : !(lineWidthOf(sp) > 0)) || isLine(sp))
+                            return;
+                        const area = (b.maxx - b.minx) * (b.maxy - b.miny),
+                            P = area < least ? outlinePts(sp) : null;
+                        if (P && insideRing(P, x, y) && (W.own.includes(sp) || !labelOf(sp))) {
+                            best = sp;
+                            least = area;
+                        }
+                    });
+                    return best;
+                },
+                box = under(...W.hold);
+            if (!W.start || W.pad)
+                return box;
+            // (held by their start, never retyped: they may stand in the middle of a box that they are too long for)
+            const mid = (W.b[0] + W.b[2]) / 2,
+                other = under(mid, W.hold[1]),
+                b = other && other !== box && rectIn([other], gradBack(W.m));
+            return b && Math.abs((b[0] + b[2]) / 2 - mid) < W.size / 4 + (W.b[2] - W.b[0]) / 20 ? other : box;
+        }
+        function insideRing(P, x, y) {
+            let inside = false;
+            for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++)
+                if ((P.y[i] > y) !== (P.y[j] > y) && x < P.x[i] + (P.x[j] - P.x[i]) * (y - P.y[i]) / (P.y[j] - P.y[i]))
+                    inside = !inside;
+            return inside;
+        }
+        // all the words that stand on a box
+        function wordsOn(box) {
+            const b = boxOfIndices([state.subpaths.indexOf(box)]),
+                seen = new Set(),
+                L = [];
+            for (const sp of state.subpaths) {
+                const W = sp && !seen.has(sp) && (sp.typed || sp.textRun != null && sp.textMeta) ? wordsOf(sp) : null;
+                if (!W)
+                    continue;
+                W.all.forEach(q => seen.add(q));
+                const [x, y] = onMap(W.m, ...W.hold),
+                    mid = onMap(W.m, (W.b[0] + W.b[2]) / 2, W.hold[1])[0];
+                if ((x > b.minx && x < b.maxx || mid > b.minx && mid < b.maxx) && y > b.miny && y < b.maxy && boxUnder(W) === box)
+                    L.push(W);
+            }
+            return L;
+        }
+        // the rectangle a label's words take up, in the units the map back takes the page to
+        const wordsRect = (W, back) => rectOf({ x: [W.b[0], W.b[2], W.b[2], W.b[0]], y: [W.b[1], W.b[1], W.b[3], W.b[3]] }, gradAfter(back, W.m));
+        // Titles in the middle of a box (R), over a list that is not (rects: the words'): they stay in the middle, and the list where it begins.
+        function titlesIn(rects, R, z) {
+            const T = rects.map((q, i) => i).filter(i => Math.abs((rects[i][0] + rects[i][2] - R[0] - R[2]) / 2) < z / 4 && !rects.some((q, j) => j !== i && Math.abs(q[0] - rects[i][0]) < z / 4));
+            return T.length < rects.length ? T : [];
+        }
+        // How far a label's box goes past the words on it, before they are changed: past their left, top, right and bottom, how
+        // large they are, and (titles over a list, which is then what is meant by the words' left, right and width) past the longest title on
+        // either side; in the label's units. Another label on it may know from before. null when they are not inside it.
+        function boxRoom(W, box, L) {
+            const knows = W.pad ? W : L.find(q => q.pad);
+            if (knows)
+                return knows.pad.map(v => +(v * sizeOfMap(knows.m) / sizeOfMap(W.m)).toPrecision(5));
+            const back = gradBack(W.m),
+                R = rectIn([box], back),
+                rects = L.map(W => wordsRect(W, back)),
+                T = titlesIn(rects, R, W.size),
+                all = rectsJoined(rects),
+                w = rectsJoined(rects.filter((q, i) => !T.includes(i))),
+                room = [w[0] - R[0], all[1] - R[1], R[2] - w[2], R[3] - all[3]],
+                over = T.map(i => (R[2] - R[0] - rects[i][2] + rects[i][0]) / 2);
+            return [...room, ...over].every(v => v > -W.size / 8) ? [...room, w[2] - w[0], all[3] - all[1], ...over.length ? [Math.min(...over)] : []].map(v => +v.toPrecision(5)) : null;
+        }
+        // The box of the words that are selected, or that stand on what is, as it is and as it is to be:
+        // { box, L its words, mid those that move with its middle, m and size those of the first, R and N its rectangle and the new one, cut: whether each way it is
+        // cut and moved or stretched, was: where the words were }. A string says why there is none.
+        function fitPlan(idx) {
+            const sel = idx.map(i => state.subpaths[i]).filter(Boolean);
+            let first = null,
+                box = null,
+                L = [];
+            for (const sp of sel)
+                if (first = wordsOf(sp))
+                    break;
+            if (first) {
+                box = boxUnder(first);
+                if (!box)
+                    return 'these words stand on no box';
+                if (first.own.includes(box))
+                    return 'these words have a background of their own, which fits them';
+                L = wordsOn(box);
+            } else
+                for (const sp of sel)
+                    if (!isHole(sp) && !isLine(sp) && (L = wordsOn(sp)).length) {
+                        box = sp;
+                        break;
+                    }
+            if (!box)
+                return 'no words stand on what is selected';
+            const F = L.find(W => W.pad) || first || L[0],
+                back = gradBack(F.m),
+                z = F.size,
+                P = (O => O.x.reduce((Q, x, i) => {
+                    const p = onMap(back, x, O.y[i]);
+                    Q.x.push(p[0]);
+                    Q.y.push(p[1]);
+                    return Q;
+                }, { x: [], y: [] }))(outlinePts(box)),
+                R = rectOf(P, [1, 0, 0, 1, 0, 0]),
+                rects = L.map(W => wordsRect(W, back)),
+                T = titlesIn(rects, R, z),
+                all = rectsJoined(rects),
+                w = (q => [q[0], all[1], q[2], all[3]])(rectsJoined(rects.filter((q, i) => !T.includes(i)))),
+                pad = F.pad,
+                was = pad ? [R[0] + Math.min(pad[0], pad[6] ?? pad[0]), R[1] + pad[1], R[2] - Math.min(pad[2], pad[6] ?? pad[2]), R[3] - pad[3]] : all.map((v, k) => Math.max(R[k % 2], Math.min(R[k % 2 + 2], v))),
+                room = pad || [w[0] - R[0], w[1] - R[1], R[2] - w[2], R[3] - w[3]],
+                cut = [0, 1].map(k => cutAcross(box, back, k, (R[k] + R[k + 2]) / 2, R)),
+                with_ = [], // what else goes with it: [the shape, what it does across and down: 'both' its sides, or with side k, and which sides it is at]
+                lines = [],
+                over = rectOf({ x: [R[0], R[2], R[2], R[0]], y: [R[1], R[1], R[3], R[3]] }, F.m),
+                far = 3 * z * sizeOfMap(F.m),
+                near = FIT_NEAR * z,
+                letters = new Set(L.flatMap(W => W.all)),
+                inner = [Infinity, Infinity, -Infinity, -Infinity], // what is in it and stays where it is
+                beside = [false, false, false, false];
+            let deep = false; // another box in it, with words of its own
+            const isIn = (r, R) => r[0] > R[0] - near && r[1] > R[1] - near && r[2] < R[2] + near && r[3] < R[3] + near,
+                about = [];
+            state.subpaths.forEach((sp, i) => {
+                if (!sp || sp === box || letters.has(sp) || isHole(sp) || !(sp._lazy || sp.leafX))
+                    return;
+                const b = boxOfIndices([i]);
+                if (b && b.minx < over[2] + far && b.maxx > over[0] - far && b.miny < over[3] + far && b.maxy > over[1] - far)
+                    about.push({ sp, r: rectIn([sp], back), line: isLine(sp) });
+            });
+            const next = about.filter(({ r, line }) => !line && !isIn(r, R) && !isIn(R, r) && r[2] - r[0] > 2 * z && r[0] < R[2] + near && r[2] > R[0] - near && r[1] < R[3] + near && r[3] > R[1] - near); // boxes it touches or lies partly over
+            about.forEach(({ sp, r, line }) => {
+                const inR = isIn(r, R);
+                if (next.some(q => q.sp !== sp && isIn(r, q.r) && (inR || [0, 1].some(k => r[k] < q.r[k] + near && r[k + 2] > q.r[k + 2] - near))))
+                    return; // it is another box's
+                if (!inR) {
+                    lines.push({ sp, r, line });
+                    return;
+                }
+                const at = r.map((v, k) => Math.abs(v - R[k]) < near),
+                    other = !!(sp.typed || sp.textMeta || labelOf(sp)),
+                    does = [0, 1].map(k => {
+                        const o = 1 - k,
+                            level = r[o] < was[o + 2] && r[o + 2] > was[o]; // beside the words, this way
+                        return other ? null
+                            : at[k] && at[k + 2] ? 'both'
+                            : (level || at[k]) && r[k + 2] <= Math.max(was[k], R[k]) + near / 2 ? k
+                            : (level || at[k + 2]) && r[k] >= Math.min(was[k + 2], R[k + 2]) - near / 2 ? k + 2
+                            : null;
+                    });
+                deep = deep || other;
+                if (line && does.every(k => k === null)) // (it may end on the box from inside)
+                    lines.push({ sp, r, line });
+                [0, 1].forEach(k => {
+                    if (does[k] === null) {
+                        inner[k] = Math.min(inner[k], r[k]);
+                        inner[k + 2] = Math.max(inner[k + 2], r[k + 2]);
+                    } else if (does[k] !== 'both' && !at[does[k]])
+                        beside[does[k]] = true;
+                });
+                if (does.some(k => k !== null))
+                    with_.push([sp, does, at]);
+            });
+            // what is left between: as it was, if that was a margin (or something stands in it), or as at the other side, or a usual one
+            const isMargin = v => v >= (pad ? 0 : z / 4) && v <= 2 * z,
+                N = [0, 1, 2, 3].map(k => {
+                    const out = k < 2 ? -1 : 1,
+                        o = (k + 2) % 4,
+                        gap = !deep && beside[k] && room[k] > 0 || isMargin(room[k]) ? room[k] : isMargin(room[o]) ? room[o] : (k % 2 ? 0.5 : 0.75) * z,
+                        v = w[k] + out * gap,
+                        most = (a, b) => out < 0 ? Math.min(a, b) : Math.max(a, b);
+                    return deep ? most(v, R[k]) : isFinite(inner[k]) ? most(v, inner[k] + out * Math.min(Math.abs(inner[k] - R[k]), gap)) : v;
+                });
+            if (T.length) { // as wide as the longest title needs
+                const long = Math.max(...T.map(i => rects[i][2] - rects[i][0])),
+                    past = pad && pad.length > 6 ? pad[6] : (R[2] - R[0] - long) / 2,
+                    more = long + 2 * (isMargin(past) ? past : 0.75 * z) - N[2] + N[0];
+                if (more > 0)
+                    N[room[0] > room[2] ? 0 : 2] += room[0] > room[2] ? -more : more;
+            }
+            const inside = Math.abs(P.x.reduce((A, x, i) => A + x * (P.y[(i + 1) % P.y.length] - P.y.at(i - 1)), 0)) / 2;
+            if (!cut[0] && !cut[1] && inside < 0.97 * (R[2] - R[0]) * (R[3] - R[1])) // (a square whose shape is leaves is none of these)
+                roundRoom(P, R, w, room, pad, z, deep || isFinite(inner[0]) || isFinite(inner[1])).forEach((v, k) => N[k] = v);
+            return { box, L, mid: T.map(i => L[i]), m: F.m, back, size: z, P, R, N, cut, was, with_: deep ? with_.filter(q => q[2].some(Boolean)) : with_, lines };
+        }
+        // Can the box be cut at c, across (k 0) or down (1), and its halves moved? Where every edge there is straight and runs that way.
+        // Then it is from where to where they do: an end that is on neither slope nor curve.
+        function cutAcross(box, back, k, c, R) {
+            const lz = box._lazy;
+            if (!lz || !lz.exact || lz.holes)
+                return null;
+            const X = Array.from(lz.x, (x, i) => onMap(back, x, lz.y[i])),
+                C = lzCtrlBaked(lz),
+                S = lz.smooth,
+                eps = (R[k + 2] - R[k]) / 1000,
+                flat = [-Infinity, Infinity];
+            for (let i = 0; i < X.length; i++) {
+                const j = (i + 1) % X.length,
+                    a = X[i],
+                    b = X[j];
+                if (Math.min(a[k], b[k]) > c + eps || Math.max(a[k], b[k]) < c - eps)
+                    continue;
+                if (C && C[i] || S && (S[i] || S[j]) || Math.abs(a[1 - k] - b[1 - k]) > eps)
+                    return null;
+                flat[0] = Math.max(flat[0], Math.min(a[k], b[k]));
+                flat[1] = Math.min(flat[1], Math.max(a[k], b[k]));
+            }
+            return flat[0] < c - eps && flat[1] > c + eps ? flat : null;
+        }
+        // An ellipse or a diamond has less room at the words' corners than its size says. Its new rectangle: as tall as it was unless the
+        // words are too tall for that, and as wide as leaves them the room there that they had, but no narrower than it is tall if it was
+        // not; or, with room to spare all round, the same shape made smaller.
+        function roundRoom(P, R, w, room, pad, z, grow) {
+            const [ww, wh] = [w[2] - w[0], w[3] - w[1]],
+                W0 = pad ? pad[0] + pad[2] + pad[4] : R[2] - R[0],
+                H0 = pad ? pad[1] + pad[3] + pad[5] : R[3] - R[1],
+                h0 = pad ? pad[5] : wh,
+                u = pad ? (pad[0] + pad[4] / 2) / W0 : 0.5, // where in it the middle of the words is
+                v = pad ? (pad[1] + pad[5] / 2) / H0 : 0.5,
+                // the room at the corners of words of a size, in the shape at another
+                left = (a, b, W, H) => Math.min(...[v * H - b / 2 + z / 10, v * H + b / 2 - z / 5].flatMap(y => { // (from a capital's top to the line it stands on)
+                    let lo = -Infinity,
+                        hi = Infinity;
+                    const Y = R[1] + y / H * (R[3] - R[1]),
+                        c = R[0] + u * (R[2] - R[0]);
+                    for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++)
+                        if ((P.y[i] > Y) !== (P.y[j] > Y)) {
+                            const x = P.x[i] + (P.x[j] - P.x[i]) * (Y - P.y[i]) / (P.y[j] - P.y[i]);
+                            if (x <= c)
+                                lo = Math.max(lo, x);
+                            else
+                                hi = Math.min(hi, x);
+                        }
+                    return isFinite(lo) && isFinite(hi) ? [(c - lo) / (R[2] - R[0]) * W - a / 2, (hi - c) / (R[2] - R[0]) * W - a / 2] : [-Infinity];
+                })),
+                H = pad && Math.abs(wh - h0) < z / 3 || wh < 0.6 * H0 ? H0 : Math.max(H0, pad ? Math.min(wh * H0 / h0, 2 * wh) : 2 * wh),
+                had = left(pad ? pad[4] : ww, h0, W0, H0),
+                gap = had >= (pad ? -z / 2 : z / 4) && had <= 2 * z ? had : 0.75 * z;
+            const least = (hi, room) => {
+                    let lo = 0;
+                    for (let i = 0; i < 50; i++)
+                        room((lo + hi) / 2) < gap ? lo = (lo + hi) / 2 : hi = (lo + hi) / 2;
+                    return hi;
+                },
+                less = had > 2 * z && left(ww, wh, W0, H0) > gap ? least(1, k => left(ww, wh, k * W0, k * H0)) : 0;
+            let hi = W0;
+            if (isFinite(left(ww, wh, hi, H))) {
+                while (left(ww, wh, hi, H) < gap)
+                    hi *= 2;
+                hi = Math.max(least(hi, W => left(ww, wh, W, H)), Math.min(W0, H));
+            } else // (words that reach past it above and below)
+                hi *= pad ? ww / pad[4] : 1;
+            const [W1, H1] = less ? [less * W0, less * H0] : [hi, H],
+                W = grow ? Math.max(W1, R[2] - R[0]) : W1,
+                Q = grow ? Math.max(H1, R[3] - R[1]) : H1,
+                x = (w[0] + w[2]) / 2 - u * W,
+                y = (w[1] + w[3]) / 2 - v * Q;
+            return [x, y, x + W, y + Q];
+        }
+        function fitBoxToWords(idx = selectedIndices()) {
+            const plan = fitPlan(idx);
+            if (typeof plan === 'string')
+                return { ok: false, reason: plan };
+            const { box, mid, m, back, size, P, R, N, cut, with_, lines } = plan,
+                d = N.map((v, k) => v - R[k]),
+                near = FIT_NEAR * size;
+            if (d.every(v => Math.abs(v) < size / 50))
+                return { ok: true, same: true };
+            const how = [0, 1].map(k => { // where a place on the box goes, across and down
+                    const c = (R[k] + R[k + 2]) / 2,
+                        q = (N[k + 2] - N[k]) / (R[k + 2] - R[k]);
+                    return cut[k] ? v => v + (Math.abs(v - c) < (R[k + 2] - R[k]) / 1000 ? (d[k] + d[k + 2]) / 2 : v < c ? d[k] : d[k + 2]) : v => N[k] + (v - R[k]) * q;
+                }),
+                edge = [0, 1].map(k => cut[k] ? v => v <= cut[k][0] + near / 2 ? v + d[k] : v >= cut[k][1] - near / 2 ? v + d[k + 2] // …and a place on its edge
+                    : Math.max(cut[k][0] + d[k], Math.min(cut[k][1] + d[k + 2], v)) : how[k]),
+                touch = (x, y) => { // the place on the box nearest to one: how far it is, and how far it goes
+                    let least = Infinity,
+                        at = null;
+                    for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++) {
+                        const ax = P.x[j],
+                            ay = P.y[j],
+                            ux = P.x[i] - ax,
+                            uy = P.y[i] - ay,
+                            t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1))),
+                            far = Math.hypot(x - ax - t * ux, y - ay - t * uy);
+                        if (far < least) {
+                            least = far;
+                            at = [ax + t * ux, ay + t * uy];
+                        }
+                    }
+                    return { far: least, by: [edge[0](at[0]) - at[0], edge[1](at[1]) - at[1]] };
+                },
+                paged = by => [m[0] * by[0] + m[2] * by[1], m[1] * by[0] + m[3] * by[1]],
+                moves = v => Math.hypot(...v) > size / 1000,
+                onHead = (O, x, y) => insideRing(O, x, y) || O.x.some((v, i) => Math.hypot(x - v, y - O.y[i]) < near / 2 * sizeOfMap(m));
+            // the box, and what goes with it
+            shapeRemade(box, m, back, how[0], how[1], R, N);
+            for (const [sp, does] of with_) {
+                const f = does.map((k, q) => k === 'both' ? how[q] : k === null ? v => v : v => v + d[k]);
+                shapeRemade(sp, m, back, f[0], f[1], R, N);
+            }
+            const slid = paged([(d[0] + d[2]) / 2, 0]);
+            if (mid.length && moves(slid)) // its title stays in the middle
+                nudgeIndices(mid.flatMap(W => W.all).filter(sp => !isHole(sp)).map(sp => state.subpaths.indexOf(sp)), ...slid);
+            // an arrowhead that is a shape of its own, or a dot on its edge: small, and a line ends on it
+            const heads = [],
+                ending = lines.filter(q => q.line).flatMap(({ sp }) => {
+                    const O = outlinePts(sp);
+                    return [0, sp._lazy ? O.x.length - 1 : O.x.length / 2 - 1].map(i => [O.x[i], O.y[i]]);
+                });
+            for (const q of lines.filter(q => !q.line)) {
+                const O = outlinePts(q.sp),
+                    wide = Math.max(q.r[2] - q.r[0], q.r[3] - q.r[1]);
+                if (wide > 2 * size || !ending.some(([x, y]) => onHead(O, x, y)) || q.sp.typed || q.sp.textMeta || labelOf(q.sp))
+                    continue;
+                let t = null;
+                for (let i = 0; i < O.x.length; i++) {
+                    const p = touch(...onMap(back, O.x[i], O.y[i]));
+                    if (!t || p.far < t.far)
+                        t = p;
+                }
+                if (t.far > near)
+                    continue;
+                heads.push({ O: { x: Array.from(O.x), y: Array.from(O.y) }, by: t.by });
+                if (moves(t.by))
+                    shapeRemade(q.sp, m, back, v => v + t.by[0], v => v + t.by[1]);
+            }
+            let ends = heads.filter(q => moves(q.by)).length;
+            const ofHead = (x, y) => heads.find(q => onHead(q.O, x, y));
+            for (const { sp } of lines.filter(q => q.line)) {
+                const O = outlinePts(sp),
+                    last = sp._lazy ? O.x.length - 1 : O.x.length / 2 - 1,
+                    by = [0, last].map(i => {
+                        const t = touch(...onMap(back, O.x[i], O.y[i])),
+                            h = t.far > near ? ofHead(O.x[i], O.y[i]) : null;
+                        if (t.far < size / 12 && touch(...onMap(back, ...alongLine(O, i, last, size / 2 * sizeOfMap(m)))).far < size / 12)
+                            return [0, 0]; // it runs along the box's side, as a frame's line does: it does not end there
+                        return t.far <= near ? t.by : h ? h.by : [0, 0];
+                    });
+                if (!by.some(moves))
+                    continue;
+                lineEndsMoved(sp, paged(by[0]), paged(by[1]), m);
+                ends += by.filter(moves).length;
+            }
+            rebuildScroller();
+            updateStatus();
+            drawAll();
+            pushHistory();
+            scheduleSave();
+            return { ok: true, ends };
+        }
+        // The place so far along a line (its points O, 0 to last) from the end i.
+        function alongLine(O, i, last, far) {
+            const step = i ? -1 : 1;
+            for (let k = i; k + step >= 0 && k + step <= last; k += step) {
+                const x = O.x[k + step] - O.x[k],
+                    y = O.y[k + step] - O.y[k],
+                    l = Math.hypot(x, y);
+                if (l >= far)
+                    return [O.x[k] + x / l * far, O.y[k] + y / l * far];
+                far -= l;
+            }
+            return [O.x[last - i], O.y[last - i]];
+        }
+        // A shape's outline with every place on it moved, across by fx and down by fy, in the units back takes the page to. Its line
+        // is as wide as it was. (R and N: the rectangle its gradient ran over, before and after.)
+        function shapeRemade(sp, m, back, fx, fy, R, N) {
+            const to = (x, y) => {
+                    const p = onMap(back, x, y);
+                    return onMap(m, fx(p[0]), fy(p[1]));
+                },
+                r = R ? rectIn([sp], back) : null,
+                n = r && [fx(r[0]), fy(r[1]), fx(r[2]), fy(r[3])],
+                k = r ? [0, 1].map(i => r[i + 2] > r[i] ? (n[i + 2] - n[i]) / (r[i + 2] - r[i]) : 1) : [1, 1],
+                t = gradAfter(gradAfter(m, r ? [k[0], 0, 0, k[1], n[0] - k[0] * r[0], n[1] - k[1] * r[1]] : [1, 0, 0, 1, fx(0), fy(0)]), back),
+                L = sp.lineStyle;
+            for (const q of ringsOf(sp)) {
+                const lz = q._lazy;
+                if (!lz) { // leaves: stretched, whatever it is
+                    const f = (x, y) => onMap(t, x, y);
+                    for (const [X, Y] of [[q.leafX, q.leafY], [q.refX, q.refY]])
+                        for (let i = 0; X && i < X.length; i++)
+                            [X[i], Y[i]] = f(X[i], Y[i]);
+                    xformMotionStructs(q, f);
+                    q.dirty = true;
+                    continue;
+                }
+                const ring = (X, Y, C) => {
+                        const Q = Array.from(X, (x, i) => to(x, Y[i]));
+                        return { x: Float64Array.from(Q, p => p[0]), y: Float64Array.from(Q, p => p[1]), ctrl: C && C.map(c => c && [...to(c[0], c[1]), ...to(c[2], c[3])]) };
+                    },
+                    O = ring(lz.x, lz.y, lzCtrlBaked(lz)),
+                    H = lzHolesBaked(lz);
+                xformMotionStructs(q, (x, y) => onMap(t, x, y));
+                makeLazy(q, O.x, O.y, lz.scale, null, { exact: lz.exact, open: lz.open, round: lzRoundBaked(lz), smooth: lz.smooth, ctrl: O.ctrl,
+                    holes: H && H.map(h => Object.assign(ring(h.x, h.y, h.ctrl), { smooth: h.smooth })) });
+            }
+            sp.lineStyle = L;
+        }
+        // A line with its ends moved, by a and b on the page. One that runs square to the words (m) stays so, its corners sliding along;
+        // any other goes with its ends, a place half way along it half as far.
+        function lineEndsMoved(sp, a, b, m) {
+            const lz = sp._lazy,
+                O = lz ? lz : { x: sp.leafX.slice(0, sp.leafX.length / 2), y: sp.leafY.slice(0, sp.leafY.length / 2) },
+                C = lz ? lzCtrlBaked(lz) : null,
+                n = O.x.length,
+                long = [],
+                at = [0];
+            for (let i = 0; i < n - 1; i++) {
+                const c = C && C[i],
+                    Q = c ? [O.x[i], O.y[i], ...c, O.x[i + 1], O.y[i + 1]] : [O.x[i], O.y[i], O.x[i + 1], O.y[i + 1]];
+                long.push(0);
+                for (let k = 2; k < Q.length; k += 2)
+                    long[i] += Math.hypot(Q[k] - Q[k - 2], Q[k + 1] - Q[k - 1]);
+                at.push(at[i] + long[i]);
+            }
+            const all = at[n - 1] || 1,
+                ways = [[m[0], m[1]], [m[2], m[3]]].map(v => [v[0] / Math.hypot(...v), v[1] / Math.hypot(...v)]),
+                straight = i => !(C && C[i]) && !(lz && lz.smooth && (lz.smooth[i] || lz.smooth[i + 1])),
+                way = long.map((l, i) => straight(i) && l > 0 ? [(O.x[i + 1] - O.x[i]) / l, (O.y[i + 1] - O.y[i]) / l] : null),
+                square = !!lz && way.every(u => !u || ways.some(v => Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.01)) && way.reduce((s, u, i) => s + (u ? long[i] : 0), 0) > 0.6 * all,
+                // how far each corner goes for one end's part, that end first: less what a straight stretch takes up
+                run = (v, W) => {
+                    const S = [v];
+                    for (const u of W) {
+                        const k = u ? v[0] * u[0] + v[1] * u[1] : 0;
+                        v = u ? [v[0] - k * u[0], v[1] - k * u[1]] : v;
+                        S.push(v);
+                    }
+                    return Math.hypot(...v) < 1e-3 * Math.hypot(...S[0]) || !Math.hypot(...S[0]) ? S : null;
+                },
+                A = square && run(a, way),
+                B = square && run(b, [...way].reverse()),
+                by = A && B ? A.map((v, i) => [v[0] + B[n - 1 - i][0], v[1] + B[n - 1 - i][1]]) : at.map(v => [a[0] + v / all * (b[0] - a[0]), a[1] + v / all * (b[1] - a[1])]),
+                X = Float64Array.from(O.x, (x, i) => x + by[i][0]),
+                Y = Float64Array.from(O.y, (y, i) => y + by[i][1]);
+            if (lz) {
+                const third = (i, k) => by[i].map((v, q) => v + k / 3 * (by[i + 1][q] - v));
+                makeLazy(sp, X, Y, lz.scale, null, { exact: lz.exact, open: true, round: lzRoundBaked(lz), smooth: lz.smooth,
+                    ctrl: C && C.map((c, i) => c && i < n - 1 ? [c[0] + third(i, 1)[0], c[1] + third(i, 1)[1], c[2] + third(i, 2)[0], c[3] + third(i, 2)[1]] : c) });
+                return;
+            }
+            sp.base = null;
+            for (let i = 0; i < n; i++) {
+                sp.leafX[i] = X[i];
+                sp.leafY[i] = Y[i];
+            }
+            lineBack(sp.leafX, sp.leafY);
+            sp.refX = Float64Array.from(sp.leafX);
+            sp.refY = Float64Array.from(sp.leafY);
+            sp.dirty = true;
+        }
+        // Is there something to fit? (Asked at every redraw, so it only looks: words are selected, or a shape and there are words.)
+        function canFitBox() {
+            const sel = state.editMode ? [] : selectedIndices().map(i => state.subpaths[i]).filter(Boolean),
+                words = sp => !!sp && (!!sp.typed || sp.textRun != null && !!sp.textMeta);
+            return sel.some(words) || sel.length > 0 && sel.length < 8 && sel.some(sp => !isLine(sp)) && state.subpaths.some(words);
+        }
+        // Do the words that are selected reach past the box they stand on?
+        function pastBox() {
+            const W = wordsOf(state.subpaths[selectedIndices()[0]]),
+                box = W && boxUnder(W);
+            if (!box || W.own.includes(box))
+                return false;
+            const back = gradBack(W.m),
+                R = rectIn([box], back);
+            return wordsRect(W, back).some((v, k) => (k < 2 ? R[k] - v : v - R[k]) > W.size / 10);
+        }
+        function runFitBox() {
+            const r = fitBoxToWords();
+            flashStatus(!r.ok ? r.reason : r.same ? 'the box fits its words already' : 'box fitted to its words' + (r.ends ? ', and ' + (r.ends > 1 ? r.ends + ' ends of lines' : 'the end of a line') + ' moved with it' : ''));
+            return r;
         }
 
         // ── Re-editing a text run ───────────────────────────────────────────
@@ -61345,7 +61909,7 @@
                     if (!label)
                         applyShapeSelection(new Set(t.edit));
                     const r = replaceTextRun(val, textStyle(), label);
-                    flashStatus(r.ok ? 'text updated' : r.reason);
+                    flashStatus(!r.ok ? r.reason : pastBox() ? 'text updated, but it reaches past its box: “Fit box” makes the box fit it' : 'text updated');
                     scheduleSave();
                 }
                 return;
@@ -64536,10 +65100,12 @@
                             host.appendChild(b);
                             return b;
                         };
-                        // the size (a share of the view's width, as the popover's slider was), then how the letters
+                        // the size (a share of the view's width, as the popover's slider was) and the box to it, then how the letters
                         // are drawn, then the fonts this machine has, each in its own face
                         for (const [v, name, px] of [[0.15, 'Small', 15], [0.30, 'Medium', 24], [0.50, 'Large', 36]])
                             tile({ size: String(v) }, name, '<span style="font-size:' + px + 'px">A</span>');
+                        tile({ flag: 'fit' }, 'Fit box', '<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                            + '<path d="M8 15H48V41H8Z"/><path d="M24 28H32M20 28H13M17 24L13 28L17 32M36 28H43M39 24L43 28L39 32"/></svg>');
                         tile({ flag: 'bold' }, 'Bold', '<span style="font-weight:700">B</span>');
                         tile({ flag: 'italic' }, 'Italic', '<span style="font-style:italic;font-family:Georgia,serif">I</span>');
                         tile({ flag: 'outline' }, 'Outline', '<span style="color:transparent;-webkit-text-stroke:1.2px var(--fg)">O</span>');
@@ -64548,6 +65114,11 @@
                                 tile({ font: f }, f, '<span style="font-family:&quot;' + f.replace(/"/g, '') + '&quot;,sans-serif">Ag</span>');
                     },
                     tap: b => {
+                        if (b.dataset.flag === 'fit') { // the words being typed are set first, and are then what is selected
+                            closeTextAt(true);
+                            runFitBox();
+                            return;
+                        }
                         const st = textStyle();
                         const cur = textAt && textAt.label && labelOf(textAt.label) ? labelRun(labelOf(textAt.label)) : selectedTextRun();
                         if (cur && cur.label) // its own font is what is changed, one thing at a time
@@ -64859,7 +65430,7 @@
             const SEL_NAMES = {
                 'bt-roundoff': 'Round', 'bt-group': 'Group', 'bt-mode': 'Exact', 'bt-dash': 'Dash', 'bt-arrow': 'Arrows',
                 'bt-union': 'Union', 'bt-subtract': 'Subtract', 'bt-intersect': 'Intersect', 'bt-offset': 'Offset',
-                'bt-corners': 'Corners', 'bt-knife': 'Knife', 'bt-straighten': 'Straighten', 'bt-smooth': 'Smooth', 'bt-unpush': 'Unpush'
+                'bt-corners': 'Corners', 'bt-knife': 'Knife', 'bt-straighten': 'Straighten', 'bt-smooth': 'Smooth', 'bt-unpush': 'Unpush', 'bt-fit': 'Fit box'
             };
             let selSig = '';
             // Under the lock too. A phone starts locked, the lock hides the box's handles, and this asked for the handles,

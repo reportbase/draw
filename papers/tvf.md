@@ -1430,6 +1430,10 @@ It is JSON on one line. Lengths are in units of the words' own, with y down.
 - **`m`**: the map from the words' units to the document's, [a, b, c, d, e, f]: x′ = ax + cy + e and y′ = bx + dy + f.
 - **`v`**: 1 when lines put in push the others up as well as down, as in a box centred on its place.
 - **`c`**: 1 when the words are held by the middle of them all, whatever their lines are held by.
+- **`b`**: how far the box they stand on went past them before they were first retyped. Six numbers: past their left, top,
+  right and bottom, and then how wide and how tall they were. All the words on the box count. Where a title stands in the
+  middle over a list, the left, the right and the width are the list's, and a seventh number is how far the box went past
+  the title on either side. A tool that fits the box to its words leaves that much; one that does not may ignore it.
 - **It says what was typed, not what is drawn.** The shapes are the drawing, and a reader that does not know `words` shows
   all of it.
 - **It holds while the group has as many shapes as `of`.** After that they are letters and no more.

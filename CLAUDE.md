@@ -54,6 +54,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   A label can be typed over (the same day, Tom: "yes", to words that can be edited next; Words typed over, there): its first shape
   has `sp.typed`, what it was typed as, and `retypeLabel` has the browser set it again. Code that copies, moves, saves or
   reads shapes carries it as it does `eff`: `typedMoved` for a move, `typedFrom` for what comes from outside.
+  A box is fitted to the words on it only when asked (the same day, Tom: "yes, add the fit button"; A box fitted to its words, there):
+  `fitBoxToWords`, from "Fit box" in the selection's strip and the text tool's. No box is resized by itself.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows
@@ -498,7 +500,7 @@ compatibly.
   strip is up a press on a shape puts it in the selection or takes it out (a group whole), the strip staying. Animate
   with nothing selected turns the strip to `MODES.animPick` (Start, All shapes, Options; the popover is behind
   Options) and the shapes are tapped the same way. On a phone (`max-width: 700px`) the selection's tiles are narrow
-  and tall so all eight show as a row.
+  and tall so all nine show as a row, narrower still on a narrow one: a tile more has to be made room for there.
 - The edit view is a lab surface (`?lab=1`; `enterEditMode` refuses without it) and its bar is already a ring of
   buttons at the foot.
 - There is always a footer (15 Nov 2026, Tom: "what happend to the shape browser. there should always be a footer";
