@@ -11891,11 +11891,8 @@
             // One level is what is promised.
             for (const i of sel) {
                 const s = state.subpaths[i];
-                if (isFrozen(s)) {
-                    s._innerGid = s.gid;
-                    s._innerLead = !!s.groupLead;
-                    s._innerName = s.gname || s._gnameWas || null;
-                }
+                if (isFrozen(s))
+                    s._inner = { gid: s.gid, lead: !!s.groupLead, name: s.gname || s._gnameWas || null };
                 s.gid = gid;
                 s.groupLead = false;
                 s.motion = null;
@@ -11948,19 +11945,14 @@
             const restoredGroups = new Map();
             for (const i of freed) {
                 const s = state.subpaths[i];
-                if (s._innerGid == null)
+                if (!s._inner)
                     continue;
-                if (!restoredGroups.has(s._innerGid))
-                    restoredGroups.set(s._innerGid, []);
-                restoredGroups.get(s._innerGid).push(i);
+                if (!restoredGroups.has(s._inner.gid))
+                    restoredGroups.set(s._inner.gid, []);
+                restoredGroups.get(s._inner.gid).push(i);
             }
             let back = 0;
-            const forget = i => {
-                const s = state.subpaths[i];
-                delete s._innerGid;
-                delete s._innerLead;
-                delete s._innerName;
-            };
+            const forget = i => delete state.subpaths[i]._inner;
             for (const [, idxs] of restoredGroups) {
                 // A pair that came back as one shape is not a group any more — the same rule
                 // restoreEditGroups applies on the way out of the edit view.
@@ -11974,10 +11966,10 @@
                     s.gid = ng;
                     s.groupLead = false;
                 }
-                const lead = idxs.find(i => state.subpaths[i]._innerLead);
+                const lead = idxs.find(i => state.subpaths[i]._inner.lead);
                 const li = lead == null ? idxs[0] : lead;
                 state.subpaths[li].groupLead = true;
-                const nm = idxs.map(i => state.subpaths[i]._innerName).find(Boolean);
+                const nm = idxs.map(i => state.subpaths[i]._inner.name).find(Boolean);
                 if (nm)
                     state.subpaths[li].gname = nm;
                 idxs.forEach(forget);
@@ -11989,6 +11981,78 @@
                 count: gids.size,
                 restored: back
             };
+        }
+
+        // ── GROUPS THAT ARE SAVED (27 Dec 2026, Tom: "yes, work on groups next") ──────
+        // A .tvf, a link and a copy said each shape and not which of them went together, so a word opened from one was loose
+        // letters. Each says it now, of every shape in a group, the group and the one inside it that ungroupActive gives back:
+        //
+        //     1 = dashboard | 2 = Speed      the first shape of both: a group begins, "=", and is called this, or nothing
+        //     1 | 2                          the others
+        //
+        // The "=" is what lets files be joined end to end (TVF §2.5): the second one's 1 begins again. A bar in a name is
+        // written ¦. A group with one shape here is none.
+        // of each shape, `text`, that or '', and `name`, its own, which a group's leader has not: it has the group's
+        function groupsSaid(sps) {
+            const paths = sps.map(sp => !isFrozen(sp) ? [] : sp._inner ? [sp.gid, sp.gid + '|' + sp._inner.gid] : [sp.gid]),
+                held = new Map(),
+                numbers = new Map();
+            paths.forEach((path, i) => path.forEach(g => held.has(g) ? held.get(g).push(sps[i]) : held.set(g, [sps[i]])));
+            const leadOf = g => held.get(g).find(q => q.groupLead) || held.get(g)[0];
+            return sps.map((sp, i) => {
+                const path = paths[i].filter(g => held.get(g).length > 1);
+                return {
+                    text: path.map(g => {
+                        if (numbers.has(g))
+                            return numbers.get(g);
+                        numbers.set(g, numbers.size + 1);
+                        const name = g === sp.gid ? leadOf(g).gname : held.get(g).map(q => q._inner.name).find(Boolean);
+                        return (numbers.get(g) + ' = ' + String(name || '').replace(/[\r\n]+/g, ' ').replace(/\|/g, '¦')).trim();
+                    }).join(' | '),
+                    name: path.length && leadOf(sp.gid) === sp ? null : sp.gname || null
+                };
+            });
+        }
+        // those texts, a file's shapes in order, as the groups each is in, outermost first, as many deep as they say
+        function groupsFrom(texts) {
+            const all = new Map();
+            return texts.map(text => {
+                const path = [];
+                let here = all;
+                for (const part of String(text || '').split('|')) {
+                    const [, n, begins, name] = /^\s*(\d+)\s*(=?)\s*(.*)$/.exec(part) || [];
+                    if (!n)
+                        break;
+                    if (begins || !here.has(n))
+                        here.set(n, { name: cleanGroupName(name.replace(/¦/g, '|')) || null, inside: new Map() });
+                    path.push(here.get(n));
+                    here = here.get(n).inside;
+                }
+                return path;
+            });
+        }
+        // the shapes put in them: the outermost group, and the next one in for when that is undone
+        function groupsSet(sps, paths) {
+            const held = new Map(),
+                first = new Map(),
+                gids = new Map();
+            for (const g of paths.flat())
+                held.set(g, (held.get(g) || 0) + 1);
+            sps.forEach((sp, i) => {
+                const [out, inn] = (paths[i] || []).filter(g => held.get(g) > 1).map(g => {
+                    if (!gids.has(g)) {
+                        gids.set(g, state.nextGid++);
+                        first.set(g, sp);
+                    }
+                    return { gid: gids.get(g), lead: first.get(g) === sp, name: first.get(g) === sp ? g.name : null };
+                });
+                if (!out)
+                    return;
+                sp.gid = out.gid;
+                sp.groupLead = out.lead;
+                sp.gname = out.name || sp.gname || null;
+                sp._inner = inn || null;
+            });
         }
 
         // Is the current selection a group (any selected shape carries a gid)?
@@ -14679,7 +14743,8 @@
         // Holds deep copies of subpath geometry + paint, independent of the live array
         // so a later cut/delete can't mutate clipboard contents. Paste appends offset
         // clones and selects them. Survives across loads (it's just a JS array).
-        let _shapeClipboard = [];
+        let _shapeClipboard = [],
+            _clipGroups = []; // GROUPS THAT ARE SAVED
         let _pasteSeq = 0;
         function _cloneSubpathData(sp) {
             // A held or exact shape is copied as its outline (and its corners' radii, smooth
@@ -14715,8 +14780,7 @@
                 lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                 smoothing: sp.smoothing != null ? sp.smoothing : null,
                 // A copy is the same thing again, so it is called the same thing and is for the
-                // same purpose. (The group binding is not copied — see the paste path, which makes
-                // the pasted set its own group.)
+                // same purpose. (Its groups are said beside the copies: copyActive.)
                 gname: sp.gname || null,
                 note: sp.note || null,
                 textRun: !lz && sp.textRun != null ? sp.textRun : null, // (contours filled as one: a word's, a holed shape's)
@@ -14729,6 +14793,7 @@
             if (!sel.length)
                 return 0;
             _shapeClipboard = sel.map(i => _cloneSubpathData(state.subpaths[i]));
+            _clipGroups = groupsSaid(sel.map(i => state.subpaths[i])).map(g => g.text);
             _pasteSeq = 0; // restart the staircase offset for a fresh clipboard
             return _shapeClipboard.length;
         }
@@ -14738,9 +14803,11 @@
             if (!_shapeClipboard.length)
                 return 0;
             const off = 0.03 * (1 + (_pasteSeq++ % 12));
-            const made = [];
+            const made = [],
+                was = groupsFrom(_clipGroups),
+                groups = [];
             const runs = runsAnew();
-            for (const c of _shapeClipboard) {
+            for (const [k, c] of _shapeClipboard.entries()) {
                 if (c.lazy) {
                     const L = c.lazy,
                         sh = v => Float64Array.from(v, q => q + off);
@@ -14776,6 +14843,7 @@
                     });
                     state.subpaths.push(sp);
                     made.push(state.subpaths.length - 1);
+                    groups.push(was[k]);
                     continue;
                 }
                 if (!c.leafX)
@@ -14817,9 +14885,11 @@
                     note: c.note || null,
                 });
                 made.push(state.subpaths.length - 1);
+                groups.push(was[k]);
             }
             if (!made.length)
                 return 0;
+            groupsSet(made.map(i => state.subpaths[i]), groups);
             effApart(made.map(i => state.subpaths[i])); // EFFECTS
             state.activeSet = new Set(made);
             state.isolateHide = false;
@@ -14908,7 +14978,8 @@
             const exInfo = tvfExactInfo(text),
                 paint = tvfPaintInfo(text); // its gradient, its line and its effects
             parsed.subpaths.forEach((sp, k) => {
-                const { grad, line, eff } = paint[k] || {};
+                const { grad, line, eff, groups } = paint[k] || {};
+                sp._groups = groups || [];
                 sp.fill = tvfFill(sp.fill, grad);
                 sp._line = line;
                 sp._eff = eff;
@@ -14988,6 +15059,7 @@
                 made.push(state.subpaths.length - 1);
             }
             fileLinesOnly(state.subpaths.slice(-made.length), made.length >= LAZY_MIN_SHAPES, state.subpaths);
+            groupsSet(state.subpaths.slice(was), incoming.map(sp => sp._groups));
             if (!targetN)
                 state.N = incoming[0].leafX.length; // first shapes in an empty scene set the document N
             ringsRead(state.subpaths.slice(was));
@@ -15024,7 +15096,8 @@
         // <title> into every svg it puts on the clipboard, so a pasted cat can say "cat". The
         // name lives on the LEADER, next to the shared orbit, because that is already the one
         // member that stands for the group.
-        function groupTail(n, name, keep) { // keep: the groups already in it come back when this one is undone
+        // The groups already in what was pasted come back when this one is undone, and if it is one group whole, that is the one.
+        function groupTail(n, name) {
             if (!(n >= 1))
                 return 0;
             const N = state.subpaths.length;
@@ -15048,13 +15121,19 @@
                     applyShapeSelection(new Set(idx));
                 return 0;
             }
+            const first = state.subpaths[idx[0]];
+            if (isFrozen(first) && idx.every(i => state.subpaths[i].gid === first.gid)) {
+                const lead = groupLeaderSp(first.gid);
+                lead.gname = lead.gname || nm || null;
+                if (typeof applyShapeSelection === 'function')
+                    applyShapeSelection(new Set(idx));
+                return idx.length;
+            }
             const gid = state.nextGid++;
             for (const i of idx) {
                 const sp = state.subpaths[i];
-                if (keep && isFrozen(sp)) {
-                    sp._innerGid = sp.gid;
-                    sp._innerLead = !!sp.groupLead;
-                    sp._innerName = sp.gname || null;
+                if (isFrozen(sp)) {
+                    sp._inner = { gid: sp.gid, lead: !!sp.groupLead, name: sp.gname || null };
                     sp.gname = null;
                 }
                 sp.gid = gid;
@@ -15137,7 +15216,7 @@
                 loadSvg(sysText, title || 'pasted svg', before > 0, true);
                 const added = state.subpaths.length - before;
                 if (added > 0) {
-                    const g = groupTail(added, title, true); // (its labels: WORDS IN AN OPENED FILE)
+                    const g = groupTail(added, title); // (its labels: WORDS IN AN OPENED FILE)
                     pushHistory();
                     scheduleSave();
                     drawAll();
@@ -33360,7 +33439,7 @@
                 sp.groupLead = true;
             }
             const holes = H.map(h => {
-                const q = Object.assign({ refLength: 0, source: sp.source, fromTvf: sp.fromTvf, dirty: !!sp.dirty }, paintOf(sp), { textRun: run, ring: -g, gid: sp.gid, groupLead: false });
+                const q = Object.assign({ refLength: 0, source: sp.source, fromTvf: sp.fromTvf, dirty: !!sp.dirty }, paintOf(sp), { textRun: run, ring: -g, gid: sp.gid, groupLead: false, _inner: sp._inner ? { gid: sp._inner.gid } : null });
                 makeLazy(q, h.x, h.y, lz.scale, null, { exact: true, smooth: h.smooth, ctrl: h.ctrl });
                 return q;
             });
@@ -33766,6 +33845,7 @@
                     // it, which is why it only showed up on an undo-then-reload.
                     gid: sp.gid != null ? sp.gid : null,
                     groupLead: !!sp.groupLead,
+                    _inner: sp._inner || null,
                     gname: sp.gname || null,
                     note: sp.note || null,
                     // THE NUMBERS THAT MADE IT. A parametric shape carries the family and the slider
@@ -33824,6 +33904,7 @@
                 textMeta: sp.textMeta ? Object.assign({}, sp.textMeta) : null,
                 gid: sp.gid != null ? sp.gid : null,
                 groupLead: !!sp.groupLead,
+                _inner: sp._inner || null,
                 gname: sp.gname || null,
                 note: sp.note || null,
                 tag: sp.tag || null,
@@ -57750,6 +57831,8 @@
                 e.preventDefault();
                 const res = e.shiftKey ? ungroupActive() : groupActive();
                 if (res.ok) {
+                    pushHistory();
+                    scheduleSave();
                     drawAll();
                     flashStatus(e.shiftKey
                     ? ('ungrouped ' + res.count + (res.count === 1 ? ' group' : ' groups'))
@@ -60226,8 +60309,11 @@
             // carries source, fill and stroke this way, so a name and a description are two more
             // of the same kind of thing and need no format change at all. Newlines are the one
             // hazard — a #meta tag is a line — so the note is written on a single one.
-            if (subpath.gname)
-                lines.push(`#meta name:${String(subpath.gname).replace(/[\r\n]+/g, ' ')}`);
+            const G = meta && meta.group;
+            if (G ? G.name : subpath.gname)
+                lines.push(`#meta name:${String(G ? G.name : subpath.gname).replace(/[\r\n]+/g, ' ')}`);
+            if (G && G.text) // GROUPS THAT ARE SAVED
+                lines.push(`#meta group:${G.text}`);
             if (subpath.note)
                 lines.push(`#meta note:${String(subpath.note).replace(/[\r\n]+/g, ' ')}`);
             // AN EXACT SHAPE KEEPS ITS CORNERS (23 Oct 2026, Tom: "1,2"), and the corner radii when any is
@@ -60522,11 +60608,16 @@
             return said;
         }
         // the blocks that say these shapes, in their order
-        const tvfBlocks = sps => tvfSaid(sps).map(([sp, rings], n, all) => encodeSubpathAsTVF(tvfSubject(sp, rings), {
-            svgName: n ? null : state.svgName,
-            before: n ? all[n - 1][0] : null,
-            sculpted: !!sp.dirty
-        }));
+        const tvfBlocks = sps => {
+            const all = tvfSaid(sps),
+                groups = groupsSaid(all.map(([sp]) => sp));
+            return all.map(([sp, rings], n) => encodeSubpathAsTVF(tvfSubject(sp, rings), {
+                svgName: n ? null : state.svgName,
+                before: n ? all[n - 1][0] : null,
+                group: groups[n],
+                sculpted: !!sp.dirty
+            }));
+        };
         function ringSaid(sp) {
             const S = pushSaid(sp);
             if (S)
@@ -66178,13 +66269,13 @@
         // how a file's curves are painted beyond their two colours, for each curve parseTvfText returns, read here and not
         // there for the reason above: its gradient (GRADIENTS; `#meta gradient`, TVF §2.12) and its line (A LINE AS ITS FILE
         // DRAWS IT; `#meta width` and the rest, TVF §2.9) and its effects (EFFECTS; `#meta effects`), each null where the file says
-        // nothing of it
+        // nothing of it; and the groups it is in (GROUPS THAT ARE SAVED; `#meta group`, TVF §2.14)
         function tvfPaintInfo(text) {
             const out = [];
             let got = null;
             for (const line of text.split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
-                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|starthead|headcolor|cap|join|effects|within|withincurves)\s*:(.*)$/.exec(line);
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|starthead|headcolor|cap|join|effects|within|withincurves|group)\s*:(.*)$/.exec(line);
                 if (h) {
                     got = {};
                     for (let r = 0; r < +h[2]; r++)
@@ -66201,6 +66292,8 @@
                 }
                 return eff = q.effects || q.within ? effFrom(q.effects, q.within === 'same' ? eff && eff.clip : q.within ? effClipFrom(q.within, q.withincurves) : null) : null;
             };
+            const docs = [...new Set(out)]; // (one may say several curves)
+            groupsFrom(docs.map(q => q.group)).forEach((g, k) => docs[k].groups = g);
             return out.map(q => {
                 const px = /px$/.test(q.width || '') ? parseFloat(q.width) : null, // the screen's; without px it is in the shape's units
                     [join, miter] = (q.join || '').split(' '),
@@ -66224,7 +66317,8 @@
                 return {
                     grad: q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null,
                     line: px != null && L.width != null || L.opacity != null || L.style || L.paint ? L : null,
-                    eff: effOf(q)
+                    eff: effOf(q),
+                    groups: q.groups
                 };
             });
         }
@@ -66350,9 +66444,10 @@
                     paint = tvfPaintInfo(text); // its gradient, its line and its effects
                 editedElsewhere += tvfExactInfo.edited || 0; // the leaves' check (TVF §2.9)
                 for (const [k, sp] of parsed.subpaths.entries()) {
-                    const { grad, line, eff } = paint[k] || {},
+                    const { grad, line, eff, groups } = paint[k] || {},
                         more = exInfo[k] || grad || line || eff;
                     subpaths.push({
+                        _groups: groups || [],
                         _ex: exInfo[k] || null,
                         _line: line,
                         _eff: eff,
@@ -66419,6 +66514,7 @@
                     added++;
                 }
                 fileLinesOnly(state.subpaths.slice(-added), added >= LAZY_MIN_SHAPES, state.subpaths);
+                groupsSet(state.subpaths.slice(-added), subpaths.map(sp => sp._groups));
                 ringsRead(state.subpaths.slice(-added));
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (sources[0] || 'tvf');
                 state.lastLoadInfo = {
@@ -66498,6 +66594,7 @@
                 tvfLineSet(state.subpaths[i], sp);
             });
             fileLinesOnly(state.subpaths, state.subpaths.length >= LAZY_MIN_SHAPES); // no line said is no line (THE EDITOR'S OWN OUTLINE)
+            groupsSet(state.subpaths, subpaths.map(sp => sp._groups));
             ringsRead(state.subpaths);
             console.log('[TVF LOAD] state.subpaths installed:', state.subpaths.length, 'N=', state.N);
             if (typeof syncRung === 'function')
@@ -69008,6 +69105,7 @@
                 tm: sp.textMeta || null,
                 gid: sp.gid != null ? sp.gid : null,
                 lead: !!sp.groupLead,
+                gin: sp._inner || undefined, // the group it was in before that one
                 gname: sp.gname || null,
                 note: sp.note || null,
                 tag: sp.tag || null,
@@ -69133,6 +69231,7 @@
                 textMeta: sp.tm || null,
                 gid: sp.gid != null ? sp.gid : null,
                 groupLead: !!sp.lead,
+                _inner: sp.gin || null,
                 gname: sp.gname || null,
                 note: sp.note || null,
                 tag: sp.tag || null,

@@ -761,11 +761,87 @@ T.current = 'words in an opened file';
     const tvf = await save('bSaveTvf');
     await open('#fLoadTvf', 'words.tvf', tvf);
     await same('saved and opened');
+    if (await labels() !== said) throw new Error('the labels, saved and opened: ' + await labels());
   } catch (e) {
     failures.push(`[words in an opened file] ${e.message}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's words are letter shapes where the browser draws them, a label a group`);
   await wp.close();
+}
+
+/* GROUPS THAT ARE SAVED (27 Dec 2026, Tom: "yes, work on groups next"). Two words and a square, a group a word with its name.
+   They are so again from a .tvf, from two of them end to end or opened at once, from a link, and from a copy,
+   on the page or as text. A paste is one group, of those: saved, reloaded and undone it is still, and taken apart it gives them
+   back. One word copied is that word's group. A word that morphs into another gives both back whole from a link. A file from
+   before says no groups and has none. */
+T.current = 'groups that are saved';
+{
+  const zlib = await import('node:zlib');
+  let gp;
+  const page = async href => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); gp = await c.newPage();
+    gp.on('pageerror', e => failures.push(`[groups that are saved] ${e.message}`));
+    await gp.route(/fonts\.g/, r => r.abort()); await gp.goto(href, { waitUntil: 'load' }); await up();
+    if (/#/.test(href)) { await gp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box.count(), null, { timeout: 15000 }); await gp.waitForTimeout(500); }
+  };
+  const up = async () => { await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await gp.waitForTimeout(500); };
+  const before = failures.length, home = new URL('draw.html', base).href;
+  // each group as its name and how many shapes it has, and a shape in none as a dot, in the order they are drawn
+  const are = () => gp.evaluate(() => { const G = new Map(), out = []; for (const s of window.__lab.state.subpaths) { if (s.gid == null) { out.push('.' + (s.gname || '')); continue; } if (!G.has(s.gid)) { G.set(s.gid, { n: 0, name: '' }); out.push(G.get(s.gid)); } const g = G.get(s.gid); g.n++; if (s.groupLead) g.name += (s.gname || '-') + ' '; } return out.map(g => g.n ? g.name + g.n : g).join(' | '); });
+  const is = async (how, want) => { const got = await are(); if (got !== want) throw new Error(`${how}: ${got}, and not ${want}`); };
+  const open = async (id, name, ...texts) => { await gp.setInputFiles(id, texts.map((t, i) => ({ name: i + name, mimeType: 'text/plain', buffer: Buffer.from(t) }))); await gp.waitForTimeout(800); };
+  const save = async () => { const [dl] = await Promise.all([gp.waitForEvent('download', { timeout: 30000 }), gp.evaluate(() => document.getElementById('bSaveTvf').click())]); return readFile(await dl.path(), 'utf8'); };
+  const paste = text => gp.evaluate(t => { window.__lab.state.subpaths = []; const d = new DataTransfer(); d.setData('text/plain', t); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+  const pick = at => gp.evaluate(at => window.__box.select(at || [...Array(window.__box.count()).keys()]), at);
+  const apart = async (how, want) => { await pick(); await gp.keyboard.press('Shift+G'); await is(how, want); };
+  const link = () => gp.evaluate(() => window.__sceneShare().then(r => r.link));
+  try {
+    await page(home);
+    const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="150" y="60" width="30" height="30" fill="#208040"/><text x="10" y="40" font-size="30">abc</text><text x="10" y="80" font-size="30">code</text></svg>',
+      say = '. | abc 3 | code 4', nest = '- 8';
+    await open('#fLoad', 'two.svg', file);
+    await is('opened', say);
+    const first = await link(), tvf = await save();
+    if ((tvf.match(/^#meta (group|name).*$/mg) || []).join() !== '#meta group:1 = abc,#meta group:1,#meta group:1,#meta group:2 = code,#meta group:2,#meta group:2,#meta group:2') throw new Error('the .tvf: ' + tvf.match(/^#meta (group|name).*$/mg));
+    await open('#fLoadTvf', 'two.tvf', tvf);
+    await is('a .tvf', say);
+    await open('#fLoadTvf', 'twice.tvf', tvf + '\n' + tvf);
+    await is('two end to end', say + ' | ' + say);
+    await open('#fLoadTvf', 'two.tvf', tvf, tvf);
+    await is('two opened at once', say + ' | ' + say);
+    await open('#fLoadTvf', 'old.tvf', tvf.replace(/^#meta group.*\n/mg, ''));
+    await is('a file from before', Array(8).fill('.').join(' | '));
+    // a paste is a group of them, and stays one
+    await paste(tvf); await is('pasted', nest);
+    const deep = await save();
+    await gp.waitForTimeout(1200); await gp.reload(); await up();
+    await is('pasted, after a reload', nest); await apart('taken apart after a reload', say);
+    await open('#fLoadTvf', 'deep.tvf', deep);
+    await is('a group of groups', nest); await apart('a group of groups, taken apart', say);
+    await gp.evaluate(() => window.__lab.undo()); await is('undone', nest); await apart('taken apart again', say);
+    // copied: all of it and one word, on the page and as text
+    await pick(); await gp.keyboard.press('Control+c');
+    await paste(''); await is('copied on the page', nest); await apart('copied on the page, taken apart', say);
+    await pick([1, 2, 3]); const word = await gp.evaluate(() => window.__lab.tvfForCurrent().text); await gp.keyboard.press('Control+c');
+    await paste(''); await is('a word copied on the page', 'abc 3');
+    await paste(word); await is('a word as text', 'abc 3');
+    // a link, and a word that morphs into the other
+    await page(first); await is('a link', say);
+    const live = { v: 1, name: 'live', play: false, loop: 2, exact: true, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' + [10, 30, 100, 120, 160].map((x, i) => `<path d="M${x} 20h12v${20 + 4 * i}h-12Z" fill="#305080"/>`).join('') + '</svg>', morphs: [{ keys: [[0, 1], [2, 3]] }], groups: ['1 = a¦b', '1', '2 = cd', '2', ''], names: ['', '', '', '', 'one'] };
+    const scene = d => home + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(d))).toString('base64url');
+    for (const [how, href, want] of [['a live link', scene(live), 'a|b 2 | cd 2 | .one'], ['its own link', null, '- 2 | - 2 | .one']]) {
+      await page(href || await link());
+      if (await gp.evaluate(() => window.__box.morph().runs.length) !== 2) throw new Error(how + ' has no two pieces live');
+      const again = await link();
+      await gp.evaluate(() => window.__anim.press('exit')); await gp.waitForTimeout(200);
+      await is(how + ', the morph ended', want);
+      if (href) await page(again);
+    }
+  } catch (e) {
+    failures.push(`[groups that are saved] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} groups come back from a .tvf, a link, a copy, a reload and an undo, with the groups inside them`);
+  await gp.close();
 }
 
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
@@ -1736,7 +1812,8 @@ T.current = 'leaves with holes';
     const pair = await save();
     await hp.evaluate(() => document.getElementById('bGroup').click()); await hp.waitForTimeout(300); await none();
     await hp.mouse.click(...await px(0, 0)); await hp.waitForTimeout(400);
-    if (await mode() !== 'exact' || await save() !== pair) throw new Error('a press inside a group of exact shapes changed them: ' + await mode() + ', ' + await save());
+    const bound = await save(), said = bound.match(/^#meta group:.*$/mg) || []; // (the same two, and that they are a group)
+    if (await mode() !== 'exact' || bound.replace(/^#meta group:.*\n/mg, '') !== pair || said.join() !== '#meta group:1 =,#meta group:1') throw new Error('a press inside a group of exact shapes changed them: ' + await mode() + ', ' + bound);
   } catch (e) {
     failures.push(`[leaves with holes] ${e.message.split('\n')[0]}`);
   }
@@ -1756,7 +1833,7 @@ T.current = 'words and donuts saved';
   const before = failures.length;
   try {
     const go = async () => { await wp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await wp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await wp.waitForTimeout(500);
-      await wp.keyboard.press('ControlOrMeta+a'); await wp.keyboard.press('Delete'); await wp.waitForTimeout(300); };
+      await wp.keyboard.press('ControlOrMeta+a'); await wp.keyboard.press('Delete'); await wp.keyboard.press('Delete'); await wp.waitForTimeout(300); }; // (a group's first undoes it)
     const save = async () => { const [d] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(() => document.getElementById('bSaveTvf').click())]);
       return (await readFile(await d.path(), 'utf8')).replace(/#meta source:.*\n/, ''); };
     const open = async text => { await wp.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await wp.waitForTimeout(600); };
