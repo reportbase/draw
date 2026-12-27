@@ -1191,7 +1191,7 @@ Tom: "yes, work on arrowhead colours next". A file's arrowhead of another colour
 
 Of the 203 files of "Arrows in an opened SVG", above, 13 have 61 more arrowheads on their lines, and eight of the 13 are Mermaid diagrams. 168 files have arrows of draw's own now, 1,304 in all. The files are as near the browser's picture as they were, 0.62% apart on average. The gallery's animated SVGs are what they were.
 
-Not done: when a line's two heads are of two colours, or two sizes or kinds, the one at its end is the line's and the one at its start stays a shape. (So did a hollow head, white or another colour inside its outline, until "Hollow arrowheads", below.)
+Not done: when a line's two heads are of two colours, the one at its end is the line's and the one at its start stays a shape. (So did one of another size or kind, until "Two heads", below, and a hollow head, white or another colour inside its outline, until "Hollow arrowheads", below.)
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
 
@@ -1227,6 +1227,23 @@ Tom: "Work on diamonds next". A UML diagram has a filled diamond where a thing i
 
 A class diagram drawn by Mermaid 11, with seven arrows of five kinds, opens with all seven their lines' own; three were before. Of 28 more diagrams from public repositories, nearly all Mermaid's and most of them flow charts, three had such arrows, 31 in all, and all are their lines' own now. In the 203 files of "Arrows in an opened SVG", above, nothing changed, and neither did the gallery's animated SVGs.
 
-Not done: a line with a diamond at its start and an arrow at its end, as UML also has, keeps the arrow, and its diamond stays a shape. Circles and squares stay shapes.
+Not done: circles and squares stay shapes. (So did the diamond of a line with one at its start and an arrow at its end, until "Two heads", below.)
+
+Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
+
+## 27 Dec 2026: two heads
+
+Tom: "Work on two heads next". A UML line may have a diamond at its start and an arrow at its end. A line had one kind of head for both, so the one at the start came in as a shape and stayed behind when its line was moved. A line's start may have a head of its own now.
+
+- **`startHead`** on a line's style (TWO HEADS in `draw.html`), told as `head` is, on a line with heads at both ends that are not alike. Without one the start's is as the end's. `[0, 0, 0]` is the drawing tool's own filled one, beside another at the end.
+  Whatever draws, cuts or measures a line asks `headEnds` which head stands where, or takes `startHead` beside `head` (`headsUnder`, `lineMarks`, `lineEndsOut`).
+- **It goes where `head` goes**: the page, the player, both SVGs (`data-start-head` in a scene's), a `.tvf` (`#meta starthead`, `papers/tvf.md` §2.9), a scene (`startHead`, §2.10) and a link. A reader of the day before draws the start's as the end's.
+- **The two have one colour**, `headInk` or the line's.
+- **The line tool** has a tile, Start arrowhead, before Arrowhead colour. Five kinds open over it (`#startPop`), under "as at the end". One chosen puts heads at both ends of the next line and of what was selected when the tool was opened (`setLineHead(kind, true)`), and stands on the tile. The other head tiles then change the end's alone. A line with a head at its start only has just that one, so there both kinds of tile change it. The strip has 23 tiles.
+- **In an opened SVG** two heads of one colour are both the line's own, whatever their kinds and sizes.
+
+A class diagram drawn by Mermaid 11 with seven relations headed at both ends, five of them unlike, opens with all 14 heads their lines' own; nine were before. But such lines are rare: of the 203 files of "Arrows in an opened SVG", above, and the 30 of "Diamonds", none has one, nor does any of 153 more from public repositories, searched for as class diagrams. Nothing changed in the 203, and neither did the gallery's animated SVGs.
+
+Not done: a line whose heads are of two colours keeps the end's, and the start's stays a shape.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
