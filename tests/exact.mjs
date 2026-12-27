@@ -606,7 +606,7 @@ T.current = 'arrows in an opened file';
       want = 'end 6 6,both 6 6,end 7 4 2,start 6 6';
     if (await played() !== want) throw new Error('in the player: ' + await played());
     // …kept in the .tvf, and by a line whose arrows are turned off and on
-    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.setInputFiles('#fLoadTvf', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
     if (await played() !== want) throw new Error('saved and opened: ' + await played());
     await mp.evaluate(() => { window.__box.select([3]); window.__strip.open('arrows'); for (const n of [0, 1]) document.querySelector(`.add-strip [data-mode="arrows"] [data-arrows="${n}"]`).click(); });
@@ -616,7 +616,7 @@ T.current = 'arrows in an opened file';
     text = await saved(); B = blocksOf(text);
     const vees = ['a | 20 20 60 20 | end | 3.6 4.8 0 0.6', 'b | 20 40 60 40 | end | 3.6 4.8 0 0.6', 'c | 100 20 142 20 | end | 2 4 0 1'].join('\n');
     if (B.length !== 5 || lines(B.filter(b => tag(b, 'arrows') !== '-')) !== vees) throw new Error('open arrows: ' + B.length + '\n' + lines(B));
-    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.setInputFiles('#fLoadTvf', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
     const vee = async (what, want) => { if (await played() !== want) throw new Error(what + ': ' + await played()); };
     await vee('open arrows saved and opened', 'end 3.6 4.8 0 0.6,end 3.6 4.8 0 0.6,end 2 4 0 1');
@@ -633,7 +633,7 @@ T.current = 'arrows in an opened file';
       inks = async (what, want) => { if (await inked() !== want) throw new Error(what + ': ' + await inked()); }, tinted = 'end #000000,end #888888,end #000000,end its line\'s';
     if (B.length !== 6 || B.map(b => tag(b, 'headcolor')).filter(c => c !== '-').join() !== '#000000,#888888,#000000') throw new Error('heads in their own colour: ' + B.length + '\n' + lines(B));
     await inks('heads in their own colour', tinted);
-    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.setInputFiles('#fLoadTvf', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
     await inks('…saved and opened', tinted);
     const tint = c => mp.evaluate(c => { window.__strip.open('fill'); window.__box.select([1]); window.__strip.open('arrows'); document.querySelector('.add-strip [data-mode="arrows"] [data-head-ink]').click(); const up = document.querySelector('#headPop.open'); document.querySelector('#spHeadGrid ' + (c ? `.sw[title="${c}"]` : '.sw.none')).click(); return !!up && !document.querySelector('#headPop.open'); }, c);
@@ -648,7 +648,7 @@ T.current = 'arrows in an opened file';
     const hollow = ['a | 20 20 61.1 20 | end | 4.8 4.8 0 0.5 #ffffff', 'b | 20 40 78.5 40 | end | 19 13.4 0 1 none', 'c | 100 20 141.3 20 | end | 6.9 5.8 0 0.5 #ffee88', 'd | 100 40 178.5 40 | end | 19 13.4 0 1 none'].join('\n'),
       near = s => s.replace(/\d+\.\d+/g, v => +(+v).toFixed(1));
     if (near(lines(B.filter(b => tag(b, 'arrows') !== '-'))) !== hollow || B.length !== 6 || tag(B[2], 'headcolor') !== '#336699') throw new Error('hollow arrows: ' + B.length + '\n' + lines(B));
-    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.setInputFiles('#fLoadTvf', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
     const holes = async () => near(await played());
     if (await holes() !== 'end 4.8 4.8 0 0.5 #ffffff,end 19 13.4 0 1 none,end 6.9 5.8 0 0.5 #ffee88,end 19 13.4 0 1 none') throw new Error('hollow arrows saved and opened: ' + await holes());
@@ -667,7 +667,7 @@ T.current = 'arrows in an opened file';
     const diamonds = ['a | 20 20 77.9 20 | end | 9.9 13.2 -8.8', 'b | 82.1 20 177.9 20 | both | 9.9 13.2 -8.8 1 none', 'c | 20 40 65.9 40 | end | 10.9 14.5 5.3', 'd | 82.1 40 165.9 40 | both | 10.9 14.5 5.3', 'e | 100 60 177.9 60 | end | 9.9 13.2 -8.8 1 none'].join('\n'),
       starts = B => near(B.map(b => tag(b, 'starthead')).filter(q => q !== '-').join());
     if (near(lines(B.filter(b => tag(b, 'arrows') !== '-'))) !== diamonds || B.length !== 7 || tag(B[1], 'headcolor') !== '#336699' || starts(B) !== '9.9 13.2 -8.8') throw new Error('diamonds: ' + B.length + ' ' + starts(B) + '\n' + lines(B));
-    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.setInputFiles('#fLoadTvf', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
     if ((await holes()).split(',').slice(0, 2).join() !== 'end 9.9 13.2 -8.8,both 9.9 13.2 -8.8 1 none') throw new Error('diamonds saved and opened: ' + await holes());
     for (const [kind, want] of [['hollow-diamond', 'end 9.9 13.2 -8.8 0.8 none'], ['hollow', 'end 18.7 13.2 0 0.8 none'], ['diamond', 'end 9.4 13.2 -9.4'], ['open', 'end 18.7 13.2 0 1'], ['filled', 'end 18.7 13.2']]) {
@@ -703,6 +703,69 @@ T.current = 'arrows in an opened file';
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's arrows are its lines' own, and its other markers are shapes where it draws them`);
   await mp.close();
+}
+
+/* WORDS IN AN OPENED FILE (27 Dec 2026, Tom: "Work on words next"; svg-words.js). A file's words are letter shapes, a label a group with
+   the words for its name. The browser is the referee, so no font has to be a given one: each label has a colour of its own, and its shapes
+   must have the box its ink has in the browser's picture of the file. Here are an anchored line with a part of its own style, one on a
+   tilt, spaced out, hung from its middle and of characters XML has to escape, one stretched, words with a line drawn behind them, a web
+   page's words that wrap, underlined, on a background, a switch with both, words the file hides, and a style that is only for its paths. */
+T.current = 'words in an opened file';
+{
+  const wp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  wp.on('pageerror', e => failures.push(`[words in an opened file] ${e.message}`));
+  await wp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await wp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await wp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const file = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><style>path { fill: none !important; stroke-width: 9px } .big { font: 16px sans-serif }</style>
+      <rect width="200" height="100" fill="#ffffff"/><defs><text id="kept" x="5" y="90">not drawn</text></defs>
+      <text class="big" x="60" y="18" text-anchor="middle" fill="#a00000">One <tspan font-weight="bold" dy="4">two</tspan></text>
+      <g transform="translate(110 20) rotate(12)"><text class="big" letter-spacing="2" dominant-baseline="middle" fill="#00a000">a&lt;b&gt; g</text></g>
+      <text class="big" x="8" y="48" textLength="70" lengthAdjust="spacingAndGlyphs" fill="#0000a0">wide</text>
+      <text class="big" x="10" y="72" fill="#a0a000" stroke="#00a0a0" stroke-width="3" paint-order="stroke">Hoe</text>
+      <foreignObject x="100" y="44" width="60" height="50"><div xmlns="http://www.w3.org/1999/xhtml" style="font:12px/16px serif;color:#a000a0"><span style="background:#ffe0a0">Words</span> that wrap <u>here</u></div></foreignObject>
+      <switch><foreignObject x="165" y="60" width="34" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="font:12px serif;color:#603000">page</div></foreignObject><text x="165" y="72" fill="#ff0000">text</text></switch>
+      <text x="5" y="95" visibility="hidden">nor this</text><text x="60" y="92" style="font:bold 4px sans-serif" fill="#406080">small words</text></svg>`;
+    const inks = ['#a00000', '#00a000', '#0000a0', '#a0a000', '#00a0a0', '#a000a0', '#ffe0a0', '#603000', '#406080'];
+    // where the browser draws each colour: solid ink only, so that a soft edge between two of them is neither
+    const drawn = (svg, inks) => wp.evaluate(async ([svg, inks]) => {
+      const k = 10, im = new Image(), c = Object.assign(document.createElement('canvas'), { width: 200 * k, height: 100 * k }), g = c.getContext('2d', { willReadFrequently: true });
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace(/<svg[^>]*>/, t => t.replace(/ (width|height)="[^"]*"/g, '').replace('<svg', `<svg width="${200 * k}" height="${100 * k}"`))); await im.decode(); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data, out = {};
+      const box = is => { const B = [1e9, 1e9, -1e9, -1e9]; for (let i = 0, p = 0; i < d.length; i += 4, p++) if (is(i)) { const x = p % c.width, y = Math.floor(p / c.width); B[0] = Math.min(B[0], x); B[1] = Math.min(B[1], y); B[2] = Math.max(B[2], x + 1); B[3] = Math.max(B[3], y + 1); } return B; };
+      for (const ink of inks) {
+        const [r, gg, b] = [1, 3, 5].map(i => parseInt(ink.slice(i, i + 2), 16));
+        out[ink] = box(i => d[i + 3] > 250 && Math.abs(d[i] - r) + Math.abs(d[i + 1] - gg) + Math.abs(d[i + 2] - b) < 12);
+      }
+      const P = box(i => d[i + 3] > 128); // the page, 200 by 100, whatever is round it
+      for (const ink of inks) out[ink] = out[ink].map((v, i) => (v - P[i % 2]) * 200 / (P[2] - P[0]));
+      return out;
+    }, [svg, inks]);
+    // …and draw, from the picture it saves
+    const open = async (id, name, text) => { await wp.setInputFiles(id, { name, mimeType: name.endsWith('.svg') ? 'image/svg+xml' : 'text/plain', buffer: Buffer.from(text) }); await wp.waitForTimeout(1200); };
+    const save = async id => { const [dl] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const want = await drawn(file, inks);
+    const same = async how => {
+      const got = await drawn(await save('bExportSvg'), inks), off = inks.map(k => [k, Math.max(...want[k].map((v, i) => Math.abs(v - got[k][i])))]).filter(([, v]) => !(v < 0.75));
+      if (off.length) throw new Error(`${how}: ` + off.map(([k, v]) => `${k} is ${v.toFixed(2)} off, at ${got[k].map(v => v.toFixed(1))} and not ${want[k].map(v => v.toFixed(1))}`).join('; '));
+    };
+    const labels = () => wp.evaluate(() => { const G = new Map(); for (const s of window.__box.drawnShapes()) if (s.gid != null) { const g = G.get(s.gid) || { n: 0 }; g.n++; g.name = g.name || s.name; G.set(s.gid, g); } return [...G.values()].map(g => g.name + ' ' + g.n).join(' | '); });
+    await open('#fLoad', 'words.svg', file);
+    const line = await wp.evaluate(() => document.getElementById('status').textContent);
+    if (!line.includes('its words as letter shapes')) throw new Error('the status line: ' + line);
+    const said = await labels();
+    if (!/^One two \d+ \| a‹b› g \d+ \| wide \d+ \| Hoe \d+ \| Words that wrap here \d+ \| page \d+ \| small words \d+$/.test(said)) throw new Error('the labels: ' + said);
+    await same('opened');
+    const tvf = await save('bSaveTvf');
+    await open('#fLoadTvf', 'words.tvf', tvf);
+    await same('saved and opened');
+  } catch (e) {
+    failures.push(`[words in an opened file] ${e.message}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's words are letter shapes where the browser draws them, a label a group`);
+  await wp.close();
 }
 
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload

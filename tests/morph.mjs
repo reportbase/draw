@@ -791,7 +791,7 @@ T.current = 'dashes';
   const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><g fill="none" stroke="#c03030" stroke-width="20"><path d="M20 20H380" stroke-dasharray="60 30"/><path d="M20 60H380" stroke-dasharray="70 20 10" stroke-dashoffset="-15" stroke-width="10"/>'
     + '<path d="M20 90H380" pathLength="9" stroke-dasharray="1" stroke-width="10"/><path d="M20 120H380" stroke-dasharray="40 30" stroke-width="10" stroke-linecap="round"/><rect x="20" y="150" width="200" height="60" fill="#fff" stroke-width="10" stroke-dasharray="50 25"/></g>'
     + '<line x1="20" y1="240" x2="380" y2="240" stroke="#c03030" stroke-width="10" stroke-dasharray="360"/><text x="300" y="200">words</text></svg>';
-  const want = '["open 60 30 butt","open 70 20 10 70 20 10 at 185 butt","open 40 40 butt","open 40 30 round","50 25 butt","open solid"]';
+  const want = '["open 60 30 butt","open 70 20 10 70 20 10 at 185 butt","open 40 40 butt","open 40 30 round","50 25 butt","open solid","solid","solid","solid","solid","solid"]'; // (the last five the letters of its word)
   try {
     await go(new URL('draw.html', base).href);
     await dp.setInputFiles('#fLoad', { name: 'lines.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(file) }); await dp.waitForTimeout(1000);
@@ -804,7 +804,7 @@ T.current = 'dashes';
       if (!near(a, top) || !near(b, box)) throw new Error((pl ? 'the player\'s' : 'the page\'s') + ' dashes: ' + say([a, b]));
     }
     // every way out and back
-    const svg = await saved(() => window.__lab.exportSvg()), D = [...svg.matchAll(/<path[^>]*>/g)].map(m => { const k = +/stroke-width="([^"]*)"/.exec(m[0])[1] / 10, d = / stroke-dasharray="([^"]*)"/.exec(m[0]); return d ? d[1].split(' ').map(v => Math.round(v / k)).join(' ') : ''; });
+    const svg = await saved(() => window.__lab.exportSvg()), D = [...svg.matchAll(/<path[^>]*stroke-width[^>]*>/g)].map(m => { const k = +/stroke-width="([^"]*)"/.exec(m[0])[1] / 10, d = / stroke-dasharray="([^"]*)"/.exec(m[0]); return d ? d[1].split(' ').map(v => Math.round(v / k)).join(' ') : ''; });
     if (say(D) !== '["30 15","70 20 10 70 20 10","40 40","40 30","50 25",""]') throw new Error('the svg: ' + say(D));
     const tvf = await dp.evaluate(() => { window.__lab.applyShapeSelection(new Set()); return window.__lab.tvfForCurrent().text; });
     if (!/^#meta dash:7 2 1 7 2 1$/m.test(tvf) || !/^#meta dashoffset:18\.5$/m.test(tvf) || !/^#meta dash:dash$/m.test(tvf)) throw new Error('the .tvf: ' + say(tvf.match(/^#meta dash.*$/mg)));

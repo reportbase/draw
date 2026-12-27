@@ -24,7 +24,7 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
 
 ## Files
 - `draw.html`: **the editor and the file to edit.** About 63,400 lines, one page with no
-  build step. It loads three library files beside it and thirteen of its own blocks from `parts/`,
+  build step. It loads four library files beside it and thirteen of its own blocks from `parts/`,
   and the labs' files in `labs/` only when one is asked for. All are classic scripts loaded by
   `<script src>`, so the page still works opened from disk.
 - `tvf-core.js`: **the curve library**, the editor's numerics: the kernel, the leaf layout,
@@ -45,6 +45,10 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   export writes (`lineGuide`, `lineLeftOut`; The editor's own outline, there). `npm test` fails if `draw.html` grows its own copy. Both importers put the
   file's elements in the page to measure them, so `svgInert` first takes out its scripts, handlers and HTML (25 Dec 2026):
   an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.
+- `svg-words.js`: **the words of an opened SVG** (27 Dec 2026, Tom: "Work on words next"; Words in an opened SVG, in
+  `docs/animation.md`): one global, `svgWordsOut`, an SVG's text in, the same SVG out with each label's letters beside it as
+  paths, which `parseSvgExact` reads as it does any other; `loadSvgExact` makes a label a group with its words for a name. The browser lays the
+  words out, in a sealed frame, and a letter's outline is traced once. For a file opened or pasted; a scene keeps its own way (`sceneTextOut`).
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows
@@ -576,7 +580,7 @@ compatibly.
   | `motion` | physical motions, eases, chains, contact, emitters, the scene link written out, explainers in the editor, plots, labels |
   | `gallery` | every gallery page walked, the single-page checks, the copies, the front page, the papers and links into them |
   | `player` | the embedded gallery, the player, the played gallery, interactive scenes, Lottie, the scrolling explainer |
-  | `labs` | the labs, `labs.html`, and the files that stand alone or must be up to date (`tvf-core.js`, `svg-import.js`, `tvf-reader.js`, `parts/`, `npm run sync`) |
+  | `labs` | the labs, `labs.html`, and the files that stand alone or must be up to date (`tvf-core.js`, `svg-import.js`, `svg-words.js`, `tvf-reader.js`, `parts/`, `npm run sync`) |
 
   A part fails on any uncaught error in a page or a failed check. `tests/harness.mjs` is what they
   share (the server, the browser, `step`, how a run ends). `JOBS=3 npm test` runs three parts at a
