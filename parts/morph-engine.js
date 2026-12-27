@@ -6237,6 +6237,8 @@
         // going through it again. A solid line among dashed ones has the nearest one's with the gaps shut, so gaps open in it.
         // And its gradient (grad, sp.lineGrad as it lies on that key; 26 Dec 2026), which blends as a fill's does: a pen is then
         // a key's colour and gradient both (morphPenFills), and is there even when every key's is the same, to go with the shape.
+        // And its arrowheads' colour (h, linear [r, g, b]; 27 Dec 2026, HEADS IN THEIR OWN COLOUR), or none when no key's heads have
+        // one of their own: a key's that are its line's colour, or that has none, are that colour there.
         function morphPensOf(src, keys, exact, inPlace) {
             if (src.length < 2 && !(src[0] && src[0].lineGrad))
                 return null;
@@ -6253,6 +6255,9 @@
                 near = k => own.reduce((b, c, i) => c && (b < 0 || Math.abs(i - k) < Math.abs(b - k)) ? i : b, -1);
             if (near(0) < 0 || own.some(c => c && c.r == null)) // (a colour that is not a plain one is not blended, as with fills)
                 return null;
+            const inks = src.map((sp, k) => own[k] && morphColOf({ color: lineStyleOf(sp).headInk }));
+            if (inks.some(Boolean))
+                own.forEach((c, k) => c && (c.h = [...'rgb'].map(q => (inks[k] || c)[q])));
             return morphPensTold(morphDashesTogether(own.map((c, k) => c || Object.assign({}, own[near(k)], { w: 0, grad: null }))));
         }
         // the box some outlines are in
@@ -6302,7 +6307,7 @@
         function morphPensTold(pens) {
             const same = (a, b) => Math.abs(a - b) < 1e-9;
             return !pens.some(p => p.grad) && pens.every(p => ['r', 'g', 'b', 'a', 'w', 'o'].every(q => same(p[q] || 0, pens[0][q] || 0))
-                && (p.d || []).every((v, i) => same(v, pens[0].d[i]))) ? null : pens;
+                && (p.d || []).every((v, i) => same(v, pens[0].d[i])) && (p.h || []).every((v, i) => same(v, pens[0].h[i]))) ? null : pens;
         }
         function morphPenPage(sp) {
             return !!(sp && sp.lineStyle && sp.lineStyle.w > 0);
@@ -6318,6 +6323,8 @@
             P.a = Math.max(0, Math.min(1, P.a));
             P.w = P.w > 1e-9 ? P.w : 0; // (an eased blend can pass its keys, below nothing)
             P.d = run.pens[0].d ? run.pens[0].d.map((_, i) => run.pens.reduce((s, p, k) => s + w[k] * p.d[i], 0)) : null;
+            if (run.pens[0].h)
+                P.h = [0, 1, 2].map(i => run.pens.reduce((s, p, k) => s + w[k] * p.h[i], 0));
             for (let i = 0; P.d && i < P.d.length; i += 2) { // (and a dash or a gap past nothing comes out of the other, so the two stay as long)
                 const both = Math.max(0, P.d[i] + P.d[i + 1]);
                 P.d[i] = Math.max(0, Math.min(both, P.d[i]));
@@ -6332,6 +6339,7 @@
         function morphPenHex(P) {
             return '#' + [P.r, P.g, P.b].map(v => _srgb(Math.max(0, Math.min(1, v))).toString(16).padStart(2, '0')).join('');
         }
+        const morphHeadHex = P => morphPenHex({ r: P.h[0], g: P.h[1], b: P.h[2] }); // its heads', which have their own
         // a line given to a shape, in the unit the shape has
         function morphPenGive(sp, P) {
             sp.stroke = morphPenHex(P);
@@ -6342,6 +6350,10 @@
             if (P.w > 0 && (page || P.d))
                 sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign({}, sp.lineStyle, page ? { w: P.w } : {},
                     P.d ? { dash: P.d.map(v => v / P.w), dashAt: P.o / P.w } : {}) }));
+            if (P.h) {
+                const ink = morphHeadHex(P);
+                headInked(sp, ink !== sp.stroke || P.grad ? ink : null);
+            }
         }
         // the live shape's look with its line as it is at t (or as given), for whatever writes it out
         function morphPenned(run, t, P) {
@@ -6357,9 +6369,13 @@
             if (!run)
                 return;
             const c = o.color ? morphColOf({ color: o.color }) : null,
+                heads = o.heads !== undefined && { h: o.heads && morphColOf({ color: o.heads }) }, // (null: the line's)
+                inked = run.pens[0].h || heads.h,
                 most = Math.max(...run.pens.map(p => p.w));
-            run.pens = morphPensTold(run.pens.map(p => {
-                const q = Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b, grad: null } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {});
+            const told = run.pens.map(p => {
+                const own = p.h && p.h.some((v, i) => Math.abs(v - p['rgb'[i]]) > 1e-6),
+                    q = Object.assign({}, p, c ? { r: c.r, g: c.g, b: c.b, grad: null } : {}, c && p.h && !own ? { h: [c.r, c.g, c.b] } : {}, // (heads of the line's colour stay so)
+                        heads ? { h: heads.h ? [heads.h.r, heads.h.g, heads.h.b] : undefined } : {}, o.a != null ? { a: +o.a } : {}, o.w != null ? { w: +o.w } : {});
                 if (o.w > 0 && p.d) { // the dashes are sized by the line
                     const k = o.w / (p.w || most);
                     q.d = p.d.map(v => v * k);
@@ -6370,7 +6386,10 @@
                     q.o = 0;
                 }
                 return q;
-            }));
+            });
+            run.pens = morphPensTold(told);
+            if (!run.pens && inked)
+                headInked(sp, told[0].h && morphHeadHex(told[0]));
             if (o.dash === 'dot' && sp.lineStyle && sp.lineStyle.cap) // dots are round
                 sp.lineStyle = Object.assign({}, sp.lineStyle, { cap: null });
         }
@@ -7055,7 +7074,7 @@
             morphClipIO, MORPH_CLIP_PRESETS, morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor,
             morphDrawFill, morphCameraOk, morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk,
             morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphKeyMoved, morphOnes, morphEffsOf, morphEffAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
-            morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen,
+            morphPenAt, morphPenHex, morphHeadHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen,
             morphApplyPath, morphBareCentre, MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig,
             morphSpringXform, morphLookTurn, morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop,
             morphSetParent, morphSetPath, morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions,

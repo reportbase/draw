@@ -28,9 +28,9 @@ const ROOTS = ['morphPoseInto', 'morphPoseExact', 'morphExactCubics', 'morphColo
     'morphRestoreOwn', 'MORPH_EASES', 'morphTrailOf', 'morphTrailSpan', 'morphTrailTime', 'morphCentreAt', 'MORPH_ECHOES',
     'exactDenseOf', 'morphDrawFactor', 'morphDrawFill', 'morphCameraOk', 'morphCameraAt', 'morphStopsOk',
     'morphStopCrossed', 'morphStopBefore', 'morphKeysTake', 'morphPushTake', 'morphHolesTake', 'morphHolesAt', 'morphHoleRingsAt', 'exactCarry', 'exactKeyCopy',
-    'morphPenAt', 'morphPenHex', 'morphWkAt', 'morphFillAt', 'fillFrom', 'gradPour', 'gradAfter', 'gradFrom', 'gradStroke', 'lineCovers', 'morphBoxOf',
+    'morphPenAt', 'morphPenHex', 'morphHeadHex', 'morphWkAt', 'morphFillAt', 'fillFrom', 'gradPour', 'gradAfter', 'gradFrom', 'gradStroke', 'lineCovers', 'morphBoxOf',
     'effIn', 'effRun', 'effPour', 'effBox', 'effSolid', 'morphEffAt',
-    'LINE_ENDS', 'lineEndsOut', 'lineMarks', 'exactMeasure', 'measureSaid', 'ctrlMapped', 'headLen', 'headMade', 'headUnder', 'headOpen', 'headAcross', 'linePieces', 'lineUnderHeads', 'tracePieces', 'piecesRecord'];
+    'LINE_ENDS', 'lineEndsOut', 'lineMarks', 'exactMeasure', 'measureSaid', 'ctrlMapped', 'headLen', 'headMade', 'headUnder', 'headOpen', 'headAcross', 'inkMade', 'linePieces', 'lineUnderHeads', 'tracePieces', 'piecesRecord'];
 
 // names the player provides itself (the shim), so they are never taken from the editor
 const SHIM = new Set(['state', 'morphLive', 'morphRuns', 'TAU']);
