@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 27 December 2026, a seventh time: a shape may say which others it goes together with, by a `group` line (§2.14), and `name` and `note`, which the drawing tool had written for months and this document had left out, are described there too. It is optional, a reader that does not know it shows the same shapes, each by itself, and a file without it means what it did.*
+
 *Revised 27 December 2026, a fifth time: an arrowhead may be a diamond, by a third part of `head` less than 0, and its notch may be deeper than half its length (§2.9, "Line ends"; §2.10). A reader from the revision below draws a diamond as an arrowhead of its front half, with its point in the same place.*
 
 *Revised 27 December 2026, a sixth time: a line's two arrowheads need not be alike, by a `starthead` line, or `startHead` in a scene (§2.9, "Line ends"; §2.10). A reader from the revision below draws the one at the start as the one at the end.*
@@ -416,7 +418,8 @@ No binary mode (compression is a transport concern — gzip/zstd the text). No
 progressive-ordering modes. No nested *syntax*, references, or schema: depth
 is nested, but the nesting lives in `#meta address` tags on flat documents
 (§2.8), not in the grammar; a drawn shape's corners and holes, and the gradients
-of its fill and its line, live in `#meta` tags (§2.9, §2.12, §2.13). No native "resolution" field — the breadth d (the
+of its fill and its line, live in `#meta` tags (§2.9, §2.12, §2.13), and so does what
+shapes go together (§2.14). No native "resolution" field — the breadth d (the
 leaf count's doublings) is the only resolution parameter.
 
 ### 2.8 Depth
@@ -1363,6 +1366,45 @@ of the file, by how far each pixel's furthest colour is off. The emoji are 0.43%
 0.48%, from 3.20%. The worst of what was left were a mask that fades, which the format does not have, and a line drawn with a gradient, which it has since
 later that day (§2.12).
 
+### 2.14 Names and groups
+
+A curve document may say what its shape is called and what is noted of it, each on one line:
+
+```
+#meta name:left wheel
+#meta note:from the 1908 drawings
+```
+
+Since 27 December 2026 it may also say which other shapes it goes together with, as the letters of a word do, or the
+parts of a drawing. The first shape of a group begins it, and the others give its number:
+
+```
+#meta group:1 = Speed
+```
+
+```
+#meta group:1
+```
+
+- **The number** says which shapes go together. They need not follow each other in the file.
+- **`=`** begins a group, and what comes after it is what the group is called. `1 =` alone begins one with no name.
+- **Files may still be joined end to end** (§2.5): the second one's `1 =` begins another group, with nothing of the
+  first's in it. A number that nothing has begun begins where it first stands, so the pieces of a file that is cut up have their
+  groups too, without the names.
+- **A group may be in a group.** The outer one stands first, and a bar goes between them: `#meta group:1 = dashboard | 2 = Speed`,
+  and then `#meta group:1 | 2`. A number belongs to the group it stands in. There may be any number of
+  levels. The drawing tool keeps two: the outermost, and the one inside it, which comes back when the outer one is undone.
+- **A bar in a group's name** is written `¦`.
+- **A document with several curves** says it for all of them.
+- **A group with one shape** in the file is no group.
+
+`name` is the shape's own, and a group's name is its group's. A reader that does not know `group` shows the same shapes, each
+by itself. A scene (§2.10) has no groups: what moves together there is said by the morphs.
+
+**Measured.** 389 SVG files from public repositories were opened in the drawing tool, which makes each of their labels a group, and
+saved. 328 of them have groups, 6,109 in all. Every one came back with its name and its shapes, and saying
+them is 1.8% of the files.
+
 ---
 
 ## 3. Kernel and reconstruction
@@ -2016,7 +2058,8 @@ inner wall).
   - exact shapes come back unchanged through a save;
   - leaves rewritten at 6 digits still pass the check;
   - one leaf moved by 0.05 fails it, and that shape comes back as its leaves.
-  - the leaves made from the corners lie on the shape, and a file with both opens as it did.
+  - the leaves made from the corners lie on the shape, and a file with both opens as it did;
+  - groups (§2.14, 27 December) come back from a file and from two joined end to end.
 - **Not done:** a reader outside this repository that opens a document of structure alone (3d reads structure, and
   games leaves; each carries a copy of the drawing tool's reader, to be brought up to date).
 

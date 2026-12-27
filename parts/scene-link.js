@@ -755,6 +755,10 @@
                         sp.lineWidth = 0;
                 const wallBefore = footWall();
                 applySceneMorphs(d, S);
+                // GROUPS THAT ARE SAVED: a morph's keys have theirs too, for when they are given back
+                const [names, groups] = [d.names, d.groups].map(v => Array.isArray(v) ? v : []);
+                S.forEach((sp, i) => sp.gname = cleanGroupName(names[i]) || sp.gname || null);
+                groupsSet(S, groupsFrom(S.map((_, i) => groups[i])));
                 // FRAMED AGAIN ONCE THE ANIMATION'S BAR IS UP (8 Dec 2026): loadSvg framed the drawing over the shape
                 // browser, before the morphs brought the animation's bar and its chips, which stand higher; the drawing
                 // was left under them, where a shape cannot be pressed. The frame is moved into the band left, never fitted
@@ -1295,6 +1299,11 @@
                     return o;
                 });
                 const name = String(state.svgName || 'drawing').replace(/^example · /, '');
+                // GROUPS THAT ARE SAVED, and of a live drawing's keys, the pieces of each
+                const said = groupsSaid(items.map(it => {
+                    const lead = it.K && (it.run.piece ? it.run.parent : it.run);
+                    return it.sp || (lead && !it.shut && morphPiecesOf(lead).length > 1 ? { gid: 'key ' + it.k + ' of ' + runs.indexOf(lead) } : {});
+                }));
                 const d = {
                     v: 1,
                     name,
@@ -1303,6 +1312,8 @@
                     strokes: true,
                     ...withEffs.some(q => / data-arrows="measure"/.test(q)) ? { unit: +(1 / sc).toPrecision(9) } : {},
                     corners: true,
+                    ...said.some(g => g.text) ? { groups: said.map(g => g.text) } : {},
+                    ...said.some(g => g.name) ? { names: said.map(g => g.name || '') } : {},
                     morphs,
                     loop: r4(1 / morphLive.speed),
                     t: r4(morphLive.t),

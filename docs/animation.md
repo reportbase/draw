@@ -1277,7 +1277,23 @@ Not done:
 - A font this machine has not got, one the file carries or one from the web, is drawn in a similar one.
 - Colour emoji are left out. Bullets, and other things a web page draws without letters, are not read.
 - A drawing inside a web page inside the file has no words. Chinese written downwards may sit a little off.
-- A `.tvf` and a link have no groups, so a label opened from one is loose letters. In a `.tvf` its first letter has the name.
 - With "SVG as exact shapes" off, words are still dropped.
 
 Tests: "words in an opened file" in `tests/exact.mjs`, with the browser as the referee, so that no font has to be a given one.
+
+## 27 Dec 2026: groups that are saved
+
+Tom: "yes, work on groups next". A `.tvf` and a link said each shape and not which of them went together, so a label opened from one was loose letters. Any group was lost that way, and with every label a group it was lost often. Files, links and copies keep groups now.
+
+- **One way to say it** (GROUPS THAT ARE SAVED in `draw.html`). `groupsSaid` gives each shape a text, `1 = Speed` on the first of a group and `1` on the others, or `1 = dashboard | 2 = Speed` for a group inside a group. `groupsFrom` reads such texts, and `groupsSet` puts the shapes in their groups. Whatever writes shapes out and reads them in uses these three.
+- **Where it goes**: a `.tvf` (`#meta group`, `papers/tvf.md` §2.14), a link (`groups` and `names`, a text for each shape of its svg, only when there is one) and the page's own clipboard.
+- **The group inside** (`sp._inner`, what a group was made of, which undoing it gives back) is in the undo steps and the autosave too. It was in neither: after a reload or an undo, taking a pasted drawing apart gave loose letters and not its labels.
+- **A paste is one group**, as before, with the groups it was made of inside. If all of it is one group already, that is the one: a label copied and pasted is that label, with its name.
+- **A live drawing's pieces** go into a link as the group each drawing was, so ending the morph there gives the drawings back whole. They have no names there.
+- **The keys G and Shift+G** make an undo step and save the drawing. The Group button did, and they did not.
+
+389 SVG files from public repositories were opened, saved as `.tvf` and opened again. 328 have groups, 6,109 in all, and every one came back with its name and its shapes. Saying them is 1.8% of those files.
+
+Not done: a saved SVG has no groups, and neither has a `.tvfs`. Two levels are kept and no more. The copies an array makes are a group each, without the groups inside.
+
+Tests: "groups that are saved" and "words in an opened file" in `tests/exact.mjs`.
