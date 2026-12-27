@@ -1079,6 +1079,58 @@ T.current = 'gradients that morph';
   if (failures.length === before) console.log('  ok  gradients that morph: linear to round, one colour to a hard step, turning; the page, the player, the animated svg, a link, a reload, a colour by hand, two files of an explainer');
   await gp.close();
 }
+/* TEXTURES THAT MORPH (27 Dec 2026). A tile that two keys share is carried from one to the other; a wood goes to a plain colour, and to another
+   tile through the middle colour; and one turns with its shape. The player draws what the page has; a link and a reload keep every key's. */
+T.current = 'textures that morph';
+{
+  const zlib = await import('node:zlib');
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  gp.on('pageerror', e => failures.push(`[textures that morph] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 400);
+  const ready = async () => { await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await gp.waitForFunction(() => window.__box && window.__box.morph(), null, { timeout: 15000 }); await gp.waitForTimeout(500); };
+  const go = async href => { await gp.goto('about:blank'); await gp.goto(href, { waitUntil: 'load' }); await ready(); };
+  const hex = f => Array.from({ length: 64 }, (_, i) => f(i % 8, i >> 3).toString(16).padStart(2, '0')).join(''), one = hex((x, y) => x < 4 ? 30 : 220), two = hex((x, y) => (x + y) % 4 < 2 ? 40 : 230),
+    pat = (id, h) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="32" height="32" patternTransform="matrix(1 0 0 1 20 20)" data-texture="texture 32 0 0 32 0 0 8x8 ${h} | 0 #203040, 1 #f0d0a0"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs>${pat('a', one)}${pat('b', two)}</defs><path d="M20 20H120V100H20z" fill="url(#a)"/><path d="M180 20H380V100H180z" fill="url(#a)"/><path d="M20 120H100V200H20z" fill="url(#a)"/><path d="M120 120H200V200H120z" fill="#0088ff"/>`
+    + '<path d="M220 120H290V200H220z" fill="url(#a)"/><path d="M310 120H380V200H310z" fill="url(#b)"/><path d="M160 220H230V290H160z" fill="url(#b)"/></svg>';
+  const kinds = () => gp.evaluate(() => window.__box.tvfScene().morphs.map(m => (m.own.grads || []).map(g => g ? g.split(' ')[0] + ' ' + g.split(' ')[8].slice(0, 16) : '-').join('>')).join(' '));
+  const T1 = 'texture ' + one.slice(0, 16), T2 = 'texture ' + two.slice(0, 16), want = `${T1}>${T1} ${T1}>- ${T1}>${T2} ${T2}`;
+  try {
+    await go(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'textures', play: false, loop: 2, ease: 'linear', exact: true, svg, morphs: [[0, 1], [2, 3], [4, 5], { keys: [6], spin: 1 }] }))).toString('base64url'));
+    if ((await kinds()) !== want) throw new Error('the keys\' textures: ' + (await kinds()));
+    // each morph's fill at its keys and half way: which tile, and how far apart its two colours are
+    const at = await gp.evaluate(() => { const L = window.__lab, hex = L.texHex; return L.state.subpaths.length && [0, 0.25, 0.5, 1].map(t => window.__box.morphFills(t).map(F => F.grad ? [hex(F.grad.tex).slice(0, 16), Math.round(F.grad.stops.at(-1)[1].slice(1, 3).replace(/../, h => parseInt(h, 16)) - parseInt(F.grad.stops[0][1].slice(1, 3), 16))] : '-')); });
+    const [k0, k1, kh, kEnd] = at;
+    if (k0[0][0] !== one.slice(0, 16) || kh[0][1] !== 208 || kEnd[2][0] !== two.slice(0, 16) || kEnd[2][1] !== 208 || !(k1[2][1] > 0 && k1[2][1] < 208) || (kh[2] !== '-' && Math.abs(kh[2][1]) > 3) || (kEnd[1] !== '-' && kEnd[1][1] !== 0)) throw new Error('the way between: ' + say(at));
+    await gp.addScriptTag({ url: new URL('player/tvf-player.js', base).href });
+    const apart = await gp.evaluate(async () => {
+      const cou = URL.createObjectURL; let blob = null; URL.createObjectURL = b => { blob = b; return cou.call(URL, b); }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = () => {};
+      const fit = c => { const n = c.width, d = c.getContext('2d').getImageData(0, 0, n, n).data; let a = n, b = 0, e = n, f = 0; for (let i = 0; i < n * n; i++) if (d[4 * i + 3] > 40) { const x = i % n, y = i / n | 0; a = Math.min(a, x); b = Math.max(b, x + 1); e = Math.min(e, y); f = Math.max(f, y + 1); }
+        const q = document.createElement('canvas'); q.width = q.height = 300; const g = q.getContext('2d'), k = 300 / Math.max(b - a, f - e); g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 300); g.drawImage(c, a, e, b - a, f - e, 0, 0, (b - a) * k, (f - e) * k); return g.getImageData(0, 0, 300, 300).data; };
+      const S = TVFPlayer.load(JSON.parse(JSON.stringify(window.__box.tvfScene()))), out = [], board = () => { const c = document.createElement('canvas'); c.width = c.height = 1000; return c; };
+      for (const t of [0, 0.3, 0.5, 0.7, 0.95]) {
+        window.__box.seek(t); window.__box.select([]); window.__lab.exportSvg();
+        const d = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml').documentElement; d.setAttribute('width', 1000); d.setAttribute('height', 1000);
+        const im = new Image(); im.src = cou.call(URL, new Blob([new XMLSerializer().serializeToString(d)], { type: 'image/svg+xml' })); await im.decode();
+        const A = board(), B = board(); A.getContext('2d').drawImage(im, 0, 0, 1000, 1000); TVFPlayer.draw(B.getContext('2d'), S, t, 1000, 1000);
+        const p = fit(A), q = fit(B); let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 90) n++; out.push(+(400 * n / p.length).toFixed(1));
+      }
+      URL.createObjectURL = cou; HTMLAnchorElement.prototype.click = click; return out;
+    });
+    if (!apart.every(v => v < 4)) throw new Error('the page and the player differ, in % of the picture: ' + apart);
+    const plain = await gp.evaluate(() => { const s = window.__box.morphSvg({}); return !/<pattern|url\(#/.test(s) && !/NaN|undefined/.test(s); });
+    if (!plain) throw new Error('the animated svg has not the middle colours');
+    const share = (await gp.evaluate(() => window.__sceneShare())).link;
+    await gp.waitForTimeout(1200); await gp.reload(); await ready();
+    if ((await kinds()) !== want) throw new Error('a reload: ' + (await kinds()));
+    await go(share);
+    if ((await kinds()) !== want) throw new Error('the scene link: ' + (await kinds()));
+  } catch (e) { failures.push('[textures that morph] ' + e.message.split('\n')[0]); }
+  if (failures.length === before) console.log('  ok  textures that morph: one tile carried, to a colour, to another tile, turning; the page, the player, a link and a reload');
+  await gp.close();
+}
+
 /* LINES' GRADIENTS THAT MORPH (26 Dec 2026). A line's linear gradient goes to a round one, a straight line's to a bent one's (a
    line is no wider one way than it is long, so how it has moved is not all there to be seen), and one comes from no line at
    all. The page, the player and the animated svg have the same; the scene link and a reload keep every key's; a player that

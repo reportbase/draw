@@ -527,6 +527,25 @@ gradient or edits one; and Lottie's are still left out (`docs/player.md`). The r
 
 Tests: "gradients" in `tests/exact.mjs`, "gradients that morph" in `tests/morph.mjs`.
 
+### Textures
+
+27 Dec 2026 (Tom: "yes", to texture fills; "start with the texture fills, then the ball"). A shape may be filled with a small tile that repeats: clouds, wood,
+marble, waves, weave or dots, after the colours in Fill's strip. Its size and turn are sliders in the panel that strip opens, and the tile is there to
+be pushed, as leaves are: what is under the finger goes with it, one drag one undo.
+
+**What it is** (TEXTURES in `draw.html`). A third type of `sp.fill.grad`, `'texture'`, with `tex`, {w, h, v}: a tile of shares, 0 to 255, coloured by the stops.
+So it moves, is copied, saved, sent and read back wherever a gradient is, through the same functions. `tex` is never changed in place, and tiles alike share one.
+Between its points it is read with the kernel (`texField`), from pairs and square roots with no sine called (Tom, of the pool engine: "notice that it uses ratios
+just like tvf"), as fine as the canvas shows it, up to 1,024 pixels a tile. The text form is in `papers/tvf.md` §2.12.
+
+**In an SVG** it is a `<pattern>` of a picture with its line of text beside it (`texSvg`), so a saved SVG opens with its texture. Such a file is heavier: about 27,000 characters
+a texture, against 2,100 in a `.tvf`.
+
+**What it does not do.** A pattern of an SVG this page did not write is still not read. An animated SVG has the texture's middle colour. A texture has one row
+of colours, dark to light, so it is no photograph. Two different textures in a morph go through their middle colour.
+
+Tests: "textures" in `tests/exact.mjs`, "textures that morph" in `tests/morph.mjs`.
+
 ### Gradients along lines
 
 26 Dec 2026 (Tom: "yes, work on line gradients next"). A line drawn with a gradient came in as its middle colour. Of 34,711 public

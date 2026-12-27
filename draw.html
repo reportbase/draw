@@ -2895,6 +2895,11 @@
                     .add-strip > .controls > .icon-btn.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-dim); }
                     /* the panel a swatch ring opens holds only its sliders: the strip is showing its swatches */
                     body[data-strip="fill"] #spFillGrid, body[data-strip="line"] #spLineGrid { display: none; }
+                    /* A TEXTURE'S SLIDERS, and its tile to push, are there when the selection has one (27 Dec 2026) */
+                    #spTexture { display: none; }
+                    #spTexture.on { display: block; margin-top: 11px; }
+                    #spTexPush { display: block; width: 100%; aspect-ratio: 1; margin-top: 7px; border-radius: 6px; border: 1px solid var(--chip-line); touch-action: none; cursor: grab; }
+                    #spTexPush:active { cursor: grabbing; }
                     /* THE SELECTION'S OPTIONS: its buttons as the strip's tiles, each glyph the panel's own, drawn into the
                        tile's canvas (the track is under the box) */
                     .add-strip > .controls > .sel-btn canvas { width: 64px; height: 64px; }
@@ -4276,6 +4281,14 @@
         <div class="pop-slider" style="margin-top:7px;">
             <input type="range" id="spFillAlpha" min="0" max="1" step="0.05" value="0.6" title="fill opacity">
             <span class="pop-val" id="spFillAlphaVal">60%</span>
+        </div>
+        <div id="spTexture">
+            <div class="pop-title">texture size</div>
+            <div class="pop-slider"><input type="range" id="spTexSize" min="-3" max="3" step="0.05" value="0" title="how large the texture is"></div>
+            <div class="pop-title">texture turn</div>
+            <div class="pop-slider"><input type="range" id="spTexTurn" min="-1" max="1" step="0.01" value="0" title="how the texture is turned"></div>
+            <div class="pop-title">push the texture</div>
+            <canvas id="spTexPush" width="190" height="190" aria-label="Drag to push the texture"></canvas>
         </div>
     </div>
 
@@ -16690,6 +16703,11 @@
         // A LINE'S GRADIENT (26 Dec 2026, Tom: "yes, work on line gradients next") is such a record too, sp.lineGrad, or null:
         // sp.stroke is then its middle colour and sp.strokeOpacity how strong its strongest stop is. Until then an opened
         // file's line had the middle colour all along it. Whoever gives a line a colour takes its gradient away.
+        //
+        // A TEXTURE (27 Dec 2026, Tom: "start with the texture fills, then the ball") is a third type, 'texture', with one
+        // thing more, tex: {w, h, v}, a tile of w by h points. Each is a share, 0 to 255 for 0 to 1, and the stops say its colour:
+        // the share is how far along them it is. m carries the tile, a square of 1, onto the page, and it repeats without end both ways.
+        // Between its points the tile is read as TVF reads a curve, round a ring, so its edges meet; see TEXTURES, below.
         const gradAfter = (t, m) => [ // the map t after the map m
             t[0] * m[0] + t[2] * m[1], t[1] * m[0] + t[3] * m[1],
             t[0] * m[2] + t[2] * m[3], t[1] * m[2] + t[3] * m[3],
@@ -16702,6 +16720,8 @@
             if (!m.every(Number.isFinite))
                 return null;
             const area = Math.abs(m[0] * m[3] - m[1] * m[2]);
+            if (type === 'texture') // (it has one map, a turn, a lean and a mirror in it)
+                return area > 1e-18 ? { m: m.slice(), f: null } : null;
             if (type === 'linear') {
                 const n = m[2] * m[2] + m[3] * m[3],
                     k = (m[1] * m[2] - m[0] * m[3]) / n, // along the way, square to the bands
@@ -16730,11 +16750,11 @@
             }
             return { m: [a, b, b, d, m[4], m[5]], f: g };
         }
-        function gradMade(type, m, f, stops) {
+        function gradMade(type, m, f, stops, tex) {
             const T = gradTidy(type, m, f);
-            return T ? { type, m: T.m, f: T.f, stops } : null;
+            return !T ? null : tex ? { type, m: T.m, f: T.f, stops, tex } : { type, m: T.m, f: T.f, stops };
         }
-        const gradMoved = (g, t) => gradMade(g.type, gradAfter(t, g.m), g.f, g.stops);
+        const gradMoved = (g, t) => gradMade(g.type, gradAfter(t, g.m), g.f, g.stops, g.tex);
         // the map a function of points is, for one that only moves, turns, stretches and leans
         function mapOfPoints(fx) {
             const o = fx(0, 0),
@@ -16772,9 +16792,18 @@
             return [...a.map((v, i) => v + s * (b[i] - v)), A[2] + s * (B[2] - A[2])];
         }
         // its middle colour, and how strong it is on the whole: a radial one's outer colours cover more
-        function gradMean(type, stops) {
+        function gradMean(type, stops, tex) {
             const S = [0, 0, 0, 0];
             let n = 0;
+            if (tex) { // a texture's: its points'
+                for (const v of tex.v) {
+                    const c = gradAt(stops, v / 255);
+                    S[3] += c[3];
+                    for (let j = 0; j < 3; j++)
+                        S[j] += c[3] * c[j];
+                }
+                return { color: gradHex(S.slice(0, 3).map(v => S[3] ? v / S[3] : 0)), opacity: S[3] / tex.v.length };
+            }
             for (let i = 0; i < 64; i++) {
                 const u = (i + 0.5) / 64,
                     c = gradAt(stops, u),
@@ -16788,22 +16817,24 @@
         }
         // A fill of these stops, lying so. All one colour, or squashed to nothing, it is a plain fill, of its last colour (as
         // an SVG has it); with nothing to see in it, none.
-        function gradFill(type, m, f, stops, opacity) {
+        function gradFill(type, m, f, stops, opacity, tex) {
             const top = Math.max(...stops.map(s => s[2]));
             if (!(top > 0))
                 return null;
             const S = stops.map(s => [s[0], s[1], s[2] / top]),
                 last = S[S.length - 1],
-                grad = S.some(s => s[1] !== last[1] || s[2] !== last[2]) ? gradMade(type, m, f, S) : null;
-            return grad ? { color: gradMean(type, S).color, opacity: opacity * top, grad }
+                grad = S.some(s => s[1] !== last[1] || s[2] !== last[2]) ? gradMade(type, m, f, S, tex) : null;
+            return grad ? { color: gradMean(type, S, tex).color, opacity: opacity * top, grad }
                 : last[2] > 0 ? { color: last[1], opacity: opacity * top * last[2] } : null;
         }
         // the fill as one colour, for whatever knows no gradients
-        const fillFlat = fill => fill && fill.grad ? { color: fill.color, opacity: fill.opacity * gradMean(fill.grad.type, fill.grad.stops).opacity } : fill;
+        const fillFlat = fill => fill && fill.grad ? { color: fill.color, opacity: fill.opacity * gradMean(fill.grad.type, fill.grad.stops, fill.grad.tex).opacity } : fill;
         // AS TEXT, one line, in a .tvf (#meta gradient, papers/tvf.md §2.12), a scene and the autosave:
         //   linear x1 y1 x2 y2 | 0 #ff0000, 1 #0000ff 0.5
         //   radial cx cy r | …           radial cx cy rx ry turn | …  an oval, the turn in degrees
         //   radial cx cy r focus fx fy | …                            its first colour's place, when that is not the middle
+        //   texture a b c d e f WxH HEX | …              the tile's map, how many points it has, and each one's share in two
+        //                                                hexadecimal digits, row by row
         // a stop how far along it is, its colour, and its opacity when that is not 1, with the fill's own in it.
         function gradText(fill, digits) {
             const g = fill.grad,
@@ -16814,6 +16845,8 @@
             let at;
             if (g.type === 'linear')
                 at = [m[4], m[5], m[4] + m[0], m[5] + m[1]].map(n);
+            else if (g.type === 'texture')
+                at = [...m.map(n), g.tex.w + 'x' + g.tex.h, texHex(g.tex)];
             else {
                 const O = gradOval(m);
                 at = [m[4], m[5], ...(O.round ? [O.rx] : [O.rx, O.ry, O.turn])].map(n);
@@ -16835,8 +16868,9 @@
             const [head, tail] = String(text || '').split('|'),
                 w = head.trim().split(/\s+/),
                 type = w.shift(),
-                num = v => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) ? +v : NaN;
-            if (!tail || (type !== 'linear' && type !== 'radial'))
+                num = v => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) ? +v : NaN,
+                tex = type === 'texture' ? texFrom(w.splice(6)) : null;
+            if (!tail || (type !== 'linear' && type !== 'radial' && !tex))
                 return null;
             const cut = w.indexOf('focus'),
                 p = (cut < 0 ? w : w.slice(0, cut)).map(num),
@@ -16846,7 +16880,11 @@
             || !stops.every((s, i) => s[0] >= (i ? stops[i - 1][0] : 0) && s[0] <= 1 && /^#[0-9a-f]{6}$/.test(s[1]) && s[2] >= 0 && s[2] <= 1))
                 return null;
             let m;
-            if (type === 'linear') {
+            if (tex) {
+                if (p.length !== 6 || q)
+                    return null;
+                m = p;
+            } else if (type === 'linear') {
                 if (p.length !== 4 || q)
                     return null;
                 const [dx, dy] = [p[2] - p[0], p[3] - p[1]];
@@ -16865,7 +16903,7 @@
                     det = m[0] * m[3] - m[1] * m[2];
                 f = gradHeld([(m[3] * x - m[2] * y) / det, (m[0] * y - m[1] * x) / det]);
             }
-            return gradFill(type, m, f, stops, 1);
+            return gradFill(type, m, f, stops, 1, tex);
         }
         const GRAD_STOPS_MAX = 512;
         // (a first colour on the rim or past it has no circles round it to draw: it is brought just inside, as SVG does)
@@ -16894,6 +16932,8 @@
         // in units leaned until it is one. m is the gradient's map onto the canvas's units as they stand.
         function gradPaint(g2, g, m) {
             let p;
+            if (g.type === 'texture')
+                return texPaint(g2, g, m);
             if (g.type === 'linear') {
                 const T = gradTidy('linear', m, null);
                 if (!T)
@@ -16996,7 +17036,9 @@
                 m = G.m,
                 n = v => String(+v.toFixed(3)),
                 units = ` id="${id}" gradientUnits="userSpaceOnUse"`,
-                stops = inner != null ? inner : g.stops.map(s => `<stop offset="${+s[0].toFixed(5)}" stop-color="${s[1]}"${s[2] < 1 ? ` stop-opacity="${+s[2].toFixed(4)}"` : ''}/>`).join('');
+                stops = G.tex ? '' : inner != null ? inner : g.stops.map(s => `<stop offset="${+s[0].toFixed(5)}" stop-color="${s[1]}"${s[2] < 1 ? ` stop-opacity="${+s[2].toFixed(4)}"` : ''}/>`).join('');
+            if (G.tex)
+                return texSvg(G, id);
             if (G.type === 'linear')
                 return `<linearGradient${units} x1="${n(m[4])}" y1="${n(m[5])}" x2="${n(m[4] + m[0])}" y2="${n(m[5] + m[1])}">${stops}</linearGradient>`;
             const O = gradOval(m),
@@ -17004,6 +17046,164 @@
             if (O.round)
                 return `<radialGradient${units} cx="${n(m[4])}" cy="${n(m[5])}" r="${n(O.rx)}"${f ? ` fx="${n(m[0] * f[0] + m[2] * f[1] + m[4])}" fy="${n(m[1] * f[0] + m[3] * f[1] + m[5])}"` : ''}>${stops}</radialGradient>`;
             return `<radialGradient${units} cx="0" cy="0" r="1"${f ? ` fx="${+f[0].toFixed(5)}" fy="${+f[1].toFixed(5)}"` : ''} gradientTransform="matrix(${m.map(v => +v.toFixed(5)).join(' ')})">${stops}</radialGradient>`;
+        }
+        // ── TEXTURES (27 Dec 2026, Tom: "start with the texture fills, then the ball") ──────────────
+        // A tile is read between its points by the kernel the shapes' leaves have (TVF §3), first across and then down, with
+        // the points where leaves stand, at the middles of their steps. Where a place is on the ring is held as a pair, across and
+        // along, as the pool engine holds a direction, and never as an angle: the quarter turn is halved by square roots and
+        // the halves are put together by multiplying, so nothing here calls a sine or a tangent. A place is a share of the tile, so a
+        // texture has no size of its own: what is drawn is worked out as fine as it is seen, and is the same at every size.
+        const TEX_SIDE = 64, // the most points a side, each a power of two
+            TEX_FINE = 1024; // the most pixels a tile is worked out in
+        const texSide = n => Number.isInteger(n) && n >= 2 && n <= TEX_SIDE && (n & (n - 1)) === 0,
+            texHex = T => T.hex || (T.hex = Array.from(T.v, v => v.toString(16).padStart(2, '0')).join('')),
+            texMade = (w, h, v) => ({ w, h, v: Uint8Array.from(v, q => Math.max(0, Math.min(255, Math.round(q)))) }); // (never changed in place)
+        const texRead = new Map(); // shapes of one texture have one tile, so its pictures are made once
+        function texFrom([size, hex, ...more]) { // read from its text, or null
+            const [, w, h] = (/^(\d+)x(\d+)$/.exec(size || '') || []).map(Number);
+            if (more.length || !texSide(w) || !texSide(h) || !hex || hex.length !== 2 * w * h || !/^[0-9a-f]+$/i.test(hex))
+                return null;
+            const key = size + ' ' + hex.toLowerCase(),
+                T = texRead.get(key) || { w, h, v: Uint8Array.from({ length: w * h }, (_, i) => parseInt(hex.substr(2 * i, 2), 16)) };
+            if (texRead.size > 99)
+                texRead.clear();
+            texRead.set(key, T);
+            return T;
+        }
+        // what each of N points weighs at each half step of M round the ring: K_N, from the pairs
+        const texWeights = new Map();
+        function texWeigh(N, M) {
+            const key = N + ' ' + M;
+            let W = texWeights.get(key);
+            if (W)
+                return W;
+            const C = new Float64Array(2 * M), // the pairs of the first half turn, a quarter of it M of them
+                S = new Float64Array(2 * M),
+                half = [[0, 1]]; // a quarter turn, its half, and so on
+            for (let n = M; n > 1; n /= 2) {
+                const c = Math.sqrt((1 + half[half.length - 1][0]) / 2);
+                half.push([c, half[half.length - 1][1] / (2 * c)]);
+            }
+            C[0] = 1;
+            for (let n = 1; n < 2 * M; n *= 2) {
+                const [c, s] = half.pop();
+                for (let i = 0; i < n; i++) {
+                    C[n + i] = C[i] * c - S[i] * s;
+                    S[n + i] = C[i] * s + S[i] * c;
+                }
+            }
+            W = new Float64Array(2 * M);
+            W[0] = 1;
+            for (let j = 1; j < 2 * M; j++) { // the pair to the power N is one of them too, or one of them turned half round
+                const k = j * N % (4 * M),
+                    top = k < 2 * M ? S[k] : -S[k - 2 * M];
+                W[j] = top * C[j] / (N * S[j]);
+            }
+            texWeights.set(key, W);
+            return W;
+        }
+        function texField(T, w, h) { // the tile's shares, w by h of them, 0 to 255
+            const across = new Float64Array(w * T.h),
+                out = new Uint8ClampedArray(w * h),
+                go = (N, M, read, put, rows) => {
+                    const W = texWeigh(N, M),
+                        step = M / N,
+                        row = new Float64Array(N);
+                    for (let r = 0; r < rows; r++) {
+                        for (let k = 0; k < N; k++)
+                            row[k] = read(r, k);
+                        for (let i = 0; i < M; i++) {
+                            let sum = 0;
+                            for (let k = 0, j = (2 * i + 1 - step + 2 * M) % (2 * M); k < N; k++, j -= 2 * step) {
+                                if (j < 0)
+                                    j += 2 * M;
+                                sum += row[k] * W[j];
+                            }
+                            put(r, i, sum);
+                        }
+                    }
+                };
+            go(T.w, w, (r, k) => T.v[r * T.w + k], (r, i, v) => across[r * w + i] = v, T.h);
+            go(T.h, h, (r, k) => across[k * w + r], (r, i, v) => out[i * w + r] = v, w);
+            return out;
+        }
+        // its colours, in pixels: w by h, kept with the tile and the stops they are of
+        const texSeen = new WeakMap();
+        function texKept(T, stops) {
+            let own = texSeen.get(T);
+            if (!own)
+                texSeen.set(T, own = { fields: new Map(), by: new WeakMap() });
+            let has = own.by.get(stops);
+            if (!has)
+                own.by.set(stops, has = new Map());
+            return { fields: own.fields, has };
+        }
+        function texPixels(T, stops, w, h) {
+            const { fields } = texKept(T, stops),
+                key = w + ' ' + h,
+                F = fields.get(key) || texField(T, w, h);
+            fields.set(key, F);
+            const ramp = Array.from({ length: 256 }, (_, i) => gradAt(stops, i / 255)),
+                P = new ImageData(w, h);
+            for (let i = 0; i < F.length; i++) {
+                const c = ramp[F[i]];
+                P.data[4 * i] = c[0];
+                P.data[4 * i + 1] = c[1];
+                P.data[4 * i + 2] = c[2];
+                P.data[4 * i + 3] = 255 * c[3];
+            }
+            return P;
+        }
+        function texCanvas(P) {
+            const c = Object.assign(document.createElement('canvas'), { width: P.width, height: P.height });
+            c.getContext('2d').putImageData(P, 0, 0);
+            return c;
+        }
+        // as a pattern, worked out as fine as the canvas shows it: a power of two, so that one going larger is not made again each frame
+        function texPaint(g2, g, m) {
+            const T = g.tex,
+                Z = g2.getTransform(),
+                far = (x, y) => Math.hypot(Z.a * x + Z.c * y, Z.b * x + Z.d * y),
+                fine = (px, n) => Math.min(TEX_FINE, Math.max(n, Math.pow(2, Math.ceil(Math.log2(Math.max(1, px)))))),
+                [px, py] = [far(m[0], m[1]), far(m[2], m[3])];
+            if (!(px * py > 0) || !Number.isFinite(px * py))
+                return g.stops[g.stops.length - 1][1];
+            const w = fine(px, T.w),
+                h = fine(py, T.h),
+                { has } = texKept(T, g.stops),
+                key = w + ' ' + h;
+            let p = has.get(key);
+            if (!p) {
+                p = g2.createPattern(texCanvas(texPixels(T, g.stops, w, h)), 'repeat');
+                has.set(key, p);
+            }
+            p.setTransform({ a: m[0] / w, b: m[1] / w, c: m[2] / h, d: m[3] / h, e: m[4], f: m[5] });
+            return p;
+        }
+        // In an SVG it is a pattern of a picture, which has the tile's own line of text by it for opening the file again. The
+        // picture goes a little past the pattern's edge on every side, so that what is smoothed there is smoothed with what comes next.
+        function texSvg(G, id) {
+            const T = G.tex,
+                m = G.m,
+                n = v => String(+v.toPrecision(7)),
+                { has } = texKept(T, G.stops),
+                w = Math.max(128, T.w * 4),
+                h = Math.max(128, T.h * 4),
+                b = 2;
+            let src = has.get('svg');
+            if (!src) {
+                const P = texPixels(T, G.stops, w, h),
+                    Q = new ImageData(w + 2 * b, h + 2 * b);
+                for (let y = 0; y < Q.height; y++)
+                    for (let x = 0; x < Q.width; x++) {
+                        const i = 4 * (((y - b + h) % h) * w + (x - b + w) % w);
+                        Q.data.set(P.data.subarray(i, i + 4), 4 * (y * Q.width + x));
+                    }
+                has.set('svg', src = texCanvas(Q).toDataURL('image/png'));
+            }
+            return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${h}" patternTransform="matrix(${[m[0] / w, m[1] / w, m[2] / h, m[3] / h, m[4], m[5]].map(n).join(' ')})"`
+            + ` data-texture="${gradText({ grad: { type: 'texture', m: [w, 0, 0, h, 0, 0], stops: G.stops, tex: T }, opacity: 1 })}">`
+            + `<image x="${-b}" y="${-b}" width="${w + 2 * b}" height="${h + 2 * b}" preserveAspectRatio="none" href="${src}"/></pattern>`;
         }
         // The gradients one SVG file needs, each written once however many shapes have it. An id is made from what it says, so
         // two files set in one page never take each other's.
@@ -17057,6 +17257,14 @@
                     return q && /^(linear|radial)Gradient$/.test(q.localName) ? q : null;
                 },
                 own = at && find(at[1]);
+            const tile = at && !own && svg.querySelector('pattern[data-texture][id="' + CSS.escape(at[1]) + '"]'), // TEXTURES: one this page wrote
+                T = tile && gradFrom(tile.getAttribute('data-texture'));
+            if (T && T.grad && T.grad.tex) {
+                const L = tile.patternTransform.baseVal.consolidate(),
+                    q = L ? L.matrix : { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
+                    grad = gradMoved(T.grad, gradAfter(M, [q.a, q.b, q.c, q.d, q.e, q.f]));
+                return grad ? { color: T.color, opacity: T.opacity * opacity, grad } : { color: T.color, opacity: T.opacity * opacity };
+            }
             if (!own)
                 return undefined;
             const chain = [];
@@ -17863,6 +18071,125 @@
             if (color != null && f)
                 f.value = color;
             return color;
+        }
+
+        // TEXTURES to pick from, each made of nothing but shares: loose points, few or many, read between as a tile is
+        const TEXTURES = ['clouds', 'wood', 'marble', 'waves', 'weave', 'dots'],
+            _texMade = {};
+        function textureOf(name) {
+            if (_texMade[name])
+                return _texMade[name];
+            const N = 32,
+                seed = TEXTURES.indexOf(name) + 1,
+                loose = (n, k) => { // n by n points that go anywhere, the same ones every time
+                    let q = 7919 * seed + 104729 * k;
+                    const v = Array.from({ length: n * n }, () => {
+                        q = Math.imul(q ^ (q >>> 15), 2246822519) + 1013904223 | 0;
+                        return 40 + 175 * ((q >>> 8) & 65535) / 65535;
+                    });
+                    return texField(texMade(n, n, v), N, N);
+                },
+                mix = L => { // several, each finer one fainter
+                    const F = L.map(([n], k) => loose(n, k));
+                    return (x, y) => L.reduce((s, [, a], k) => s + a * (F[k][y * N + x] / 255 - 0.5), 0);
+                },
+                bump = u => { // 0 at whole numbers, 1 half way between, and smooth
+                    const q = 2 * Math.abs(u - Math.round(u));
+                    return q * q * (3 - 2 * q);
+                },
+                cloud = mix([[4, 1], [8, 0.6], [16, 0.3]]),
+                slow = mix([[4, 0.7], [8, 0.25]]),
+                at = {
+                    clouds: (x, y) => 0.5 + 0.85 * cloud(x, y),
+                    wood: (x, y) => 0.12 + 0.76 * bump(3 * y / N + 0.9 * slow(x, y)) + 0.12 * cloud(y, x),
+                    marble: (x, y) => 0.94 - 0.8 * Math.pow(1 - bump((x + y) / N + 1.1 * slow(x, y)), 5) + 0.14 * cloud(y, x),
+                    waves: (x, y) => bump(4 * y / N + 0.35 * (bump(2 * x / N) - 0.5)),
+                    weave: (x, y) => {
+                        const over = (Math.floor(4 * x / N) + Math.floor(4 * y / N)) % 2;
+                        return 0.15 + 0.8 * bump((over ? 4 * x : 4 * y) / N + 0.5 / 8) * (0.6 + 0.4 * bump((over ? 4 * y : 4 * x) / N + 0.5 / 8));
+                    },
+                    dots: (x, y) => bump(4 * (x + 0.5) / N) * bump(4 * (y + 0.5) / N)
+                }[name];
+            return _texMade[name] = texMade(N, N, Array.from({ length: N * N }, (_, i) => 255 * at(i % N, Math.floor(i / N))));
+        }
+        const textureStops = color => { // from a dark one of the colour to a light one
+            const c = gradRgb(color);
+            return [[0, gradHex(c.map(v => 0.45 * v)), 1], [0.55, color, 1], [1, gradHex(c.map(v => v + 0.6 * (255 - v))), 1]];
+        };
+        // the selected shapes' textures, first first
+        const selectionTextures = () => selectedIndices().map(i => state.subpaths[i]).filter(sp => sp && sp.fill && sp.fill.grad && sp.fill.grad.tex);
+        // the texture `name` for each selected shape, in the colour it has, two tiles or so to the shape
+        function setSelectionFillTexture(name) {
+            const tex = textureOf(name);
+            for (const i of selectedIndices()) {
+                const sp = state.subpaths[i];
+                if (!sp)
+                    continue;
+                morphFillSet(sp, {});
+                const was = sp.fill && sp.fill.grad && sp.fill.grad.tex ? sp.fill.grad : null,
+                    b = boxOfIndices([i]) || { minx: 0, maxx: 1, miny: 0, maxy: 1 },
+                    side = Math.max(b.maxx - b.minx, b.maxy - b.miny) / 2,
+                    m = was ? was.m : [side, 0, 0, -side, b.minx, b.maxy],
+                    fill = gradFill('texture', m, null, was ? was.stops : textureStops(sp.fill && sp.fill.color || '#b08a50'), 1, tex);
+                if (fill)
+                    sp.fill = Object.assign(fill, { opacity: was ? sp.fill.opacity : 1 });
+            }
+            if (!state.showFills) {
+                state.showFills = true;
+                const t = $('tFills');
+                if (t)
+                    t.checked = true;
+            }
+        }
+        // each selected texture's map changed about the middle of its shape: made `by` times as large, and turned by the pair [c, s]
+        function changeSelectionTexture(by, [c, s]) {
+            for (const i of selectedIndices()) {
+                const sp = state.subpaths[i];
+                if (!sp || !sp.fill || !sp.fill.grad || !sp.fill.grad.tex)
+                    continue;
+                const b = boxOfIndices([i]) || { minx: 0, maxx: 0, miny: 0, maxy: 0 },
+                    x = (b.minx + b.maxx) / 2,
+                    y = (b.miny + b.maxy) / 2,
+                    grad = gradMoved(sp.fill.grad, [by * c, by * s, -by * s, by * c, x - by * (c * x - s * y), y - by * (s * x + c * y)]);
+                if (grad)
+                    sp.fill = Object.assign({}, sp.fill, { grad });
+            }
+        }
+        // PUSHED, as leaves are: what is at (x, y) in the tile goes to (x + dx, y + dy), and what is round it goes some of the way
+        // (all shares of the tile). Each point has what stood where it would have come from.
+        const TEX_PUSH = 0.22;
+        function texPushed(T, x, y, dx, dy) {
+            const n = 256,
+                { fields } = texKept(T, T),
+                F = fields.get(n + ' ' + n) || texField(T, n, n),
+                round = v => v - Math.floor(v),
+                near = v => v - Math.round(v),
+                read = (u, v) => {
+                    const X = round(u) * n - 0.5,
+                        Y = round(v) * n - 0.5,
+                        i = Math.floor(X),
+                        j = Math.floor(Y),
+                        a = X - i,
+                        b = Y - j,
+                        f = (p, q) => F[((q + n) % n) * n + (p + n) % n];
+                    return (1 - b) * ((1 - a) * f(i, j) + a * f(i + 1, j)) + b * ((1 - a) * f(i, j + 1) + a * f(i + 1, j + 1));
+                };
+            fields.set(n + ' ' + n, F);
+            return texMade(T.w, T.h, Array.from(T.v, (was, i) => {
+                const u = (i % T.w + 0.5) / T.w,
+                    v = (Math.floor(i / T.w) + 0.5) / T.h,
+                    a = near(u - x - dx) / TEX_PUSH,
+                    b = near(v - y - dy) / TEX_PUSH,
+                    k = Math.max(0, 1 - a * a - b * b);
+                return k ? read(u - k * k * dx, v - k * k * dy) : was;
+            }));
+        }
+        function pushSelectionTexture(was, from, x, y, dx, dy) { // was: the tile it has now; from: as it was when the push began
+            const tex = texPushed(from, x, y, dx, dy);
+            for (const sp of selectionTextures())
+                if (sp.fill.grad.tex === was)
+                    sp.fill = Object.assign({}, sp.fill, { grad: Object.assign({}, sp.fill.grad, { tex }) });
+            return tex;
         }
 
         const STROKE_DEFAULT = '#d4a052';
@@ -60649,7 +60976,7 @@
                             to = gradAfter([c, -s, s, c, -c * x - s * y, s * x - c * y], toFile);
                         }
                         const F = morphFillAt(run, t, null, on);
-                        return { F, g: F.grad ? gradMoved(F.grad, to) : null };
+                        return { F, g: F.grad && !F.grad.tex ? gradMoved(F.grad, to) : null }; // (a texture is its middle colour in a moving SVG)
                     }),
                     made = ['linear', 'radial'].map(kind => gradElement(seen, kind, begin)).filter(Boolean);
                 if (!made.length)
@@ -64815,7 +65142,7 @@
                     b.dataset.i = String(i);
                     b.setAttribute('aria-label', src.title || src.getAttribute('aria-label') || '');
                     b.innerHTML = opts.swatch
-                        ? '<span class="sw-disc' + (src.classList.contains('none') ? ' none' : '') + '" style="background:' + (src.style.background || 'transparent') + '"></span>'
+                        ? '<span class="sw-disc' + (src.classList.contains('none') ? ' none' : '') + '" style="background:' + (src.style.background || 'transparent').replace(/"/g, "'") + '"></span>'
                         : src.innerHTML;
                     host.appendChild(b);
                 });
@@ -66043,7 +66370,10 @@
                     // across five shapes took five undos to take back. The colour is set on the shape directly here
                     // (the same setter the swatch calls) and the one history entry is taken when the stroke ends.
                     const stops = mode === 'fill' ? FILL_STOPS : LINE_STOPS;
-                    (mode === 'fill' ? setSelectionFillColor : setSelectionStrokeColor)(stops[paint.i]);
+                    if (paint.i >= stops.length) // (past the colours are the textures)
+                        setSelectionFillTexture(TEXTURES[paint.i - stops.length]);
+                    else
+                        (mode === 'fill' ? setSelectionFillColor : setSelectionStrokeColor)(stops[paint.i]);
                     stroke.dirty = true;
                 }
                 drawAll();
@@ -72234,6 +72564,7 @@
                     return { part: hd.part, x: R.left + p.x, y: R.top + p.y };
                 }) }));
             },
+            morphFills: t => morphRuns.map(r => morphFillAt(r, t)),
             morphDiag: () => morphRuns.map(r => ({ exact: !!r.exact, lazy: !!(r.sp && r.sp._lazy), inDrawing: state.subpaths.indexOf(r.sp), K: r.keys.length })),
             toPx: (x, y) => { const r = cv.getBoundingClientRect(), q = worldToPx(x, y, r.width, r.height); return { x: r.left + q.x, y: r.top + q.y }; },
             morphSvg: o => { const r = exportMorphSvg(Object.assign({}, o, { noDownload: true })); return r ? r.svg : null; },
@@ -72407,6 +72738,7 @@
             disp: sp => motionDisplacement(sp)
         };
         window.__lab = {
+            gradPour, gradMoved, texHex, texMade, texField, texPushed, // TEXTURES
             baseRuleRead,
             baseRuleContour,
             lebesgueConstant,

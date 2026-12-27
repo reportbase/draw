@@ -2,6 +2,8 @@
 
 ### *A text-native export format for cascade-reconstructed signals*
 
+*Revised 27 December 2026, an eleventh time: a shape may be filled with a texture, a small tile that repeats (§2.12, `gradient:texture`). It is optional, the shape's colour stands for it in a reader that does not know it, and a file without it means what it did.*
+
 *Revised 5 October 2026: TVF holds depth as well as breadth, with no new syntax (§2.8). Measured in the drawing tool's editor; see `wander/tvf-depth-test.md`.*
 
 *Revised 6 October 2026: the three canonical decoder test vectors of §8 are built and run against the drawing tool's decoder (§8, §9). Later the same day, the exact reference decoder too: in ℤ[ζ], ζ = e^{iπ/2N}, the vectors, R2 and the partition of unity are equalities of integers (§8). And a depth reader outside the drawing tool: the gallery's inspector reads depth files (§2.8). And entering octaves only where needed: at a tolerance of 10⁻⁶ of the departure, a quarter of the sweeps (§2.8). Revised 7 October 2026: the drawing tool's saved depth files now enter octaves only where needed, at τ = 10⁻⁶; and what the recursion found, stated (§2.8). Later the same day, the walls: scored over the whole range rather than only where level 3 is reached, every depth file so far missed by up to 15% in bands at the walls between octaves. The cause is that a sweep is flat at its walls. A writer whose rows leave flat residuals at their children's walls holds the whole range to 10⁻⁵, and the saved files now use it (§2.8). And the one result the statement of the recursion quoted from an earlier run, the nested reader against one sweep at a distance, re-measured: it holds (§2.8). And depth against breadth, re-scored over the whole range: depth still wins on the library, 24 of 24, but on a smooth formula with its detail away from the reader one sweep wins. The gallery's *Depth* page shows both (§2.8). Revised 9 October 2026: "what the recursion found" reworded as the levels, after the ruling of 8 October that recursion is rejected for level of detail; and the library circle's sweeps traced to the reader's standpoint (§2.8).*
@@ -1273,6 +1275,7 @@ shape, in one line beside them:
 | `radial cx cy r` | from the middle of a circle to its rim |
 | `radial cx cy rx ry turn` | the same on an oval: its two half widths, and its turn in degrees, from x towards y |
 | `… focus fx fy` | after either radial form: where its first colour stands, when that is not the middle |
+| `texture a b c d e f WxH HEX` | a tile that repeats both ways, below |
 
 After the bar come the stops, at least two and up to 512, with commas between: how far
 along (0 to 1, in order), a colour as `#rrggbb`, and its opacity when that is not 1.
@@ -1289,7 +1292,27 @@ along (0 to 1, in order), a colour as `#rrggbb`, and its opacity when that is no
 It holds what an SVG's linear and radial gradients draw. One whose first colour starts on a
 circle and not at a point (`fr`) is written from the point that circle would have come from, its first
 stop where the circle is. One that repeats so often that it would need more than 512 stops
-is written as its middle colour. There is no tag for a pattern.
+is written as its middle colour. An SVG's own patterns have no tag.
+
+**A texture.** Since 27 December 2026 the line may give a tile instead:
+
+```
+#meta fill:#8c765c
+#meta gradient:texture 0.25 0 0 -0.25 -0.5 0.5 8x8 1e1e…dc | 0 #203040, 1 #f0d0a0
+```
+
+- **The map** `a b c d e f` carries the tile, a square of side 1, onto the page: (x, y) goes to (ax + cy + e, bx + dy + f).
+  The tile repeats without end both ways, so where a tile starts is no edge.
+- **The points** are W by H, each a power of two from 2 to 64, row by row. Each is two hexadecimal digits, a share from 0 (`00`) to 1 (`ff`). They
+  stand where a row's leaves do, at the middles of their steps: the first at (1/2W, 1/2H).
+- **Between the points** the share is what the kernel of §3 gives, across and then down, held to 0 and 1. The last point meets the first
+  as a closed curve's leaves do, so the edges meet.
+- **The stops** after the bar say what colour each share is. So a texture is recoloured by its stops and pushed by its points.
+
+Every number in it is a ratio but the map, so it has no size: made four times as large, only the map changes. A reader needs no sine to read it:
+the kernel can be worked out from the pair (cos, sin) of a quarter turn, halved by square roots and put together by products, as
+the drawing tool does. A reader that does not know the form takes `fill`, the texture's middle colour. An SVG has it as a
+pattern of a picture, which carries the line in `data-texture`, and an animated SVG as its middle colour.
 
 **A line's gradient.** Since 26 December 2026 a line may have one too, said the same way:
 
@@ -1308,7 +1331,8 @@ key's is moved by the affine map that best takes that key's corners to the pose'
 the moved gradients are mixed in the keys' shares: where they lie, and stop by stop, in linear light.
 Keys with different numbers of stops are first given each other's. A key of one colour lends that colour to its neighbour's
 gradient. A linear one and a radial one have no shape between them, so each goes to the
-middle colour and the other comes out of it. Corners that lie on one straight line do not say what became of what is beside it, and there
+middle colour and the other comes out of it. Two textures alike are one, carried like that. A texture and anything else, or two textures
+that differ, each go to the middle colour in the same way. Corners that lie on one straight line do not say what became of what is beside it, and there
 the map is the turn and size that fit best.
 
 **Measured.** 75 icons with gradients, from two public sets, opened in the drawing tool and saved as SVG: 0.17%
