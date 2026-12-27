@@ -773,7 +773,10 @@ T.current = 'words in an opened file';
    They are so again from a .tvf, from two of them end to end or opened at once, from a link, and from a copy,
    on the page or as text. A paste is one group, of those: saved, reloaded and undone it is still, and taken apart it gives them
    back. One word copied is that word's group. A word that morphs into another gives both back whole from a link. A file from
-   before says no groups and has none. */
+   before says no groups and has none.
+   And from a saved SVG (the same day, Tom: "yes, work on saved SVGs next"), where a group is a <g> with its name, in two when others are
+   drawn between, and a shadow over parts of two is one still. A shape's name and note come back too, and an arrow is one line, unless another program has
+   changed it; one that only writes the same line another way has not. */
 T.current = 'groups that are saved';
 {
   const zlib = await import('node:zlib');
@@ -837,10 +840,35 @@ T.current = 'groups that are saved';
       await is(how + ', the morph ended', want);
       if (href) await page(again);
     }
+    // a saved SVG: words, a shape with a note and one between two of a group, and arrows, one of them in it
+    await page(home);
+    const svgOf = body => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' + body + '</svg>', box = (x, more = '/>') => `<rect x="${x}" y="5" width="12" height="12" fill="#208040"${more}`,
+      tip = '<marker id="m" orient="auto-start-reverse" markerWidth="6" markerHeight="6" refX="5" refY="3"><path d="M0 0L6 3L0 6Z"/></marker><filter id="f"><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter>',
+      full = svgOf(`<defs>${tip}</defs>` + box(5) + box(25, '><title>The "ball" &amp; co</title><desc>round\nenough</desc></rect>') + box(45) + '<text x="10" y="50" font-size="20">A|b</text><text x="60" y="50" font-size="20">A|b</text>'
+        + '<path id="wire" d="M10 80C40 60 60 95 90 80" fill="none" stroke="#305080" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#m)"/><path d="M110 80H180" stroke="#305080" stroke-width="2" marker-start="url(#m)" marker-end="url(#m)"/>');
+    const all = async () => await are() + ' ' + await gp.evaluate(() => JSON.stringify(window.__lab.state.subpaths.map(s => [s.note || '', s.lineStyle && s.lineStyle.arrows || 0, s.lineStyle && s.lineStyle.head ? s.lineStyle.head.map(v => Math.round(v * 10)) : 0, s.gid != null && !s.groupLead && s.gname || ''].join()).filter(t => t !== ',0,0,')));
+    const saveSvg = async () => { const [dl] = await Promise.all([gp.waitForEvent('download', { timeout: 30000 }), gp.evaluate(() => document.getElementById('bExportSvg').click())]); return readFile(await dl.path(), 'utf8'); };
+    const same = async how => { const was = await all(), svg = await saveSvg(); await open('#fLoad', 'again.svg', svg); const now = await all(); if (now !== was) throw new Error(`${how}, saved as an SVG: ${now}, and not ${was}`); return svg; };
+    await open('#fLoad', 'full.svg', full);
+    const n = await gp.evaluate(() => window.__box.count());
+    await pick([0, 2, n - 1]); await gp.keyboard.press('g');
+    if (!/^- 3 \| \.The "ball" & co \| A\|b 3 \| A\|b 3 \| \.wire \["round enough,0,0,",",1,\d+,\d+,0,",",2,\d+,\d+,0,"\]$/.test((await all()).replace(/\\n/g, ' '))) throw new Error('drawn: ' + await all());
+    const svg = await same('a drawing'), tree = await gp.evaluate(t => { const d = new DOMParser().parseFromString(t, 'image/svg+xml'), ids = [...d.querySelectorAll('[id]')].map(e => e.id); return [[...d.querySelectorAll('g[data-tvf-group]')].map(g => (g.id || '-') + ' ' + ([...g.children].find(c => c.localName === 'title') || { textContent: '-' }).textContent + ' ' + g.querySelectorAll('path').length).join(', '), new Set(ids).size === ids.length, !!d.querySelector('parsererror')].join(' '); }, svg);
+    if (tree !== '- - 1, - - 1, A_b A|b 3, A_b_2 A|b 3, - - 3 true false') throw new Error('the groups in the SVG: ' + tree);
+    // its first line written another way, and moved by another program
+    const line = / data-tvf-line="[^"]*">.*\s*<path d="(M[^"]*)"/.exec(svg)[1], count = async text => { await open('#fLoad', 'line.svg', svg.replace(`"${line}"`, () => `"${text}"`)); return await gp.evaluate(() => window.__box.count()); };
+    if (await count(line.replace(/ /g, ',').replace(/,?([MC]),?/g, '\n$1 ')) !== n || await count(line.replace(/^M\S+/, 'M70')) !== n + 1) throw new Error('an arrow written another way, or moved, is not as many shapes as it is');
+    await paste(svgOf('<text x="10" y="50" font-size="20">abc</text>' + box(5, '><title>nose</title></rect>'))); if (await all() !== '- 4 [",0,0,nose"]') throw new Error('a pasted SVG: ' + await all()); // (nose is a shape's name, and not the file's)
+    await same('a paste'); await apart('a paste saved as an SVG, taken apart', 'abc 3 | .');
+    await open('#fLoad', 'shadow.svg', svgOf(`<defs>${tip}</defs><g filter="url(#f)">${box(5) + box(25) + box(45)}</g>` + box(65)));
+    await pick([0, 1]); await gp.keyboard.press('g'); await pick([2, 3]); await gp.keyboard.press('g'); await is('a shadow over two groups', '- 2 | - 2');
+    if ((await same('a shadow over two groups')).match(/ filter=/g).length !== 1) throw new Error('a shadow over two groups is more than one in the SVG');
+    await open('#fLoad', 'before.svg', svgOf('<g><title>ball</title>' + box(5) + '</g><g><title>row</title>' + box(25) + box(45) + '</g><clipPath id="c"><rect x="0" y="0" width="200" height="43"/></clipPath><text x="10" y="50" font-size="20" clip-path="url(#c)">abc</text>'));
+    await is('an SVG from before, and a word cut short', '.ball | . | . | abc 3');
   } catch (e) {
     failures.push(`[groups that are saved] ${e.message.split('\n')[0]}`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} groups come back from a .tvf, a link, a copy, a reload and an undo, with the groups inside them`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} groups come back from a .tvf, an SVG, a link, a copy, a reload and an undo, with the groups inside them`);
   await gp.close();
 }
 

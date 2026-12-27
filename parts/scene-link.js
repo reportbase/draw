@@ -1187,7 +1187,7 @@
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
                         sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !(state.showFills !== false && lineLeftOut(sp, open, true)) ? lineWidthOf(sp) : 0;
-                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') + (open && lineStyleOf(sp).arrows ? ' data-arrows="' + LINE_ENDS[lineStyleOf(sp).arrows] + '"' : '') + (open && lineStyleOf(sp).arrows && lineStyleOf(sp).head ? ' data-head="' + headSaid(lineStyleOf(sp).head).join(' ') + '"' : '') + (open && lineStyleOf(sp).startHead ? ' data-start-head="' + headSaid(lineStyleOf(sp).startHead).join(' ') + '"' : '') + (open && lineStyleOf(sp).arrows && lineStyleOf(sp).headInk ? ' data-head-color="' + lineStyleOf(sp).headInk + '"' : '') : '');
+                    return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') + (open ? lineEndsAttrs(lineStyleOf(sp)) : '') : '');
                 };
                 const els = items.map((it, i) => {
                     if (it.sp) {
