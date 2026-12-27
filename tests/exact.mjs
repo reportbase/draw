@@ -36,6 +36,11 @@ const opened = async (page, id, name, text) => {
   await page.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
   await page.waitForFunction(() => window.__lab.state.subpaths !== window.__before, null, { timeout: 30000 }); await page.waitForTimeout(300);
 };
+// Where a step failed, and what its page held then: for one that fails on GitHub's machine and not on another (27 Dec 2026).
+const where = async (page, e) => `${(e.stack.match(/exact\.mjs:\d+:\d+/g) || []).join(' < ')}; the page has ` + await page.evaluate(() => {
+  const S = window.__lab.state, n = f => S.subpaths.filter(f).length, on = document.activeElement;
+  return JSON.stringify({ shapes: S.subpaths.length, exact: n(s => s._lazy), names: [...new Set(S.subpaths.map(s => s.gname).filter(Boolean))], selected: window.__box.selected().length, editing: !!S.editMode, strip: window.__strip.mode, focus: `${on.tagName}#${on.id}`, said: (window.__flashLog || []).slice(-4) });
+}).catch(x => 'not answered: ' + x.message.split('\n')[0]);
 
 /* SVG AS EXACT SHAPES (draw.html). An SVG opened arrives as exact shapes: a compound path's
    inner ring a hole (its curve kept: the drawn hole is larger than its corners' polygon), a
@@ -900,7 +905,7 @@ T.current = 'words typed over';
   const open = (id, name, text) => opened(wp, id, name, text);
   const save = async id => { const [dl] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
   // the drawing, a colour a line: where its shapes are and how many there are
-  const seen = () => wp.evaluate(() => { const G = {}; for (const s of window.__lab.state.subpaths) { const k = s.fill && s.fill.color || s.stroke, b = s._lazy.box, g = G[k] = G[k] || [9, 9, -9, -9, 0]; [0, 1].forEach(i => g[i] = Math.min(g[i], b[i])); [2, 3].forEach(i => g[i] = Math.max(g[i], b[i])); g[4]++; } return G; });
+  const seen = () => wp.evaluate(() => { const G = {}; for (const [i, s] of window.__lab.state.subpaths.entries()) { if (!s._lazy) throw new Error(`shape ${i} (${s.gname}) is no longer exact`); const k = s.fill && s.fill.color || s.stroke, b = s._lazy.box, g = G[k] = G[k] || [9, 9, -9, -9, 0]; [0, 1].forEach(i => g[i] = Math.min(g[i], b[i])); [2, 3].forEach(i => g[i] = Math.max(g[i], b[i])); g[4]++; } return G; });
   // …against what it must be, wherever the white page under it has been put
   const same = async (how, want) => {
     const got = await seen(), P = want['#ffffff'], Q = got['#ffffff'], on = b => b.map((v, i) => i < 4 ? Q[i % 2] + (v - P[i % 2]) * (Q[2 + i % 2] - Q[i % 2]) / (P[2 + i % 2] - P[i % 2]) : v), off = Object.keys({ ...want, ...got }).filter(k => !got[k] || !want[k] || on(want[k]).some((v, i) => !(Math.abs(v - got[k][i]) < 0.006)));
@@ -910,6 +915,7 @@ T.current = 'words typed over';
   // the middle, on the screen, of the n shapes of the label called this
   const at = (name, n) => wp.evaluate(([name, n]) => {
     const i = window.__lab.state.subpaths.findIndex(s => s.typed && (s._inner ? s._inner.name : s.gname) === name), was = window.__box.selected(), r = document.getElementById('cv').getBoundingClientRect();
+    if (i < 0) throw new Error(`no label is called ${name}`);
     window.__box.select([...Array(n).keys()].map(k => i + k)); const b = window.__box.handles().box; window.__box.select(was);
     return { x: r.left + (b.x0 + b.x1) / 2, y: r.top + (b.y0 + b.y1) / 2, i };
   }, [name, n]);
@@ -954,7 +960,7 @@ T.current = 'words typed over';
     await next('retyped again'); await wp.evaluate(() => window.__lab.undo()); await same('undone', looks.new); await next('undone, and retyped');
     await open('#fLoadTvf', 'words.tvf', tvf); await next('a .tvf');
     await wp.waitForTimeout(1200); await wp.reload(); await up(); await type('A longer ten', 10, 'A longer two'); await same('a reload', looks.new);
-    await toolOff(); await pick(); await wp.keyboard.press('Control+c'); await wp.evaluate(() => { window.__lab.state.subpaths = []; document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); });
+    await toolOff(); await pick(); await wp.keyboard.press('Control+c'); await wp.evaluate(() => { const S = window.__lab.state, n = S.subpaths.length; S.subpaths = []; document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); if (S.subpaths.length !== n) throw new Error(`${S.subpaths.length} of ${n} shapes are pasted`); });
     await next('pasted, a group of them');
     // made smaller by a corner, all of it
     await open('#fLoad', 'words.svg', svg); await toolOff(); await pick(); await wp.keyboard.press('g');
@@ -971,14 +977,14 @@ T.current = 'words typed over';
       <rect x="100" y="10" width="80" height="50" fill="#e0ffe0"/><g style="font:12px serif" fill="#0000a0"><text x="106" y="30" textLength="68">longest one</text><text x="106" y="50" fill="#00a000">two</text></g></svg>`);
     const middle = b => (b[0] + b[2]) / 2, first = await seen();
     if (await wp.evaluate(() => window.__lab.state.subpaths.some(s => s.typed && s.typed.l[0].a))) throw new Error('a label in a box is not held by its start');
-    await type('mid', 3, 'much too long for its box'); const long = await seen(); await type('much too long for its bo…', 20, 'mid'); const back = await seen(); await type('longest one', 10, 'short'); const short = await seen();
+    await type('mid', 3, 'much too long for its box'); const long = await seen(); await type('much too long for its b…', 20, 'mid'); const back = await seen(); await type('longest one', 10, 'short'); const short = await seen();
     for (const [how, b] of [['too long', long], ['short again', back]]) if (!(Math.abs(middle(b['#a00000']) - middle(b['#e0e0ff'])) < 0.02)) throw new Error(`${how}, a label is not in the middle of its box: ${middle(b['#a00000'])} in ${middle(b['#e0e0ff'])}`);
     if (!(long['#a00000'][0] < long['#e0e0ff'][0]) || !(Math.abs(short['#0000a0'][0] - first['#0000a0'][0]) < 0.015) || !(short['#0000a0'][2] < first['#0000a0'][2] - 0.1)) throw new Error('one of a list has moved: ' + [short['#0000a0'], first['#0000a0']].join(' and '));
     // a letter short, it is letters
     await open('#fLoadTvf', 'words.tvf', tvf); const q = await at('Rake', 8); await pick([q.i + 2]); await wp.keyboard.press('Delete'); await wp.mouse.click(q.x, q.y); if (await box() !== null) throw new Error('a label a letter short is opened to retype');
     await page(link); await next('a link');
   } catch (e) {
-    failures.push(`[words typed over] ${e.message.split('\n')[0]}`);
+    failures.push(`[words typed over] ${e.message.split('\n')[0]} (${await where(wp, e)})`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a label of an opened SVG is retyped where it stands, as the file would have it, and after a save, a link, a copy and a move`);
   await wp.context().close();
