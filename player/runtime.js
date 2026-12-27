@@ -377,9 +377,15 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
     const open = !!run.open,
         sp = run.sp,
         dashed = !!(run.pens ? run.pens[0].d : sp.dash);
-    let X, Y;
+    const line = lineOf(run, morphLive.t, V, P);
+    let X, Y, from = 0;
     if (run.exact) {
-        const D = exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, open, null, hasCtrl(P.c) ? P.c : null, dashed);
+        let D = exactDense(P.x, P.y, hasRound(P.r) ? P.r : null, open, null, hasCtrl(P.c) ? P.c : null, dashed);
+        if (open && sp.arrows > 0 && sp.arrows < 4 && line.width > 0) { // it stops under its head before the head is there too
+            const H = lineShort(V, sp, D, line.width, V.k);
+            D = piecesRecord(H);
+            from = H.from * V.k;
+        }
         X = D.x;
         Y = D.y;
     } else {
@@ -403,7 +409,6 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
             L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     const fillCol = !open && fill && fill.color ? fill : null,
         ff = morphDrawFill(f),
-        line = lineOf(run, morphLive.t, V, P),
         hasLine = (run.pens ? run.pens.some(p => p.w > 0) : sp.lineWidth > 0) && (!!sp.stroke || !fillCol),
         lw = hasLine ? line.width : 2,
         col = (hasLine && line.stroke) || (fillCol && fillCol.color) || sp.stroke || 'rgba(212,160,82,1)';
@@ -420,7 +425,7 @@ function drawOn(ctx, V, run, P, f, fade, fill) {
     if (a > 0 && L > 0 && lw > 0) {
         inkWith(ctx, V, Object.assign({}, line, { stroke: col, grad: hasLine ? line.grad : null }), P, a);
         ctx.lineWidth = lw;
-        setPen(ctx, sp, hasLine ? line : null);
+        setPen(ctx, sp, hasLine ? line : null, from);
         if (!hasLine || !sp.capped) // a file that says nothing of its ends has round ones here, as it always had
             ctx.lineCap = 'round';
         ctx.beginPath();
@@ -470,14 +475,14 @@ function penOf(m) {
         arrows: Math.max(0, LINE_ENDS.indexOf(m.arrows || '')) // LINE ENDS
     };
 }
-function setPen(ctx, sp, line) {
+function setPen(ctx, sp, line, from) { // (from: how much of its start is under a head)
     ctx.lineCap = sp.cap;
     ctx.lineJoin = sp.join;
     ctx.miterLimit = sp.miter;
     const d = line && line.dash;
     if (d && d.some((v, i) => (i % 2 || d.length % 2) && v > 1e-6)) { // (dashes with no gap between them are a line)
         ctx.setLineDash(d);
-        ctx.lineDashOffset = line.dashAt || 0;
+        ctx.lineDashOffset = (line.dashAt || 0) + (from || 0);
     }
 }
 function penOff(ctx, line) {
@@ -489,6 +494,10 @@ function penOff(ctx, line) {
 // LINE ENDS: an open line's arrowheads, or a measure line's ticks and its length, as the editor draws them (`arrows`: end,
 // start, both or measure), in the strokeStyle the line was drawn with. K: its corners in the units ctx draws in, k canvas
 // pixels each; width: on the canvas. The least a head may be, and the words, are in the page's pixels, V.dot of the canvas's.
+// …and the line itself as it is drawn, stopped under its heads, in the units ctx draws in
+function lineShort(V, sp, K, width, k) {
+    return lineUnderHeads(linePieces(K.x, K.y, K.r, K.smooth, K.ctrl), sp.arrows, headLen(width / V.dot) * V.dot / k);
+}
 function lineEnds(ctx, V, sp, K, width, k) {
     ctx.lineCap = sp.cap;
     lineMarks(ctx, sp.arrows, K.x, K.y, null, K.smooth, K.ctrl, width / V.dot, k / V.dot);
@@ -533,14 +542,20 @@ function paint(ctx, V, fill, line, fade, open, sp, P) {
     if (!open)
         pour(ctx, V, fill, fade);
     if (line.stroke && line.width > 0) {
-        const a = ctx.globalAlpha;
+        const a = ctx.globalAlpha,
+            K = open && sp.arrows ? { x: Array.from(P.x, V.px), y: Array.from(P.y, V.py), r: hasRound(P.r) ? Array.from(P.r, r => r * V.k) : null, ctrl: hasCtrl(P.c) ? ctrlMapped(P.c, [V.k, 0, 0, -V.k, V.px(0), V.py(0)]) : null } : null,
+            H = K && sp.arrows < 4 ? lineShort(V, sp, K, line.width, 1) : null;
         inkWith(ctx, V, line, P, (line.opacity != null ? +line.opacity : 1) * fade);
         ctx.lineWidth = line.width;
-        setPen(ctx, sp, line);
+        if (H) {
+            ctx.beginPath();
+            tracePieces(ctx, H);
+        }
+        setPen(ctx, sp, line, H && H.from);
         ctx.stroke();
         penOff(ctx, line);
-        if (open && sp.arrows)
-            lineEnds(ctx, V, sp, { x: Array.from(P.x, V.px), y: Array.from(P.y, V.py), ctrl: hasCtrl(P.c) ? ctrlMapped(P.c, [V.k, 0, 0, -V.k, V.px(0), V.py(0)]) : null }, line.width, 1);
+        if (K)
+            lineEnds(ctx, V, sp, K, line.width, 1);
         ctx.globalAlpha = a;
         if (open)
             lineSays(ctx, V, sp, P, line.stroke, fade);
@@ -696,8 +711,11 @@ function drawStill(ctx, V, st) {
             ctx.strokeStyle = rgba({ color: st.stroke, opacity: st.strokeOpacity }, 1) || st.stroke;
         const k = st.page ? 1 : 1 / V.k, // a width in the page's units scales with the drawing
             line = { dash: st.dash && st.dash.map(v => v * k), dashAt: st.dashAt * k };
+        const H = st.open && st.exact && st.arrows > 0 && st.arrows < 4 ? lineShort(V, st, st.exact, st.width * k * V.k, V.k) : null;
+        if (H)
+            tracePieces(P = new Path2D(), H);
         ctx.lineWidth = st.width * k;
-        setPen(ctx, st, line);
+        setPen(ctx, st, line, H && H.from);
         ctx.stroke(P);
         penOff(ctx, line);
         if (st.open && st.exact && st.arrows)
