@@ -290,8 +290,8 @@ function frameOf(S) {
         return { x0: -1, x1: 1, y0: -1, y1: 1 };
     // and half the widest line in the page's units, which is drawn half outside its shape, its ends further (LINE ENDS)
     const biggest = run => run.motion || run.parent ? Math.max(...Array.from({ length: 24 }, (_, i) => morphWkAt(run, i / 24))) : 1, // a pop's
-        wide = S.items.map(it => it.still ? (it.still.page ? it.still.width * lineEndsOut(it.still.arrows, it.still.open, it.still.head) : 0)
-            : it.run.sp.page ? biggest(it.run) * Math.max(it.run.sp.lineWidth, ...(it.run.pens || []).map(p => p.w)) * lineEndsOut(it.run.sp.arrows, it.run.open, it.run.sp.head) : 0),
+        wide = S.items.map(it => it.still ? (it.still.page ? it.still.width * lineEndsOut(it.still.arrows, it.still.open, it.still.head, it.still.startHead) : 0)
+            : it.run.sp.page ? biggest(it.run) * Math.max(it.run.sp.lineWidth, ...(it.run.pens || []).map(p => p.w)) * lineEndsOut(it.run.sp.arrows, it.run.open, it.run.sp.head, it.run.sp.startHead) : 0),
         pad = 0.04 * Math.max(x1 - x0, y1 - y0, 1e-9) + Math.max(0, ...wide);
     return { x0: x0 - pad, x1: x1 + pad, y0: y0 - pad, y1: y1 + pad };
 }
@@ -474,6 +474,7 @@ function penOf(m) {
         dashAt: num(m.dashOffset, 0),
         arrows: Math.max(0, LINE_ENDS.indexOf(m.arrows || '')), // LINE ENDS
         head: m.head ? headMade(m.head) : null, // its arrowheads, how long, how far across, how deep a notch and, of an open one, how thick its strokes, in widths; without: the editor's own
+        startHead: m.startHead && m.arrows === 'both' ? startHeadMade(m.startHead, m.head && headMade(m.head)) : null, // …the one at its start, when they are not alike
         headInk: inkMade(m.headColor) // …and their colour, when it is not the line's
     };
 }
@@ -498,11 +499,11 @@ function penOff(ctx, line) {
 // pixels each; width: on the canvas. The least a head may be, and the words, are in the page's pixels, V.dot of the canvas's.
 // …and the line itself as it is drawn, stopped under its heads, in the units ctx draws in
 function lineShort(V, sp, K, width, k) {
-    return lineUnderHeads(linePieces(K.x, K.y, K.r, K.smooth, K.ctrl), sp.arrows, headUnder(width / V.dot, sp) * V.dot / k);
+    return lineUnderHeads(linePieces(K.x, K.y, K.r, K.smooth, K.ctrl), sp.arrows, headsUnder(width / V.dot, sp, V.dot / k));
 }
 function lineEnds(ctx, V, sp, K, width, k, ink) { // ink: what its heads are drawn with, when it is not what the line was
     ctx.lineCap = sp.cap;
-    lineMarks(ctx, sp.arrows, K.x, K.y, null, K.smooth, K.ctrl, width / V.dot, k / V.dot, sp.head, ink);
+    lineMarks(ctx, sp.arrows, K.x, K.y, null, K.smooth, K.ctrl, width / V.dot, k / V.dot, sp.head, ink, sp.startHead);
 }
 function lineSays(ctx, V, sp, P, col, seen) { // P: its corners, on the scene's page
     const m = sp.arrows === 4 && seen > 0 ? exactMeasure(P.x, P.y, 0) : null;

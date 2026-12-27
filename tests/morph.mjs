@@ -960,6 +960,26 @@ T.current = 'arrows';
         if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
       }
     }
+    // two that are not alike (the same day, Tom: "Work on two heads next"), a diamond at the start and an open one at the end: 3.5 widths from each point, where the one is
+    // inked nearer the line and the other further from it, on a line that is still and on one that moves
+    const two = 'data-arrows="both" data-start-head="2.5 8 -2.5" data-head="5 8 0 1"';
+    await go(link({ svg: fig(P('M20 60H380', two) + P('M20 200H180', two) + P('M220 200H380', two)), morphs: [[2, 3]] }));
+    for (const where of ['a scene', 'its link']) {
+      const got = await ap.evaluate(async () => {
+        const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], w = (box[2] - box[0]) / 40; S.camera = [{ t: 0, box }];
+        const c = document.createElement('canvas'), e = document.createElement('canvas'), T = TVFPlayer.load(S), out = [], g = c.getContext('2d', { willReadFrequently: true }), r = document.querySelector('#cv').getBoundingClientRect(); c.width = 800; c.height = 600;
+        const d = document.createElement('div'); d.style.cssText = 'position:fixed;width:400px;pointer-events:none'; d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d); const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], Z = s.querySelector('#scene path'), F = Z.getBBox(); s.pauseAnimations();
+        const inked = (g, x, y) => +([...g.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3).some(v => v < 225));
+        for (const t of [0, 0.5, 0.97]) {
+          TVFPlayer.draw(g, T, t, 800, 600); window.__box.seek(t); s.setCurrentTime(t * dur); const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); e.width = im.width; e.height = im.height; const f = e.getContext('2d', { willReadFrequently: true }); f.drawImage(im, 0, 0);
+          for (const q of [S.items.find(i => i.arrows).exact, TVFPlayer.poses(T, t)[0]]) out.push([[q.x[0] + 3.5 * w, 1.84], [q.x[0] + 3.5 * w, 2.8], [q.x[q.x.length - 1] - 3.5 * w, 1.84], [q.x[q.x.length - 1] - 3.5 * w, 2.8]].map(([x, up]) => {
+            const y = q.y[0] + up * w, p = window.__box.toPx(x, y), k = im.width / r.width, at = new DOMPoint(F.x + (x - box[0]) / w / 40 * F.width, F.y + (box[3] - y) / w / 40 * F.width);
+            return [inked(g, (x - box[0]) * 20 / w, (box[3] - y) * 20 / w), inked(f, (p.x - r.left) * k, (p.y - r.top) * k), +[...s.querySelectorAll('path')].slice(1).some(h => { const C = getComputedStyle(h), own = at.matrixTransform(h.getCTM().inverse().multiply(Z.getCTM())); return C.fill !== 'none' && h.isPointInFill(own) || C.stroke !== 'none' && h.isPointInStroke(own); })].join(''); }).join(' '));
+        } d.remove(); window.__box.seek(0); return out; });
+      const said = await ap.evaluate(() => { const S = window.__box.tvfScene(); return [...S.items.filter(i => i.arrows), ...S.morphs].map(i => [i.arrows, i.head.join(' '), i.startHead.join(' ')].join()).join('|'); });
+      if (got.some(q => q !== '111 000 000 111') || said !== Array(2).fill('both,5 8 0 1,2.5 8 -2.5').join('|')) throw new Error('two heads, in ' + where + ': ' + say([got, said]));
+      if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
+    }
   } catch (e) { failures.push('[arrows] ' + e.message.split('\n')[0]); }
   if (failures.length === before) console.log('  ok  arrows: a line\'s heads, and a measure line\'s ticks and length, in the .tvfs, the player, the animated svg and a link, on a line that moves and on one drawn on');
   await ap.close();

@@ -555,7 +555,7 @@ T.current = 'clips and masks';
    two strokes (the same day, Tom: "yes, work on V-shaped arrows next"), which can be filled and opened again, and one of another colour than
    its line's (the same day, Tom: "yes, work on arrowhead colours next"), which can be given another or the line's, and a hollow one, an outline
    round a middle of another colour or none ("yes", to hollow arrowheads next), and a diamond, filled or hollow
-   ("Work on diamonds next"). Any other marker is a shape
+   ("Work on diamonds next"), and two that are not alike, one at each end ("Work on two heads next"). Any other marker is a shape
    where the file draws it, at an end or a corner, turned with the line, in its own colours and cut at its own edge. A page told in cm
    is as large as that, and what stands in Inkscape's flowRoot, which no browser draws, is not drawn: both opened the old way, without. */
 T.current = 'arrows in an opened file';
@@ -660,18 +660,27 @@ T.current = 'arrows in an opened file';
     await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60" marker-end="url(#over)"/><path d="M20 40H60" marker-end="url(#white)"/></g>`);
     B = blocksOf(await saved());
     if (B.some(b => tag(b, 'arrows') !== '-')) throw new Error('taken for a hollow arrow:\n' + lines(B));
-    // diamonds as Mermaid's class diagrams have them, for what a thing is made of and what it holds, and its arrow with a deep notch; a line with a diamond and an arrow keeps the end's
+    // diamonds as Mermaid's class diagrams have them, for what a thing is made of and what it holds, and its arrow with a deep notch; a line with a diamond and an arrow has both, but of two colours the end's alone
     await load(frame + heads + `<g fill="none" stroke="#c03030"><path id="a" d="M20 20H60" marker-end="url(#whole)"/><path id="b" d="M100 20H160" marker-start="url(#part)" marker-end="url(#part)"/>
-      <path id="c" d="M20 40H60" marker-end="url(#uses)"/><path id="d" d="M100 40H160" marker-start="url(#whole)" marker-end="url(#uses)"/></g>`);
+      <path id="c" d="M20 40H60" marker-end="url(#uses)"/><path id="d" d="M100 40H160" stroke="#336699" marker-start="url(#whole)" marker-end="url(#uses)"/><path id="e" d="M100 60H160" marker-start="url(#whole)" marker-end="url(#part)"/></g>`);
     text = await saved(); B = blocksOf(text);
-    const diamonds = ['a | 20 20 77.9 20 | end | 9.9 13.2 -8.8', 'b | 82.1 20 177.9 20 | both | 9.9 13.2 -8.8 1 none', 'c | 20 40 65.9 40 | end | 10.9 14.5 5.3', 'd | 100 40 165.9 40 | end | 10.9 14.5 5.3'].join('\n');
-    if (near(lines(B.filter(b => tag(b, 'arrows') !== '-'))) !== diamonds || B.length !== 6 || tag(B[1], 'headcolor') !== '#336699') throw new Error('diamonds: ' + B.length + '\n' + lines(B));
+    const diamonds = ['a | 20 20 77.9 20 | end | 9.9 13.2 -8.8', 'b | 82.1 20 177.9 20 | both | 9.9 13.2 -8.8 1 none', 'c | 20 40 65.9 40 | end | 10.9 14.5 5.3', 'd | 82.1 40 165.9 40 | both | 10.9 14.5 5.3', 'e | 100 60 177.9 60 | end | 9.9 13.2 -8.8 1 none'].join('\n'),
+      starts = B => near(B.map(b => tag(b, 'starthead')).filter(q => q !== '-').join());
+    if (near(lines(B.filter(b => tag(b, 'arrows') !== '-'))) !== diamonds || B.length !== 7 || tag(B[1], 'headcolor') !== '#336699' || starts(B) !== '9.9 13.2 -8.8') throw new Error('diamonds: ' + B.length + ' ' + starts(B) + '\n' + lines(B));
     await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
     if ((await holes()).split(',').slice(0, 2).join() !== 'end 9.9 13.2 -8.8,both 9.9 13.2 -8.8 1 none') throw new Error('diamonds saved and opened: ' + await holes());
     for (const [kind, want] of [['hollow-diamond', 'end 9.9 13.2 -8.8 0.8 none'], ['hollow', 'end 18.7 13.2 0 0.8 none'], ['diamond', 'end 9.4 13.2 -9.4'], ['open', 'end 18.7 13.2 0 1'], ['filled', 'end 18.7 13.2']]) {
       await tile(kind);
       if ((await holes()).split(',')[0] !== want) throw new Error('a diamond made ' + kind + ': ' + await holes());
+    }
+    // …and the one at a line's start, in the panel over its own tile: of another kind, as at the end, and what stays when the end's goes
+    const two = () => mp.evaluate(() => { const i = window.__box.tvfScene().items[4]; return [i.arrows, ...[i.head, i.startHead].map(h => (h || []).map(v => typeof v === 'number' ? +v.toFixed(1) : v).join(' '))].join(' | '); });
+    if (await two() !== 'both | 10.9 14.5 5.3 | 9.9 13.2 -8.8') throw new Error('two heads saved and opened: ' + await two());
+    for (const [press, want] of [['hollow', 'both | 10.9 14.5 5.3 | 18.7 13.2 0 0.8 none'], ['', 'both | 10.9 14.5 5.3 | '], ['open', 'both | 10.9 14.5 5.3 | 10.9 14.5 0 1'], [3, 'start | 10.9 14.5 0 1 | ']]) {
+      await mp.evaluate(q => { window.__strip.open('fill'); window.__box.select([4]); window.__strip.open('arrows');
+        if (q === 3) document.querySelector('.add-strip [data-mode="arrows"] [data-arrows="3"]').click(); else { document.querySelector('.add-strip [data-mode="arrows"] [data-start]').click(); document.querySelector(`#startPop.open [data-kind="${q}"]`).click(); } }, press);
+      if (await two() !== want) throw new Error('a start made ' + press + ': ' + await two());
     }
     await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60" marker-end="url(#inside)"/><path d="M20 60H60" marker-end="url(#square)"/></g>`);
     B = blocksOf(await saved());

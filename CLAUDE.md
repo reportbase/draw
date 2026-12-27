@@ -438,8 +438,8 @@ compatibly.
   `tangent:edit-text` event); a drawing tool's mode is not taken by a change of selection; the shape tool also drags
   out a speech bubble and a bracket (open); and the line tool's fifth end is a measure line (`arrows: 4`,
   `exactMeasure`, `drawMeasureLabels`; `#meta arrows:measure` in a `.tvf`, ticks and a `<text>` in the SVG). Its heads are filled, open, a V (27 Dec 2026, Tom: "yes, work on V-shaped arrows next"), hollow, or diamonds (the same day, Tom: "Work on diamonds next"; `headCfg`,
-  `setLineHead`, `headKind`, `headHole`; V-shaped arrows, Hollow arrowheads and Diamonds, in `docs/animation.md`), and of the line's colour or one of their own (the same day, Tom: "yes, work on arrowhead colours next"; `lineStyle.headInk`, `headInkCfg`,
-  `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): six tiles before the ends, which so stay beside Line where the strip goes round.
+  `setLineHead`, `headKind`, `headHole`; V-shaped arrows, Hollow arrowheads and Diamonds, in `docs/animation.md`), another at the start where wanted (the same day, Tom: "Work on two heads next"; `lineStyle.startHead`, `headEnds`, `startCfg`, `#startPop`; Two heads, there), and of the line's colour or one of their own (the same day, Tom: "yes, work on arrowhead colours next"; `lineStyle.headInk`, `headInkCfg`,
+  `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): seven tiles before the ends, which so stay beside Line where the strip goes round.
   Since "2 3 5 1" the same day: a line tool choice restyles only what was selected when the tool was opened
   (`lineRestyle`, WHAT THE LINE TOOL'S CHOICES RESTYLE); a double-click on a word opens the text tool's typing box on
   it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed), and the popover opens only when no one word
