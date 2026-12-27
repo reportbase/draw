@@ -5000,6 +5000,11 @@
                          out beside load/save/save, and png size and transparency have nothing to say
                          about it. -->
                 <button id="bExportSvg" title="save the shapes as an .svg file — outlines fitted as cubic Béziers, so the curve stays a curve at any zoom">save .svg</button>
+                <!-- WORDS OVER THEIR LETTERS -->
+                <label class="toggle" style="display:flex;align-items:center;gap:6px;margin-top:6px;" title="an .svg draws its words as shapes, the same wherever it is opened. With this on they lie over those as text too, which is not seen: in a browser the words can be searched, selected and copied. A drawing program lists each as an object of its own; switch it off to leave them out.">
+                    <input type="checkbox" id="tSvgWords" checked>
+                    words as text too
+                </label>
             </div>
 
             <div class="group">
@@ -30787,6 +30792,42 @@
             b[3] = Math.max(...as.l.map(L => L.y + 0.2 * z(L)));
             return { all: [...lab.all, ...lab.holes], own, m: as.m, b, size, pad: as.b, start: !a,
                 hold: [a === 1 ? (b[0] + b[2]) / 2 : a ? b[2] - size / 4 : b[0] + size / 4, as.v ? (b[1] + b[3]) / 2 : as.l[0].y - 0.3 * z(as.l[0])] };
+        }
+        // WORDS OVER THEIR LETTERS (27 Dec 2026, Tom: "yes, merge 235 and add the invisible text"). A saved SVG draws a label's letters as
+        // shapes, which look the same wherever it is opened, and no program finds words in them. So the words lie over them, as text that
+        // is painted with nothing (svgWordsOut.over): a browser finds, selects and copies them. Of each label, and of each word of the
+        // text tool's, that is whole: the shape it is drawn after, by its place in the drawing, and the <text>; t is the map from the page to the file.
+        function wordsOver(t) {
+            const out = new Map(),
+                done = new Set();
+            for (const sp of state.subpaths) {
+                const word = sp && sp.textRun != null && !!sp.textMeta && !done.has(sp.textRun),
+                    W = sp && (sp.typed || word) ? wordsOf(sp) : null;
+                if (word)
+                    done.add(sp.textRun);
+                if (!W)
+                    continue;
+                const lab = labelOf(sp);
+                let as = lab && lab.lead.typed,
+                    m = W.m,
+                    ink = W.b;
+                if (!as) { // the text tool's says its font and no more: its size and its line are those that put its letters where they are
+                    const q = sp.textMeta,
+                        pen = document.createElement('canvas').getContext('2d'),
+                        family = '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '", sans-serif';
+                    pen.font = `${q.italic ? 'italic ' : ''}${q.bold ? 700 : 400} 100px ${family}`;
+                    const M = pen.measureText(q.text),
+                        wide = (W.b[2] - W.b[0]) / (M.actualBoundingBoxRight + M.actualBoundingBoxLeft),
+                        tall = (W.b[3] - W.b[1]) / (M.actualBoundingBoxAscent + M.actualBoundingBoxDescent);
+                    if (!(tall > 0.7 * wide && wide > 0.7 * tall && isFinite(tall))) // (it has lost some of its letters)
+                        continue;
+                    const z = Math.sqrt(wide * tall);
+                    m = [W.m[0], W.m[1], -W.m[2], -W.m[3], W.m[4], W.m[5]]; // (its own units have y up)
+                    as = { f: [{ f: family, z: 100 * z, ...(q.bold ? { w: '700' } : {}), ...(q.italic ? { i: 1 } : {}) }], l: [{ x: W.b[0] + z * M.actualBoundingBoxLeft, y: -W.b[3] + z * M.actualBoundingBoxAscent, r: [[q.text, 0]] }] };
+                }
+                out.set(Math.max(...W.all.map(q => state.subpaths.indexOf(q))), svgWordsOut.over(as, gradAfter(t, m), [ink[0], ink[2]]));
+            }
+            return out;
         }
         // the box some words stand on: the smallest shape, drawn before them or with nothing inside it, that has the place in it
         // where they are held. That is their own background, if they have one.
@@ -59620,7 +59661,8 @@
                     from = (/ stroke-dashoffset="([^"]*)"/.exec(lineSvg(sp2, w, true)) || [0, 0])[1];
                 return [`  <g${attr}${lineEndsAttrs(lineStyleOf(sp2), w)} data-tvf-line="${lineToldBy(cut).join(' ')} ${from} ${contourD(sp2, true).trim()}">${inside}`, line, ...marks, '  </g>'];
             };
-            const typedAttr = sp2 => typedSvg(sp2, [scale, 0, 0, -scale, half - ox * scale, half + oy * scale]); // WORDS TYPED OVER
+            const toFile = [scale, 0, 0, -scale, half - ox * scale, half + oy * scale],
+                typedAttr = sp2 => typedSvg(sp2, toFile); // WORDS TYPED OVER
             const said = []; // what each shape is written as
             state.subpaths.forEach((sp, at) => {
                 const paths = [];
@@ -59694,6 +59736,9 @@
                     paths.push(...(marks.length ? lineWrap(sp, body, marks, sw, at) : [metaWrap(sp, body, at)]));
                 }
             });
+            if ($('tSvgWords').checked)
+                for (const [at, text] of wordsOver(toFile)) // WORDS OVER THEIR LETTERS
+                    said[at].push('  ' + text);
             paths.push(...effGroups(state.subpaths, said.map(q => q.join('\n')), defs, sp => lineFileW(sp, scale) / scale, '  ', within)); // EFFECTS
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB} ${VB}" width="${VB}" height="${VB}">\n${defs.text('  ')}${paths.join('\n')}\n</svg>\n`;
             downloadTextFile(svg, safeFileName(state.svgName, 'svg'));

@@ -54,6 +54,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   A label can be typed over (the same day, Tom: "yes", to words that can be edited next; Words typed over, there): its first shape
   has `sp.typed`, what it was typed as, and `retypeLabel` has the browser set it again. Code that copies, moves, saves or
   reads shapes carries it as it does `eff`: `typedMoved` for a move, `typedFrom` for what comes from outside.
+  A saved SVG has the words over their letters, as text nobody sees (the same day, Tom: "yes, merge 235 and add the invisible text";
+  Words over their letters, there): `wordsOver`, `svgWordsOut.over`, marked `data-tvf-over`, which whatever reads an SVG here passes over.
   A box is fitted to the words on it only when asked (the same day, Tom: "yes, add the fit button"; A box fitted to its words, there):
   `fitBoxToWords`, from "Fit box" in the selection's strip and the text tool's. No box is resized by itself.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
