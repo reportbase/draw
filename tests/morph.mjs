@@ -848,7 +848,7 @@ T.current = 'dashes';
    the animated svg, and drawn by the player: on a still line, and on a live one with its end as it moves, once it is whole when it
    is drawn on. A line stops half a head short of its point, so a wide one is not seen beside it. A measure line says the same length
    when its link is opened, at whatever size it was drawn. A line may say what its heads are (`head`: how long, how far across and how
-   deep a notch, in its widths), and has them so everywhere; and what colour (`headColor`), which blends into another line's. */
+   deep a notch, in its widths), and has them so everywhere; and what colour (`headColor`), which blends into another line's; and they may be hollow, with a middle of their own. */
 T.current = 'arrows';
 {
   const zlib = await import('node:zlib');
@@ -923,16 +923,18 @@ T.current = 'arrows';
     } }
     // heads in their own colour, as strong as their line, and blending into another line's: the colour in the middle of each, at the start, half-way and at the end,
     // in the player, on the page and in the animated svg
-    const tints = () => ap.evaluate(async () => {
+    // (…that far back from its point and to one side of the line, in widths; hollow: a head is two paths, its middle and then its outline, or the second alone)
+    const tints = (back = 2.5, side = 1.2, hollow = false) => ap.evaluate(async ([back, side, hollow]) => {
       const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], k = 800 / (box[2] - box[0]); S.camera = [{ t: 0, box }];
       const c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d', { willReadFrequently: true }), r = document.querySelector('#cv').getBoundingClientRect(), T = TVFPlayer.load(S), out = [];
-      const d = document.createElement('div'); d.style.cssText = 'position:fixed;width:400px;pointer-events:none'; d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d); const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], P = [...s.querySelectorAll('path')], hs = [...P.filter(p => p.closest('#scene') && p.getAttribute('stroke') === 'none').slice(-2), P.find(p => p.querySelector('title') && !p.closest('#scene')).nextElementSibling]; s.pauseAnimations();
+      const d = document.createElement('div'); d.style.cssText = 'position:fixed;width:400px;pointer-events:none'; d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d); const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], P = [...s.querySelectorAll('path')], st = P.filter(p => p.closest('#scene') && p.getAttribute('stroke') === 'none'), live = P.find(p => p.querySelector('title') && !p.closest('#scene')).nextElementSibling,
+        hs = hollow ? [st.slice(-3, -1), st.slice(-1), [live, live.nextElementSibling]] : [...st.slice(-2), live].map(h => [h]); s.pauseAnimations();
       for (const t of [0, 0.5, 0.97]) {
         TVFPlayer.draw(g, T, t, 800, 600); window.__box.seek(t); s.setCurrentTime(t * dur); const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); e.width = im.width; e.height = im.height; const f = e.getContext('2d', { willReadFrequently: true }); f.drawImage(im, 0, 0);
-        const L = [...S.items.filter(i => i.arrows).map(i => i.exact), ...TVFPlayer.poses(T, t)].map(q => { const m = q.x.length - 1, l = q.x[m] - q.x[0]; return [q.x[m] - 25 / 400 * (box[2] - box[0]) * Math.sign(l), q.y[m] + 12 / 400 * (box[2] - box[0])]; }); // (2.5 widths back, and to one side, off the line)
-        out.push(L.map(([x, y], i) => { const p = window.__box.toPx(x, y), q = im.width / r.width, F = getComputedStyle(hs[i]), v = F.fill.match(/\d+/g).map(Number), a = +F.fillOpacity;
+        const L = [...S.items.filter(i => i.arrows).map(i => i.exact), ...TVFPlayer.poses(T, t)].map(q => { const m = q.x.length - 1, l = q.x[m] - q.x[0]; return [q.x[m] - back / 40 * (box[2] - box[0]) * Math.sign(l), q.y[m] + side / 40 * (box[2] - box[0])]; });
+        out.push(L.map(([x, y], i) => { const p = window.__box.toPx(x, y), q = im.width / r.width, b = hs[i].at(-1).getBBox(), h = hs[i].findLast(h => h.isPointInFill(new DOMPoint(b.x + b.width * (1 - back / 5), b.y + b.height * (0.5 + side / 8)))), F = getComputedStyle(h || s), v = F.fill.match(/\d+/g).map(Number), a = +F.fillOpacity;
           return [g.getImageData(Math.round((x - box[0]) * k), Math.round((box[3] - y) * k), 1, 1).data, f.getImageData(Math.round((p.x - r.left) * q), Math.round((p.y - r.top) * q), 1, 1).data, v.map(u => Math.round(u * a + 255 * (1 - a)))].map(d => [...d].slice(0, 3)); }));
-      } d.remove(); window.__box.seek(0); return out; });
+      } d.remove(); window.__box.seek(0); return out; }, [back, side, hollow]);
     const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 7), H = 'data-head="5 8 0" data-arrows="end"';
     await go(link({ svg: fig(P('M20 60H380', H + ' data-head-color="#e0a020" stroke-opacity=".5"') + P('M20 120H380', H) + P('M20 200H180', H + ' data-head-color="#101010"') + `<path d="M220 200H380" stroke="#2040c0" stroke-width="10" ${H}/>`), morphs: [[3, 4]] }));
     for (const where of ['a scene', 'its link']) {
@@ -941,6 +943,17 @@ T.current = 'arrows';
         const w = n < 2 || !i ? want : i === 2 ? [32, 64, 192] : at[n][0];
         if (!at[n].every(c => near(c, w)) || n === 2 && i === 1 && (near(w, want) || near(w, [32, 64, 192]))) throw new Error('heads in their own colour, in ' + where + ': ' + say([n, i, at[n]]));
       }
+      if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
+    }
+    // hollow ones (27 Dec 2026): the middle in its own colour and as strong as the line, or none, with no line in it, inside an outline
+    const O = m => `data-head="5 8 0 .6 ${m}" data-arrows="end"`;
+    await go(link({ svg: fig(P('M20 60H380', O('#ffe080') + ' data-head-color="#101010" stroke-opacity=".5"') + P('M20 120H380', O('none')) + P('M20 200H180', O('#ffe080') + ' data-head-color="#101010"') + `<path d="M220 200H380" stroke="#2040c0" stroke-width="10" ${O('#ffe080')}/>`), morphs: [[3, 4]] }));
+    for (const where of ['a scene', 'its link']) {
+      const inside = await tints(3, 0, true), edge = await tints(4.7, 2, true), W = [255, 255, 255], Y = [255, 224, 128];
+      for (const [i, at] of inside.entries())
+        if (![[255, 240, 192], W, Y].every((w, n) => at[n].slice(0, n === 1 ? 2 : 3).every(c => near(c, w)))) throw new Error('the middle of a hollow head, in ' + where + ': ' + say([i, at]));
+      for (const [i, at] of edge.entries())
+        if (![[136, 136, 136], [192, 48, 48], i ? i === 2 ? [32, 64, 192] : at[2][0] : [16, 16, 16]].every((w, n) => at[n].every(c => near(c, w)))) throw new Error('the outline of a hollow head, in ' + where + ': ' + say([i, at]));
       if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
     }
   } catch (e) { failures.push('[arrows] ' + e.message.split('\n')[0]); }

@@ -40,7 +40,7 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   150-shape limit next"; `docs/animation.md`, Big drawings), and draws every copy a `<use>` asks for as a shape of its own
   (`expandUseReferences`, in this file, for both importers and 3d's copy; Shapes used again, there). It keeps a gradient
   (`sp.fill.grad`, and a line's, `sp.lineGrad`; copy them with `fillCopy` and `lineGradOf`, never by hand; Gradients, there) and blurs and shadows (`sp.eff`, `effCopy`; Blurs and shadows, there), and what its clips, masks and page's edge hide is cut away as it is read (`svgCutter`;
-  Clips and masks, there). A marker, which is how a file writes an arrow, is its line's own arrowhead (`lineStyle.head`, its size, and `headInk`, its colour where it is not the line's) or a shape where the file draws it (27 Dec 2026, Tom: "yes, work on
+  Clips and masks, there). A marker, which is how a file writes an arrow, is its line's own arrowhead (`lineStyle.head`, its size and kind, and `headInk`, its colour where it is not the line's) or a shape where the file draws it (27 Dec 2026, Tom: "yes, work on
   arrowheads in opened SVG files next"; `svgMarkers`; Arrows in an opened SVG, there). A filled shape nobody gave a line has a gold outline on the page to work by, which no
   export writes (`lineGuide`, `lineLeftOut`; The editor's own outline, there). `npm test` fails if `draw.html` grows its own copy. Both importers put the
   file's elements in the page to measure them, so `svgInert` first takes out its scripts, handlers and HTML (25 Dec 2026):
@@ -437,9 +437,9 @@ compatibly.
   { at })`; a choice restyles a word selected; the popover stays for retyping, by double-click or the
   `tangent:edit-text` event); a drawing tool's mode is not taken by a change of selection; the shape tool also drags
   out a speech bubble and a bracket (open); and the line tool's fifth end is a measure line (`arrows: 4`,
-  `exactMeasure`, `drawMeasureLabels`; `#meta arrows:measure` in a `.tvf`, ticks and a `<text>` in the SVG). Its heads are filled or open, a V (27 Dec 2026, Tom: "yes, work on V-shaped arrows next"; `headCfg`,
-  `setLineHead`, `headOpen`; V-shaped arrows, in `docs/animation.md`), and of the line's colour or one of their own (the same day, Tom: "yes, work on arrowhead colours next"; `lineStyle.headInk`, `headInkCfg`,
-  `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): three tiles before the ends, which so stay beside Line where the strip goes round.
+  `exactMeasure`, `drawMeasureLabels`; `#meta arrows:measure` in a `.tvf`, ticks and a `<text>` in the SVG). Its heads are filled, open, a V (27 Dec 2026, Tom: "yes, work on V-shaped arrows next"), or hollow (the same day; `headCfg`,
+  `setLineHead`, `headKind`, `headHole`; V-shaped arrows and Hollow arrowheads, in `docs/animation.md`), and of the line's colour or one of their own (the same day, Tom: "yes, work on arrowhead colours next"; `lineStyle.headInk`, `headInkCfg`,
+  `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): four tiles before the ends, which so stay beside Line where the strip goes round.
   Since "2 3 5 1" the same day: a line tool choice restyles only what was selected when the tool was opened
   (`lineRestyle`, WHAT THE LINE TOOL'S CHOICES RESTYLE); a double-click on a word opens the text tool's typing box on
   it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed), and the popover opens only when no one word

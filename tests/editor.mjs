@@ -1452,6 +1452,11 @@ T.current = 'the arrow tool';
     await drag(300, 420, 700, 480);
     const c = await ap.evaluate(() => [window.__box.tvfScene().items.map(i => i.headColor || '-').slice(-4).join(), document.querySelector('.add-strip [data-mode="arrows"] [data-head-ink]').classList.contains('on'), !!document.querySelector('#headPop.open')].join(' '));
     if (c !== '-,-,-,#3aa758 true false') throw new Error('an arrow with a green head: ' + c);
+    // …and a hollow one, see-through
+    await ap.evaluate(() => document.querySelector('.add-strip [data-mode="arrows"] [data-head="hollow"]').click());
+    await drag(300, 280, 700, 340);
+    const hollow = await ap.evaluate(() => window.__box.tvfScene().items.map(i => i.head || '').pop() + ' ' + [...document.querySelectorAll('.add-strip [data-mode="arrows"] [data-head].on')].map(t => t.dataset.head));
+    if (hollow !== '0,0,0,0.8,none hollow') throw new Error('an arrow with a hollow head: ' + hollow);
   } catch (e) {
     failures.push(`[arrow tool] ${e.message.split('\n')[0]}`);
   }
@@ -1510,7 +1515,7 @@ T.current = 'the shape and line tools in the strip';
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Solid"]');
     // the line tool: the stroke beside the ends; dashed and both ends, drawn
     const l0 = await tp.evaluate(() => [...document.querySelectorAll('.add-strip [data-mode="arrows"] .strip-tile')].map(t => t.getAttribute('aria-label')).join());
-    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,Filled arrowhead,Open arrowhead,Arrowhead colour,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
+    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,Filled arrowhead,Open arrowhead,Hollow arrowhead,Arrowhead colour,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Dashed"]');
     // (its own ends and corners, round without them; off the screen here since 27 Dec 2026, when the strip had two tiles more than this page is wide)
     await tp.evaluate(() => { for (const q of ['Flat ends', 'Sharp corners']) document.querySelector(`.add-strip [data-mode="arrows"] [aria-label="${q}"]`).click(); });

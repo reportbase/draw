@@ -1191,6 +1191,24 @@ Tom: "yes, work on arrowhead colours next". A file's arrowhead of another colour
 
 Of the 203 files of "Arrows in an opened SVG", above, 13 have 61 more arrowheads on their lines, and eight of the 13 are Mermaid diagrams. 168 files have arrows of draw's own now, 1,304 in all. The files are as near the browser's picture as they were, 0.62% apart on average. The gallery's animated SVGs are what they were.
 
-Not done: a hollow head, white or another colour inside its outline, as UML has, stays a shape, and so do both of a line's heads when they are of two colours.
+Not done: both of a line's heads stay shapes when they are of two colours. (So did a hollow head, white or another colour inside its outline, until "Hollow arrowheads", below.)
+
+Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
+
+## 27 Dec 2026: hollow arrowheads
+
+Tom: "yes", to hollow arrowheads next. A UML diagram shows inheritance by one, an outline with a white or see-through middle. They came in as shapes of their own and stayed behind when their line was moved. A line's arrowheads may be hollow now.
+
+- **`head`'s fifth part** (HOLLOW HEADS in `draw.html`): what is in the middle, a colour as `#rrggbb` or `none`, after how thick the outline is. `6 6 0 0.8 none` is such a head, and `0 0 0 0.8 none` one of the usual size, 6 widths long and at least 14 pixels, and as far across.
+  It goes where `head` goes: the page, the player, both SVGs, a `.tvf`, a scene and a link. A reader of the day before draws an open one, a V, as large.
+- **As large as a filled one, its outline inside its edge** (`headHole`), corners sharp and its point where the line's is. It may have a notch. Nothing in it is stroked, so it grows with its line in a morph as a filled one does.
+- **The line stops at its back** (`headUnder`), so a see-through middle has no line in it. A middle with a colour is as strong as the line.
+- **The line tool** has a tile, Hollow arrowhead, after the filled and open ones, and its middle is see-through. A head's size is kept when it is made another kind (`headOfKind`). The strip has 20 tiles.
+  Arrowhead colour's tile has a head of four colours until one is chosen, so as not to look like it.
+- **In an opened SVG** (`svgHollowHead`): one closed outline whose colour is not its middle's, or with no middle, its point ahead on the line. One with no middle must have its back where its line ends, as Mermaid's have: a line seen through its head stays as it is.
+
+Of the 203 files of "Arrows in an opened SVG", above, two had such arrows, nine in all, and they are their lines' own now. Both files are nearer the browser's picture than they were. In a class diagram drawn by Mermaid 11, the three arrows for inheritance are their lines' own too. The gallery's animated SVGs are what they were.
+
+Not done: a diamond, which UML has for a part of a whole, stays a shape, filled or hollow, and so does a triangle more than 1.6 times as wide as long. The tool has no choice of a colour for the middle.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
