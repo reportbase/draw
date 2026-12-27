@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 27 December 2026, an eighth time: letters may say what was typed, in a `words` line (§2.15). It is optional, and a reader that does not know it shows the same shapes.*
+
 *Revised 27 December 2026, a seventh time: a shape may say which others it goes together with, by a `group` line (§2.14), and `name` and `note`, which the drawing tool had written for months and this document had left out, are described there too. It is optional, a reader that does not know it shows the same shapes, each by itself, and a file without it means what it did.*
 
 *Revised 27 December 2026, a fifth time: an arrowhead may be a diamond, by a third part of `head` less than 0, and its notch may be deeper than half its length (§2.9, "Line ends"; §2.10). A reader from the revision below draws a diamond as an arrowhead of its front half, with its point in the same place.*
@@ -419,7 +421,7 @@ progressive-ordering modes. No nested *syntax*, references, or schema: depth
 is nested, but the nesting lives in `#meta address` tags on flat documents
 (§2.8), not in the grammar; a drawn shape's corners and holes, and the gradients
 of its fill and its line, live in `#meta` tags (§2.9, §2.12, §2.13), and so does what
-shapes go together (§2.14). No native "resolution" field — the breadth d (the
+shapes go together (§2.14) and what letters were typed as (§2.15). No native "resolution" field — the breadth d (the
 leaf count's doublings) is the only resolution parameter.
 
 ### 2.8 Depth
@@ -1405,6 +1407,37 @@ by itself. A scene (§2.10) has no groups: what moves together there is said by 
 saved. 328 of them have groups, 6,109 in all. Every one came back with its name and its shapes, and saying
 them is 1.8% of the files.
 
+### 2.15 Words
+
+Letters are shapes like any others, and a file of them does not say what was typed. Since 27 December 2026 the first
+shape of a group of letters may say it, so that a tool can set other words in their place:
+
+```
+#meta words:{"f":[{"f":"Arial, sans-serif","z":16}],"l":[{"x":60,"y":18,"a":1,"r":[["Speed",0]]}],"of":[0,0,0,0,0],"m":[0.009,0,0,-0.009,-0.9,0.495]}
+```
+
+It is JSON on one line. Lengths are in units of the words' own, with y down.
+
+- **`f`**: the fonts. Each has a family list as CSS writes one (`f`) and a size (`z`). Where it has them it also has a weight
+  (`w`), italics (`i`), small capitals (`c`), space between letters (`s`), lines under, over or through it (`d`), and a
+  line round its letters (`o`).
+- **`l`**: the lines. Each is held at `x`, `y`, on its baseline, by its start, its middle or its end (`a`: 0, 1 or 2, and 0 when left
+  out). `r` is its words in runs: the text, which font (counted from 0), how far below the baseline, and how far after the
+  run before it. `k` is how many times wider the letters are drawn than the font has them.
+- **`of`**: for each shape of the group, in the file's order, which part of the words it is. In font *n*, 4*n* is a letter,
+  4*n* + 1 the same letter painted again over that, and 4*n* + 2 a line under, over or through the words. −1 is what stands
+  behind them all.
+- **`m`**: the map from the words' units to the document's, [a, b, c, d, e, f]: x′ = ax + cy + e and y′ = bx + dy + f.
+- **`v`**: 1 when lines put in push the others up as well as down, as in a box centred on its place.
+- **`c`**: 1 when the words are held by the middle of them all, whatever their lines are held by.
+- **It says what was typed, not what is drawn.** The shapes are the drawing, and a reader that does not know `words` shows
+  all of it.
+- **It holds while the group has as many shapes as `of`.** After that they are letters and no more.
+- **A tool that moves the shapes** changes `m` with them, or leaves the line out.
+
+**Measured.** 6,818 labels of 336 SVG files from public repositories came back from a `.tvf` with their words. The lines are 2.2%
+of the files.
+
 ---
 
 ## 3. Kernel and reconstruction
@@ -2059,7 +2092,8 @@ inner wall).
   - leaves rewritten at 6 digits still pass the check;
   - one leaf moved by 0.05 fails it, and that shape comes back as its leaves.
   - the leaves made from the corners lie on the shape, and a file with both opens as it did;
-  - groups (§2.14, 27 December) come back from a file and from two joined end to end.
+  - groups (§2.14, 27 December) come back from a file and from two joined end to end;
+  - letters can be typed over (§2.15, 27 December) after a save.
 - **Not done:** a reader outside this repository that opens a document of structure alone (3d reads structure, and
   games leaves; each carries a copy of the drawing tool's reader, to be brought up to date).
 

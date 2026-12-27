@@ -51,6 +51,9 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   words out, in a sealed frame, and a letter's outline is traced once. For a file opened or pasted; a scene keeps its own way (`sceneTextOut`).
   A `.tvf`, a saved SVG, a link and a copy keep groups, and the one inside each (the same day, Tom: "yes, work on groups next"; Groups that are saved, there): code
   that writes shapes out or reads them in goes through `groupsSaid`, `groupsFrom` and `groupsSet`.
+  A label can be typed over (the same day, Tom: "yes", to words that can be edited next; Words typed over, there): its first shape
+  has `sp.typed`, what it was typed as, and `retypeLabel` has the browser set it again. Code that copies, moves, saves or
+  reads shapes carries it as it does `eff`: `typedMoved` for a move, `typedFrom` for what comes from outside.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows
@@ -448,7 +451,7 @@ compatibly.
   `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): seven tiles before the ends, which so stay beside Line where the strip goes round.
   Since "2 3 5 1" the same day: a line tool choice restyles only what was selected when the tool was opened
   (`lineRestyle`, WHAT THE LINE TOOL'S CHOICES RESTYLE); a double-click on a word opens the text tool's typing box on
-  it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed), and the popover opens only when no one word
+  it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed; on a label of an opened SVG too, `labelAt`, and there a tap of the text tool does it), and the popover opens only when no one word
   is selected; the shape tool has an ellipse, a rounded rectangle, a block arrow, a cloud and a heart (MORE SHAPES; the
   curved ones carry `ctrl` handles, and a tile is drawn by `shapeToolOutline(a, b, shift, kind)` itself); and on a phone
   (`PHONE_BAR`, asked once at the start) the pencil, line, shape and text buttons are held off the bar for one Draw

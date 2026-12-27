@@ -1194,7 +1194,7 @@
                         const lz = wholeRecord(it.sp, 3e-4),
                             open = !!(lz && lz.open);
                         const d = lz && lz.exact ? exactD(lz, !!lineStyleOf(it.sp).dash) : open ? polyD(outs[i], true) : fitD(outs[i]);
-                        return '<path d="' + d + '" ' + styleOf(it.sp, it.sp.fill, open) + ' fill-rule="evenodd"/>';
+                        return '<path d="' + d + '" ' + styleOf(it.sp, it.sp.fill, open) + typedSvg(it.sp, M) + ' fill-rule="evenodd"/>';
                     }
                     if (it.K) {
                         const run = it.run,

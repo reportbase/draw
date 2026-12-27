@@ -2874,8 +2874,9 @@
                       background: var(--panel); border: 1px solid var(--gold); border-radius: 8px;
                       box-shadow: 0 6px 24px rgba(0,0,0,0.45);
                     }
+                    #textAt textarea { resize: none; line-height: 1.25; }
                     #textAt button { min-width: 38px; height: 34px; font-size: 16px; }
-                    #textAt input {
+                    #textAt input, #textAt textarea {
                       width: min(240px, 60vw); font-size: 18px; padding: 6px 8px; color: var(--fg);
                       background: var(--bg, #0b0b10); border: 1px solid var(--line2); border-radius: 6px; outline: none;
                     }
@@ -12951,6 +12952,7 @@
                     wav: sp.wav || null,
                     fill: fillCopy(sp.fill, [1, 0, 0, 1, off, off]),
                     eff: effCopy(sp.eff, [1, 0, 0, 1, off, off]), // EFFECTS
+                    typed: typedMoved(sp.typed, [1, 0, 0, 1, off, off]), // WORDS TYPED OVER
                     stroke: sp.stroke || null,
                     lineGrad: lineGradOf(sp, [1, 0, 0, 1, off, off]),
                     base: baseMoved(sp.base, [1, 0, 0, 1, off, off]), // PUSHED LEAVES
@@ -13122,6 +13124,8 @@
                 sp.eff = effCopy(sp.eff, mapOfPoints(fx));
             if (sp.lineGrad)
                 sp.lineGrad = lineGradOf(sp, mapOfPoints(fx));
+            if (sp.typed) // and where a label's words are set (WORDS TYPED OVER)
+                sp.typed = typedMoved(sp.typed, mapOfPoints(fx));
             if (sp.base) // and the exact shape its leaves stand on (PUSHED LEAVES)
                 sp.base = baseMoved(sp.base, mapOfPoints(fx));
             if (sp.motion && sp.motion.leafX) {
@@ -13329,7 +13333,7 @@
             for (const i of sel) {
                 const sp = state.subpaths[i];
                 if (sp && sp._lazy) { // a held shape's copy is held too, corners, holes and all
-                    const c = Object.assign({ refLength: 0, source: sp.source, fromTvf: sp.fromTvf, dirty: !!sp.dirty, gname: sp.gname || null, note: sp.note || null }, paintOf(sp, mapOfPoints(xform)));
+                    const c = Object.assign({ refLength: 0, source: sp.source, fromTvf: sp.fromTvf, dirty: !!sp.dirty, gname: sp.gname || null, note: sp.note || null, typed: typedMoved(sp.typed, mapOfPoints(xform)) }, paintOf(sp, mapOfPoints(xform)));
                     heldAs(c, sp._lazy, mapOfPoints(xform));
                     state.subpaths.push(c);
                     made.push(state.subpaths.length - 1);
@@ -13370,6 +13374,7 @@
                     wav: sp.wav || null,
                     fill: fillCopy(sp.fill, mapOfPoints(xform)),
                     eff: effCopy(sp.eff, mapOfPoints(xform)), // EFFECTS
+                    typed: typedMoved(sp.typed, mapOfPoints(xform)), // WORDS TYPED OVER
                     stroke: sp.stroke || null,
                     lineGrad: lineGradOf(sp, mapOfPoints(xform)),
                     base: baseMoved(sp.base, mapOfPoints(xform)), // PUSHED LEAVES
@@ -14821,6 +14826,7 @@
                 wav: sp.wav || null,
                 fill: fillCopy(sp.fill),
                 eff: sp.eff || null, // EFFECTS
+                typed: sp.typed || null, // WORDS TYPED OVER
                 stroke: sp.stroke || null,
                 lineGrad: lineGradOf(sp),
                 base: !lz && sp.base || null, // PUSHED LEAVES
@@ -14867,6 +14873,7 @@
                         dirty: c.dirty,
                         fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                         eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
+                        typed: typedMoved(c.typed, [1, 0, 0, 1, off, off]), // WORDS TYPED OVER
                         stroke: c.stroke || null,
                         lineGrad: lineGradOf(c, [1, 0, 0, 1, off, off]),
                         strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
@@ -14923,6 +14930,7 @@
                     wav: c.wav || null,
                     fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                     eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
+                    typed: typedMoved(c.typed, [1, 0, 0, 1, off, off]), // WORDS TYPED OVER
                     stroke: c.stroke || null,
                     lineGrad: lineGradOf(c, [1, 0, 0, 1, off, off]),
                     strokeOpacity: c.strokeOpacity != null ? c.strokeOpacity : null,
@@ -15027,12 +15035,13 @@
             const exInfo = tvfExactInfo(text),
                 paint = tvfPaintInfo(text); // its gradient, its line and its effects
             parsed.subpaths.forEach((sp, k) => {
-                const { grad, line, eff, groups } = paint[k] || {};
+                const { grad, line, eff, groups, typed } = paint[k] || {};
                 sp._groups = groups || [];
                 sp.fill = tvfFill(sp.fill, grad);
                 sp._line = line;
                 sp._eff = eff;
-                if (exInfo[k] || grad || line || eff) {
+                sp._typed = typed;
+                if (exInfo[k] || grad || line || eff || typed) {
                     sp._ex = exInfo[k] || null;
                     sp._readX = Float64Array.from(sp.leafX);
                     sp._readY = Float64Array.from(sp.leafY);
@@ -15095,6 +15104,7 @@
                     dirty: false,
                     fill: tvfFillPlaced(sp, lx, ly),
                     eff: tvfEffPlaced(sp, lx, ly),
+                    typed: tvfTypedPlaced(sp, lx, ly),
                     stroke: sp.stroke || null,
                     gname: sp.gname || null,
                     note: sp.note || null,
@@ -30474,12 +30484,230 @@
             };
         }
 
+        // ── WORDS TYPED OVER (27 Dec 2026, Tom: "yes", to words that can be edited next) ─────────────────────
+        // A label of an opened SVG is letters, shapes like the rest, and until now could be moved and painted and not retyped.
+        // The first of its shapes now keeps what it was typed as, sp.typed:
+        //
+        //   f, l, v   the fonts, the lines and their runs, in the label's own units (svg-words.js, which wrote it)
+        //   of        of each shape of the label, which part of it that is: 4n a letter in font n, 4n + 1 the same one painted over
+        //             that (which is then its halo), 4n + 2 a line under it, over it or through it, -1 what is behind the words
+        //   c         held by the middle of them all, however its lines are (labelCentred)
+        //   m         the map from those units to the page; it moves as a gradient does (gradMoved), and like one is never
+        //             changed in place, so copies share it
+        //
+        // Retyped, the label is set by the browser as it was the first time (svgWordsOut.again), so it is held by the same end or
+        // middle, in the same font and size, wherever it has been moved and however turned. Its letters are painted as the old
+        // ones are now, not as the file had them. A label that has lost a letter, or gained one, is shapes and no more.
+        const typedMoved = (as, t) => as && t ? Object.assign({}, as, { m: gradAfter(t, as.m || [1, 0, 0, 1, 0, 0]).map(v => +v.toPrecision(9)) }) : as || null,
+            wordsName = text => cleanGroupName(String(text).replace(/</g, '‹').replace(/>/g, '›')) || null; // (words, not markup)
+        // what a label was typed as, read from a file, and null where it is not that
+        function typedFrom(q, m, of) {
+            try {
+                const as = typeof q === 'string' ? JSON.parse(q) : q,
+                    num = v => typeof v === 'number' && isFinite(v),
+                    opt = v => v === undefined || num(v);
+                if (!as)
+                    return null;
+                const out = { f: as.f, l: as.l, of: of || as.of, m: m || as.m };
+                for (const k of ['v', 'c'])
+                    if (as[k])
+                        out[k] = 1;
+                const ok = Array.isArray(out.f) && out.f.length && out.f.every(f => typeof f.f === 'string' && f.z > 0 && num(f.z) && opt(f.s) && /^\d*$/.test(f.w || '') && /^[a-z -]*$/.test(f.d || ''))
+                    && Array.isArray(out.l) && out.l.length && out.l.every(L => num(L.x) && num(L.y) && opt(L.a) && opt(L.k) && Array.isArray(L.r) && L.r.length && L.r.every(([t, n, down, off]) => typeof t === 'string' && Number.isInteger(n) && out.f[n] && opt(down) && opt(off)))
+                    && Array.isArray(out.of) && out.of.length && out.of.every(Number.isInteger) && Array.isArray(out.m) && out.m.length === 6 && out.m.every(num) && Math.abs(out.m[0] * out.m[3] - out.m[1] * out.m[2]) > 1e-18;
+                return ok ? out : null;
+            }
+            catch (_) {
+                return null;
+            }
+        }
+        // …and written in one, by the shape that keeps it, while its label is whole; and as an attribute of an SVG that the map t takes the page to
+        const typedSaid = (sp, t) => sp && sp.typed && labelOf(sp) ? JSON.stringify(t ? typedMoved(sp.typed, t) : sp.typed) : '',
+            typedSvg = (sp, t) => (said => said && ` data-tvf-typed='${said.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;')}'`)(typedSaid(sp, t));
+        // the label a shape is a letter of, if it is of one that is whole: the shape that keeps the words, all of them in their
+        // order, and the holes of any that are leaves by now
+        function labelOf(sp) {
+            if (!sp)
+                return null;
+            const inn = sp.gid != null && sp._inner ? sp._inner.gid : null,
+                L = sp.typed && sp.typed.of.length === 1 ? ringsOf(sp)
+                : sp.gid == null ? [] : state.subpaths.filter(q => q && q.gid === sp.gid && (q._inner ? q._inner.gid : null) === inn),
+                all = L.filter(q => !isHole(q)),
+                lead = all.find(q => q.typed);
+            return lead && lead.typed.of.length === all.length ? { lead, all, holes: L.filter(isHole) } : null;
+        }
+        // …as selectedTextRun says a word of the text tool's
+        function labelRun(lab) {
+            const as = lab.lead.typed,
+                f = as.f[as.l[0].r[0][1]],
+                members = [...lab.all, ...lab.holes].map(sp => state.subpaths.indexOf(sp)).sort((a, b) => a - b),
+                letters = lab.all.filter((_, i) => as.of[i] >= 0);
+            return {
+                label: lab,
+                members,
+                letters: letters.map(sp => state.subpaths.indexOf(sp)),
+                meta: {
+                    text: svgWordsOut.saidBy(as),
+                    family: (/^\s*(?:"([^"]*)"|'([^']*)'|([^,]*))/.exec(f.f) || []).slice(1).find(Boolean) || 'sans-serif',
+                    bold: +f.w >= 600,
+                    italic: !!f.i,
+                    outline: letters.length > 0 && letters.every(sp => sp.stroke && !(sp.fill && sp.fill.color))
+                },
+                box: boxOfIndices(members)
+            };
+        }
+        // the label at a point of the canvas, on its letters or between them: the smallest whose box has it, unless something
+        // filled is drawn over it there
+        function labelAt(px, py, w, h) {
+            let best = null;
+            for (const sp of state.editMode ? [] : state.subpaths) {
+                const lab = sp.typed ? labelOf(sp) : null;
+                if (!lab)
+                    continue;
+                const run = labelRun(lab),
+                    b = run.box,
+                    p = b && worldToPx(b.minx, b.maxy, w, h),
+                    q = b && worldToPx(b.maxx, b.miny, w, h);
+                if (b && px > p.x - 6 && px < q.x + 6 && py > p.y - 6 && py < q.y + 6 && (!best || (q.x - p.x) * (q.y - p.y) <= best.size))
+                    best = { size: (q.x - p.x) * (q.y - p.y), run };
+            }
+            const top = best ? findShapeAt(px, py, w, h) : -1;
+            return best && !(top > Math.max(...best.run.members) && state.subpaths[top].fill && state.subpaths[top].fill.color) ? best.run : null;
+        }
+        // A program that draws diagrams measures a label and writes where its first letter goes, so the file says no more of it than
+        // that; but it stands in the middle of its box, and is to stand there with other words. Is this one so: A its letters' box
+        // and boxIn any shapes', in the label's own units? The box is the smallest shape drawn before it that has it inside, or what is behind its
+        // own words. A line of several that all begin at one place is not in the middle, though it be the longest and fill the box.
+        function labelCentred(lab, A, boxIn) {
+            const size = lab.lead.typed.f[0].z,
+                has = (b, c, by) => b[0] <= c[0] + by && b[1] <= c[1] + by && b[2] >= c[2] - by && b[3] >= c[3] - by,
+                mid = b => (b[0] + b[2]) / 2,
+                own = boxOfIndices(labelRun(lab).members),
+                page = [own.minx, own.miny, own.maxx, own.maxy],
+                reach = Math.hypot(page[2] - page[0], page[3] - page[1]) / 4,
+                before = state.subpaths.slice(0, state.subpaths.indexOf(lab.all[0])).filter(sp => sp && !isHole(sp) && !isLine(sp) && (sp._lazy || sp.leafX)
+                    && (sp.fill && sp.fill.color || lineWidthOf(sp) > 0) && (b => b && has([b.minx, b.miny, b.maxx, b.maxy], page, reach))(boxOfIndices([state.subpaths.indexOf(sp)])));
+            let box = null;
+            for (const b of [...before, ...lab.all.filter((_, i) => lab.lead.typed.of[i] < 0)].map(sp => boxIn([sp])))
+                if (has(b, A, size / 4) && (!box || (b[2] - b[0]) * (b[3] - b[1]) < (box[2] - box[0]) * (box[3] - box[1])))
+                    box = b;
+            // (in another font than it was measured in, the words are some of their width off)
+            return !!box && Math.abs(mid(box) - mid(A)) < size / 4 + (A[2] - A[0]) / 20 && !state.subpaths.some(sp => {
+                const other = sp && sp.typed && sp !== lab.lead && labelOf(sp),
+                    b = other && boxIn(other.all);
+                return b && has(box, b, size / 4) && Math.abs(b[0] - A[0]) < size / 4 && Math.abs(mid(b) - mid(A)) > size / 2;
+            });
+        }
+        // The label set again to say `text`, in another font where `change` has one ({ family, bold, italic }).
+        function retypeLabel(lab, text, change) {
+            const { lead, all } = lab,
+                as = lead.typed,
+                file = svgWordsOut.again(as, text, change),
+                read = file && svgWordsOut(file),
+                ex = read && parseSvgExact(read.svg, true);
+            if (!file)
+                return { ok: false, reason: 'type something to replace it with' };
+            if (!ex || !ex.shapes.length)
+                return { ok: false, reason: 'no outlines traced for that text' };
+            const el = ex.shapes[0].words,
+                behind = all.filter((_, i) => as.of[i] < 0),
+                size = as.f[0].z,
+                // what a new letter is painted as: an old one of the same font and part, or the nearest there is to that
+                like = sh => {
+                    const n = parseInt((sh.fill ? sh.fill.color : sh.stroke || '#000001').slice(1), 16) - 1,
+                        k = sh.part % 4,
+                        at = [p => p === 4 * n + k, p => p >> 2 === n && k === 2, p => p >= 0 && p % 4 === k, p => p >= 0].map(is => as.of.findIndex(is)).find(i => i >= 0);
+                    return all[at] || lead;
+                },
+                make = M => ex.shapes.map(sh => {
+                    const from = like(sh),
+                        sp = Object.assign({ refLength: 0, source: from.source, dirty: false, fileTag: from.fileTag }, paintOf(from));
+                    heldAsRead(sp, sh, M);
+                    return sp;
+                }),
+                back = gradBack(as.m),
+                boxIn = sps => { // in the label's own units
+                    const b = [Infinity, Infinity, -Infinity, -Infinity];
+                    for (const sp of sps) {
+                        const P = sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX, y: sp.leafY };
+                        for (let i = 0; i < P.x.length; i++) {
+                            const x = back[0] * P.x[i] + back[2] * P.y[i] + back[4],
+                                y = back[1] * P.x[i] + back[3] * P.y[i] + back[5];
+                            b[0] = Math.min(b[0], x);
+                            b[1] = Math.min(b[1], y);
+                            b[2] = Math.max(b[2], x);
+                            b[3] = Math.max(b[3], y);
+                        }
+                    }
+                    return b;
+                },
+                A = boxIn(all.filter((_, i) => as.of[i] >= 0));
+            let M = gradAfter(as.m, gradBack(ex.at)), // from what was just read to the page
+                made = make(M),
+                B = boxIn(made);
+            const centred = as.c || !as.l.some(L => L.a) && labelCentred(lab, A, boxIn);
+            if (centred) { // held by its start, and in the middle of a box all the same
+                M = gradAfter(gradAfter(as.m, gradAfter([1, 0, 0, 1, (A[0] + A[2] - B[0] - B[2]) / 2, 0], back)), M);
+                made = make(M);
+                B = boxIn(made);
+            }
+            const now = typedMoved(typedFrom(el.getAttribute('data-tvf-typed'), el._at, ex.shapes.map(sh => sh.part)), M);
+            if (!now)
+                return { ok: false, reason: 'no outlines traced for that text' };
+            // what is behind the words goes as far past them as it did
+            for (const sp of behind) {
+                const b = boxIn([sp]);
+                if (!sp._lazy || b.some((v, i) => (i < 2 ? v - A[i] : A[i] - v) > size / 8)) // (a letter's foot can reach past it)
+                    continue; // (behind some of the words: it stays)
+                const c = b.map((v, i) => v + B[i] - A[i]),
+                    kx = (c[2] - c[0]) / (b[2] - b[0]),
+                    ky = (c[3] - c[1]) / (b[3] - b[1]);
+                lazyXform(sp, gradAfter(as.m, gradAfter([kx, 0, 0, ky, c[0] - kx * b[0], c[1] - ky * b[1]], gradBack(as.m))));
+            }
+            // the same place in the drawing, the same groups, and the same name where it went by what it said
+            const L = [...behind, ...made],
+                gone = new Set([...all, ...lab.holes]),
+                round = lead._inner || all.length === 1 && isFrozen(lead) ? lead.gid : null, // the group it is in, if that is not its own
+                own = L.length < 2 ? null : round == null && all.length > 1 ? lead.gid : round != null && lead._inner ? lead._inner.gid : state.nextGid++,
+                head = all.find(sp => sp.groupLead),
+                was = round != null && all.length > 1 ? all.map(sp => sp._inner && sp._inner.name).find(Boolean) : lead.gname,
+                name = was && was !== wordsName(svgWordsOut.saidBy(as)) ? was : wordsName(svgWordsOut.saidBy(now));
+            now.of = [...behind.map(() => -1), ...now.of];
+            if (as.v)
+                now.v = 1;
+            if (centred) // (its box may be too small for it now)
+                now.c = 1;
+            const { gname, motion, note } = head || lead;
+            L.forEach((sp, i) => Object.assign(sp, {
+                typed: i ? null : now,
+                note: i ? null : note || null,
+                motion: !i && motion || null,
+                gid: round != null ? round : own,
+                groupLead: !i && (round != null ? !!head : own != null),
+                _inner: round != null && own != null ? { gid: own, lead: !i, name: i ? null : name } : null,
+                gname: i ? null : round == null || !head && own == null && gname ? name : head ? gname : null
+            }));
+            keepPicked(() => {
+                const at = state.subpaths.findIndex(sp => gone.has(sp));
+                state.subpaths = [...state.subpaths.slice(0, at), ...L, ...state.subpaths.slice(at).filter(sp => !gone.has(sp))];
+            }, sp => gone.has(sp) ? L[0] : null);
+            applyShapeSelection(new Set(L.map(sp => state.subpaths.indexOf(sp))));
+            rebuildScroller();
+            updateStatus();
+            drawAll();
+            pushHistory();
+            return { ok: true, count: L.length, label: labelOf(L[0]) };
+        }
+
         // ── Re-editing a text run ───────────────────────────────────────────
         // The selection, when it is exactly one whole text run and nothing else.
         function selectedTextRun() {
             const sel = selectedIndices();
             if (!sel.length)
                 return null;
+            const lab = labelOf(state.subpaths[sel[0]]); // …or one label of an opened file (WORDS TYPED OVER)
+            if (lab && lab.all.length + lab.holes.length === sel.length && [...lab.all, ...lab.holes].every(sp => sel.includes(state.subpaths.indexOf(sp))))
+                return labelRun(lab);
             let run = null;
             for (const i of sel) {
                 const sp = state.subpaths[i];
@@ -30509,8 +30737,17 @@
         }
 
         // Retype / restyle a run in place: same centre, same letter size, same rotation.
-        function replaceTextRun(newText, style) {
-            const cur = selectedTextRun();
+        function replaceTextRun(newText, style, label) {
+            const cur = label ? labelRun(label) : selectedTextRun();
+            if (cur && cur.label) { // a font is another one only where it was changed
+                const change = {},
+                    m = cur.meta;
+                for (const k of ['family', 'bold', 'italic'])
+                    if (style && style[k] != null && style[k] !== m[k])
+                        change[k] = style[k];
+                const text = String(newText || '').replace(/\r\n?/g, '\n').replace(/^\s*\n|\s+$/g, '');
+                return text === m.text && !Object.keys(change).length ? { ok: true, count: cur.members.length, label: cur.label } : retypeLabel(cur.label, text, change);
+            }
             if (!cur)
                 return {
                     ok: false,
@@ -31157,7 +31394,7 @@
                 }
                 if (!L && (!line || lv > 0) && (!sh.fill || whole(F, R)))
                     return line || sh.fill ? [Object.assign({}, sh, { fill: sh.fill && seen(sh.fill, F[0].v) }, line ? { line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) } : null)] : [];
-                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, lineGrad: null, line: null, name: sh.name, note: sh.note, within: sh.within, words: sh.words, bare: !!sh.stroke || sh.bare })));
+                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, lineGrad: null, line: null, name: sh.name, note: sh.note, within: sh.within, words: sh.words, part: sh.part, typed: sh.typed, bare: !!sh.stroke || sh.bare })));
                 const out = !sh.fill ? [] : whole(F, R) ? [Object.assign({}, sh, { fill: seen(sh.fill, F[0].v), stroke: null, lineGrad: null, line: null, bare: true })] : shapes(F, sh.fill);
                 if (L)
                     out.push(...shapes(L, Object.assign(fillCopy(lined && lined.grad ? lined : { color: sh.stroke }), { opacity: line.opacity })));
@@ -31631,6 +31868,12 @@
                             : mark.getCTM().multiply(mark.getScreenCTM().inverse()).multiply(el.getScreenCTM());
                         return m ? [m.a, m.b, m.c, m.d, m.e, m.f] : [1, 0, 0, 1, 0, 0];
                     };
+                const labelOfEl = el => { // …which knows where it stands
+                    const g = el.closest('[data-tvf-words]');
+                    if (g && !g._at)
+                        g._at = placeOf(g);
+                    return g;
+                };
                 const shapes = [],
                     effs = new Map(); // EFFECTS: a filter's element, and what it does to what is drawn in it
                 // what the file says of an element in a <title> or a <desc>: in its own, or in that of a <g> that draws nothing else
@@ -31966,7 +32209,9 @@
                         name,
                         note: told(el, 'desc'),
                         within: withinOf(el.parentNode), // …AND IN A SAVED SVG
-                        words: el.closest('[data-tvf-words]') // WORDS IN AN OPENED FILE: the label it is a letter of
+                        words: labelOfEl(el), // WORDS IN AN OPENED FILE: the label it is a letter of, and which part of it
+                        part: el.hasAttribute('data-tvf-part') ? +el.getAttribute('data-tvf-part') : null,
+                        typed: typedMoved(typedFrom(el.getAttribute('data-tvf-typed')), placeOf(el)) // (one draw saved has it here)
                     };
                     // one whose line is left open comes in two: what is filled, and over it its line as the file has it
                     const parted = rings.filter(r => r.run && line && line.w > 0 && openShows(r.run, line)),
@@ -32023,7 +32268,8 @@
                                 shapes.splice(shapes.indexOf(sh), 1);
                     }
                 return {
-                    shapes
+                    shapes,
+                    at: placeOf(svg)
                 };
             }
             catch (_) {
@@ -32086,6 +32332,17 @@
             }
             return new XMLSerializer().serializeToString(doc);
         }
+        // a shape held as the outline read from a file, put where the map M has it
+        function heldAsRead(sp, sh, M) {
+            const on = R => ({
+                    x: Float64Array.from(R.x, (x, i) => M[0] * x + M[2] * R.y[i] + M[4]),
+                    y: Float64Array.from(R.x, (x, i) => M[1] * x + M[3] * R.y[i] + M[5]),
+                    smooth: R.smooth,
+                    ctrl: ctrlMapped(R.ctrl, M)
+                }),
+                R = on(sh.ring);
+            makeLazy(sp, R.x, R.y, 0, null, { exact: true, open: sh.open, smooth: R.smooth, ctrl: R.ctrl, holes: sh.holes.length ? sh.holes.map(on) : null });
+        }
         function loadSvgExact(svgText, name, append, lines, paged) {
             let words = null;
             if (paged && lines)
@@ -32129,10 +32386,6 @@
                 cy = (y0 + y1) / 2;
             const sc = 0.9 / Math.max(1e-6, (x1 - x0) / 2, (y1 - y0) / 2);
             const Mw = [sc, 0, 0, -sc, -cx * sc, cy * sc];
-            const mx = (X, Y) => ({
-                x: Float64Array.from(X, (x, i) => Mw[0] * x + Mw[2] * Y[i] + Mw[4]),
-                y: Float64Array.from(X, (x, i) => Mw[1] * x + Mw[3] * Y[i] + Mw[5])
-            });
             const doAppend = append && state.subpaths.length > 0;
             const fileTag = (name || 'svg') + '#' + (state._fileSeq = (state._fileSeq || 0) + 1);
             const newSubs = ex.shapes.map(sh => {
@@ -32144,6 +32397,7 @@
                     eff: effCopy(sh.eff, Mw), // EFFECTS
                     stroke: sh.stroke,
                     lineGrad: lineGradOf(sh, Mw),
+                    typed: typedMoved(sh.typed, Mw), // WORDS TYPED OVER
                     fileTag,
                     gname: (typeof cleanGroupName === 'function' ? cleanGroupName(sh.name) : sh.name) || null
                 };
@@ -32153,34 +32407,22 @@
                     lineFromSvg(sp, sh.line, sc);
                 if (sh.bare) // a piece of a shape whose line is a piece of its own (CLIPS AND MASKS)
                     sp.lineWidth = 0;
-                const R = mx(sh.ring.x, sh.ring.y);
-                makeLazy(sp, R.x, R.y, 0, null, {
-                    exact: true,
-                    open: sh.open,
-                    smooth: sh.ring.smooth,
-                    ctrl: ctrlMapped(sh.ring.ctrl, Mw),
-                    holes: sh.holes.length ? sh.holes.map(h => {
-                        const H = mx(h.x, h.y);
-                        return {
-                            x: H.x,
-                            y: H.y,
-                            smooth: h.smooth,
-                            ctrl: ctrlMapped(h.ctrl, Mw)
-                        };
-                    }) : null
-                });
+                heldAsRead(sp, sh, Mw);
                 return sp;
             });
             fileLinesOnly(newSubs, crowded); // THE EDITOR'S OWN OUTLINE
             const labels = new Map(); // WORDS IN AN OPENED FILE
             ex.shapes.forEach((sh, i) => {
                 if (sh.words && !labels.has(sh.words))
-                    labels.set(sh.words, []);
-                if (sh.words)
+                    labels.set(sh.words, Object.assign([], { of: [] }));
+                if (sh.words) {
                     labels.get(sh.words).push(newSubs[i]);
+                    labels.get(sh.words).of.push(sh.part);
+                }
             });
             for (const [el, L] of labels) {
-                L[0].gname = cleanGroupName(el.getAttribute('data-tvf-words').replace(/</g, '‹').replace(/>/g, '›')) || null; // (words, not markup)
+                L[0].gname = wordsName(el.getAttribute('data-tvf-words'));
+                L[0].typed = typedMoved(typedFrom(el.getAttribute('data-tvf-typed'), el._at, L.of), Mw); // WORDS TYPED OVER
                 if (L.length < 2)
                     continue;
                 const gid = state.nextGid++;
@@ -32214,7 +32456,7 @@
             setActiveSubpath(-1);
             resetHistory();
             flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn'
-            + (labels.size ? ', its words as letter shapes' : '') + (words && words.left.length ? ' (emoji left out: ' + words.left.length + ')' : ''));
+            + (labels.size ? ', its words as letter shapes: double-click a label to retype it' : '') + (words && words.left.length ? ' (emoji left out: ' + words.left.length + ')' : ''));
             return true;
         }
         // ── A CROWDED FILE GETS A FINER PEN ──────────────────────────────────────
@@ -32453,6 +32695,7 @@
                     lineStyleScale(sp, s);
                     sp.fill = fillCopy(sp.fill, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     sp.eff = effCopy(sp.eff, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
+                    sp.typed = typedMoved(sp.typed, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     sp.lineGrad = lineGradOf(sp, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     for (let i = 0; i < sp.refX.length; i++) {
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
@@ -32850,6 +33093,8 @@
             if (sp.lineGrad)
                 sp.lineGrad = lineGradOf(sp, t);
             sp.eff = effCopy(sp.eff, t); // and so do EFFECTS
+            if (sp.typed) // and WORDS TYPED OVER
+                sp.typed = typedMoved(sp.typed, t);
             lz._x = lz._y = lz._box = lz._h = null;
             lz.sol = lz.solKey = null;
             lz.ver++;
@@ -33956,6 +34201,7 @@
                     eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
                     lineGrad: lineGradOf(sp),
+                    typed: sp.typed || null, // WORDS TYPED OVER
                     base: !sp._lazy && sp.base || null, // PUSHED LEAVES: never written again, so shared
                     strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                     lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -34018,6 +34264,7 @@
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
                 lineGrad: lineGradOf(sp),
+                typed: sp.typed || null, // WORDS TYPED OVER
                 base: sp.base || null, // PUSHED LEAVES
                 strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
                 lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
@@ -46930,11 +47177,15 @@
                 return;
             }
             // THE SHAPE TOOL takes the press before anything else: it is a drawing tool
-            // THE TEXT TOOL: a press says where the words go
+            // THE TEXT TOOL: a press says where the words go, or on a label of an opened file that it is to be retyped (WORDS TYPED OVER)
             if (textTool) {
                 e.preventDefault();
                 const rr = cv.getBoundingClientRect();
-                openTextAt(e.clientX - rr.left, e.clientY - rr.top);
+                closeTextAt(true);
+                const label = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height);
+                if (label)
+                    editTextInPlace(label);
+                else openTextAt(e.clientX - rr.left, e.clientY - rr.top);
                 return;
             }
             if (shapeTool || arrowTool) {
@@ -58768,8 +59019,9 @@
             const ids = new Set(),
                 { names, within } = svgGroups(state.subpaths, ids);
             const metaWrap = (sp2, body, at) => {
-                const { attr, inside } = svgNamed(ids, names[at], sp2.note);
-                return inside ? body.replace(/<path/, '<path' + attr).replace(/\/>$/, `>${inside}</path>`) : body;
+                const { attr, inside } = svgNamed(ids, names[at], sp2.note),
+                    out = body.replace(/<path/, () => '<path' + attr + typedAttr(sp2));
+                return inside ? out.replace(/\/>$/, () => `>${inside}</path>`) : out;
             };
             // A LINE AND WHAT IS ON ITS ENDS are one thing here and several paths in a file, the line's own cut short under its
             // heads. They stand in a <g> that says what the line was; svgOwnLines has it back
@@ -58779,6 +59031,7 @@
                     from = (/ stroke-dashoffset="([^"]*)"/.exec(lineSvg(sp2, w, true)) || [0, 0])[1];
                 return [`  <g${attr}${lineEndsAttrs(lineStyleOf(sp2), w)} data-tvf-line="${lineToldBy(cut).join(' ')} ${from} ${contourD(sp2, true).trim()}">${inside}`, line, ...marks, '  </g>'];
             };
+            const typedAttr = sp2 => typedSvg(sp2, [scale, 0, 0, -scale, half - ox * scale, half + oy * scale]); // WORDS TYPED OVER
             const said = []; // what each shape is written as
             state.subpaths.forEach((sp, at) => {
                 const paths = [];
@@ -60459,6 +60712,8 @@
                 lines.push(`#meta name:${String(G ? G.name : subpath.gname).replace(/[\r\n]+/g, ' ')}`);
             if (G && G.text) // GROUPS THAT ARE SAVED
                 lines.push(`#meta group:${G.text}`);
+            if (meta && meta.typed) // WORDS TYPED OVER
+                lines.push(`#meta words:${meta.typed}`);
             if (subpath.note)
                 lines.push(`#meta note:${String(subpath.note).replace(/[\r\n]+/g, ' ')}`);
             // AN EXACT SHAPE KEEPS ITS CORNERS (23 Oct 2026, Tom: "1,2"), and the corner radii when any is
@@ -60760,6 +61015,7 @@
                 svgName: n ? null : state.svgName,
                 before: n ? all[n - 1][0] : null,
                 group: groups[n],
+                typed: typedSaid(sp),
                 sculpted: !!sp.dirty
             }));
         };
@@ -61083,8 +61339,12 @@
             if (t.edit) {
                 // a word being retyped (WORDS ARE RETYPED WHERE THEY STAND): set again from what the box holds now
                 if (commit && val && val.trim()) {
-                    applyShapeSelection(new Set(t.edit));
-                    const r = replaceTextRun(val, textStyle());
+                    const label = t.label && labelOf(t.label); // (WORDS TYPED OVER)
+                    if (t.label && !label)
+                        return;
+                    if (!label)
+                        applyShapeSelection(new Set(t.edit));
+                    const r = replaceTextRun(val, textStyle(), label);
                     flashStatus(r.ok ? 'text updated' : r.reason);
                     scheduleSave();
                 }
@@ -61100,7 +61360,8 @@
             if (!textAt)
                 return;
             const st = textStyle();
-            textAt.input.style.fontFamily = '"' + st.family + '", sans-serif';
+            const own = textAt.label && textAt.label.typed; // (a label's own fonts, till another is chosen)
+            textAt.input.style.fontFamily = own && labelRun({ lead: textAt.label, all: [], holes: [] }).meta.family === st.family ? own.f[own.l[0].r[0][1]].f : '"' + st.family + '", sans-serif';
             textAt.input.style.fontWeight = st.bold ? '700' : '400';
             textAt.input.style.fontStyle = st.italic ? 'italic' : 'normal';
         }
@@ -61109,8 +61370,8 @@
         // word: the strip turns to the tool's choices, showing the word's own face, weight and slant, and the typing box
         // stands on the word holding its letters. Enter sets it again; a choice in the strip restyles it as it does any
         // word selected. Returns false when no one word is selected, and the popover (still there to add by) opens.
-        function editTextInPlace() {
-            const cur = selectedTextRun();
+        function editTextInPlace(at) {
+            const cur = at || selectedTextRun();
             if (!cur || !window.__strip)
                 return false;
             const m = cur.meta, st = textStyle();
@@ -61121,7 +61382,7 @@
             window.__strip.open('text');
             const bx = boxOfIndices(cur.members), r = cv.getBoundingClientRect();
             const p = bx ? worldToPx((bx.minx + bx.maxx) / 2, (bx.miny + bx.maxy) / 2, r.width, r.height) : { x: r.width / 2, y: r.height / 2 };
-            openTextAt(p.x, p.y, { members: cur.members.slice(), text: m.text || '' });
+            openTextAt(p.x, p.y, { members: cur.members.slice(), text: m.text || '', label: cur.label });
             if (window.__strip.mirror)
                 window.__strip.mirror();
             return true;
@@ -61131,21 +61392,27 @@
             const r = cv.getBoundingClientRect();
             const el = document.createElement('div');
             el.id = 'textAt';
-            el.innerHTML = '<input type="text" placeholder="type, then Enter" autocomplete="off" spellcheck="false" aria-label="the text to set here">'
+            const label = edit && edit.label; // a label can have several lines, and Shift+Enter starts one (WORDS TYPED OVER)
+            el.innerHTML = (label ? '<textarea' : '<input type="text"') + ' placeholder="type, then Enter" autocomplete="off" spellcheck="false" aria-label="the text to set here">' + (label ? '</textarea>' : '')
                 + '<button type="button" class="pop-act" aria-label="set the text" title="set the text (Enter)">✓</button>';
             document.body.appendChild(el);
-            const input = el.querySelector('input');
-            textAt = { px, py, el, input, edit: edit ? edit.members : null };
+            const input = el.querySelector('input, textarea');
+            textAt = { px, py, el, input, edit: edit ? edit.members : null, label: label ? label.lead : null };
             if (edit) {
                 input.value = edit.text;
                 input.placeholder = 'retype, then Enter';
+            }
+            if (label) {
+                const fit = () => input.rows = Math.min(8, input.value.split('\n').length);
+                input.addEventListener('input', fit);
+                fit();
             }
             styleTextAt();
             const w = el.offsetWidth, h = el.offsetHeight;
             el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + px - w / 2)) + 'px';
             el.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + py - h / 2)) + 'px';
             input.addEventListener('keydown', e => {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' && !(label && e.shiftKey)) {
                     e.preventDefault();
                     closeTextAt(true);
                 } else if (e.key === 'Escape') {
@@ -61745,10 +62012,12 @@
             // all on the canvas and the shape stays exactly as it was. (The line-pen close
             // above is drawing, not inspection, so it keeps the gesture either way.)
             // …except on a WORD (WORDS ARE RETYPED WHERE THEY STAND): retyping it is no way into the edit view, so it
-            // needs no lab. The first click of the two selected it; the second, on it, opens the typing box on it.
+            // needs no lab. The first click of the two selected it; the second, on it, opens the typing box on it. A label of an
+            // opened file has gaps between its letters, so it is found by its box, selected or not.
             {
                 const rr = cv.getBoundingClientRect();
-                if (selectedTextRun() && pointInsideSelectedShapes(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height)
+                const label = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height); // (WORDS TYPED OVER)
+                if (label ? editTextInPlace(label) : selectedTextRun() && pointInsideSelectedShapes(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height)
                     && editTextInPlace()) {
                     e.preventDefault();
                     return;
@@ -64280,13 +64549,16 @@
                     },
                     tap: b => {
                         const st = textStyle();
-                        const cur = selectedTextRun();
+                        const cur = textAt && textAt.label && labelOf(textAt.label) ? labelRun(labelOf(textAt.label)) : selectedTextRun();
+                        if (cur && cur.label) // its own font is what is changed, one thing at a time
+                            for (const k of ['family', 'bold', 'italic', 'outline'])
+                                st[k] = cur.meta[k];
                         if (b.dataset.flag === 'outline') {
                             // paint only, so a word selected wears it at once (as the popover's button did)
                             st.outline = !st.outline;
                             state.textOutline = st.outline;
                             if (cur && cur.members.length) {
-                                setTextRunOutline(cur.members, st.outline);
+                                setTextRunOutline(cur.letters || cur.members, st.outline);
                                 refreshScrollerThumbs && refreshScrollerThumbs();
                                 pushHistory();
                             }
@@ -64300,9 +64572,11 @@
                             // a word selected is set again in the new face, weight or slant (its size is its own:
                             // it has been placed and may have been resized)
                             if (cur && !b.dataset.size) {
-                                const r = replaceTextRun(cur.meta.text, st);
+                                const r = replaceTextRun(cur.meta.text, st, cur.label);
                                 if (!r.ok)
                                     flashStatus(r.reason);
+                                else if (textAt && textAt.label && r.label) // (the box open on it is on the new one)
+                                    textAt.label = r.label.lead;
                             }
                         }
                         styleTextAt();
@@ -66414,13 +66688,14 @@
         // how a file's curves are painted beyond their two colours, for each curve parseTvfText returns, read here and not
         // there for the reason above: its gradient (GRADIENTS; `#meta gradient`, TVF §2.12) and its line (A LINE AS ITS FILE
         // DRAWS IT; `#meta width` and the rest, TVF §2.9) and its effects (EFFECTS; `#meta effects`), each null where the file says
-        // nothing of it; and the groups it is in (GROUPS THAT ARE SAVED; `#meta group`, TVF §2.14)
+        // nothing of it; the groups it is in (GROUPS THAT ARE SAVED; `#meta group`, TVF §2.14), and what the label it begins was typed
+        // as (WORDS TYPED OVER; `#meta words`, TVF §2.15)
         function tvfPaintInfo(text) {
             const out = [];
             let got = null;
             for (const line of text.split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
-                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|starthead|headcolor|cap|join|effects|within|withincurves|group)\s*:(.*)$/.exec(line);
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|starthead|headcolor|cap|join|effects|within|withincurves|group|words)\s*:(.*)$/.exec(line);
                 if (h) {
                     got = {};
                     for (let r = 0; r < +h[2]; r++)
@@ -66463,7 +66738,8 @@
                     grad: q.gradient ? { text: q.gradient, gone: q.fillOpacity != null && +q.fillOpacity === 0 } : null,
                     line: px != null && L.width != null || L.opacity != null || L.style || L.paint ? L : null,
                     eff: effOf(q),
-                    groups: q.groups
+                    groups: q.groups,
+                    typed: typedFrom(q.words)
                 };
             });
         }
@@ -66521,6 +66797,7 @@
             return { B0, B1, sx, sy, m: [sx, 0, 0, sy, B1[0] - B0[0] * sx, B1[1] - B0[1] * sy] };
         }
         const tvfEffPlaced = (sp, X, Y) => sp._eff ? effCopy(sp._eff, tvfPlaced(sp._readX, sp._readY, X, Y).m) : undefined; // EFFECTS
+        const tvfTypedPlaced = (sp, X, Y) => sp._typed ? typedMoved(sp._typed, tvfPlaced(sp._readX, sp._readY, X, Y).m) : null; // WORDS TYPED OVER
         const tvfFillPlaced = (sp, X, Y) => fillCopy(sp.fill, sp.fill && sp.fill.grad && sp._readX ? tvfPlaced(sp._readX, sp._readY, X, Y).m : null);
         // Make a shape just read from a .tvf exact again, from its corners.
         function tvfMakeExact(sp, info, readX, readY) {
@@ -66589,10 +66866,11 @@
                     paint = tvfPaintInfo(text); // its gradient, its line and its effects
                 editedElsewhere += tvfExactInfo.edited || 0; // the leaves' check (TVF §2.9)
                 for (const [k, sp] of parsed.subpaths.entries()) {
-                    const { grad, line, eff, groups } = paint[k] || {},
-                        more = exInfo[k] || grad || line || eff;
+                    const { grad, line, eff, groups, typed } = paint[k] || {},
+                        more = exInfo[k] || grad || line || eff || typed;
                     subpaths.push({
                         _groups: groups || [],
+                        _typed: typed,
                         _ex: exInfo[k] || null,
                         _line: line,
                         _eff: eff,
@@ -66649,6 +66927,7 @@
                         dirty: false,
                         fill: tvfFillPlaced(sp, X, Y),
                         eff: tvfEffPlaced(sp, X, Y),
+                        typed: tvfTypedPlaced(sp, X, Y),
                         stroke: sp.stroke || null,
                         gname: sp.gname || null,
                         note: sp.note || null,
@@ -66727,6 +67006,7 @@
                 dirty: false,
                 fill: tvfFillPlaced(sp, sp.leafX, sp.leafY),
                 eff: tvfEffPlaced(sp, sp.leafX, sp.leafY),
+                typed: tvfTypedPlaced(sp, sp.leafX, sp.leafY),
                 stroke: sp.stroke || null,
                 gname: sp.gname || null,
                 note: sp.note || null,
@@ -69248,6 +69528,7 @@
                 tr: sp.textRun != null ? sp.textRun : null,
                 rg: sp.ring || undefined, // LEAVES OF A SHAPE WITH HOLES
                 tm: sp.textMeta || null,
+                ty: sp.typed || undefined, // WORDS TYPED OVER
                 gid: sp.gid != null ? sp.gid : null,
                 lead: !!sp.groupLead,
                 gin: sp._inner || undefined, // the group it was in before that one
@@ -69374,6 +69655,7 @@
                 textRun: sp.tr != null ? sp.tr : null,
                 ring: sp.rg || null,
                 textMeta: sp.tm || null,
+                typed: typedFrom(sp.ty),
                 gid: sp.gid != null ? sp.gid : null,
                 groupLead: !!sp.lead,
                 _inner: sp.gin || null,
