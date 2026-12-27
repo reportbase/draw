@@ -69,6 +69,74 @@
             };
 
             buildGrid(fillGrid, FILL_STOPS, c => setSelectionFillColor(c));
+            // TEXTURES (draw.html), after the colours: each cell is its tile
+            for (const name of TEXTURES) {
+                const el = document.createElement('button');
+                el.className = 'sw';
+                el.dataset.i = name;
+                el.title = name;
+                el.style.background = `url("${texCanvas(texPixels(textureOf(name), textureStops('#b08a50'), 64, 64)).toDataURL('image/png')}") center / cover`;
+                el.addEventListener('click', () => {
+                    setSelectionFillTexture(name);
+                    commit();
+                });
+                fillGrid.appendChild(el);
+            }
+            const texBox = $('spTexture'),
+                texTile = $('spTexPush');
+            // its size, in doublings, and its turn, each from where it stood when the slider was taken up; the turn is by a
+            // half slope t, the pair (1 - tt, 2t) over 1 + tt, so no angle is asked for
+            for (const [el, set] of [[$('spTexSize'), v => changeSelectionTexture(Math.pow(2, v), [1, 0])],
+                [$('spTexTurn'), t => changeSelectionTexture(1, [(1 - t * t) / (1 + t * t), 2 * t / (1 + t * t)])]]) {
+                let from = null;
+                el.addEventListener('input', () => {
+                    if (!from)
+                        from = selectionTextures().map(sp => [sp, sp.fill]);
+                    from.forEach(([sp, fill]) => sp.fill = fill);
+                    set(parseFloat(el.value));
+                    live();
+                });
+                el.addEventListener('change', () => {
+                    from = null;
+                    el.value = '0';
+                    commit();
+                });
+            }
+            function showTexture() {
+                const sp = selectionTextures()[0];
+                texBox.classList.toggle('on', !!sp);
+                if (sp)
+                    texTile.getContext('2d').drawImage(texCanvas(texPixels(sp.fill.grad.tex, sp.fill.grad.stops, 256, 256)), 0, 0, texTile.width, texTile.height);
+            }
+            // PUSHED: a drag on the tile takes the texture with it, and one drag is one undo
+            let push = null;
+            texTile.addEventListener('pointerdown', e => {
+                const sp = selectionTextures()[0],
+                    r = texTile.getBoundingClientRect();
+                if (!sp)
+                    return;
+                texTile.setPointerCapture(e.pointerId);
+                push = { r, was: sp.fill.grad.tex, from: sp.fill.grad.tex, x: e.clientX, y: e.clientY };
+            });
+            texTile.addEventListener('pointermove', e => {
+                if (!push)
+                    return;
+                const share = (v, o, n) => (v - o) / n,
+                    { r } = push,
+                    dx = share(e.clientX, push.x, r.width),
+                    dy = share(e.clientY, push.y, r.height);
+                push.was = pushSelectionTexture(push.was, push.from, share(push.x, r.left, r.width), share(push.y, r.top, r.height), dx, dy);
+                if (Math.hypot(dx, dy) > 0.06) // a long drag is many short pushes, one after another
+                    Object.assign(push, { from: push.was, x: e.clientX, y: e.clientY });
+                live();
+            });
+            for (const k of ['pointerup', 'pointercancel'])
+                texTile.addEventListener(k, () => {
+                    if (push)
+                        commit();
+                    push = null;
+                });
+
             buildGrid(lineGrid, LINE_STOPS, c => setSelectionStrokeColor(c));
             buildGrid($('spHeadGrid'), HEAD_STOPS, c => window.__strip.headInk(c), 'the line\'s colour', () => {}); // (the line tool's: HEADS IN THEIR OWN COLOUR)
 
@@ -138,7 +206,12 @@
                     for (const el of grid.children)
                         el.classList.toggle('on', Number(el.dataset.i) === idx);
                 };
-                ring(fillGrid, FILL_STOPS, fc);
+                const worn = selectionTextures();
+                ring(fillGrid, FILL_STOPS, worn.length ? { mixed: true } : fc);
+                for (const el of fillGrid.children)
+                    if (worn.length && TEXTURES.includes(el.dataset.i) && worn.every(sp => texHex(sp.fill.grad.tex) === texHex(textureOf(el.dataset.i))))
+                        el.classList.add('on');
+                showTexture();
                 ring(lineGrid, LINE_STOPS, sc);
                 syncMetaFields();
             };

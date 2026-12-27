@@ -5984,7 +5984,8 @@
         // grows or leans has its gradient go with it exactly, and at a key it is that key's own.
         //   Two linear ones are blended the way round that turns less. Stops go one to one where the keys have as many; else
         // every key is given a stop wherever another has one. A key of one colour has the nearest gradient with every stop
-        // that colour. A linear one becomes a radial one through their middle colour.
+        // that colour. A linear one becomes a radial one through their middle colour, and so does a texture (draw.html, TEXTURES)
+        // become either, or another texture: the one nearest shows, its tile carried by the shape.
         function morphGradsOf(fills, src, keys, exact, inPlace) {
             const grads = fills.map((fill, k) => !fill || !fill.grad ? null : fillCopy(fill, morphKeyMoved(src[k], keys[k], exact, inPlace)));
             return grads.some(f => f && f.grad) ? grads.map(f => f && f.grad ? f : null) : null;
@@ -6098,7 +6099,7 @@
                     return Q;
                 };
             on._gradOf = now;
-            return on._gradKeys = { linear: of('linear'), radial: of('radial') };
+            return on._gradKeys = { linear: of('linear'), radial: of('radial'), texture: of('texture') };
         }
         // a morph's fill at t, in a pose it has then (the one it is seen in, if none is given); or its line's paint, given its (on)
         function morphFillAt(run, t, P, on = run) {
@@ -6109,9 +6110,8 @@
                 K = run.keys.length,
                 w = morphWeightsOf(morphRunT(run, t), K, run),
                 much = kind => M[kind] ? on.grads.reduce((s, F, k) => s + (F && F.grad.type === kind && M[kind][k] ? Math.max(0, w[k]) : 0), 0) : 0,
-                a = much('linear'),
-                b = much('radial'),
-                kind = !M.linear || (M.radial && b > a) ? 'radial' : 'linear',
+                share = { linear: much('linear'), radial: much('radial'), texture: much('texture') },
+                [kind, next] = ['linear', 'radial', 'texture'].filter(k => M[k]).sort((p, q) => share[q] - share[p]),
                 Q = M[kind],
                 all = Q ? Q.reduce((s, q, k) => s + (q ? w[k] : 0), 0) : 0;
             if (!(all > 1e-6))
@@ -6139,7 +6139,25 @@
                     g.f.forEach((v, i) => f[i] += u * v);
                 Q[k].s.forEach((q, i) => q.forEach((v, j) => s[i][j] += u * v));
             }
-            const own = M.linear && M.radial ? (a + b > 0 ? Math.abs(a - b) / (a + b) : 0) : 1, // how much of it is not the middle colour
+            let tex,
+                a = share[kind],
+                b = next ? share[next] : 0;
+            if (kind === 'texture') { // the tile that has most say, and what the others have
+                const say = new Map();
+                on.grads.forEach((F, k) => {
+                    if (!F || !F.grad.tex || !Q[k])
+                        return;
+                    const is = texHex(F.grad.tex), // (two tiles alike are one)
+                        q = say.get(is) || [F.grad.tex, 0];
+                    q[1] += Math.max(0, w[k]);
+                    say.set(is, q);
+                });
+                const L = [...say.values()].sort((p, q) => q[1] - p[1]);
+                [tex, a] = L[0];
+                if (L.length > 1)
+                    b = Math.max(b, L[1][1]);
+            }
+            const own = next || b > 0 ? (a + b > 0 ? Math.abs(a - b) / (a + b) : 0) : 1, // how much of it is not the middle colour
                 F = morphColOf(flat),
                 cl = v => Math.max(0, Math.min(1, v));
             let last = 0;
@@ -6148,7 +6166,7 @@
                 return [last, gradHex([q[1], q[2], q[3]].map((v, i) => _srgb(cl(F[i ? i > 1 ? 'b' : 'g' : 'r'] * (1 - own) + v * own)))), cl(F.a * (1 - own) + q[4] * own)];
             });
             const top = Math.max(...stops.map(q => q[2])),
-                grad = top > 0 ? gradMade(kind, m, Math.hypot(f[0], f[1]) > 1e-6 ? gradHeld(f) : null, stops.map(q => [q[0], q[1], q[2] / top])) : null;
+                grad = top > 0 ? gradMade(kind, m, Math.hypot(f[0], f[1]) > 1e-6 ? gradHeld(f) : null, stops.map(q => [q[0], q[1], q[2] / top]), tex) : null;
             return grad ? { color: flat.color, opacity: top, grad } : flat;
         }
         // a live morph's fill set by hand, a colour or a strength: every key's then

@@ -297,6 +297,102 @@ T.current = 'gradients';
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's gradients are kept`);
   await sp.close();
 }
+/* TEXTURES (27 Dec 2026, Tom: "start with the texture fills, then the ball"). A shape is given a texture, sized, turned and
+   pushed. What the page draws of a tile is what the curve library's kernel says is between its points, and it asks for no sine
+   to say it; the same drawing four times as large has the same picture in it; the saved SVG looks as the page does; an undo, a reload, the .tvf and the
+   SVG opened again give it back; and a texture whose text is not one leaves the shape its colour. */
+T.current = 'textures';
+{
+  const sp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  sp.on('pageerror', e => failures.push(`[textures] ${e.message}`));
+  await sp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length, say = v => JSON.stringify(v).slice(0, 300);
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const get = async id => { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*\n/g, ''));
+    const said = t => (t.match(/^#meta gradient:.*$/mg) || []).map(q => q.slice(15)), map = q => q.split(' ').slice(1, 7).map(Number), tile = q => q.split(' ')[8];
+    const count = n => sp.waitForFunction(n => window.__lab.state.subpaths.length === n, n, { timeout: 15000 });
+    const open = async (id, name, text) => { await sp.evaluate(() => { window.__lab.state.subpaths.length = 0; }); await sp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await count(2); await sp.waitForTimeout(400); };
+    await open('#fLoad', 'x.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 100"><path d="M10 10H90V90H10Z" fill="#3a7bd5"/><circle cx="160" cy="50" r="40" fill="#b08a50"/></svg>');
+    const wear = async (i, name) => { await sp.evaluate(i => window.__box.select([i]), i); await sp.evaluate(n => document.querySelector(`#spFillGrid [data-i="${n}"]`).click(), name); };
+    await wear(0, 'wood'); await wear(1, 'clouds');
+    const A = await save(), a = said(A);
+    if (a.length !== 2 || !a.every(q => /^texture( [-\d.e]+){6} 32x32 [0-9a-f]{2048} \| 0 #[0-9a-f]{6}, 0\.55 #[0-9a-f]{6}, 1 #[0-9a-f]{6}$/.test(q))) throw new Error('the tags: ' + a.map(q => q.slice(0, 120)));
+    // the picture in the saved SVG against the library's kernel, with every sine counted
+    const svg = await get('bExportSvg');
+    const off = await sp.evaluate(async ([svg, lines]) => {
+      const d = new DOMParser().parseFromString(svg, 'image/svg+xml'), out = [];
+      for (const line of lines) {
+        const hex = line.split(' ')[8], im = new Image(), P = [...d.querySelectorAll('pattern')].find(p => p.getAttribute('data-texture').includes(hex));
+        im.src = P.querySelector('image').getAttribute('href'); await im.decode();
+        const n = +P.getAttribute('width'), b = (im.width - n) / 2, c = Object.assign(document.createElement('canvas'), { width: im.width, height: im.height }), g = c.getContext('2d'); g.drawImage(im, 0, 0); const px = g.getImageData(b, b, n, n).data;
+        const v = Array.from({ length: 1024 }, (_, i) => parseInt(hex.substr(2 * i, 2), 16)), K = u => { const s = Math.sin(Math.PI * u); return Math.abs(s) < 1e-12 ? 1 : Math.sin(32 * Math.PI * u) / (32 * Math.tan(Math.PI * u)); };
+        const S = line.split('| ')[1].split(', ').map(q => q.split(' ')).map(([u, c]) => [+u, ...[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))]);
+        let worst = 0;
+        for (let q = 0; q < 400; q++) { const x = (q * 37) % n, y = (q * 71 + 13) % n; let s = 0; for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) s += v[32 * j + i] * K((x + 0.5) / n - (i + 0.5) / 32) * K((y + 0.5) / n - (j + 0.5) / 32);
+          const u = Math.max(0, Math.min(1, s / 255)), k = u < S[1][0] ? 0 : 1, f = (u - S[k][0]) / (S[k + 1][0] - S[k][0]); for (let i = 0; i < 3; i++) worst = Math.max(worst, Math.abs(px[4 * (n * y + x) + i] - (S[k][i + 1] + f * (S[k + 1][i + 1] - S[k][i + 1])))); }
+        out.push(worst);
+      }
+      return out;
+    }, [svg, a]);
+    if (!off.every(v => v <= 2.5)) throw new Error('between its points, in colours of 255: ' + off);
+    // the page's own picture and the saved SVG's; edges aside
+    const looks = () => sp.evaluate(async svg => {
+      const q = window.__lab.state.subpaths.map(sp => sp.fill.grad), d = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement, n = 200, out = [];
+      const M = [...d.querySelectorAll('pattern')].map(p => p.outerHTML);
+      for (let i = 0; i < q.length; i++) {
+        const c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d'), G = q[i], k = n / 2 / Math.hypot(G.m[0], G.m[1]); g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.beginPath(); g.rect(0, 0, n, n);
+        window.__lab.gradPour(g, G, [G.m[0] * k, -G.m[1] * k, G.m[2] * k, -G.m[3] * k, n / 2, n / 2]);
+        const P = M.find(p => p.includes(window.__lab.texHex(G.tex))).replace(/patternTransform="[^"]*"/, () => { const w = +/width="(\d+)"/.exec(M[0])[1]; return `patternTransform="matrix(${[G.m[0] * k / w, -G.m[1] * k / w, G.m[2] * k / w, -G.m[3] * k / w, n / 2, n / 2].join(' ')})"`; }), id = /id="([^"]+)"/.exec(P)[1];
+        const im = new Image(); im.src = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}">${P}<rect width="${n}" height="${n}" fill="url(#${id})"/></svg>`], { type: 'image/svg+xml' })); await im.decode();
+        const e = Object.assign(document.createElement('canvas'), { width: n, height: n }), h = e.getContext('2d'); h.drawImage(im, 0, 0);
+        const A = g.getImageData(0, 0, n, n).data, B = h.getImageData(0, 0, n, n).data; let s = 0, top = 0; for (let j = 0; j < A.length; j++) { const v = Math.abs(A[j] - B[j]); s += v; top = Math.max(top, v); } out.push(+(s / A.length).toFixed(2), top);
+      }
+      return out;
+    }, svg);
+    const L = await looks();
+    if (!(L[0] < 2 && L[2] < 2 && L[1] < 30 && L[3] < 30)) throw new Error('the page and its SVG, in colours of 255, on average and at worst: ' + L);
+    // four times as large: nothing but the maps change, and what is drawn is the same to the last pixel
+    const four = await sp.evaluate(() => { const L = window.__lab, G = L.state.subpaths[0].fill.grad, n = 256, one = (k, z) => { const c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d'); g.scale(z, z); g.beginPath(); g.rect(0, 0, n / z, n / z); const s = 128 * k; L.gradPour(g, L.gradMoved(Object.assign({}, G, { m: [32, 0, 0, 32, 0, 0] }), [k, 0, 0, k, 0, 0]), [32 * k, 0, 0, 32 * k, 0, 0]); return g.getImageData(0, 0, n, n).data; };
+      const p = one(1, 4), q = one(4, 1); let d = 0; for (let i = 0; i < p.length; i++) d = Math.max(d, Math.abs(p[i] - q[i])); return d; });
+    if (four !== 0) throw new Error('four times as large it is off by ' + four);
+    // no sine is asked for, however it is drawn
+    const calls = await sp.evaluate(() => { let n = 0; const was = {}; for (const k of ['sin', 'cos', 'tan', 'atan', 'atan2']) { was[k] = Math[k]; Math[k] = (...v) => { n++; return was[k](...v); }; } try { const v = window.__lab.texMade(16, 8, Array.from({ length: 128 }, (_, i) => i * 37 % 256)); window.__lab.texField(v, 512, 256); window.__lab.texPushed(v, 0.4, 0.4, 0.1, 0.05); } finally { Object.assign(Math, was); } return n; });
+    if (calls) throw new Error(calls + ' sines');
+    // sized, turned and pushed, by hand
+    await sp.evaluate(() => window.__box.select([0]));
+    await sp.click('#bStyle'); await sp.evaluate(() => document.querySelector('.strip-more').click());
+    await sp.waitForSelector('#spTexPush', { state: 'visible' });
+    const slide = (id, v) => sp.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }, [id, v]);
+    await slide('spTexSize', 1); const B = said(await save())[0], big = map(B), m0 = map(a[0]);
+    if (Math.abs(big[0] / m0[0] - 2) > 1e-6 || Math.abs(big[3] / m0[3] - 2) > 1e-6 || tile(B) !== tile(a[0])) throw new Error('twice the size: ' + say([m0, big]));
+    await slide('spTexTurn', 1); const C = map(said(await save())[0]);
+    if (Math.abs(C[0]) > 1e-9 || Math.abs(Math.abs(C[1]) - Math.abs(big[0])) > 1e-6) throw new Error('a quarter turn: ' + say([big, C]));
+    const box = await sp.locator('#spTexPush').boundingBox();
+    await sp.mouse.move(box.x + 0.5 * box.width, box.y + 0.4 * box.height); await sp.mouse.down(); await sp.mouse.move(box.x + 0.5 * box.width, box.y + 0.5 * box.height, { steps: 5 }); await sp.mouse.up();
+    const D = await save(), was = tile(a[0]), now = tile(said(D)[0]), moved = Array.from({ length: 1024 }, (_, i) => was.substr(2 * i, 2) !== now.substr(2 * i, 2) ? i : -1).filter(i => i >= 0);
+    if (moved.length < 40 || moved.length > 260 || tile(said(D)[1]) !== tile(a[1])) throw new Error('a push moved ' + moved.length + ' of its points');
+    for (let i = 0; i < 3; i++) await sp.evaluate(() => document.getElementById('bUndo').click());
+    if (await save() !== A) throw new Error('three undos did not give the drawing back');
+    for (let i = 0; i < 3; i++) await sp.evaluate(() => document.getElementById('bRedo').click());
+    if (await save() !== D) throw new Error('three redos did not give the push back');
+    // kept: the autosave, the .tvf and the svg
+    const same = async (what, near) => { const q = said(await save()), r = said(D); if (q.length !== 2 || q.some((v, i) => tile(v) !== tile(r[i]) || (near ? 0 : map(v).some((n, j) => Math.abs(n - map(r[i])[j]) > 1e-6)))) throw new Error(what + ': ' + q.map(v => v.slice(0, 90))); };
+    await sp.evaluate(() => window.__box.select([])); await sp.waitForTimeout(1500); await sp.reload({ waitUntil: 'load' }); await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await count(2);
+    await same('a reload');
+    const saved = await get('bExportSvg');
+    await open('#fLoadTvf', 'x.tvf', D); await same('the .tvf');
+    await open('#fLoad', 'x.svg', saved); await same('the svg', true);
+    await open('#fLoadTvf', 'x.tvf', D.replace(/32x32/g, '33x32')); if (said(await save()).length || !/^#meta fill:#[0-9a-f]{6}$/m.test(await save())) throw new Error('a text that is no texture was read as one');
+  } catch (e){
+    failures.push(`[textures] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} textures: the kernel's between the points, with no sine; any size; pushed; and kept`);
+  await sp.close();
+}
+
 /* GRADIENTS ALONG LINES (26 Dec 2026, Tom: "yes, work on line gradients next"). A line drawn with a gradient came in as one
    colour. It has the gradient now: a hard step round a box, an oval one that leans round a curve that is filled with another,
    one along a dashed line in a group that leans, one with a part see-through on a bent line. The page's own picture and the svg
