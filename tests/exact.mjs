@@ -30,6 +30,12 @@ const withLeaves = text => blocksOf(text).map(b => {
 
 const T = await begin('exact');
 const { base, browser, failures } = T;
+// Gives a page a file and waits until it is the drawing there, however long that takes on a slow machine, and then a moment for it to settle.
+const opened = async (page, id, name, text) => {
+  await page.waitForFunction(() => window.__lab && (window.__before = window.__lab.state.subpaths), null, { timeout: 30000 });
+  await page.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await page.waitForFunction(() => window.__lab.state.subpaths !== window.__before, null, { timeout: 30000 }); await page.waitForTimeout(300);
+};
 
 /* SVG AS EXACT SHAPES (draw.html). An SVG opened arrives as exact shapes: a compound path's
    inner ring a hole (its curve kept: the drawn hole is larger than its corners' polygon), a
@@ -891,7 +897,7 @@ T.current = 'words typed over';
     if (/#/.test(href)) await wp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box.count() > 5, null, { timeout: 15000 });
   };
   const up = async () => { await wp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await wp.waitForTimeout(400); };
-  const open = async (id, name, text) => { await wp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await wp.waitForTimeout(600); };
+  const open = (id, name, text) => opened(wp, id, name, text);
   const save = async id => { const [dl] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
   // the drawing, a colour a line: where its shapes are and how many there are
   const seen = () => wp.evaluate(() => { const G = {}; for (const s of window.__lab.state.subpaths) { const k = s.fill && s.fill.color || s.stroke, b = s._lazy.box, g = G[k] = G[k] || [9, 9, -9, -9, 0]; [0, 1].forEach(i => g[i] = Math.min(g[i], b[i])); [2, 3].forEach(i => g[i] = Math.max(g[i], b[i])); g[4]++; } return G; });
@@ -1350,7 +1356,7 @@ T.current = 'letters said once';
     await op.waitForFunction(() => window.__lab && window.__box && window.__strip, null, { timeout: 60000 });
     const get = async id => { const [dl] = await Promise.all([op.waitForEvent('download', { timeout: 30000 }), op.evaluate(i => document.getElementById(i).click(), id)]); return readFile(await dl.path(), 'utf8'); };
     const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*\n/, ''));
-    const open = async text => { await op.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await op.waitForTimeout(700); };
+    const open = text => opened(op, '#fLoadTvf', 'a.tvf', text);
     // each shape: its corners and curves, what it is painted and called, and what its label says
     const all = () => op.evaluate(() => window.__lab.state.subpaths.map(s => ({ at: [s._lazy, ...(s._lazy.holes || [])].flatMap(R => [...R.x, ...R.y, ...(R.ctrl || []).filter(Boolean).flat()]), said: [s.fill && s.fill.color, s.stroke, s.gname, s.gid != null, s._lazy.x.length, s._lazy.open].join(), typed: s.typed ? s.typed.l.map(L => L.r.map(r => r[0]).join('')).join('/') + s.typed.of.length : '' })));
     const same = async (how, want, far = 6e-5) => {
@@ -1361,7 +1367,7 @@ T.current = 'letters said once';
     const svg = more => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs>${badge}</defs><rect x="50" y="50" width="200" height="60" fill="#e0e0ff" stroke="#333333"/><rect x="50" y="150" width="200" height="60" fill="#e0e0ff" stroke="#333333"/>`
       + '<g font-family="Arial"><text x="150" y="85" text-anchor="middle" font-size="20">Speed e</text><text x="150" y="185" text-anchor="middle" font-size="12" fill="#ff0000">needed</text><text transform="translate(30 250) rotate(-90)" font-size="14">deep</text><text x="280" y="280" font-size="120">d</text>' + more + '</g>'
       + [[300, 40, ''], [340, 40, 'scale(.5)'], [370, 40, 'rotate(30)'], [300, 80, 'scale(1.5) rotate(200)'], [350, 80, '']].map(([x, y, t], i) => `<use href="#b" fill="${i === 4 ? '#00aa00' : '#aa5500'}" transform="translate(${x} ${y}) ${t}"/>`).join('') + '</svg>';
-    const load = async text => { await op.setInputFiles('#fLoad', { name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(text) }); await op.waitForTimeout(900); };
+    const load = text => opened(op, '#fLoad', 'a.svg', text);
     const count = (t, re) => (t.match(re) || []).length, made = t => [/^#meta original:/gm, /^#meta copies:/gm, /^TVF /gm].map(re => count(t, re)).join();
     await load(svg(''));
     const was = await all(), text = await save(), whole = blocksOf(text), pen = await op.evaluate(() => document.getElementById('status').textContent);
