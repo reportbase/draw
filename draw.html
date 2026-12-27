@@ -15031,6 +15031,7 @@
         function pasteTvfShapes(text) {
             let parsed;
             try {
+                text = tvfWhole(text); // LETTERS SAID ONCE
                 parsed = parseTvfText(text);
             }
             catch (e) {
@@ -61595,18 +61596,216 @@
             }
             return said;
         }
-        // the blocks that say these shapes, in their order
+        // the blocks that say these shapes, in their order, and how many shapes they are (`shapes`)
         const tvfBlocks = sps => {
             const all = tvfSaid(sps),
-                groups = groupsSaid(all.map(([sp]) => sp));
-            return all.map(([sp, rings], n) => encodeSubpathAsTVF(tvfSubject(sp, rings), {
-                svgName: n ? null : state.svgName,
-                before: n ? all[n - 1][0] : null,
-                group: groups[n],
-                typed: typedSaid(sp),
-                sculpted: !!sp.dirty
+                groups = groupsSaid(all.map(([sp]) => sp)),
+                ems = lettersEm(all.map(([sp]) => sp));
+            return tvfOnce(all.map(([sp, rings], n) => {
+                const S = tvfSubject(sp, rings);
+                return {
+                    text: encodeSubpathAsTVF(S, {
+                        svgName: n ? null : state.svgName,
+                        before: n ? all[n - 1][0] : null,
+                        group: groups[n],
+                        typed: typedSaid(sp),
+                        sculpted: !!sp.dirty
+                    }),
+                    shape: S.leafX ? null : S._exactOut,
+                    em: ems.get(sp) || null
+                };
             }));
         };
+
+        // ── LETTERS SAID ONCE (TVF §2.16, 27 Dec 2026, Tom: "store each letter once in tvf next") ──
+        // Most letters of a drawing are ones it has already, and each was said in full, a thousand characters of corners and
+        // curves, so that a file with words was some eight times the SVG it was opened from. A shape is said once now, as an
+        // original, in units of its own, and drawn as copies of that: which one, how far along and how far up.
+        //
+        // A LETTER'S units are a thousandth of its em, the grid most fonts are drawn on themselves, and are written no finer
+        // than that unless they are more than LETTER_FINE of the page. Two are the same letter where nothing of them lies more
+        // than EM_SAME of those apart, their outlines having been read off the letters no nearer than that (svg-words.js).
+        // Its label says how big an em is and which way it runs, so one original serves every size.
+        //
+        // ANY OTHER SHAPE is copied, turned and sized alike, only where a copy comes out as near as its corners are written
+        // (tvfPlaces), and where that is much the shorter: a box or an arrow is said as it is.
+        const EM_SAME = 1.5,
+            LETTER_FINE = 4e-5, // a fiftieth of a pixel where the whole page is a thousand wide
+            COPY_COSTS = 60; // characters: what a document says of the place of one copy
+        const isShapeTag = line => /^#meta (exact|corners|radii|smooth|curves|holes|holesmooth|holecurves):/.test(line);
+        // of each letter among these shapes, a thousandth of its em on the page, along its line and up (a + bi), and how far up
+        // its line stands in those units
+        function lettersEm(sps) {
+            const em = new Map();
+            for (const sp of sps) {
+                const lab = sp.typed ? labelOf(sp) : null;
+                if (!lab)
+                    continue;
+                const as = lab.lead.typed,
+                    [a, b, c, d, e, f] = as.m || [1, 0, 0, 1, 0, 0],
+                    lines = as.l.flatMap(L => L.r.map(r => L.y + (r[2] || 0)));
+                lab.all.forEach((q, i) => {
+                    const part = as.of[i],
+                        E = q._lazy;
+                    if (part < 0 || part % 4 > 1 || !E)
+                        return;
+                    const z = as.f[part >> 2].z / 1000,
+                        u = [a * z, b * z],
+                        n = u[0] * u[0] + u[1] * u[1],
+                        up = (x, y) => (y * u[0] - x * u[1]) / n,
+                        low = E.y.reduce((m, y, k) => Math.min(m, up(E.x[k], y)), Infinity),
+                        line = lines.map(y => up(c * y + e, d * y + f)).reduce((m, v) => Math.abs(v - low) < Math.abs(m - low) ? v : m);
+                    if (n > 0 && isFinite(line))
+                        em.set(q, { a: u[0], b: u[1], line });
+                });
+            }
+            return em;
+        }
+        function tvfOnce(docs) {
+            const kinds = new Map(), // of shapes made alike (as many corners, the same of them smooth, …), the originals there are
+                mul = (a, b, x, y) => [a * x - b * y, a * y + b * x],
+                num = (v, places) => String(+v.toFixed(places)),
+                // where a copy of these points by a + bi stands to lie on those, and how far from them it is at most
+                laid = (P, Q, a, b) => {
+                    let x = 0, y = 0, far = 0;
+                    for (let i = 0; i < P.length; i += 2) {
+                        x += Q[i] - a * P[i] + b * P[i + 1];
+                        y += Q[i + 1] - a * P[i + 1] - b * P[i];
+                    }
+                    x /= P.length / 2;
+                    y /= P.length / 2;
+                    for (let i = 0; i < P.length; i += 2)
+                        far = Math.max(far, Math.abs(Q[i] - a * P[i] + b * P[i + 1] - x), Math.abs(Q[i + 1] - a * P[i + 1] - b * P[i] - y));
+                    return { a, b, x, y, far };
+                },
+                // …sized and turned so that it lies on them best
+                turned = (P, Q) => {
+                    const n = P.length / 2,
+                        mid = V => V.reduce((m, v, i) => (m[i % 2] += v / n, m), [0, 0]),
+                        p = mid(P),
+                        q = mid(Q);
+                    let a = 0, b = 0, s = 0;
+                    for (let i = 0; i < P.length; i += 2) {
+                        const [u, v, x, y] = [P[i] - p[0], P[i + 1] - p[1], Q[i] - q[0], Q[i + 1] - q[1]];
+                        a += u * x + v * y;
+                        b += u * y - v * x;
+                        s += u * u + v * v;
+                    }
+                    return s > 0 && (a || b) ? laid(P, Q, a / s, b / s) : null;
+                },
+                // how big they are, and how far from their middle the first two lie for that, which are the same of any copy
+                bearing = P => {
+                    const n = P.length / 2,
+                        [x, y] = P.reduce((m, v, i) => (m[i % 2] += v / n, m), [0, 0]),
+                        big = Math.sqrt(P.reduce((s, v, i) => s + (v - (i % 2 ? y : x)) ** 2, 0) / n);
+                    return [big, Math.hypot(P[0] - x, P[1] - y) / big, Math.hypot(P[2] - x, P[3] - y) / big];
+                };
+            for (const d of docs) {
+                const E = d.shape,
+                    rings = E ? [E, ...(E.holes || [])] : [];
+                d.lines = d.text.trimEnd().split('\n');
+                const says = d.lines.filter(isShapeTag).join('\n').length;
+                if (!E || rings.some(R => R.push) || !d.em && says <= 2 * COPY_COSTS)
+                    continue;
+                d.points = rings.flatMap(R => [...Array.from(R.x, (x, k) => [x, R.y[k]]).flat(), ...(R.ctrl || []).filter(Boolean).flat()]);
+                const kind = [d.em ? 'letter' : '', E.open, ...rings.map(R => [R.x.length, Array.from(R.smooth || [], (v, k) => v ? k : '').join(' '),
+                    (R.ctrl || []).map((c, k) => c ? k : '').join(' ')])].join('|'),
+                    least = 10 ** -Math.max(...rings.map(R => tvfPlaces(R.x, R.y, R.ctrl))),
+                    unit = d.em || { a: least, b: 0 },
+                    size = R => Math.hypot(R.a, R.b),
+                    fine = d.em ? Math.max(1, size(unit) / LETTER_FINE) : 1, // how many times finer than its units it has to be
+                    near = EM_SAME * size(unit) / fine,
+                    round = (o, m) => (E.round || []).every((r, k) => Math.abs(r - o.round[k] * size(m)) <= near),
+                    good = (o, m) => m && m.far <= near && round(o, m);
+                if (!kinds.has(kind))
+                    kinds.set(kind, []);
+                d.near = near;
+                const [big, one, two] = bearing(d.points),
+                    slack = 4 * near / big;
+                for (const o of kinds.get(kind)) {
+                    if (!!E.round !== !!o.round || Math.abs(one - o.one) > slack + o.slack || Math.abs(two - o.two) > slack + o.slack)
+                        continue;
+                    let m = laid(o.points, d.points, ...(d.em ? [unit.a, unit.b] : [o.a, o.b]));
+                    if (!d.em && !good(o, m))
+                        m = turned(o.points, d.points);
+                    if (good(o, m)) {
+                        d.of = o;
+                        d.at = m;
+                        o.used++;
+                        o.fine = Math.max(o.fine, size(m) / size(unit) * fine); // (a small copy's corners are written finer)
+                        break;
+                    }
+                }
+                if (!d.of) { // the first of its kind: its points in those units, from its own first corner, a letter's from its line
+                    const n = unit.a ** 2 + unit.b ** 2,
+                        P = [];
+                    for (let i = 0; i < d.points.length; i += 2)
+                        P.push(...mul(unit.a / n, -unit.b / n, d.points[i], d.points[i + 1]));
+                    const from = [P[0], d.em ? d.em.line : P[1]],
+                        o = { a: unit.a, b: unit.b, points: P.map((v, i) => v - from[i % 2]), round: E.round && Array.from(E.round, r => r / size(unit)), of: rings, used: 1, fine, says, letter: !!d.em, one, two, slack };
+                    kinds.get(kind).push(o);
+                    d.of = o;
+                    d.at = laid(o.points, d.points, unit.a, unit.b);
+                }
+            }
+            const out = [];
+            let made = 0,
+                doc = null; // the one of copies that is being written
+            const original = o => {
+                    const places = Math.max(0, Math.ceil(Math.log10(o.fine) - 1e-6));
+                    o.points = o.points.map(v => +num(v, places)); // (what its copies are laid by is what is said of it, so saved again they are where they were)
+                    let i = 0;
+                    const next = () => num(o.points[i++], places),
+                        some = (n, f) => Array.from({ length: n }, f);
+                    const said = o.of.map(R => ({ corners: some(2 * R.x.length, next).join(' '), curves: (R.ctrl || []).map((c, k) => c ? k + ' ' + some(4, next).join(' ') : '').filter(Boolean).join(', '),
+                        smooth: Array.from(R.smooth || [], (v, k) => v ? k : -1).filter(k => k >= 0).join(' ') }));
+                    const [E, ...H] = said,
+                        rings = k => H.some(h => h[k]) ? H.map(h => h[k]).join(' | ') : '';
+                    o.places = places;
+                    return ['TVF 0 1 2', `#meta original:${o.n = ++made}`, ...Object.entries({ exact: o.of[0].open ? 'line' : 'polygon', corners: E.corners,
+                        radii: o.round ? o.round.map(r => num(r, places)).join(' ') : '', smooth: E.smooth, curves: E.curves,
+                        holes: rings('corners'), holecurves: rings('curves'), holesmooth: rings('smooth') }).filter(e => e[1]).map(([k, v]) => `#meta ${k}:${v}`), ''].join('\n');
+                },
+                shut = () => {
+                    if (doc)
+                        out.push([...doc.tags, `#meta copies:${doc.frames.map(F => F.head + ': ' + F.list.join(', ')).join(' | ')}`, ''].join('\n'));
+                    doc = null;
+                };
+            for (const d of docs) {
+                const o = d.of;
+                if (!o || !o.letter && (o.used - 1) * o.says < 2 * o.used * COPY_COSTS) {
+                    shut();
+                    out.push(d.text);
+                    continue;
+                }
+                if (!o.n)
+                    out.push(original(o));
+                const tags = d.lines.filter(line => !isShapeTag(line));
+                if (!doc || doc.more !== tags.join('\n')) {
+                    shut();
+                    doc = { tags, frames: [], // (what a second copy in it is taken to say: tvfWhole)
+                        more: tags.filter(line => !/^#meta (name|note|words|source):/.test(line)).map(line => /^#meta group:/.test(line)
+                            ? '#meta group:' + line.slice(12).split('|').map(g => g.split('=')[0].trim()).join(' | ') : line).join('\n') };
+                }
+                // where it stands, in the units of the frame it is in: the one before's, or a new one's where that has not its size or turn
+                let F = doc.frames[doc.frames.length - 1],
+                    m = F && laid(o.points, d.points, F.a, F.b);
+                if (!F || m.far > 4 / 3 * d.near) {
+                    m = laid(o.points, d.points, d.at.a, d.at.b);
+                    const p = Math.min(15, 1 + Math.ceil(-Math.log10(Math.hypot(m.a, m.b))) + o.places),
+                        [x, y] = [m.x, m.y].map(v => +v.toFixed(p)),
+                        [a, b] = [m.a, m.b].map(v => +(Math.abs(v) < 1e-9 * Math.hypot(m.a, m.b) ? 0 : v).toPrecision(9));
+                    doc.frames.push(F = { x, y, a, b, up: 0, head: [x, y, a, ...(b ? [b] : [])].join(' '), list: [] });
+                }
+                const n = F.a ** 2 + F.b ** 2,
+                    [along, v] = mul(F.a / n, -F.b / n, m.x - F.x, m.y - F.y),
+                    up = d.em && Math.abs(v - F.up) < 0.8 * 10 ** -o.places ? F.up : +num(v, o.places); // (a letter half a unit off its line stands on it)
+                F.list.push(o.n + ' ' + num(along, o.places) + (up === F.up ? '' : ' ' + up));
+                F.up = up;
+            }
+            shut();
+            return Object.assign(out, { shapes: docs.length });
+        }
         function ringSaid(sp) {
             const S = pushSaid(sp);
             if (S)
@@ -61664,12 +61863,12 @@
                 return;
             }
             const blocks = tvfBlocks(state.subpaths),
-                S = blocks.length;
+                S = blocks.shapes;
             const baseName = safeFileName(state.svgName, '').replace(/\.$/, '');
 
             if (S === 1) {
                 // Single subpath: one file, no number suffix
-                downloadTextFile(blocks[0], `${baseName}.tvf`);
+                downloadTextFile(blocks.join('\n'), `${baseName}.tvf`);
                 return;
             }
 
@@ -61726,7 +61925,7 @@
                 return null;
             return {
                 text: blocks.join('\n'),
-                count: blocks.length
+                count: blocks.shapes
             };
         }
 
@@ -67144,7 +67343,7 @@
         function tvfExactInfo(text) {
             const out = [];
             tvfExactInfo.edited = 0; // how many shapes were dropped by the leaves' check, for the status line
-            const lines = text.split(/\r?\n/);
+            const lines = tvfWhole(text).split(/\r?\n/);
             for (let i = 0; i < lines.length; i++) {
                 const h = lines[i].trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/);
                 if (!h)
@@ -67295,7 +67494,7 @@
         function tvfPaintInfo(text) {
             const out = [];
             let got = null;
-            for (const line of text.split(/\r?\n/)) {
+            for (const line of tvfWhole(text).split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
                     g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|starthead|headcolor|cap|join|effects|within|withincurves|group|words)\s*:(.*)$/.exec(line);
                 if (h) {
@@ -67455,6 +67654,7 @@
                 }
                 let parsed;
                 try {
+                    text = tvfWhole(text); // LETTERS SAID ONCE, each written out for all three that read it
                     parsed = parseTvfText(text);
                 }
                 catch (e) {

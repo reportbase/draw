@@ -1368,3 +1368,21 @@ With the text tool on, a tap on a label of an opened SVG opened it, and a tap on
 Not done: words are held by their middle and not by their line, so a word that gains a letter with a tail moves up a little. A word saved in a `.tvf` or an SVG comes back as shapes, and cannot be retyped, as a label can.
 
 Tests: "a word set again" in `tests/editor.mjs`.
+
+## 27 Dec 2026: letters said once
+
+A `.tvf` of a drawing with words was some eight times as long as the SVG it was opened from: every letter was said in full, corners and curves, each time it stood there. Tom: "store each letter once in tvf next".
+
+- **What is written** (`papers/tvf.md` §2.16): a shape once, as an `original` in units of its own, and a line of `copies` for each label: which original, how far along, how far up. Paint, line, group, name and words are said of the copies as they were of the shapes.
+- **Reading** (`tvfWhole` in `tvf-reader.js`): every copy is written out as a document of its own, before anything else looks at the text, so nothing after it knows of copies. `parseTvfText`, `loadTvfFiles`, the paste and the gallery's pages begin with it.
+- **Writing** (LETTERS SAID ONCE in `draw.html`; `tvfBlocks`, `tvfOnce`): letters are those of a whole label (`labelOf`), in thousandths of its em from its line (`lettersEm`). Two are the same when nothing in them is more than 1.5 of those apart (`EM_SAME`); the browser gives a letter's outline a little differently each time. A letter large on the page is written finer (`LETTER_FINE`).
+- **Any other shape** is copied only when a copy is as near as its own digits, moved, sized or turned, and only when that is much the shorter (`COPY_COSTS`). Boxes and arrows are said as they were.
+- **A letter's outline** is read off the font with one or two more digits (`lay` in `svg-words.js`), so that the same letter comes out the same.
+- **Saved again**, a file is the same text: copies are laid by the original as it is written, not as it was before rounding.
+- **A saved SVG and a link** are as they were.
+
+In 389 SVG files from public repositories, a `.tvf` of one with words went from 7.8 times the SVG to 1.6 (the middle one of 343), and all of them together from 69.7 MB to 12.3. Compressed they are a sixth of what they were. Written out again, every shape has the same tags and corners. No letter is off by more than 2 thousandths of its em. 98 of them were opened again: 2,136 labels of 2,136 were whole.
+
+Not done: the copies of the reader in 3d and games are from before, and refuse such a file until they are brought up to date. The text tool's own words are traced each time they are set, so only some of their letters are alike. The page's own save (autosave) says every letter in full, and so do links and the files the gallery's pages write.
+
+Tests: "letters said once" in `tests/exact.mjs`, and "a shape said once is drawn as its copies" in `tests/unit.mjs`.

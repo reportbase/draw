@@ -458,7 +458,7 @@ const svgWordsOut = (() => {
                 const q = size / WORD_PX,
                     co = Math.cos(turn) * q,
                     si = Math.sin(turn) * q,
-                    dp = Math.max(0, Math.min(6, Math.ceil(3 - Math.log10(size)))),
+                    dp = Math.max(0, Math.min(8, Math.ceil(5 - Math.log10(size)))),
                     at = (u, v) => (x + u * kx * co - v * si).toFixed(dp) + ' ' + (y + u * kx * si + v * co).toFixed(dp),
                     d = G.rings.map(R => 'M' + at(R.x[0], R.y[0]) + R.x.map((_, k) => {
                         const j = (k + 1) % R.x.length,
