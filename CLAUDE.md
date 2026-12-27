@@ -437,7 +437,8 @@ compatibly.
   { at })`; a choice restyles a word selected; the popover stays for retyping, by double-click or the
   `tangent:edit-text` event); a drawing tool's mode is not taken by a change of selection; the shape tool also drags
   out a speech bubble and a bracket (open); and the line tool's fifth end is a measure line (`arrows: 4`,
-  `exactMeasure`, `drawMeasureLabels`; `#meta arrows:measure` in a `.tvf`, ticks and a `<text>` in the SVG).
+  `exactMeasure`, `drawMeasureLabels`; `#meta arrows:measure` in a `.tvf`, ticks and a `<text>` in the SVG). Its heads are filled or open, a V (27 Dec 2026, Tom: "yes, work on V-shaped arrows next"; `headCfg`,
+  `setLineHead`, `headOpen`; V-shaped arrows, in `docs/animation.md`): two tiles before the ends, which so stay beside Line where the strip goes round.
   Since "2 3 5 1" the same day: a line tool choice restyles only what was selected when the tool was opened
   (`lineRestyle`, WHAT THE LINE TOOL'S CHOICES RESTYLE); a double-click on a word opens the text tool's typing box on
   it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed), and the popover opens only when no one word

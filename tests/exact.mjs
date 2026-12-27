@@ -551,7 +551,8 @@ T.current = 'clips and masks';
 
 /* ARROWS IN AN OPENED FILE (27 Dec 2026, Tom: "yes, work on arrowheads in opened SVG files next"). A file's arrow is a marker, a
    drawing set on a line's end, and none were read: a diagram opened as plain lines. An arrowhead at the end of an open line is the
-   line's own now, its size, width and notch as the file has them and its point where the file has it. Any other marker is a shape
+   line's own now, its size, width and notch as the file has them and its point where the file has it; and so is an open one, a V of
+   two strokes (the same day, Tom: "yes, work on V-shaped arrows next"), which can be filled and opened again. Any other marker is a shape
    where the file draws it, at an end or a corner, turned with the line, in its own colours and cut at its own edge. A page told in cm
    is as large as that, and what stands in Inkscape's flowRoot, which no browser draws, is not drawn: both opened the old way, without. */
 T.current = 'arrows in an opened file';
@@ -573,6 +574,9 @@ T.current = 'arrows in an opened file';
       <marker id="barbed" orient="auto" style="overflow:visible"><path d="M0 0L5 -5L-12.5 0L5 5Z" transform="scale(.4) rotate(180) translate(10 0)" style="fill:context-stroke;stroke:none"/></marker>
       <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="4" fill="#00aa00"/></marker>
       <marker id="open" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke"/></marker>
+      <marker id="ring" refX="3" refY="3" markerWidth="6" markerHeight="6"><circle cx="3" cy="3" r="2" fill="none" stroke="context-stroke"/></marker>
+      <marker id="grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#888888"/></marker>
+      <marker id="far" refX="2" refY="3" markerWidth="8" markerHeight="8" orient="auto" overflow="visible"><polyline points="1,1 3,3 1,5" fill="none" stroke="context-stroke" stroke-linecap="round" stroke-linejoin="round"/></marker>
       <marker id="bar" refX="1" refY="3" markerWidth="2" markerHeight="4" orient="auto"><path d="M0 0H2V6H0Z"/></marker></defs>`;
     // what each line has: its name, its corners, what is on its ends and what its heads are
     const lines = B => B.filter(b => tag(b, 'exact') === 'line').map(b => [tag(b, 'name'), at(b).join(' '), tag(b, 'arrows'), tag(b, 'head')].join(' | ')).join('\n');
@@ -592,13 +596,27 @@ T.current = 'arrows in an opened file';
     if (await played() !== want) throw new Error('saved and opened: ' + await played());
     await mp.evaluate(() => { window.__box.select([3]); window.__strip.open('arrows'); for (const n of [0, 1]) document.querySelector(`.add-strip [data-mode="arrows"] [data-arrows="${n}"]`).click(); });
     if (!(await played()).endsWith(',end 7 4 2,start 6 6')) throw new Error('turned off and on: ' + await played());
-    // what is no arrowhead of the line's: a dot at an end and a corner, an open arrow, one of another colour, one in the middle, one on a closed shape
+    // open ones: at an end, one whose point is past the line's end, and one at the start that points along the line and so is a shape; filled, and open again
+    await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path id="a" d="M20 20H60" marker-end="url(#open)"/><path id="b" d="M20 40H60" marker-start="url(#open)" marker-end="url(#open)"/><path id="c" d="M100 20H140" marker-end="url(#far)"/></g>`);
+    text = await saved(); B = blocksOf(text);
+    const vees = ['a | 20 20 60 20 | end | 3.6 4.8 0 0.6', 'b | 20 40 60 40 | end | 3.6 4.8 0 0.6', 'c | 100 20 142 20 | end | 2 4 0 1'].join('\n');
+    if (B.length !== 5 || lines(B.filter(b => tag(b, 'arrows') !== '-')) !== vees) throw new Error('open arrows: ' + B.length + '\n' + lines(B));
+    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.waitForTimeout(1000);
+    const vee = async (what, want) => { if (await played() !== want) throw new Error(what + ': ' + await played()); };
+    await vee('open arrows saved and opened', 'end 3.6 4.8 0 0.6,end 3.6 4.8 0 0.6,end 2 4 0 1');
+    const tile = v => mp.evaluate(v => { window.__strip.open('fill'); window.__box.select([1]); window.__strip.open('arrows'); document.querySelector(`.add-strip [data-mode="arrows"] [data-head="${v}"]`).click(); }, v);
+    await tile('filled');
+    await vee('an open arrow filled', 'end 3.6 4.8,end 3.6 4.8 0 0.6,end 2 4 0 1');
+    await tile('open');
+    await vee('…and open again', 'end 3.6 4.8 0 1,end 3.6 4.8 0 0.6,end 2 4 0 1');
+    // what is no arrowhead of the line's: a dot at an end and a corner, a ring, one of another colour, open or filled, one in the middle, one on a closed shape
     const box = b => { const v = at(b), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].map(q => +q.toFixed(1)).join(' '); };
     const said = B => B.slice(1).map(b => [tag(b, 'exact'), box(b), tag(b, 'fill'), tag(b, 'stroke'), tag(b, 'arrows')].join(' ')).join('\n');
-    await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60V40" marker-mid="url(#dot)" marker-end="url(#dot)"/><path d="M100 20H140" marker-end="url(#open)"/><path d="M20 60H60" marker-end="url(#plain)"/>
+    await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60V40" marker-mid="url(#dot)" marker-end="url(#dot)"/><path d="M100 20H140" marker-end="url(#grey)"/><path d="M100 40H140" marker-end="url(#ring)"/><path d="M20 60H60" marker-end="url(#plain)"/>
       <path d="M100 60H120V80" stroke="#000" marker-mid="url(#plain)"/><path d="M160 60H180V80H160Z" stroke="#000" marker-end="url(#plain)"/><path d="M160 20H180" stroke="#000" marker-end="url(#bar)"/></g>`);
     B = blocksOf(await saved());
-    const shapes = ['line 20 20 60 40 - #c03030 -', 'polygon 56 16 64 24 #00aa00 - -', 'polygon 56 36 64 44 #00aa00 - -', 'line 100 20 140 20 - #c03030 -', 'line 132.8 15.2 140 24.8 - #c03030 -', 'line 20 60 60 60 - #c03030 -', 'polygon 49.2 54 61.2 66 #000000 - -',
+    const shapes = ['line 20 20 60 40 - #c03030 -', 'polygon 56 16 64 24 #00aa00 - -', 'polygon 56 36 64 44 #00aa00 - -', 'line 100 20 140 20 - #c03030 -', 'line 132.8 15.2 140 24.8 - #888888 -', 'line 100 40 140 40 - #c03030 -', 'polygon 136 36 144 44 - #c03030 -', 'line 20 60 60 60 - #c03030 -', 'polygon 49.2 54 61.2 66 #000000 - -',
       'line 100 60 120 80 - #000000 -', 'polygon 108.1 48.1 120.8 60.8 #000000 - -', 'polygon 160 60 180 80 - #000000 -', 'polygon 148.1 59.2 160.8 71.9 #000000 - -', 'line 160 20 180 20 - #000000 -', 'polygon 178 14 182 22 #000000 - -'].join('\n');
     if (said(B) !== shapes) throw new Error('markers as shapes:\n' + said(B));
     // Inkscape's page, in cm, with a rectangle that is no drawing

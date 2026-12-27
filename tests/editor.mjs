@@ -1439,6 +1439,13 @@ T.current = 'the arrow tool';
     const heads = (svg.match(/<path d="M[^"]*Z" fill="[^"]*" stroke="none"/g) || []).length;
     if (r.n !== n0 + 2 || r.mode !== 'arrows' || r.heads !== 'false,false,true,false,false' || heads !== 3)
       throw new Error('arrows drawn: ' + JSON.stringify({ ...r, n0, heads }));
+    // an open head, a V (27 Dec 2026, Tom: "yes, work on V-shaped arrows next"), chosen with no arrows chosen: at the line's end, and lit
+    await ap.click('.add-strip [data-mode="arrows"] [data-arrows="0"]');
+    await ap.evaluate(() => document.querySelector('.add-strip [data-mode="arrows"] [data-head="open"]').click()); // (round the strip, off the screen just now)
+    await drag(300, 350, 700, 410);
+    const v = await ap.evaluate(() => [window.__box.tvfScene().items.filter(i => i.arrows).map(i => i.arrows + ' ' + (i.head || '')).join('|'),
+      [...document.querySelectorAll('.add-strip [data-mode="arrows"] :is([data-head], [data-arrows]).on')].map(t => t.dataset.head || t.dataset.arrows).join()].join(' lit '));
+    if (v !== 'end |both |end 0,0,0,1 lit open,1') throw new Error('an open arrow drawn: ' + v);
   } catch (e) {
     failures.push(`[arrow tool] ${e.message.split('\n')[0]}`);
   }
@@ -1497,10 +1504,10 @@ T.current = 'the shape and line tools in the strip';
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Solid"]');
     // the line tool: the stroke beside the ends; dashed and both ends, drawn
     const l0 = await tp.evaluate(() => [...document.querySelectorAll('.add-strip [data-mode="arrows"] .strip-tile')].map(t => t.getAttribute('aria-label')).join());
-    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
+    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,Filled arrowhead,Open arrowhead,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Dashed"]');
-    await tp.click('.add-strip [data-mode="arrows"] [aria-label="Flat ends"]'); // (its own ends and corners, round without them)
-    await tp.click('.add-strip [data-mode="arrows"] [aria-label="Sharp corners"]');
+    // (its own ends and corners, round without them; off the screen here since 27 Dec 2026, when the strip had two tiles more than this page is wide)
+    await tp.evaluate(() => { for (const q of ['Flat ends', 'Sharp corners']) document.querySelector(`.add-strip [data-mode="arrows"] [aria-label="${q}"]`).click(); });
     await tp.mouse.move(300, 550); await tp.mouse.down(); await tp.mouse.move(700, 600, { steps: 6 }); await tp.mouse.up();
     await tp.waitForTimeout(300);
     const [dl] = await Promise.all([tp.waitForEvent('download', { timeout: 30000 }), tp.evaluate(() => document.getElementById('bExportSvg').click())]);
