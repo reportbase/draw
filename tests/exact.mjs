@@ -554,7 +554,8 @@ T.current = 'clips and masks';
    line's own now, its size, width and notch as the file has them and its point where the file has it; and so is an open one, a V of
    two strokes (the same day, Tom: "yes, work on V-shaped arrows next"), which can be filled and opened again, and one of another colour than
    its line's (the same day, Tom: "yes, work on arrowhead colours next"), which can be given another or the line's, and a hollow one, an outline
-   round a middle of another colour or none ("yes", to hollow arrowheads next). Any other marker is a shape
+   round a middle of another colour or none ("yes", to hollow arrowheads next), and a diamond, filled or hollow
+   ("Work on diamonds next"). Any other marker is a shape
    where the file draws it, at an end or a corner, turned with the line, in its own colours and cut at its own edge. A page told in cm
    is as large as that, and what stands in Inkscape's flowRoot, which no browser draws, is not drawn: both opened the old way, without. */
 T.current = 'arrows in an opened file';
@@ -582,6 +583,11 @@ T.current = 'arrows in an opened file';
       <marker id="hollow" viewBox="0 0 12 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9z" fill="#fff" stroke="context-stroke"/></marker>
       <marker id="uml" refX="1" refY="7" markerWidth="20" markerHeight="28" orient="auto"><path d="M1 1V13L18 7Z" style="fill:transparent;stroke:#336699;stroke-width:1"/></marker>
       <marker id="back" refX="14" refY="6" markerWidth="16" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L14 6L2 11L2 1" fill="#ffee88" stroke="context-stroke"/></marker>
+      <marker id="whole" refX="1" refY="7" markerWidth="20" markerHeight="28" orient="auto-start-reverse"><path d="M18 7L9 13L1 7L9 1Z" fill="#336699" stroke="#336699"/></marker>
+      <marker id="part" refX="1" refY="7" markerWidth="20" markerHeight="28" orient="auto-start-reverse"><path d="M18 7L9 13L1 7L9 1Z" fill="transparent" stroke="context-stroke"/></marker>
+      <marker id="uses" refX="13" refY="7" markerWidth="20" markerHeight="28" orient="auto"><path d="M18 7L9 13L14 7L9 1Z" fill="context-stroke" stroke="context-stroke"/></marker>
+      <marker id="inside" refX="8" refY="7" markerWidth="20" markerHeight="28" orient="auto"><path d="M18 7L9 13L1 7L9 1Z" fill="none" stroke="context-stroke"/></marker>
+      <marker id="square" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M1 1H9V9H1Z" fill="context-stroke"/></marker>
       <marker id="over" refX="14" refY="6" markerWidth="16" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L14 6L2 11Z" fill="none" stroke="context-stroke"/></marker>
       <marker id="white" refX="14" refY="6" markerWidth="16" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L14 6L2 11" fill="#fff" stroke="context-stroke"/></marker>
       <linearGradient id="fade"><stop stop-color="#c03030"/><stop offset="1" stop-color="#3050c0"/></linearGradient>
@@ -654,6 +660,22 @@ T.current = 'arrows in an opened file';
     await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60" marker-end="url(#over)"/><path d="M20 40H60" marker-end="url(#white)"/></g>`);
     B = blocksOf(await saved());
     if (B.some(b => tag(b, 'arrows') !== '-')) throw new Error('taken for a hollow arrow:\n' + lines(B));
+    // diamonds as Mermaid's class diagrams have them, for what a thing is made of and what it holds, and its arrow with a deep notch; a line with a diamond and an arrow keeps the end's
+    await load(frame + heads + `<g fill="none" stroke="#c03030"><path id="a" d="M20 20H60" marker-end="url(#whole)"/><path id="b" d="M100 20H160" marker-start="url(#part)" marker-end="url(#part)"/>
+      <path id="c" d="M20 40H60" marker-end="url(#uses)"/><path id="d" d="M100 40H160" marker-start="url(#whole)" marker-end="url(#uses)"/></g>`);
+    text = await saved(); B = blocksOf(text);
+    const diamonds = ['a | 20 20 77.9 20 | end | 9.9 13.2 -8.8', 'b | 82.1 20 177.9 20 | both | 9.9 13.2 -8.8 1 none', 'c | 20 40 65.9 40 | end | 10.9 14.5 5.3', 'd | 100 40 165.9 40 | end | 10.9 14.5 5.3'].join('\n');
+    if (near(lines(B.filter(b => tag(b, 'arrows') !== '-'))) !== diamonds || B.length !== 6 || tag(B[1], 'headcolor') !== '#336699') throw new Error('diamonds: ' + B.length + '\n' + lines(B));
+    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.waitForTimeout(1000);
+    if ((await holes()).split(',').slice(0, 2).join() !== 'end 9.9 13.2 -8.8,both 9.9 13.2 -8.8 1 none') throw new Error('diamonds saved and opened: ' + await holes());
+    for (const [kind, want] of [['hollow-diamond', 'end 9.9 13.2 -8.8 0.8 none'], ['hollow', 'end 18.7 13.2 0 0.8 none'], ['diamond', 'end 9.4 13.2 -9.4'], ['open', 'end 18.7 13.2 0 1'], ['filled', 'end 18.7 13.2']]) {
+      await tile(kind);
+      if ((await holes()).split(',')[0] !== want) throw new Error('a diamond made ' + kind + ': ' + await holes());
+    }
+    await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60" marker-end="url(#inside)"/><path d="M20 60H60" marker-end="url(#square)"/></g>`);
+    B = blocksOf(await saved());
+    if (B.some(b => tag(b, 'arrows') !== '-')) throw new Error('taken for a diamond:\n' + lines(B));
     // what is no arrowhead of the line's: a dot at an end and a corner, a ring, one in the middle, one on a closed shape
     const box = b => { const v = at(b), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].map(q => +q.toFixed(1)).join(' '); };
     const said = B => B.slice(1).map(b => [tag(b, 'exact'), box(b), tag(b, 'fill'), tag(b, 'stroke'), tag(b, 'arrows')].join(' ')).join('\n');
