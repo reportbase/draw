@@ -870,7 +870,7 @@ T.current = 'arrows';
     return lines.map(q => [0, q.x.length - 1].map(i => { const x = Math.round((q.x[i] - box[0]) * k), y = Math.round((box[3] - q.y[i]) * k); let n = 0;
       for (let v = Math.max(0, y - 70); v < Math.min(600, y + 70); v++) for (let u = Math.max(0, x - 70); u < Math.min(800, x + 70); u++) if (b[4 * (800 * v + u) + 1] - a[4 * (800 * v + u) + 1] > 60) n++; return n > 60; }).map(Number).join('')).join(' '); }, t);
   // how many of the still lines' heads have their line beside the point, a third of its width back and out, and how many are all there, middle and wings: in the player, and on the page
-  // (sized: heads 5 long, 8 across and notched by 2, and the notch open too)
+  // (sized: heads 5 long, 8 across and notched by 2, and the notch open too; or 'open', two strokes as thick as the line, and nothing between them)
   const beside = sized => ap.evaluate(async sized => {
     const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], k = 800 / (box[2] - box[0]); S.camera = [{ t: 0, box }];
     const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d', { willReadFrequently: true }); TVFPlayer.draw(g, TVFPlayer.load(S), 0.9, 800, 600);
@@ -879,8 +879,8 @@ T.current = 'arrows';
     return looks.map(look => { const n = [0, 0], red = (x, y) => { const d = look(x, y); return d[0] > 120 && d[1] < 120 ? 1 : 0; };
       for (const i of S.items.filter(i => i.arrows && i.arrows !== 'measure')) { const E = i.exact, m = E.x.length - 1, C = E.ctrl || [], w = i.width;
         for (const [a, b, t] of [[E.x[0], E.y[0], C[0] ? C[0].slice(0, 2) : [E.x[1], E.y[1]]], [E.x[m], E.y[m], C[m - 1] ? C[m - 1].slice(2) : [E.x[m - 1], E.y[m - 1]]]].slice(i.arrows === 'end' ? 1 : 0)) {
-          const l = Math.hypot(t[0] - a, t[1] - b), u = (t[0] - a) / l * w, v = (t[1] - b) / l * w; const on = (p, q) => red(a + p * u - q * v, b + p * v + q * u), out = sized ? 0.2 : 0.35; n[0] += on(out, 0.35) + on(out, -0.35);
-          n[1] += on(1.2, 0) * (sized ? on(4.1, 2.9) * on(4.1, -2.9) * (1 - on(4.5, 1.4)) * (1 - on(4.5, -1.4)) : on(3.1, 1.1) * on(3.1, -1.1)); } }
+          const l = Math.hypot(t[0] - a, t[1] - b), u = (t[0] - a) / l * w, v = (t[1] - b) / l * w; const on = (p, q) => red(a + p * u - q * v, b + p * v + q * u), [back, out] = sized === 'open' ? [-0.4, 0.45] : [sized ? 0.2 : 0.35, 0.35]; n[0] += on(back, out) + on(back, -out);
+          n[1] += on(1.2, 0) * (sized === 'open' ? on(3, 2.4) * on(3, -2.4) * (1 - on(4, 1.5)) * (1 - on(4, -1.5)) : sized ? on(4.1, 2.9) * on(4.1, -2.9) * (1 - on(4.5, 1.4)) * (1 - on(4.5, -1.4)) : on(3.1, 1.1) * on(3.1, -1.1)); } }
       return n.join(' of '); }).join(', '); }, sized);
   const P = (d, more, w = 10) => `<path d="${d}" stroke="#c03030" stroke-width="${w}" ${more}/>`, fig = s => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#fff"/><g fill="none">${s}</g></svg>`;
   const file = fig(P('M20 30H380', 'data-arrows="end"') + P('M20 90C120 40 220 140 380 90', 'data-arrows="both" stroke-dasharray="20 10"') + P('M20 280H180', 'data-arrows="measure"', 4)
@@ -910,16 +910,17 @@ T.current = 'arrows';
     if (Math.abs(small - 40) > 0.01 || Math.abs(was - 40) < 1) throw new Error('a scene told its unit: ' + say([was, small]));
     await go((await ap.evaluate(() => window.__sceneShare())).link);
     if (Math.abs(await long() - 40) > 0.01) throw new Error('a measure line\'s length in a link: ' + await long());
-    // heads of the line's own size
-    const H = 'data-head="5 8 2" data-arrows=', heads = () => ap.evaluate(() => { const S = window.__box.tvfScene(); return [...S.items.filter(i => i.morph == null), ...S.morphs].map(i => (i.head || []).join(' ')).join(); }), wants = ',5 8 2,5 8 2,5 8 2';
+    // heads of the line's own size, and open ones, two strokes
+    const heads = () => ap.evaluate(() => { const S = window.__box.tvfScene(); return [...S.items.filter(i => i.morph == null), ...S.morphs].map(i => (i.head || []).join(' ')).join(); });
+    for (const size of ['5 8 2', '5 8 0 1']) { const H = `data-head="${size}" data-arrows=`, wants = `,${size},${size},${size}`, open = size !== '5 8 2', look = () => beside(open ? 'open' : true), called = open ? 'open heads' : 'heads of their own size';
     await go(link({ svg: fig(P('M20 60H380', H + '"end"') + P('M20 170L380 150', H + '"both"') + P('M40 250H160', H + '"end"') + P('M250 280L340 200', H + '"end"', 8)), morphs: [[3, 4]] }));
     for (const where of ['a scene', 'its link']) {
-      if (await heads() !== wants || await beside(true) !== '0 of 3, 0 of 3') throw new Error('heads of their own size, in ' + where + ': ' + say([await heads(), await beside(true)]));
-      const one = await ap.evaluate(() => { window.__box.seek(0); const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d); const s = d.querySelector('svg'); s.pauseAnimations(); s.setCurrentTime(0);
-        const h = [...s.querySelectorAll('path')].filter(p => p.querySelector('title') && !p.closest('#scene'))[0].nextElementSibling, b = h.getBBox(), at = (x, y) => +h.isPointInFill(new DOMPoint(b.x + x * b.width, b.y + y * b.height)); const r = [+(Math.abs(b.width / b.height - 5 / 8) < 0.02), at(0.3, 0.5), at(0.5, 0.5), at(0.2, 0.15)].join(' '); d.remove(); return r; });
-      if (one !== '1 0 1 1') throw new Error('heads of their own size, in the animated svg of ' + where + ': ' + one);
+      if (await heads() !== wants || await look() !== '0 of 3, 0 of 3') throw new Error(called + ', in ' + where + ': ' + say([await heads(), await look()]));
+      const one = await ap.evaluate(open => { window.__box.seek(0); const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d); const s = d.querySelector('svg'); s.pauseAnimations(); s.setCurrentTime(0);
+        const h = [...s.querySelectorAll('path')].filter(p => p.querySelector('title') && !p.closest('#scene'))[0].nextElementSibling, b = h.getBBox(), at = (x, y) => +h[open ? 'isPointInStroke' : 'isPointInFill'](new DOMPoint(b.x + x * b.width, b.y + y * b.height)); const r = [+(Math.abs(b.width / b.height - 5 / 8) < 0.02), at(0.3, 0.5), at(0.5, 0.5), open ? at(0.5, 0.25) : at(0.2, 0.15)].join(' ') + (open ? ' ' + [h.getAttribute('fill'), h.getAttribute('stroke-width') / h.previousElementSibling.getAttribute('stroke-width')] : ''); d.remove(); return r; }, open);
+      if (one !== (open ? '1 0 0 1 none,1' : '1 0 1 1')) throw new Error(called + ', in the animated svg of ' + where + ': ' + one);
       if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
-    }
+    } }
   } catch (e) { failures.push('[arrows] ' + e.message.split('\n')[0]); }
   if (failures.length === before) console.log('  ok  arrows: a line\'s heads, and a measure line\'s ticks and length, in the .tvfs, the player, the animated svg and a link, on a line that moves and on one drawn on');
   await ap.close();

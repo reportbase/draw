@@ -473,7 +473,7 @@ function penOf(m) {
         dash: Array.isArray(m.dash) && m.dash.length && m.dash.every(v => v >= 0 && isFinite(v)) ? m.dash.map(Number) : null, // in the width's unit
         dashAt: num(m.dashOffset, 0),
         arrows: Math.max(0, LINE_ENDS.indexOf(m.arrows || '')), // LINE ENDS
-        head: m.head ? headMade(m.head) : null // its arrowheads, how long, how far across and how deep a notch, in widths; without: the editor's own
+        head: m.head ? headMade(m.head) : null // its arrowheads, how long, how far across, how deep a notch and, of an open one, how thick its strokes, in widths; without: the editor's own
     };
 }
 function setPen(ctx, sp, line, from) { // (from: how much of its start is under a head)
@@ -497,7 +497,7 @@ function penOff(ctx, line) {
 // pixels each; width: on the canvas. The least a head may be, and the words, are in the page's pixels, V.dot of the canvas's.
 // …and the line itself as it is drawn, stopped under its heads, in the units ctx draws in
 function lineShort(V, sp, K, width, k) {
-    return lineUnderHeads(linePieces(K.x, K.y, K.r, K.smooth, K.ctrl), sp.arrows, headLen(width / V.dot, sp.head) * V.dot / k);
+    return lineUnderHeads(linePieces(K.x, K.y, K.r, K.smooth, K.ctrl), sp.arrows, headUnder(width / V.dot, sp) * V.dot / k);
 }
 function lineEnds(ctx, V, sp, K, width, k) {
     ctx.lineCap = sp.cap;

@@ -1154,7 +1154,25 @@ An arrowhead at the end of an open line is that line's own now (`arrows`, the ar
 Of 74 test files of the resvg project's, those about markers match but for a marker inside a marker, and the middle of a curve that turns right back. Chromium, Firefox and WebKit read 21 of these files alike.
 Opening them all takes what it did, some 2.2 s, within what two runs differ by; a file of 3,000 lines with an arrow each takes 0.38 s where it took 0.10. The gallery's 50 animated SVGs are what they were, 45 to the byte and five that differ a little from one export to the next anyway.
 
-Not done: an open arrow (a V of two strokes, about 17 of the files), one of another colour than its line, two of different sizes on one line, dots, bars and anything in the middle of a line stay shapes, and so stay behind when their line is moved.
+Not done: one of another colour than its line, two of different sizes on one line, dots, bars and anything in the middle of a line stay shapes, and so stay behind when their line is moved. (So did an open arrow, a V, until "V-shaped arrows", below.)
 A marker inside a marker is not drawn.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, and the heads of their own size in "arrows" in `tests/morph.mjs`.
+
+## 27 Dec 2026: V-shaped arrows
+
+Tom: "yes, work on V-shaped arrows next". Many diagrams, those an AI draws above all, have open arrows: a V of two strokes. They came in as shapes of their own and stayed behind when their line was moved. An arrowhead may be open now.
+
+- **`head`'s fourth number** (OPEN HEADS in `draw.html`): how thick the two strokes are, in the line's widths. `3.6 4.8 0 0.9` is such a head, and `0 0 0 1` one of the usual size, 3.5 widths long and at least 9 pixels, 1.2 of that across. Its ends and point are
+  round, as in every file with one that was looked at. It goes where `head` goes: the page, the player, both SVGs, a `.tvf`, a scene and a link. A reader of the day before draws a filled one with its point in the same place.
+- **Stroked, not filled.** The still SVG has it as a path with a stroke; so has the animated one, two cubics a frame, its width going with the line's.
+- **The line goes to its point**, where the strokes meet, and stops short only by what would show past them (`headUnder`), by how the line ends: strokes thinner than the line leave its flat end wider than they are.
+- **The line tool** has two tiles, Filled arrowhead and Open arrowhead, for the next line and for what was selected when the tool was opened (`setLineHead`). A head's size is kept, a line with none gets one at its end, and the drag's preview shows which it will be.
+  The strip has 18 tiles, so on a page narrower than about 1,440 pixels it goes round. The two stand before the ends, which so stay beside Line.
+- **In an opened SVG** (`svgOpenHead`): one path of two straight strokes, in the line's colour and strength, whose point is ahead on the line. A line that stops a little short of the point is drawn on to it.
+
+Of the 203 files of "Arrows in an opened SVG", above, ten had such arrows. In nine all of them, 68, are their lines' own now; in the tenth the line runs on past the point, and they stay shapes. The files are as near the browser's picture as they were, 0.62% apart on average. The gallery's animated SVGs are what they were.
+
+Not done: a V whose strokes end flat or meet in a sharp point is drawn with round ones; two strokes that are paths of their own stay a shape; and a line see-through in itself is darker where the V lies on it, as under a filled head.
+
+Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
