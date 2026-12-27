@@ -750,7 +750,7 @@ T.current = 'opening a file saves it';
    morph by their leaves are more than it takes: the morph was not saved, and nothing after it was. Now a reload brings the
    morph back as it was, its keys, its pose and the view; so does one a moment after a change, or after going live; a link waits for it, and
    asks. Undone, the drawing is small and is kept where it was before. With no database the page says so, keeps the last drawing that
-   fitted, and saves the next one that does. */
+   fitted, and saves the next one that does. With one slow to open (27 Dec 2026) it asks before it leaves, and at load waits as long as it is told to. */
 T.current = 'a large drawing is saved';
 {
   const before = failures.length, file = (n, c) => ({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480">${Array.from({ length: n }, (_, i) => {
@@ -815,6 +815,43 @@ T.current = 'a large drawing is saved';
     await until(p, 'the morph, with no database', { small: '240,0', large: null });
     await p.setInputFiles('#fLoad', file(3, '#0000cc'));
     await until(p, 'the next drawing that fits', { small: '3,0', large: null });
+    await p.context().close();
+    // a database slow to open (27 Dec 2026, Tom: "Fix the autosave next"): shut here until __open() is called, and the page's 8 s are 0.4
+    p = await open();
+    await p.addInitScript(() => {
+      const was = IDBFactory.prototype.open, on = ['onsuccess', 'onerror', 'onupgradeneeded', 'onblocked'], wait = setTimeout, shut = new Promise(done => { window.__open = done; });
+      window.__asked = 0;
+      IDBFactory.prototype.open = function (...q) { const to = {}; window.__asked++; shut.then(() => { const t = was.apply(this, q); for (const k of on) t[k] = e => { to.result = t.result; if (to[k]) to[k](e); }; }); return to; };
+      window.setTimeout = (f, ms, ...a) => wait(f, ms === 8000 ? 400 : ms, ...a);
+    });
+    const asked = [], stay = d => { asked.push(d.type()); return asked.length > 1 ? d.accept() : d.dismiss(); };
+    p.on('dialog', stay);
+    await p.reload({ waitUntil: 'load' }); await up(p);
+    if (await p.evaluate(() => window.__asked) !== 1) throw new Error('the database is not asked for as the page starts');
+    await p.setInputFiles('#fLoad', file(240, '#cc0000'));
+    await until(p, 'the drawing, before the database is open', { small: '240,0', large: null });
+    await p.mouse.click(500, 740); // (a browser asks only on a page somebody has touched)
+    await live(p);
+    await p.evaluate(() => { setTimeout(() => location.reload(), 0); }); // it asks, and stays
+    for (let i = 0; i < 40 && !asked.length; i++) await p.waitForTimeout(100);
+    if (asked.join() !== 'beforeunload') throw new Error('leaving before the database is open, with a drawing only it has room for, was not asked about');
+    await p.evaluate(() => window.__open());
+    await until(p, 'the morph, once the database is open', { small: '240,0', large: '1,240' });
+    await p.reload({ waitUntil: 'load' });
+    if (asked.length > 1) throw new Error('it asks with the drawing saved');
+    // at load: it asks, waits when told to, and the drawing comes when the database does
+    const open8 = () => p.waitForSelector('#confirmScrim.open', { timeout: 10000 });
+    await open8(); await p.keyboard.press('Enter');
+    if (!await p.evaluate(() => document.body.classList.contains('scene-waits'))) throw new Error('told to wait, it went on');
+    await open8(); await p.evaluate(() => window.__open()); await up(p);
+    if ((await look(p)).K !== 240 || await p.evaluate(() => document.getElementById('confirmScrim').classList.contains('open'))) throw new Error('the drawing came late, and the page is not it');
+    // told to go on without it: the page is the one before, a late answer changes nothing, and the next large one is kept
+    await p.reload({ waitUntil: 'load' }); await open8(); await p.evaluate(() => document.getElementById('confirmYes').click()); await up(p);
+    if (await look(p) !== 240) throw new Error('told to go on without it, the page has ' + JSON.stringify(await look(p)).slice(0, 80));
+    await p.setInputFiles('#fLoad', file(241, '#0000cc')); await p.waitForFunction(() => localStorage.getItem('tangent.scene.large') === null, null, { timeout: 15000 }); await live(p); await p.evaluate(() => { window.dispatchEvent(new MouseEvent('mouseup')); });
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('tangent.scene.large') || '[0,1]')[1] === null, null, { timeout: 15000 });
+    await p.evaluate(() => window.__open());
+    await until(p, 'a large one after it', { small: '241,0', large: '1,241' });
   } catch (e) {
     failures.push(`[a large drawing is saved] ${e.message.split('\n')[0]}`);
   }

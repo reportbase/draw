@@ -68628,6 +68628,8 @@
         // hundreds of times that, and the next save goes where it fits. The database answers later, not at once, so
         // SAVE_LARGE in localStorage says what it holds: [the save it was given last, the one before that it is known to have].
         // While that is there the drawing is the database's; a save small enough for localStorage takes it away.
+        // It opens in some 15 ms, but on a busy disk in more than a second (27 Dec 2026, Tom: "Fix the autosave next"), and a page
+        // on its way out cannot wait: it is opened as the page starts (see _sceneWaits, at the end), and leaving before it is open is asked about.
         const SAVE_LARGE = 'tangent.scene.large',
             SAVE_PIECE = 30000; // it is written in pieces this long: Chrome fetches a value of more than 64 KB from the page after
         // the write is asked for, and a page on its way out is gone by then
@@ -68732,10 +68734,45 @@
                     const [head, ...pieces] = q.result;
                     if (!head || !at.includes(head.now) || head.of !== pieces.length) // (one left from before a small save is older than that)
                         return done(null);
-                    _largeNow = _largeHas = head.now;
+                    if (_sceneWaits) // (or the page went on without it, and may have given it another since)
+                        _largeNow = _largeHas = head.now;
                     done(pieces.join(''));
                 };
             })).catch(() => null);
+        }
+        // the same, however long it takes: every 8 s the page asks whether to go on without it (null), for the next save takes
+        // its place. It went on by itself, with the drawing from before, and a click there was the end of the large one.
+        async function largeAwaited() {
+            let here = false;
+            const large = largeSaved().then(was => (here = true, was));
+            for (;;) {
+                await Promise.race([large, new Promise(done => setTimeout(done, 8000))]);
+                if (here)
+                    return large;
+                const without = await Promise.race([large.then(() => false), askConfirm({
+                    title: 'Still opening your last drawing',
+                    body: 'It is a large one and the browser is slow to open it. If you don\'t wait, it will be lost.',
+                    ok: 'Don\'t wait',
+                    cancel: 'Wait',
+                    enter: false
+                })]);
+                if (here)
+                    _closeConfirm(false);
+                else if (without)
+                    return null;
+            }
+        }
+        // the page is going and the database is not open yet: a drawing only it has room for would be lost, so the browser asks first
+        function askBeforeLost(e) {
+            if (_saveTimer) {
+                clearTimeout(_saveTimer);
+                _saveTimer = null;
+                saveScene();
+            }
+            if (_largeNow !== _largeHas) {
+                e.preventDefault();
+                e.returnValue = true;
+            }
         }
 
         function _f32b64(arr) {
@@ -68950,7 +68987,7 @@
             if (_saveDisabled || _sceneWaits)
                 return false;
             const t0 = performance.now();
-            saveDb(); // open by the time a drawing is too large, which may be as the page goes
+            saveDb(); // (a phone can have dropped it)
             try {
                 const payload = serializeScene(false);
                 // localStorage.setItem is synchronous and can be slow on a large payload. Clicks
@@ -70019,8 +70056,12 @@
         try {
             _sceneWaits = !EMBED && localStorage.getItem(SAVE_LARGE) != null;
         } catch (_) {}
+        if (!EMBED) {
+            window.addEventListener('beforeunload', askBeforeLost);
+            saveDb().then(() => window.removeEventListener('beforeunload', askBeforeLost));
+        }
         const _restored = EMBED || _sceneWaits ? false : restoreSceneSafely(), // THE EMBED never reads the saved scene
-            _sceneBack = !_sceneWaits ? Promise.resolve() : Promise.race([largeSaved(), new Promise(done => setTimeout(done, 8000))]).then(large => { // (or a database that never answers)
+            _sceneBack = !_sceneWaits ? Promise.resolve() : largeAwaited().then(large => {
                 if (large && restoreSceneSafely(large) || restoreSceneSafely()) {
                     sceneRestored();
                     syncRung();
@@ -70095,8 +70136,9 @@
 
         // An in-app confirm. Resolves true only if the user actually says yes; Escape, the
         // Cancel button and a click on the backdrop all say no.
-        let _confirmResolve = null;
-        function askConfirm({title, body, ok='OK', cancel='Cancel'}) {
+        let _confirmResolve = null,
+            _confirmEnter = true;
+        function askConfirm({title, body, ok='OK', cancel='Cancel', enter=true}) { // (enter: what the Enter key says)
             const scrim = $('confirmScrim');
             if (!scrim)
                 return Promise.resolve(true); // no dialog markup: do not block the action
@@ -70105,7 +70147,8 @@
             $('confirmYes').textContent = ok;
             $('confirmNo').textContent = cancel;
             scrim.classList.add('open');
-            $('confirmYes').focus();
+            _confirmEnter = enter;
+            $(enter ? 'confirmYes' : 'confirmNo').focus();
             return new Promise(res => {
                 _confirmResolve = res;
             });
@@ -70144,7 +70187,7 @@
                 else if (e.key === 'Enter') {
                     e.preventDefault();
                     e.stopPropagation();
-                    _closeConfirm(true);
+                    _closeConfirm(_confirmEnter);
                 }
             }, true);
         }

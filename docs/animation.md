@@ -638,6 +638,17 @@ With no database, or no room in it, the page says so once, keeps the last drawin
 and 300 shapes of Mexico come back with their keys, clock and view, and so does
 a change made a moment before the reload, going live among them.
 
+**A database slow to open** (27 Dec 2026, Tom: "Fix the autosave next"). It opens in some 15 ms, and in up to 1.5 s with the disk busy.
+A page on its way out cannot wait for it, so that lost a large drawing in two places:
+- **As the page went.** The database was asked for at the first save. A morph made live and reloaded at once, with it still opening, came
+  back without its morph. It is opened as the page starts now. If it is still not open when the page goes, and the drawing fits nowhere
+  else, the browser asks first whether to leave (`askBeforeLost`, listening only until it is open).
+- **At load.** After 8 s the page went on with the drawing from before, and the next click saved that one over the large one. Now it asks,
+  every 8 s, whether to wait; the drawing opens as soon as it is there (`largeAwaited`). Told not to wait, it goes on as it did.
+
+Not done: a database that says it cannot open, where it did before, is still gone on without at once. A phone may close a page without
+the browser asking.
+
 ## Shapes that touch
 
 26 Dec 2026 (Tom: "Work on the coordinate digits next"). A `.tvf` writes a shape's corners as finely as its size asks and no finer
