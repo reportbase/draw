@@ -846,7 +846,8 @@ T.current = 'dashes';
 
 /* ARROWHEADS (26 Dec 2026). A line's ends, its arrowheads or a measure line's ticks and length, are in the .tvfs, a scene link and
    the animated svg, and drawn by the player: on a still line, and on a live one with its end as it moves, once it is whole when it
-   is drawn on. A measure line says the same length when its link is opened, at whatever size it was drawn. */
+   is drawn on. A line stops half a head short of its point, so a wide one is not seen beside it. A measure line says the same length
+   when its link is opened, at whatever size it was drawn. */
 T.current = 'arrows';
 {
   const zlib = await import('node:zlib');
@@ -859,14 +860,25 @@ T.current = 'arrows';
   const link = d => new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'arrows', play: false, loop: 2, exact: true, strokes: true }, d)))).toString('base64url');
   const ends = () => ap.evaluate(() => { const S = window.__box.tvfScene(); return [S.items.filter(i => i.morph == null).map(i => i.arrows || ''), S.morphs.map(m => m.arrows || '')]; });
   const long = () => ap.evaluate(() => { const q = window.__box.tvfScene().items.find(i => i.arrows === 'measure').exact; return Math.hypot(q.x[1] - q.x[0], q.y[1] - q.y[0]); });
-  // how many pixels the player's picture has at t, at the start and the end of each line, that one of the same scene whose lines have no ends has not
+  // whether the player's picture has ink at t, at the start and the end of each line, that one of the same scene whose lines have no ends has not
   const marks = t => ap.evaluate(t => {
     const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], k = 800 / (box[2] - box[0]); S.camera = [{ t: 0, box }]; // (framed on the ground)
     const bare = JSON.parse(JSON.stringify(S)), pic = d => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d', { willReadFrequently: true }); TVFPlayer.draw(g, TVFPlayer.load(d), t, 800, 600); return g.getImageData(0, 0, 800, 600).data; };
     for (const q of [...bare.items, ...bare.morphs]) delete q.arrows;
     const a = pic(S), b = pic(bare), lines = [...S.items.filter(i => i.exact && i.open).map(i => i.exact), ...TVFPlayer.poses(TVFPlayer.load(S), t)];
     return lines.map(q => [0, q.x.length - 1].map(i => { const x = Math.round((q.x[i] - box[0]) * k), y = Math.round((box[3] - q.y[i]) * k); let n = 0;
-      for (let v = Math.max(0, y - 70); v < Math.min(600, y + 70); v++) for (let u = Math.max(0, x - 70); u < Math.min(800, x + 70); u++) if (Math.abs(a[4 * (800 * v + u) + 1] - b[4 * (800 * v + u) + 1]) > 60) n++; return n > 60; }).map(Number).join('')).join(' '); }, t);
+      for (let v = Math.max(0, y - 70); v < Math.min(600, y + 70); v++) for (let u = Math.max(0, x - 70); u < Math.min(800, x + 70); u++) if (b[4 * (800 * v + u) + 1] - a[4 * (800 * v + u) + 1] > 60) n++; return n > 60; }).map(Number).join('')).join(' '); }, t);
+  // how many of the still lines' heads have their line beside the point, a third of its width back and out, and how many are all there, middle and wings: in the player, and on the page
+  const beside = () => ap.evaluate(async () => {
+    const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], k = 800 / (box[2] - box[0]); S.camera = [{ t: 0, box }];
+    const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d', { willReadFrequently: true }); TVFPlayer.draw(g, TVFPlayer.load(S), 0.9, 800, 600);
+    const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); const e = document.createElement('canvas'); e.width = im.width; e.height = im.height; const f = e.getContext('2d', { willReadFrequently: true }); f.drawImage(im, 0, 0);
+    const r = document.querySelector('#cv').getBoundingClientRect(), q = im.width / r.width, looks = [(x, y) => g.getImageData(Math.round((x - box[0]) * k), Math.round((box[3] - y) * k), 1, 1).data, (x, y) => { const p = window.__box.toPx(x, y); return f.getImageData(Math.round((p.x - r.left) * q), Math.round((p.y - r.top) * q), 1, 1).data; }];
+    return looks.map(look => { const n = [0, 0], red = (x, y) => { const d = look(x, y); return d[0] > 120 && d[1] < 120 ? 1 : 0; };
+      for (const i of S.items.filter(i => i.arrows && i.arrows !== 'measure')) { const E = i.exact, m = E.x.length - 1, C = E.ctrl || [], w = i.width;
+        for (const [a, b, t] of [[E.x[0], E.y[0], C[0] ? C[0].slice(0, 2) : [E.x[1], E.y[1]]], [E.x[m], E.y[m], C[m - 1] ? C[m - 1].slice(2) : [E.x[m - 1], E.y[m - 1]]]].slice(i.arrows === 'end' ? 1 : 0)) {
+          const l = Math.hypot(t[0] - a, t[1] - b), u = (t[0] - a) / l * w, v = (t[1] - b) / l * w; n[0] += red(a + 0.35 * u - 0.35 * v, b + 0.35 * v + 0.35 * u) + red(a + 0.35 * u + 0.35 * v, b + 0.35 * v - 0.35 * u); n[1] += red(a + 1.2 * u, b + 1.2 * v) * red(a + 3.1 * u - 1.1 * v, b + 3.1 * v + 1.1 * u) * red(a + 3.1 * u + 1.1 * v, b + 3.1 * v - 1.1 * u); } }
+      return n.join(' of '); }).join(', '); });
   const P = (d, more, w = 10) => `<path d="${d}" stroke="#c03030" stroke-width="${w}" ${more}/>`, fig = s => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#fff"/><g fill="none">${s}</g></svg>`;
   const file = fig(P('M20 30H380', 'data-arrows="end"') + P('M20 90C120 40 220 140 380 90', 'data-arrows="both" stroke-dasharray="20 10"') + P('M20 280H180', 'data-arrows="measure"', 4)
     + P('M40 200H160', 'data-arrows="end"') + P('M300 240L340 130', 'data-arrows="end"', 16) + P('M200 120L240 260', 'data-arrows="start"')), want = '[["","end","both","measure"],["end","start"]]';
@@ -875,11 +887,16 @@ T.current = 'arrows';
     if (say(await ends()) !== want) throw new Error('the .tvfs: ' + say(await ends()));
     const whole = await marks(0.9), part = await marks(0.5);
     if (whole !== '01 11 11 01 10' || part !== '01 11 11 01 00') throw new Error('the player: ' + say([whole, part])); // (the last is not whole yet)
-    // the animated svg: each head's point where its line ends, and seen once the line is whole
+    if (await beside() !== '0 of 3, 0 of 3') throw new Error('a line beside its head\'s point, in the player and on the page: ' + await beside());
+    // stretched more one way than the other, its heads are not
+    await ap.evaluate(() => { const z = window.__lab.state.subpaths[2]._lazy; z.m = [0.5, 0, 0, 1.4, 0, 0]; z._x = z._y = z._box = z._h = null; z.ver++; });
+    if (await beside() !== '0 of 3, 0 of 3') throw new Error('the heads of a stretched line, in the player and on the page: ' + await beside());
+    await ap.evaluate(() => { const z = window.__lab.state.subpaths[2]._lazy; z.m = null; z._x = z._y = z._box = z._h = null; z.ver++; });
+    // the animated svg: each line ending half a head from the head's point (a head is 3.01 of its lengths round), and the head seen once the line is whole
     const ani = await ap.evaluate(() => { window.__box.seek(0); const d = document.createElement('div'); d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d);
       const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], L = [...s.querySelectorAll('path')].filter(p => p.querySelector('title') && !p.closest('#scene')); s.pauseAnimations();
       const at = (p, end) => { const q = p.getPointAtLength(end ? p.getTotalLength() : 0).matrixTransform(p.getCTM()); return [q.x, q.y]; }, out = { off: 0, seen: [], stills: s.querySelectorAll('#scene path').length, says: (s.querySelector('#scene text') || {}).textContent };
-      for (const u of [0.01, 0.3, 0.6, 0.97]) { s.setCurrentTime(u * dur); for (const [i, p] of L.entries()) { const h = p.nextElementSibling, a = at(p, i === 0), b = at(h, false); out.off = Math.max(out.off, Math.hypot(a[0] - b[0], a[1] - b[1])); if (i) out.seen.push(+getComputedStyle(h).opacity); } }
+      for (const u of [0.01, 0.3, 0.6, 0.97]) { s.setCurrentTime(u * dur); for (const [i, p] of L.entries()) { const h = p.nextElementSibling, a = at(p, i === 0), b = at(h, false); out.off = Math.max(out.off, Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) - h.getTotalLength() / 6.02)); if (i) out.seen.push(+getComputedStyle(h).opacity); } }
       d.remove(); return out; });
     if (!(ani.off < 1.5) || ani.seen.join() !== '0,0,0,1' || ani.stills !== 4 + 3 + 1) throw new Error('the animated svg: ' + say(ani));
     await go((await ap.evaluate(() => window.__sceneShare())).link);

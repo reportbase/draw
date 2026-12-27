@@ -1089,7 +1089,7 @@ Eleven scenes (stills, turning, bending, spinning, drawn on, shut to a point, si
 162 and WebKitGTK 2.52 have every path of the eleven files within 0.2 of a unit of each other, three thousand loops in. Heads add 0.1 to 0.3 KB for a line that
 stands still or is moved as one, and up to 3.8 for one with a head at each end that turns all the way round a loop. The other 49 gallery scenes write the files they did, byte for byte.
 
-Not done: an echo has no heads, on the page or anywhere; a wide line's own end shows past the point of its head, everywhere, as it always has on the page. (A link of a drawing
+Not done: an echo has no heads, on the page or anywhere. (A wide line's own end showed past the point of its head, everywhere, until "a line ends under its head", below. A link of a drawing
 with a morph held as leaves shut an open curve and dropped its heads, until "one morph by its leaves", below.)
 
 Tests: "arrows" in `tests/morph.mjs`.
@@ -1112,3 +1112,25 @@ the corner morph beside it is the same to four decimals (0.042 before). The link
 Not done: a still shape held as leaves opens as corners and curves fitted to it, as it did in every other link.
 
 Tests: "leaves in a link" in `tests/morph.mjs`.
+
+## 26 Dec 2026: a line ends under its head
+
+Tom: "yes", to fixing thick arrows. A line was drawn to the point of its arrowhead, where the head has no width and the line has all of its own, so a thick line's blunt end stood out on both sides of the point.
+It is drawn half a head short now, where the head is half as wide again as the line and covers its end, round or square. The point has not moved. Nothing saved has changed: a line is still kept, linked,
+exported to a `.tvf` and measured to its point, and only what draws it stops short. Existing drawings with arrows look a little different, more so the thicker the line.
+
+- **One cut for everything that draws a line** (`lineUnderHeads`, over `linePieces`): the page, for a line of corners and one held as leaves; the player; the still SVG and the animated one, in each of a live line's frames
+  (`cubicsUnderHeads`, which keeps as many cubics as there were, those under the head shut to a point, since SMIL needs every frame alike). Heads and the cut share one length (`headLen`).
+- **By the line's own length**, so a curve is cut where it runs. It goes past a corner only where the line carries on within 45 degrees, as a curve in several pieces does; at a sharper one it stops just short, so the
+  corner is still drawn. A line shorter than its heads keeps a sliver under them.
+- **Dashes stay where they were**: what is cut from the start is added to how far into its dashes the line begins (`linePen`, `setPen`, `dashesFrom`).
+- **A line stretched more one way than the other** had its heads stretched with it on the page, and not in the player or an SVG. The page draws them as they are too.
+- **A line being drawn on** runs from cut to cut, and its heads come when it is whole, as before.
+
+Beside every point (a third of the line's width back, and as far out) of five scenes of thick lines, still, turning, bending, dashed and drawn on, at five moments: no line on the page, in the player or in the animated SVG, where there
+was one beside nearly all of them. The page and the player draw those scenes the same, pixel for pixel, but for a line part drawn on, whose ends the player makes round (as it did). In the gallery's 50 animated SVGs only `arrows` changes, 12.4 to 14.3 KB: its
+turning lines keep one more wave each, the cut not going round as evenly as the line. 400 curved arrows take 2.7 ms to draw on the page, where they took 1.2.
+
+Not done: a line see-through in itself is still darker where its head lies on it, less of it than before; and on a tight curve the line meets the back of its head off the middle, the head pointing the way the line arrives.
+
+Tests: "arrows" in `tests/morph.mjs`, and the still SVG's in "combining, line style, push and pull" (`tests/exact.mjs`).

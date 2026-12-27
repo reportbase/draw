@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 26 December 2026, a ninth time: a line is drawn to the middle of its arrowhead and not to its point (§2.9, "Line ends"), where a wide one showed on either side of it. The files are unchanged: a line's corners still say where its point is.*
+
 *Revised 26 December 2026, an eighth time: a line's arrowheads in a scene (§2.10, `arrows`, on a still or a morph), and §2.9 now says what they look like, and that a line may measure itself, which the drawing tool had written since November and this document had left out. It is optional, a reader from before draws the same line with nothing on its ends, and a file without it means what it did.*
 
 *Revised 26 December 2026, a seventh time: scenes gain version 4 (§2.10, "Pushes that move over time"). A morph's keys may each say the leaves that were pushed there, beside the one shape they were pushed on. Such a morph went by all its leaves, more than four times as long, and its corners rang. A scene with no push in a morph is written as it was, and reads the same.*
@@ -821,7 +823,8 @@ shape was saved as leaves.
 **Line ends.** `arrows` puts an arrowhead at an open line's last corner (`end`), at its first (`start`) or at both. A head is a
 filled triangle in the line's colour and strength. Its point is at the line's end; it is 3½ widths of the line long, and no less
 than 9 pixels, and 0.84 of that across; and it points the way the line arrives, along the last edge or, where that is a cubic, from
-its second control point. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
+its second control point. The line under it is drawn only to half-way back along the head, by the line's own length, so that it does not show beside the point;
+its dashes stay where they would be on the whole of it. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
 than 6 pixels, in the line's own stroke, and its length, corner to corner and in the corners' units, written beside its middle. A reader that knows
 neither draws the line alone.
 

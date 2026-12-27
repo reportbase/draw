@@ -1666,7 +1666,11 @@ T.current = 'combining exact shapes';
     const [dl] = await Promise.all([xp.waitForEvent('download', { timeout: 30000 }), xp.evaluate(() => document.getElementById('bExportSvg').click())]);
     const svg = await readFile(await dl.path(), 'utf8');
     if (!/stroke-dasharray="/.test(svg)) throw new Error('the dashed square exported without a dash array');
-    if ((svg.match(/<path d="M[^"]*Z" fill="[^"]*" stroke="none"/g) || []).length !== 2) throw new Error('the line did not export two arrowheads');
+    const heads = (svg.match(/<path d="M[^"]*Z" fill="[^"]*" stroke="none"/g) || []).map(h => h.match(/-?[\d.]+/g).slice(0, 6).map(Number));
+    if (heads.length !== 2) throw new Error('the line did not export two arrowheads');
+    // the line ends half-way back under each, on its middle
+    const ran = [...svg.matchAll(/<path d="(M[^"Z]*)"/g)].map(m => m[1].match(/-?[\d.]+/g).map(Number)).pop();
+    for (const [x, y, a, b, c, d] of heads) if (!(Math.min(...[[ran[0], ran[1]], ran.slice(-2)].map(q => Math.hypot(q[0] - (x + (a + c) / 2) / 2, q[1] - (y + (b + d) / 2) / 2))) < 0.1)) throw new Error('the line does not end under its head: ' + [ran, heads].join(' | '));
     // push and pull: press the middle of a square's top edge and pull it up
     await fresh();
     await rect(150, 300, 350, 500);

@@ -4723,9 +4723,17 @@
         // so the end of the window is the shape exactly as it is drawn whole. An arrow's heads come with
         // the last of its line.
         function drawShapeDrawingOn(sp, run, f, fd, w, h, ctx) {
-            const O = morphOutlineAt(run, morphLive.t, !!(run.pens ? run.pens[0].d : lineStyleOf(sp).dash));
+            let O = morphOutlineAt(run, morphLive.t, !!(run.pens ? run.pens[0].d : lineStyleOf(sp).dash)),
+                from = 0;
             if (!O || O.x.length < 2)
                 return;
+            const ends = run.open ? lineStyleOf(sp).arrows : 0,
+                px = pagePx(w, h);
+            if (ends > 0 && ends < 4 && lineWidthOf(sp, px) > 0) { // A LINE ENDS UNDER ITS HEAD, before the head is there too
+                const H = lineUnderHeads(linePieces(O.x, O.y), ends, headLen(lineWidthOf(sp, px)) / px);
+                O = piecesRecord(H);
+                from = H.from * px;
+            }
             const open = !!run.open,
                 ring = R => { // on screen, and shut unless it is a line
                     const P = Array.from(R.x, (x, i) => worldToPx(x, R.y[i], w, h));
@@ -4766,7 +4774,7 @@
                 ctx.globalAlpha = a;
                 ctx.strokeStyle = !(hasLine && sp.lineGrad) ? col : gradStroke(ctx, sp.lineGrad, pagePxMap(w, h), lineCovers(morphBoxOf(rings0), lw / pagePx(w, h)));
                 ctx.lineWidth = lw;
-                linePen(ctx, hasLine ? sp : null, lw);
+                linePen(ctx, hasLine ? sp : null, lw, from);
                 ctx.beginPath();
                 for (const P of rings) { // each from its own start, as the svg's dash does it
                     ctx.moveTo(P[0].x, P[0].y);
