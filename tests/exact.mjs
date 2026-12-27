@@ -553,7 +553,8 @@ T.current = 'clips and masks';
    drawing set on a line's end, and none were read: a diagram opened as plain lines. An arrowhead at the end of an open line is the
    line's own now, its size, width and notch as the file has them and its point where the file has it; and so is an open one, a V of
    two strokes (the same day, Tom: "yes, work on V-shaped arrows next"), which can be filled and opened again, and one of another colour than
-   its line's (the same day, Tom: "yes, work on arrowhead colours next"), which can be given another or the line's. Any other marker is a shape
+   its line's (the same day, Tom: "yes, work on arrowhead colours next"), which can be given another or the line's, and a hollow one, an outline
+   round a middle of another colour or none ("yes", to hollow arrowheads next). Any other marker is a shape
    where the file draws it, at an end or a corner, turned with the line, in its own colours and cut at its own edge. A page told in cm
    is as large as that, and what stands in Inkscape's flowRoot, which no browser draws, is not drawn: both opened the old way, without. */
 T.current = 'arrows in an opened file';
@@ -579,6 +580,10 @@ T.current = 'arrows in an opened file';
       <marker id="grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#888888"/></marker>
       <marker id="near" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c83838"/></marker>
       <marker id="hollow" viewBox="0 0 12 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9z" fill="#fff" stroke="context-stroke"/></marker>
+      <marker id="uml" refX="1" refY="7" markerWidth="20" markerHeight="28" orient="auto"><path d="M1 1V13L18 7Z" style="fill:transparent;stroke:#336699;stroke-width:1"/></marker>
+      <marker id="back" refX="14" refY="6" markerWidth="16" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L14 6L2 11L2 1" fill="#ffee88" stroke="context-stroke"/></marker>
+      <marker id="over" refX="14" refY="6" markerWidth="16" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L14 6L2 11Z" fill="none" stroke="context-stroke"/></marker>
+      <marker id="white" refX="14" refY="6" markerWidth="16" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L14 6L2 11" fill="#fff" stroke="context-stroke"/></marker>
       <linearGradient id="fade"><stop stop-color="#c03030"/><stop offset="1" stop-color="#3050c0"/></linearGradient>
       <marker id="far" refX="2" refY="3" markerWidth="8" markerHeight="8" orient="auto" overflow="visible"><polyline points="1,1 3,3 1,5" fill="none" stroke="context-stroke" stroke-linecap="round" stroke-linejoin="round"/></marker>
       <marker id="bar" refX="1" refY="3" markerWidth="2" markerHeight="4" orient="auto"><path d="M0 0H2V6H0Z"/></marker></defs>`;
@@ -614,13 +619,13 @@ T.current = 'arrows in an opened file';
     await vee('an open arrow filled', 'end 3.6 4.8,end 3.6 4.8 0 0.6,end 2 4 0 1');
     await tile('open');
     await vee('…and open again', 'end 3.6 4.8 0 1,end 3.6 4.8 0 0.6,end 2 4 0 1');
-    // of another colour: black, grey and open, and black on a line with a gradient; on a line with two, the end's, which is about the line's and so is the line's; a hollow one is a shape
+    // of another colour: black, grey and open, and black on a line with a gradient; on a line with two, the end's, which is about the line's and so is the line's
     await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path id="a" d="M20 20H60" marker-end="url(#plain)"/><path id="b" d="M20 40H60" marker-end="url(#grey)"/><path id="c" d="M100 20H140V40" stroke="url(#fade)" marker-end="url(#plain)"/>
-      <path id="d" d="M20 60H60" marker-start="url(#plain)" marker-end="url(#near)"/><path id="e" d="M20 80H60" marker-end="url(#hollow)"/></g>`);
+      <path id="d" d="M20 60H60" marker-start="url(#plain)" marker-end="url(#near)"/></g>`);
     text = await saved(); B = blocksOf(text);
     const inked = () => mp.evaluate(() => window.__box.tvfScene().items.filter(i => i.arrows).map(i => i.arrows + ' ' + (i.headColor || 'its line\'s')).join()),
       inks = async (what, want) => { if (await inked() !== want) throw new Error(what + ': ' + await inked()); }, tinted = 'end #000000,end #888888,end #000000,end its line\'s';
-    if (B.length !== 8 || B.map(b => tag(b, 'headcolor')).filter(c => c !== '-').join() !== '#000000,#888888,#000000') throw new Error('heads in their own colour: ' + B.length + '\n' + lines(B));
+    if (B.length !== 6 || B.map(b => tag(b, 'headcolor')).filter(c => c !== '-').join() !== '#000000,#888888,#000000') throw new Error('heads in their own colour: ' + B.length + '\n' + lines(B));
     await inks('heads in their own colour', tinted);
     await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await mp.waitForTimeout(1000);
@@ -630,6 +635,25 @@ T.current = 'arrows in an opened file';
     await inks('a head made green', tinted.replace('#000000', '#3aa758'));
     await tint(null);
     await inks('…and the line\'s', tinted.replace('#000000', 'its line\'s'));
+    // hollow: white inside; see-through, in its own colour and past the line's end; come back to its start and not closed; two on one line. In the file, opened again, and as other kinds
+    await load(frame + heads + `<g fill="none" stroke="#c03030"><path id="a" d="M20 20H60" stroke-width="2" marker-end="url(#hollow)"/><path id="b" d="M20 40H60" marker-end="url(#uml)"/><path id="c" d="M100 20H140" stroke-width="2" marker-end="url(#back)"/>
+      <path id="d" d="M100 40H160" marker-start="url(#uml)" marker-end="url(#uml)"/></g>`);
+    text = await saved(); B = blocksOf(text);
+    const hollow = ['a | 20 20 61.1 20 | end | 4.8 4.8 0 0.5 #ffffff', 'b | 20 40 78.5 40 | end | 19 13.4 0 1 none', 'c | 100 20 141.3 20 | end | 6.9 5.8 0 0.5 #ffee88', 'd | 100 40 178.5 40 | end | 19 13.4 0 1 none'].join('\n'),
+      near = s => s.replace(/\d+\.\d+/g, v => +(+v).toFixed(1));
+    if (near(lines(B.filter(b => tag(b, 'arrows') !== '-'))) !== hollow || B.length !== 6 || tag(B[2], 'headcolor') !== '#336699') throw new Error('hollow arrows: ' + B.length + '\n' + lines(B));
+    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.waitForTimeout(1000);
+    const holes = async () => near(await played());
+    if (await holes() !== 'end 4.8 4.8 0 0.5 #ffffff,end 19 13.4 0 1 none,end 6.9 5.8 0 0.5 #ffee88,end 19 13.4 0 1 none') throw new Error('hollow arrows saved and opened: ' + await holes());
+    for (const [kind, want] of [['filled', 'end 4.8 4.8'], ['hollow', 'end 4.8 4.8 0 0.8 none'], ['open', 'end 4.8 4.8 0 1'], ['hollow', 'end 4.8 4.8 0 0.8 none']]) {
+      await tile(kind);
+      if ((await holes()).split(',')[0] !== want) throw new Error('a hollow arrow made ' + kind + ': ' + await holes());
+    }
+    // …but not one its line runs through, nor a V filled white, which has no back
+    await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60" marker-end="url(#over)"/><path d="M20 40H60" marker-end="url(#white)"/></g>`);
+    B = blocksOf(await saved());
+    if (B.some(b => tag(b, 'arrows') !== '-')) throw new Error('taken for a hollow arrow:\n' + lines(B));
     // what is no arrowhead of the line's: a dot at an end and a corner, a ring, one in the middle, one on a closed shape
     const box = b => { const v = at(b), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].map(q => +q.toFixed(1)).join(' '); };
     const said = B => B.slice(1).map(b => [tag(b, 'exact'), box(b), tag(b, 'fill'), tag(b, 'stroke'), tag(b, 'arrows')].join(' ')).join('\n');

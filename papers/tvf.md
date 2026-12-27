@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 27 December 2026, a fourth time: an arrowhead may be hollow, an outline with a colour or nothing in its middle, by a fifth part of `head` (§2.9, "Line ends"; §2.10). A reader from the revision below draws an open one, a V, with its point in the same place.*
+
 *Revised 27 December 2026, a third time: a line's arrowheads may have a colour of their own (§2.9, `headcolor`, "Line ends"; §2.10, `headColor`), in a drawing and in a scene. It is optional, a reader that does not know it draws them in the line's colour, and a file without it means what it did.*
 
 *Revised 27 December 2026, again: an arrowhead may be open, a V of two strokes, by a fourth number in `head` (§2.9, "Line ends"; §2.10). A reader from the revision below draws a filled one, of the same size when the file gives a size, with its point in the same place.*
@@ -818,7 +820,7 @@ shape was saved as leaves.
 | `holecurves` | Curve edges per hole, in the form of `curves`, a vertical bar between holes. |
 | `dash`, `arrows` | Line style: `dash`, `dot`, or lengths, dash and gap by turns, in widths of the line (`3 1.5`), measured along it from its start, a closed one's first corner, and gone through again to its end; what an open line has on its ends, `end`, `start`, `both` or `measure` ("Line ends", below). |
 | `dashoffset` | How far into its dashes the line starts, in widths of the line. |
-| `head` | Beside `arrows`: how large its arrowheads are, `long across` or `long across notch`, in widths of the line (`6 6`, `7 4 2`), or, of open ones, `long across 0 pen` (`4 5 0 1`; "Line ends", below). |
+| `head` | Beside `arrows`: how large its arrowheads are, `long across` or `long across notch`, in widths of the line (`6 6`, `7 4 2`), or, of open ones, `long across 0 pen` (`4 5 0 1`), or, of hollow ones, `long across notch pen middle` (`6 6 0 0.8 #ffffff`; "Line ends", below). |
 | `headcolor` | Beside `arrows`: the colour of its arrowheads, `#rrggbb`, when it is not the line's ("Line ends", below). |
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
@@ -836,7 +838,7 @@ its dashes stay where they would be on the whole of it. `head` gives the heads a
 in the back is, in widths of the line, with no least size in pixels; without a third number, or with 0, the back is straight. A notch of half the head or more is drawn as just under half,
 so that the line still ends inside it. A fourth number, more than 0, makes the heads open: each is a V, two strokes from its point back to where a filled one's corners would be, and the number is
 how thick they are, in widths of the line. Their ends and the point are round, the middle of the strokes meets at the line's end, and the third number, the notch, says nothing. Where the first number is 0 an open head is of the usual size, 3½ widths and
-no less than 9 pixels, and 1.2 of that across: `0 0 0 1` is the drawing tool's own. The line under an open head is drawn to its end, or stops as far short of it as it has to so as not to show past the strokes. `head` says nothing of a `measure`. `headcolor` gives the heads a colour of their own, `#rrggbb`: they are as strong as the line (`strokeOpacity`) and have nothing else of its paint, not its colour nor its gradient. It says nothing of a `measure` either. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
+no less than 9 pixels, and 1.2 of that across: `0 0 0 1` is the drawing tool's own. The line under an open head is drawn to its end, or stops as far short of it as it has to so as not to show past the strokes. A fifth part makes the heads hollow: it is what is in their middle, a colour as `#rrggbb` or `none`. Such a head is as large as a filled one of `long`, `across` and `notch`, with sharp corners, and `pen` is how thick its outline is, all of it inside that edge; with a `long` of 0 it is 6 widths long and no less than 14 pixels, and as far across. Its middle is as strong as the line, and the line under it is drawn to the middle of the outline at its back. A `pen` too thick to leave a middle leaves none. `head` says nothing of a `measure`. `headcolor` gives the heads a colour of their own, `#rrggbb`: they are as strong as the line (`strokeOpacity`) and have nothing else of its paint, not its colour nor its gradient. It says nothing of a `measure` either. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
 than 6 pixels, in the line's own stroke, and its length, corner to corner and in the corners' units, written beside its middle. A reader that knows
 neither draws the line alone.
 
@@ -970,7 +972,7 @@ Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
 reach before it is cut off, in widths (4 without it). `arrows` is what an open line has
 on its ends, `"end"`, `"start"`, `"both"` or `"measure"`, drawn as §2.9 says ("Line ends"); on a
 morph's they go with the line, and one being drawn on (`own.clip`) has them once it is whole. `head`, beside it, is their size as a list
-of two to four numbers in widths of the line, `[long, across]`, `[long, across, notch]` or, for open ones, `[long, across, 0, pen]` (§2.9), the usual one without it, and `headColor` their colour, `"#rrggbb"`, the line's without it. `dash` is the lengths of its
+of two to five parts, in widths of the line, `[long, across]`, `[long, across, notch]` or, for open ones, `[long, across, 0, pen]`, or, for hollow ones, `[long, across, notch, pen, "#rrggbb"]` or `"none"` last (§2.9), the usual one without it, and `headColor` their colour, `"#rrggbb"`, the line's without it. `dash` is the lengths of its
 dashes and gaps by turns, as many of one as of the other, in the unit of `width`,
 measured along the line from its start (a closed one's first corner) and gone
 through again to its end, and `dashOffset` how far into them it starts (0 without
