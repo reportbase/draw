@@ -2168,8 +2168,9 @@ T.current = 'the fewest frames';
   const fp = await browser.newPage({ viewport: { width: 1000, height: 700 } }), vp = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
   fp.on('pageerror', e => failures.push(`[the fewest frames] ${e.message}`));
   await fp.route(/fonts\.g/, r => r.abort());
-  const go = async d => { await fp.goto('about:blank'); await fp.goto(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(say(Object.assign({ v: 1, name: 'frames', play: false, loop: 2, exact: true, ease: 'linear' }, d)))).toString('base64url'), { waitUntil: 'load' });
-    await fp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await fp.waitForFunction(() => window.__box && window.__box.morph(), null, { timeout: 15000 }); await fp.waitForTimeout(400); };
+  let opened = 0; // (each scene has a name of its own to wait for: the page has the one before back from its autosave first, live)
+  const go = async d => { const name = 'frames ' + ++opened; await fp.goto('about:blank'); await fp.goto(new URL('draw.html', base).href + '#scene=z' + zlib.deflateRawSync(Buffer.from(say(Object.assign({ v: 1, name, play: false, loop: 2, exact: true, ease: 'linear' }, d)))).toString('base64url'), { waitUntil: 'load' });
+    await fp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await fp.waitForFunction(name => window.__lab && window.__lab.state.svgName === 'example · ' + name && window.__box.morph(), name, { timeout: 15000 }); await fp.waitForTimeout(400); };
   const svgOf = (...ds) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${ds.map((d, i) => `<path d="${d}" fill="${['#336699', '#336699', '#cc5533', '#cc5533'][i % 4]}"/>`).join('')}</svg>`;
   const A = 'M40 40H140V140H40Z', B = 'M200 60H280V260H200Z', C = 'M320 40L380 120L300 160Z';
   const file = o => fp.evaluate(o => window.__box.morphSvg(o || {}), o), lists = (svg, name) => [...svg.matchAll(new RegExp('attributeName="' + name + '"[^>]*values="([^"]*)"', 'g'))].map(m => m[1].split(';'));
