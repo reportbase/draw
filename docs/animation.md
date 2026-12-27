@@ -1386,3 +1386,19 @@ In 389 SVG files from public repositories, a `.tvf` of one with words went from 
 Not done: the copies of the reader in 3d and games are from before, and refuse such a file until they are brought up to date. The text tool's own words are traced each time they are set, so only some of their letters are alike. The page's own save (autosave) says every letter in full, and so do links and the files the gallery's pages write.
 
 Tests: "letters said once" in `tests/exact.mjs`, and "a shape said once is drawn as its copies" in `tests/unit.mjs`.
+
+## 27 Dec 2026: words over their letters
+
+A saved SVG draws a label's letters as shapes, so that it looks the same wherever it is opened, and nothing could find the words in it. Tom: "yes, merge 235 and add the invisible text".
+
+- **What is written** (WORDS OVER THEIR LETTERS in `draw.html`, `wordsOver`; `svgWordsOver` in `svg-words.js`): after a label's last letter, in the label's own group, its words as one `<text data-tvf-over="" fill-opacity="0">`. A browser finds, selects, copies and reads them out. With no fill at all they could not be selected with the mouse, which is why it is a fill nobody sees.
+- **Where they lie**: in the label's fonts and sizes, turned and stretched as it is. Each line says where it starts and how long it is (`textLength`), so that the words are over their letters in a browser without the font too.
+- **Which words**: those of a label that is whole (`labelOf`), from what it was typed as, so a label typed over says its new words; and a word of the text tool's, whose size and line are found from its letters.
+- **Opened again** they are left alone (`svgWordsOut` passes over `data-tvf-over`). The label is read from its shapes and `data-tvf-typed`, as before.
+- **The switch** is "words as text too", under "save .svg" in the menu, on by default. It is for a saved SVG that does not move; a link, a `.tvf` and an animated SVG have no such words.
+
+Of 389 SVG files from public repositories, 343 have such labels, 6,909 of them, and each got its words. None of the pictures changed by a pixel, and each file opened again as the same drawing as without them. A file grows by 2.5% (the middle one), and by 16% at most. In Inkscape the picture is the same too.
+
+Not done: a drawing program lists the words as objects of their own, and words changed there change nothing that is seen, nor anything here. A label with a letter gone has no words. Words that turn along a path, run down the page or are written from the right have none, as they cannot be typed over either.
+
+Tests: "words over their letters" in `tests/exact.mjs`.

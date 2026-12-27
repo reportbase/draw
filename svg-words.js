@@ -339,6 +339,67 @@ const svgWordsOut = (() => {
         return body && `<svg xmlns="${NS}" viewBox="0 0 ${20 * size} ${20 * size}"><text style="white-space:pre" transform="matrix(${wide} 0 0 1 ${as.l[0].x * (1 - wide)} 0)">${body}</text></svg>`;
     }
 
+    // WORDS OVER THEIR LETTERS (the same day, Tom: "yes, merge 235 and add the invisible text"). A label as the <text> it was,
+    // for a file that draws its letters as shapes: painted with nothing, so what is seen is the shapes, and found, selected,
+    // copied and read aloud as words. `as` is what it was typed as, m the map from its units to the file's, and ink from where to where
+    // its letters reach along the lines, in its own units. Each line is told where it starts and how long it is (textLength), so its
+    // words are over their letters in a reader without the font too; and in a font this machine has not got either, it is as long as the
+    // letters are. It is marked (data-tvf-over), and svgWordsOut leaves it alone.
+    let ruler = null;
+    function svgWordsOver(as, m, ink) {
+        ruler = ruler || document.createElement('canvas').getContext('2d');
+        const xml = t => t.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'),
+            told = as.f.map(f => { // [its attributes, but for its size], and how wide some words are in it
+                ruler.font = `${f.i ? 'italic ' : ''}${f.c ? 'small-caps ' : ''}${f.w || 400} 100px ${f.f}`;
+                const font = ruler.font;
+                return { f, at: { 'font-family': f.f.replace(/"/g, "'"), 'font-weight': f.w || 400, 'font-style': f.i ? 'italic' : 'normal', 'font-variant': f.c ? 'small-caps' : 'normal' },
+                    of(t) {
+                        ruler.font = font;
+                        const q = ruler.measureText(t),
+                            k = f.z / 100;
+                        return { wide: q.width * k + (f.s || 0) * Array.from(t).length, before: q.actualBoundingBoxLeft * k, after: q.actualBoundingBoxRight * k + (f.s || 0) * (Array.from(t).length - 1) };
+                    } };
+            }),
+            lines = as.l.map(L => {
+                let far = 0;
+                const runs = L.r.map(([t, n, down, off], i) => {
+                        const q = told[n].of(t),
+                            at = far + (i && off || 0);
+                        far = at + q.wide;
+                        return { from: at - q.before, to: at + q.after };
+                    }),
+                    k = L.k || 1,
+                    x = L.x - (L.a || 0) / 2 * far * k;
+                return { L, wide: far * k, from: x + k * Math.min(...runs.map(q => q.from)), to: x + k * Math.max(...runs.map(q => q.to)) };
+            }),
+            reach = Math.max(...lines.map(q => q.to)) - Math.min(...lines.map(q => q.from)),
+            r = ink && reach > 0 && !/\p{Extended_Pictographic}/u.test(saidBy(as)) ? (ink[1] - ink[0]) / reach : 1, // (no letter is drawn for a colour emoji)
+            longer = Math.abs(r - 1) < 0.02 || !(r > 0.3 && r < 3) ? 1 : r,
+            flat = Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[0] - m[3]) < 1e-6 * Math.abs(m[0]) && m[0] > 0, // only moved and sized: said in the file's own units
+            size = flat ? m[0] : 1,
+            z0 = Math.min(...as.f.map(f => f.z)) * size,
+            n = v => String(+v.toFixed(Math.max(0, Math.min(9, Math.ceil(2.5 - Math.log10(z0)))))),
+            // (by its start, though it was held by its middle: the space between two lines is in the first of them)
+            at = ({ L, wide }) => ` x="${n((L.x - (L.a || 0) / 2 * wide * longer) * size + (flat ? m[4] : 0))}" y="${n(L.y * size + (flat ? m[5] : 0))}" textLength="${n(wide * size * longer)}"${Math.abs((L.k || 1) - 1) > 0.02 ? ' lengthAdjust="spacingAndGlyphs"' : ''}`,
+            // the attributes a font has that are not those it is in
+            font = (now, was) => {
+                const A = { ...now.at, 'font-size': n(now.f.z * size), 'letter-spacing': n((now.f.s || 0) * size) },
+                    B = was ? { ...was.at, 'font-size': n(was.f.z * size), 'letter-spacing': n((was.f.s || 0) * size) } : { 'font-weight': 400, 'font-style': 'normal', 'font-variant': 'normal', 'letter-spacing': '0' };
+                return Object.keys(A).filter(k => String(A[k]) !== String(B[k])).map(k => ` ${k}="${xml(String(A[k]))}"`).join('');
+            },
+            first = told[as.l[0].r[0][1]],
+            said = L => {
+                let was = 0;
+                return L.r.map(([t, i, down, off], j) => {
+                    const more = (j && off ? ` dx="${n(off * size)}"` : '') + ((down || 0) !== was ? ` dy="${n(((down || 0) - was) * size)}"` : '') + (told[i] === first ? '' : font(told[i], first));
+                    was = down || 0;
+                    return more ? `<tspan${more}>${xml(t)}</tspan>` : xml(t);
+                }).join('');
+            };
+        return `<text data-tvf-over="" fill-opacity="0"${flat ? '' : ` transform="matrix(${m.map((v, i) => i < 4 ? +v.toPrecision(7) : +v.toFixed(3)).join(' ')})"`}${font(first)}`
+            + (lines.length === 1 ? `${at(lines[0])}>${said(lines[0].L)}` : `>${lines.map(q => `<tspan${at(q)}>${said(q.L)}</tspan>`).join(' ')}`) + '</text>';
+    }
+
     // Returns { svg, left }, left the colour emoji there was no outline for, or null where the file has no words. Each
     // label is a <g data-tvf-words="what it says"> put just after what it was read from, with what it was typed as.
     function svgWordsOut(svgText) {
@@ -350,7 +411,7 @@ const svgWordsOut = (() => {
             return null;
         const WORDS = 'text, foreignObject',
             mine = [...root.querySelectorAll(WORDS)],
-            wanted = mine.map(el => /\S/.test(el.textContent) && !el.closest(AWAY) && !el.parentNode.closest(WORDS));
+            wanted = mine.map(el => /\S/.test(el.textContent) && !el.hasAttribute('data-tvf-over') && !el.closest(AWAY) && !el.parentNode.closest(WORDS));
         if (!wanted.includes(true))
             return null;
         const frame = document.createElement('iframe');
@@ -812,5 +873,5 @@ const svgWordsOut = (() => {
             frame.remove();
         }
     }
-    return Object.assign(svgWordsOut, { again: svgWordsAgain, saidBy });
+    return Object.assign(svgWordsOut, { again: svgWordsAgain, over: svgWordsOver, saidBy });
 })();
