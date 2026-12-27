@@ -4535,8 +4535,8 @@
             <li><b>Pencil</b>: a stroke with long straight runs comes out exact.</li>
             <li><b>Text</b>: select a word, press <b>exact</b>; each letter becomes a shape, its counters
             holes, from the font itself where its file can be had.</li>
-            <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept (menu: file →
-            SVG as exact shapes; very crowded files arrive as before).</li>
+            <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept, and its words as
+            letter shapes, a label a group (menu: file → SVG as exact shapes).</li>
         </ul>
         <h4>Corners and curves</h4>
         <p>Select one exact shape.</p>
@@ -4979,7 +4979,7 @@
                 <button id="bNewScene" title="clear the canvas and the autosaved session, and start from the boot shape. The work is saved to browser storage automatically as you go; this is how you discard it.">new scene</button>
                 <button id="bLoad2">load .svg…</button>
                 <!-- SVG AS EXACT SHAPES: on by default; off, an SVG arrives as before -->
-                <label class="toggle" style="display:flex;align-items:center;gap:6px;margin-top:6px;" title="an SVG pasted or opened arrives as exact shapes: its straight edges straight, its curves the file's own (arcs and quadratics as the curves they are), a compound path's inner rings holes, its fills and lines as drawn. A file of very many shapes, or one with images, text or reused symbols, arrives as before (held, and made exact shape by shape with the exact | leaves switch).">
+                <label class="toggle" style="display:flex;align-items:center;gap:6px;margin-top:6px;" title="an SVG pasted or opened arrives as exact shapes: its straight edges straight, its curves the file's own (arcs and quadratics as the curves they are), a compound path's inner rings holes, its fills and lines as drawn, its words as letter shapes. Pictures in it are left out. With this off its shapes arrive held, to be made exact one by one with the exact | leaves switch, and without its words.">
                     <input type="checkbox" id="tSvgExact" checked>
                     SVG as exact shapes
                 </label>
@@ -7150,6 +7150,10 @@
          cut from this page's script unchanged. A classic script like the library below, so the page still
          works opened from disk; its functions are globals this page's script calls. 3d copies it: see its header. -->
     <script src="svg-import.js"></script>
+
+    <!-- THE WORDS OF AN OPENED SVG, read as outlines (27 Dec 2026): svgWordsOut, a file of its own that reads the browser
+         and nothing of the editor's. See its header. -->
+    <script src="svg-words.js"></script>
 
     <!-- THE .tvf READER, in its own file (12 Nov 2026): parseTvfText, cut from this page's script unchanged.
          A classic script like the two beside it. 3d and games copy it: see its header. -->
@@ -15020,7 +15024,7 @@
         // <title> into every svg it puts on the clipboard, so a pasted cat can say "cat". The
         // name lives on the LEADER, next to the shared orbit, because that is already the one
         // member that stands for the group.
-        function groupTail(n, name) {
+        function groupTail(n, name, keep) { // keep: the groups already in it come back when this one is undone
             if (!(n >= 1))
                 return 0;
             const N = state.subpaths.length;
@@ -15047,6 +15051,12 @@
             const gid = state.nextGid++;
             for (const i of idx) {
                 const sp = state.subpaths[i];
+                if (keep && isFrozen(sp)) {
+                    sp._innerGid = sp.gid;
+                    sp._innerLead = !!sp.groupLead;
+                    sp._innerName = sp.gname || null;
+                    sp.gname = null;
+                }
                 sp.gid = gid;
                 sp.groupLead = false;
                 sp.motion = null;
@@ -15127,7 +15137,7 @@
                 loadSvg(sysText, title || 'pasted svg', before > 0, true);
                 const added = state.subpaths.length - before;
                 if (added > 0) {
-                    const g = groupTail(added, title);
+                    const g = groupTail(added, title, true); // (its labels: WORDS IN AN OPENED FILE)
                     pushHistory();
                     scheduleSave();
                     drawAll();
@@ -31435,9 +31445,10 @@
             if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror'))
                 return null;
             if (!lines && root.querySelector('image, text, foreignObject'))
-                return null; // these have no outline to read (words and pictures, which the old importer leaves out too: a
-                             // file with its lines read is read here, or they would come out shut. Illustrator puts a
-                             // foreignObject that draws nothing in every file it saves for itself)
+                return null; // these have no outline to read (pictures, which the old importer leaves out too, and words, whose
+                             // letters stand beside them as paths by now: svg-words.js; a file with its lines read is read
+                             // here, or they would come out shut. Illustrator puts a foreignObject that draws nothing in
+                             // every file it saves for itself)
             const host = document.createElement('div');
             host.style.cssText = 'position:absolute;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;pointer-events:none;color:#000;'; // (visible, so that what the file hides can be told; black, which is what currentColor is until a file says, and not this page's own)
             const svg = document.importNode(svgInert(root), true); // no scripts or handlers (svg-import.js)
@@ -31789,7 +31800,8 @@
                         stroke,
                         lineGrad: lined && lined.grad || null,
                         line,
-                        name
+                        name,
+                        words: el.closest('[data-tvf-words]') // WORDS IN AN OPENED FILE: the label it is a letter of
                     };
                     // one whose line is left open comes in two: what is filled, and over it its line as the file has it
                     const parted = rings.filter(r => r.run && line && line.w > 0 && openShows(r.run, line)),
@@ -31872,8 +31884,21 @@
                 W.shift();
             console.warn('scene: ' + msg);
         }
+        // ── WORDS IN AN OPENED FILE ──────────────────────────────────────────────
+        // (27 Dec 2026, Tom: "Work on words next".) A file the user opens or pastes has its words read as well: svgWordsOut
+        // (svg-words.js) lets the browser lay them out and hands back the same file with each label's letters as paths. From
+        // there they are shapes like the rest, and each label is a group that goes by what it says. (A scene writes its
+        // words its own way, sceneTextOut, in parts/scene-link.js.)
         function loadSvgExact(svgText, name, append, lines, paged) {
-            const ex = parseSvgExact(svgText, lines, paged);
+            let words = null;
+            if (paged)
+                try {
+                    words = svgWordsOut(svgText);
+                }
+                catch (e) { // (the drawing without its words, then)
+                    console.warn('the words of ' + (name || 'the file') + ' were not read: ' + e.message);
+                }
+            const ex = parseSvgExact(words ? words.svg : svgText, lines, paged);
             if (ex && lines) // what is only a line of no width is not drawn at all
                 ex.shapes = ex.shapes.filter(sh => sh.fill || !sh.line || sh.line.w > 0);
             if (!ex || !ex.shapes.length)
@@ -31946,6 +31971,20 @@
                 return sp;
             });
             fileLinesOnly(newSubs, crowded); // THE EDITOR'S OWN OUTLINE
+            const labels = new Map(); // WORDS IN AN OPENED FILE
+            ex.shapes.forEach((sh, i) => {
+                if (sh.words && !labels.has(sh.words))
+                    labels.set(sh.words, []);
+                if (sh.words)
+                    labels.get(sh.words).push(newSubs[i]);
+            });
+            for (const [el, L] of labels) {
+                L[0].gname = cleanGroupName(el.getAttribute('data-tvf-words').replace(/</g, '‹').replace(/>/g, '›')) || null; // (words, not markup)
+                if (L.length < 2)
+                    continue;
+                const gid = state.nextGid++;
+                L.forEach((sp, i) => Object.assign(sp, { gid, groupLead: !i }));
+            }
             if (doAppend) {
                 state.subpaths = state.subpaths.concat(newSubs);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (name || 'svg');
@@ -31971,7 +32010,8 @@
             rebuildSignalSelect();
             setActiveSubpath(-1);
             resetHistory();
-            flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn');
+            flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn'
+            + (labels.size ? ', its words as letter shapes' : '') + (words && words.left.length ? ' (emoji left out: ' + words.left.length + ')' : ''));
             return true;
         }
         // ── A CROWDED FILE GETS A FINER PEN ──────────────────────────────────────
@@ -44202,7 +44242,10 @@
                     const _wpx = bxx - ax,
                         _hpx = byy - ay;
                     // (a line too short to see is still seen by its width: an icon's dots are lines of no length)
-                    if (CHROME && _wpx < 4 && _hpx < 4 && !(lz.exact && lz.open && spLW > 0) && !(spLW >= 2 && linePageW(sp) != null)
+                    // (and an exact shape is drawn down to a pixel and a half: a page of small words is read by the shapes of its
+                    // letters, and as dots each was a solid block)
+                    const _dot = lz.exact ? 1.5 : 4;
+                    if (CHROME && _wpx < _dot && _hpx < _dot && !(lz.exact && lz.open && spLW > 0) && !(spLW >= 2 && linePageW(sp) != null)
                     && !(state.activeSet && state.activeSet.has(spi))) {
                         const dimmed = state.activeSet && state.activeSet.size > 0;
                         _setScreenTF();
@@ -70946,7 +70989,7 @@
             count: () => state.subpaths.length,
             // every shape in sight, in the order drawn: its box, its fill, how much of it shows and its group (DRAWINGS OF SEVERAL PIECES)
             drawnShapes: () => state.subpaths.filter(sp => sp && sp._lazy && sp._fade !== 0).map(sp => ({ box: Array.from(sp._lazy.box),
-                fill: sp.fill && sp.fill.color || null, fade: sp._fade != null ? sp._fade : 1, gid: sp.gid != null ? sp.gid : null })),
+                fill: sp.fill && sp.fill.color || null, fade: sp._fade != null ? sp._fade : 1, gid: sp.gid != null ? sp.gid : null, name: sp.gname || null })),
             // select these shapes, as a marquee would
             select: idx => {
                 state.activeSet = new Set(idx);

@@ -1258,3 +1258,26 @@ A class diagram drawn by Mermaid 11 with seven relations headed at both ends, fi
 Not done: a line whose heads are of two colours keeps the end's, and the start's stays a shape.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
+
+## 27 Dec 2026: words in an opened SVG
+
+Tom: "Work on words next". draw dropped every word of a file it opened, and did not say so. Of 389 SVG files from public repositories 342 have words: 208 as `<text>`, 147 as a web page inside the file (`foreignObject`), which is how Mermaid writes its labels. A file opened or pasted keeps its words now, as letter shapes.
+
+- **The browser lays them out** (`svg-words.js`, `svgWordsOut`). The file's SVG is put in a frame off the page, where no script runs and nothing is fetched, and asked where each letter stands. So anchors, parts with a style of their own, spacing, stretched words, words on a curve, wrapped lines, tables, underlines, backgrounds and halos all come out as the file has them.
+- **A letter is traced once** for each font, from the browser's drawing of it, and fitted with corners and curves: about 16 points, with about a hundredth of its ink out of place. Letters that join, as in Arabic, are traced a word at a time.
+- **A label is a group** with its words for a name, so it moves as one. `Shift+G` takes it apart. A drawing pasted is one group, and taking that apart gives the labels back.
+- **The status line says so**: "its words as letter shapes", and how many emoji were left out.
+- **Small letters are drawn as letters.** A held exact shape under 4 pixels across was drawn as a block; it is one under 1.5 pixels now. That costs up to 5 ms a frame on the most crowded of the files.
+
+Each file was opened, saved as an SVG and laid on the browser's own picture of it. In the 339 files that gained shapes 1.10% of the picture is off on average, where it was 3.10%, and half of them are within 0.36%, where it was 1.65%. The rest are as they were. Eleven are up to 1.5% further off: in most the browser's picture is framed another way or cut short, and in one the font comes from the web. They have 91,876 shapes for 14,238, and open in about 0.2 s where it took 0.02. The slowest takes 2.2 s, most of it tracing some 470 Chinese characters for the first time. A `.tvf` grows by about 600 bytes a letter.
+
+Not done:
+
+- The letters are shapes: they cannot be typed over.
+- A font this machine has not got, one the file carries or one from the web, is drawn in a similar one.
+- Colour emoji are left out. Bullets, and other things a web page draws without letters, are not read.
+- A drawing inside a web page inside the file has no words. Chinese written downwards may sit a little off.
+- A `.tvf` and a link have no groups, so a label opened from one is loose letters. In a `.tvf` its first letter has the name.
+- With "SVG as exact shapes" off, words are still dropped.
+
+Tests: "words in an opened file" in `tests/exact.mjs`, with the browser as the referee, so that no font has to be a given one.
