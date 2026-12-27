@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ball · a texture that rolls</title>
+<!--
+  THE BALL (27 Dec 2026, Tom: "start with the texture fills, then the ball"; of the pool engine, "notice that it uses ratios just like
+  tvf"). One ball on a table with four cushions, seen from above, pushed with a finger, with a TVF texture all over it. Two things meet
+  here: pool-engine.js, wander's engine word for word (change it there, then copy it here; node tests/pool-sync.mjs compares the two), moves the ball and says
+  how fast it spins; tvf-core.js reads the texture. Nothing between the two is an angle, and no sine or tangent is called:
+
+    THE TURN is four numbers, one for no turn and three for the axis, and only how they stand to each other counts. A small turn is
+    (1, t), t the half slope of it, and turns are put together by products alone.
+    THE TEXTURE is 64 points round by 32 from pole to pole, each a share from dark to light. A row round the ball is a loop. A column
+    is one too: down one side, through the pole and up the other, so no pole is an edge. (This is the double Fourier sphere, an old idea.)
+    The curve library's kernel in its slope form says what is between the points, once, onto the six faces of a cube.
+    A PIXEL is a direction. Turned back by the four numbers, its largest part says which face, and the other two divided by it say where.
+    THE FINGER: the ball rolls under it, so its top goes with the finger and its middle at about half that.
+    THE SIZE: every place is a ratio of the ball's radius, so the same push on a ball four times as large is the same roll.
+-->
+<style>
+  :root { --fg: #f1ece0; --dim: #a9b8ad; --gold: #d4a052; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #123f33; color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+  canvas.held { cursor: grabbing; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 15px; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+  #bar button { pointer-events: auto; width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: #0c2b23 center / cover; cursor: pointer; color: var(--fg); }
+  #bar button.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(212,160,82,.45); }
+  #bar button:focus-visible, canvas:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  #bar svg { width: 24px; height: 24px; display: block; margin: auto; }
+  #hint { position: fixed; top: 34px; left: 0; right: 0; text-align: center; color: var(--dim); pointer-events: none; transition: opacity .6s; }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A ball on a table. Drag it to roll it, or use the arrow keys."></canvas>
+<div id="hint">Roll the ball with your finger, and let go</div>
+<div id="bar"></div>
+<script src="tvf-core.js"></script>
+<script src="pool-engine.js"></script>
+<script>
+{
+    'use strict';
+    const C = TVF_CORE.tvf, W = 64, H = 32, // the texture's points: round, and from pole to pole
+        FW = 512, FH = 256,                 // how finely it is read, once
+        FACE = 256;                         // the cube's faces
+
+    // ── between the points ───────────────────────────────────────────────────────────────────
+    // What each of N points round a loop weighs at each half step of M: K_N of the slope, tan of half the way there, which is a
+    // pair's one part over the other
+    function weights(N, M) {
+        const { C: c, S: s } = TVF_CORE.trigLadder(4 * M), K = new Float64Array(2 * M);
+        for (let j = 0; j < 2 * M; j++) {
+            const i = Math.min(j, 2 * M - j);
+            K[j] = C.kernelSlope(i === M ? Infinity : s[i] / c[i], N);
+        }
+        return K;
+    }
+    function loop(row, M, K, put) {
+        const N = row.length, step = M / N;
+        for (let i = 0; i < M; i++) {
+            let sum = 0;
+            for (let k = 0; k < N; k++)
+                sum += row[k] * K[(2 * i + 1 - (2 * k + 1) * step + 2 * M) % (2 * M)];
+            put(i, sum);
+        }
+    }
+    const K1 = weights(W, FW), K2 = weights(2 * H, 2 * FH);
+    function readSkin(v) { // FW by FH shares, 0 to 1
+        const across = new Float64Array(FW * H), out = new Float32Array(FW * FH), col = new Float64Array(2 * H);
+        for (let r = 0; r < H; r++)
+            loop(v.subarray(r * W, (r + 1) * W), FW, K1, (i, q) => across[r * FW + i] = q);
+        for (let i = 0; i < FW; i++) {
+            for (let r = 0; r < H; r++) { // down here, and up on the other side
+                col[r] = across[r * FW + i];
+                col[2 * H - 1 - r] = across[r * FW + (i + FW / 2) % FW];
+            }
+            loop(col, 2 * FH, K2, (j, q) => { if (j < FH) out[j * FW + i] = Math.max(0, Math.min(1, q)); });
+        }
+        return out;
+    }
+
+    // ── where a pair is on the round, as a share of it ─────────────────────────────────────────
+    // the larger part says which quarter and the smaller over it is a slope from −1 to 1, looked up among the ladder's
+    const SL = 256, STEPS = (() => { const { C: c, S: s } = TVF_CORE.trigLadder(8 * SL); return Float64Array.from({ length: SL + 1 }, (_, i) => s[i] / c[i]); })();
+    function share(x, y) {
+        const flat = Math.abs(x) >= Math.abs(y), m = flat ? y / x : -x / y, a = Math.abs(m);
+        let lo = 0, hi = SL;
+        while (hi - lo > 1) { const k = (lo + hi) >> 1; if (STEPS[k] <= a) lo = k; else hi = k; }
+        const e = (lo + (a - STEPS[lo]) / (STEPS[hi] - STEPS[lo])) / (8 * SL);
+        const q = (flat ? (x > 0 ? 0 : 0.5) : (y > 0 ? 0.25 : 0.75)) + (m < 0 ? -e : e);
+        return q < 0 ? q + 1 : q;
+    }
+    function shareAt(F, x, y, z) { // the texture's share in a direction: round by (x, z), and from the pole y
+        const u = share(x, z) * FW - 0.5, v = share(y, Math.sqrt(x * x + z * z)) * 2 * FH - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+        const at = (p, q) => { if (q < 0) { q = -1 - q; p += FW / 2; } else if (q >= FH) { q = 2 * FH - 1 - q; p += FW / 2; } return F[q * FW + ((p % FW) + FW) % FW]; };
+        return (1 - b) * ((1 - a) * at(i, j) + a * at(i + 1, j)) + b * ((1 - a) * at(i, j + 1) + a * at(i + 1, j + 1));
+    }
+    // face 2k + (its part is less than 0), k the largest part, and the other two after it over that
+    function cubeOf(F) {
+        const out = new Uint8Array(6 * FACE * FACE);
+        for (let f = 0, n = 0; f < 6; f++)
+            for (let j = 0; j < FACE; j++)
+                for (let i = 0; i < FACE; i++, n++) {
+                    const k = f >> 1, g = f & 1 ? -1 : 1, p = [0, 0, 0];
+                    p[k] = g; p[(k + 1) % 3] = g * ((2 * i + 1) / FACE - 1); p[(k + 2) % 3] = g * ((2 * j + 1) / FACE - 1);
+                    out[n] = Math.round(255 * shareAt(F, p[0], p[1], p[2]));
+                }
+        return out;
+    }
+
+    // ── the textures, painted at their points ──────────────────────────────────────────────────
+    const PTS = (() => { // the direction of each point, from the ladder's pairs
+        const { C: c, S: s } = TVF_CORE.trigLadder(4 * W), q = 2 * W, // 4W steps round; q of them half of it
+            pair = i => { i = ((i % (2 * q)) + 2 * q) % (2 * q); const h = i % W, k = Math.floor(i / W); return [[c[h], s[h]], [-s[h], c[h]], [-c[h], -s[h]], [s[h], -c[h]]][k]; };
+        const P = [];
+        for (let r = 0; r < H; r++)
+            for (let i = 0; i < W; i++) {
+                const [x, z] = pair(4 * i + 2), [y, rho] = pair(4 * r + 2);
+                P.push([rho * x, y, rho * z]);
+            }
+        return P;
+    })();
+    const bump = u => { const q = 2 * Math.abs(u - Math.round(u)); return q * q * (3 - 2 * q); }; // 0 at whole numbers, 1 half way
+    const grain = (() => { // waves through the ball in directions of their own, the same every time
+        let q = 20261227;
+        const any = () => { q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff; return q / 0x7fffffff; }, L = [];
+        while (L.length < 14) {
+            const d = [2 * any() - 1, 2 * any() - 1, 2 * any() - 1], n = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (n > 0.2 && n < 1)
+                L.push([...d.map(v => v / n * (L.length < 7 ? 0.55 : 1.15)), any(), L.length < 7 ? 1 : 0.5]);
+        }
+        return p => L.reduce((s, [a, b, c, o, w]) => s + w * (bump(a * p[0] + b * p[1] + c * p[2] + o) - 0.5), 0) / 4;
+    })();
+    const step = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const SKINS = [
+        { name: 'wood', stops: ['#4a2a14', '#b0733a', '#efc98d'], at: p => 0.1 + 0.8 * bump(2.6 * Math.sqrt(p[0] * p[0] + 0.5 * p[2] * p[2] + 0.02) + 0.35 * p[1] + 0.7 * grain(p)) },
+        { name: 'marble', stops: ['#23303c', '#93a3ad', '#f6f4ee'], at: p => { const v = 1 - bump(1.1 * (p[0] + 0.6 * p[1] + 0.4 * p[2]) + 1.5 * grain(p)); return 0.95 - 0.85 * v * v * v * v; } },
+        { name: 'planet', stops: ['#123a6b', '#3f8f63', '#f2ead2'], at: p => { const g = grain(p); return 0.12 + 0.4 * step(g, -0.02, 0.1) + 0.45 * step(Math.abs(p[1]) + 0.5 * g, 0.72, 0.9); } },
+        { name: 'stripe', stops: ['#c0392b', '#e8b9a0', '#f7f2e6'], at: p => 1 - step(0.42 - Math.abs(p[1]), -0.07, 0.07) },
+        { name: 'dots', stops: ['#f4efe2', '#d99a6a', '#23407a'], at: p => { let m = -1; const g = 1.618034, n = Math.sqrt(1 + g * g); for (const a of [-1, 1]) for (const b of [-g, g]) m = Math.max(m, (a * p[1] + b * p[2]) / n, (a * p[2] + b * p[0]) / n, (a * p[0] + b * p[1]) / n); return step(m, 0.9, 0.97); } }
+    ];
+    const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+    const skinOf = s => {
+        if (!s.cube) {
+            s.v = Float64Array.from(PTS, p => s.at(p));
+            s.cube = cubeOf(readSkin(s.v));
+            const [a, b, c] = s.stops.map(rgb);
+            s.ramp = Array.from({ length: 256 }, (_, i) => { const u = i / 127.5; return a.map((v, k) => u < 1 ? v + u * (b[k] - v) : b[k] + (u - 1) * (c[k] - b[k])); });
+        }
+        return s;
+    };
+
+    // ── the turn ───────────────────────────────────────────────────────────────────────────────
+    // After the ball has spun at w for a time h: [1, t] and then what it had. t is the half slope of the way it turned, |w|h, along
+    // the axis: h/2 and a little times w, the first of the slope's own fractions, with no root. The four are divided by the largest now and then, which changes nothing
+    function turned(q, wx, wy, wz, h) {
+        const s = (wx * wx + wy * wy + wz * wz) * h * h / 4, k = h / 2 * (15 - s) / (15 - 6 * s), x = wx * k, y = wy * k, z = wz * k,
+            [d, a, b, c] = q, p = [d - x * a - y * b - z * c, a + x * d + y * c - z * b, b + y * d + z * a - x * c, c + z * d + x * b - y * a],
+            m = Math.max(...p.map(Math.abs));
+        return m > 1e6 || m < 1e-6 ? p.map(v => v / m) : p;
+    }
+    // where the ball's own direction for each of the page's three is: the rows of the turn back
+    function rowsOf([d, a, b, c]) {
+        const n = d * d + a * a + b * b + c * c;
+        return [(d * d + a * a - b * b - c * c) / n, 2 * (a * b - d * c) / n, 2 * (a * c + d * b) / n,
+            2 * (a * b + d * c) / n, (d * d - a * a + b * b - c * c) / n, 2 * (b * c - d * a) / n,
+            2 * (a * c - d * b) / n, 2 * (b * c + d * a) / n, (d * d - a * a - b * b + c * c) / n];
+    }
+
+    // ── the table ──────────────────────────────────────────────────────────────────────────────
+    const cv = document.getElementById('c'), g = cv.getContext('2d'), RAIL = 18, FOOT = 78; // the wood round the cloth, in pixels, and under it where the buttons are
+    let ball = ballOf(1, 0, 0), q = [1, 0.35, -0.2, 0.1], skin = 0, px = 80, held = null, dpr = 1, wide = 0, high = 0, points = false;
+    function table(w, h) { // the cloth's sides, in radii of the ball
+        LX = w * R; LZ = h * R;
+        setTable({ pockets: 'none' });
+        ball.x = Math.max(-LX / 2 + R, Math.min(LX / 2 - R, ball.x));
+        ball.z = Math.max(-LZ / 2 + R, Math.min(LZ / 2 - R, ball.z));
+    }
+    function fit() {
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        wide = innerWidth; high = innerHeight;
+        cv.width = Math.round(wide * dpr); cv.height = Math.round(high * dpr);
+        px = Math.max(44, Math.min(120, Math.min(wide, high - FOOT) / 6));
+        table((wide - 2 * RAIL) / px, (high - RAIL - FOOT) / px);
+        disc = null;
+        draw();
+    }
+    // the engine's tick: it moves the ball and minds the cushions, and the ball turns as it says it spins
+    function tick() {
+        const h = FRAME / SUB;
+        for (let k = 0; k < SUB; k++) {
+            if (held)
+                roll(held.vx, held.vz);
+            own([ball], h);
+            q = turned(q, ball.wx, ball.wy, ball.wz, h);
+        }
+    }
+    function roll(vx, vz) { // going at (vx, vz) with no slip
+        ball.vx = vx; ball.vz = vz; ball.wx = vz / R; ball.wz = -vx / R; ball.wy = 0;
+    }
+
+    // ── drawn ──────────────────────────────────────────────────────────────────────────────────
+    let disc = null;
+    function discOf() { // for each pixel of the ball: how far round its edge it covers, its direction, its light
+        const r = px * dpr, n = 2 * Math.ceil(r) + 2, L = [-0.42, 0.78, -0.46], cover = new Uint8ClampedArray(n * n), dir = new Float32Array(3 * n * n), lit = new Float32Array(2 * n * n);
+        for (let j = 0; j < n; j++)
+            for (let i = 0; i < n; i++) {
+                const k = j * n + i;
+                let x = (i + 0.5 - n / 2) / r, z = (j + 0.5 - n / 2) / r;
+                const d = Math.sqrt(x * x + z * z);
+                cover[k] = 255 * Math.max(0, Math.min(1, (1 - d) * r + 0.5));
+                if (d > 0.999) { x *= 0.999 / d; z *= 0.999 / d; }
+                const y = Math.sqrt(1 - x * x - z * z), l = Math.max(0, L[0] * x + L[1] * y + L[2] * z);
+                dir.set([x, y, z], 3 * k);
+                lit[2 * k] = 0.34 + 0.72 * l;
+                const up = Math.max(0, 2 * l * y - L[1]); // how nearly it throws the light up at the eye
+                lit[2 * k + 1] = 120 * Math.pow(up, 40);
+            }
+        const c = document.createElement('canvas');
+        c.width = c.height = n;
+        return { n, cover, dir, lit, c, g: c.getContext('2d'), im: new ImageData(n, n) };
+    }
+    function paint() {
+        const o = disc || (disc = discOf()), { cube, ramp } = skinOf(SKINS[skin]), M = rowsOf(q), D = o.im.data, F2 = FACE / 2;
+        for (let k = 0; k < o.n * o.n; k++) {
+            D[4 * k + 3] = o.cover[k];
+            if (!o.cover[k])
+                continue;
+            const X = o.dir[3 * k], Y = o.dir[3 * k + 1], Z = o.dir[3 * k + 2],
+                x = M[0] * X + M[3] * Y + M[6] * Z, y = M[1] * X + M[4] * Y + M[7] * Z, z = M[2] * X + M[5] * Y + M[8] * Z, // turned back
+                ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+            let f, u, v;
+            if (ax >= ay && ax >= az) { f = x < 0 ? 1 : 0; u = y / x; v = z / x; }
+            else if (ay >= az) { f = y < 0 ? 3 : 2; u = z / y; v = x / y; }
+            else { f = z < 0 ? 5 : 4; u = x / z; v = y / z; }
+            const s = (u + 1) * F2 - 0.5, t = (v + 1) * F2 - 0.5, i = s < 0 ? 0 : s > FACE - 2 ? FACE - 2 : s | 0, j = t < 0 ? 0 : t > FACE - 2 ? FACE - 2 : t | 0,
+                a = Math.max(0, Math.min(1, s - i)), b = Math.max(0, Math.min(1, t - j)), n = (f * FACE + j) * FACE + i,
+                w = (1 - b) * ((1 - a) * cube[n] + a * cube[n + 1]) + b * ((1 - a) * cube[n + FACE] + a * cube[n + FACE + 1]),
+                c = ramp[(w + 0.5) | 0], l = o.lit[2 * k], h = o.lit[2 * k + 1];
+            D[4 * k] = c[0] * l + h; D[4 * k + 1] = c[1] * l + h; D[4 * k + 2] = c[2] * l + h;
+        }
+        o.g.putImageData(o.im, 0, 0);
+        return o;
+    }
+    const spot = () => [wide / 2 + ball.x / R * px, (high + RAIL - FOOT) / 2 + ball.z / R * px]; // the ball's middle, on the page
+    function draw() {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.fillStyle = '#4b2e1b'; g.fillRect(0, 0, wide, high);
+        g.fillStyle = '#1b5a49'; g.fillRect(RAIL, RAIL, wide - 2 * RAIL, high - RAIL - FOOT);
+        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.strokeRect(RAIL, RAIL, wide - 2 * RAIL, high - RAIL - FOOT);
+        const [x, y] = spot(), s = g.createRadialGradient(x + 0.2 * px, y + 0.24 * px, 0.55 * px, x + 0.2 * px, y + 0.24 * px, 1.25 * px);
+        s.addColorStop(0, 'rgba(0,0,0,.55)'); s.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = s; g.fillRect(x - 2 * px, y - 2 * px, 4 * px, 4 * px);
+        const o = paint();
+        g.drawImage(o.c, x - o.n / 2 / dpr, y - o.n / 2 / dpr, o.n / dpr, o.n / dpr);
+        if (points) { // the 2,048 the texture is
+            const M = rowsOf(q);
+            PTS.forEach(([a, b, c]) => {
+                const up = M[3] * a + M[4] * b + M[5] * c;
+                if (up < 0.05)
+                    return;
+                g.fillStyle = `rgba(255,255,255,${0.25 + 0.6 * up})`;
+                g.beginPath(); g.rect(x + px * (M[0] * a + M[1] * b + M[2] * c) - 0.9, y + px * (M[6] * a + M[7] * b + M[8] * c) - 0.9, 1.8, 1.8); g.fill();
+            });
+        }
+    }
+    let last = 0, owed = 0, asked = false;
+    const moving = () => held || ball.vx || ball.vz || ball.wy;
+    function frame(now) {
+        asked = false;
+        owed += Math.min(0.1, last ? (now - last) / 1000 : FRAME);
+        last = now;
+        if (held && now - held.at > 60)
+            held.vx = held.vz = 0; // the finger is still
+        for (; owed >= FRAME; owed -= FRAME)
+            tick();
+        draw();
+        if (moving())
+            wake();
+        else
+            last = 0;
+    }
+    function wake() { if (!asked) { asked = true; requestAnimationFrame(frame); } }
+
+    // ── the finger ─────────────────────────────────────────────────────────────────────────────
+    // What it touches is at p, in radii from the ball's middle, up p.y. On a ball that rolls that place goes 1 + p.y times as fast as the middle
+    const TOP_SPEED = 40; // radii a second
+    function under(e) {
+        const [x, y] = spot(), a = (e.clientX - x) / px, b = (e.clientY - y) / px, d = a * a + b * b;
+        return d < 1 ? Math.sqrt(1 - d) : -1;
+    }
+    cv.addEventListener('pointerdown', e => {
+        if (held || under(e) < 0)
+            return;
+        cv.setPointerCapture(e.pointerId);
+        held = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), vx: 0, vz: 0 };
+        cv.classList.add('held');
+        document.getElementById('hint').style.opacity = 0;
+        wake();
+    });
+    cv.addEventListener('pointermove', e => {
+        if (!held || e.pointerId !== held.id)
+            return;
+        const up = under(e), now = performance.now(), dt = Math.max(0.004, (now - held.at) / 1000);
+        if (up < 0)
+            return drop(); // it has run off the ball
+        const way = 0.6, to = (d, was) => { const v = d / px * R / dt / (1 + up); return was + way * (Math.max(-TOP_SPEED * R, Math.min(TOP_SPEED * R, v)) - was); };
+        Object.assign(held, { vx: to(e.clientX - held.x, held.vx), vz: to(e.clientY - held.y, held.vz), x: e.clientX, y: e.clientY, at: now });
+    });
+    function drop() {
+        if (!held)
+            return;
+        if (performance.now() - held.at > 80)
+            roll(0, 0);
+        held = null;
+        cv.classList.remove('held');
+        wake();
+    }
+    cv.addEventListener('pointerup', drop);
+    cv.addEventListener('pointercancel', drop);
+    cv.addEventListener('keydown', e => {
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!d)
+            return;
+        e.preventDefault();
+        roll(ball.vx + 5 * R * d[0], ball.vz + 5 * R * d[1]);
+        document.getElementById('hint').style.opacity = 0;
+        wake();
+    });
+
+    // ── the buttons: each is the ball in that texture ───────────────────────────────────────────
+    const bar = document.getElementById('bar');
+    SKINS.forEach((s, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('aria-label', s.name);
+        b.addEventListener('click', () => { skin = i; [...bar.querySelectorAll('[data-skin]')].forEach(o => o.classList.toggle('on', o === b)); draw(); });
+        b.dataset.skin = s.name;
+        bar.appendChild(b);
+    });
+    const dots = document.createElement('button');
+    dots.type = 'button';
+    dots.setAttribute('aria-label', 'Show the texture\'s points');
+    dots.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + [5, 12, 19].map(x => [5, 12, 19].map(y => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join('')).join('') + '</svg>';
+    dots.addEventListener('click', () => { points = !points; dots.classList.toggle('on', points); draw(); });
+    bar.appendChild(dots);
+    window.addEventListener('resize', fit);
+    fit();
+    SKINS.forEach((s, i) => { skin = i; const o = paint(); bar.children[i].style.backgroundImage = `url(${o.c.toDataURL()})`; });
+    bar.children[0].click();
+    // for the tests: the ball rolled by itself, at any size, and what the texture is somewhere
+    window.__ball = { get ball() { return ball; }, get turn() { return q; }, get spot() { return spot(); }, get px() { return px; }, SKINS, skinOf, PTS, share, shareAt, readSkin, turned, rowsOf,
+        run(k, vx, vz, sides = [16, 9]) { // rolled from the middle of a table of `sides` radii, at vx and vz radii in the engine's unit of time, to rest
+            const was = { R, G, ball, q };
+            setTop(k * R, G);
+            ball = ballOf(1, 0, 0); q = [1, 0, 0, 0];
+            table(...sides);
+            const V = Math.sqrt(G * R), out = [];
+            roll(vx * V, vz * V);
+            let n = 0;
+            for (; n < 1e5 && moving(); n++) { tick(); if (n % 7 === 0) out.push(ball.x / R, ball.z / R, ...rowsOf(q)); }
+            const end = { path: out, n, at: [ball.x / R, ball.z / R], turn: rowsOf(q) };
+            setTop(was.R, was.G);
+            ({ ball, q } = was);
+            fit();
+            return end;
+        } };
+}
+</script>
+</body>
+</html>

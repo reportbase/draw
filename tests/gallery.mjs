@@ -524,4 +524,39 @@ await step('gallery links into the papers', async () => {
   if (bad.length) throw new Error('paper links that go nowhere: ' + bad.join(', '));
 });
 
+/* THE BALL (27 Dec 2026, ball.html): wander's pool engine moves it and TVF's kernel reads its texture, and neither is told an
+   angle. Rolled a long way its texture is where the way it went says; four times as large the roll is the same to the last bit;
+   the texture between its points is the kernel's, over the pole too; no sine is called; and a finger rolls it. */
+T.current = 'the ball';
+{
+  const bp = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  bp.on('pageerror', e => failures.push(`[the ball] ${e.message}`));
+  const before = failures.length;
+  try {
+    await bp.goto(new URL('ball.html', base).href, { waitUntil: 'load' });
+    await bp.waitForFunction(() => window.__ball);
+    // (gone to the right by x radii, its top has gone over to the right by a turn of x)
+    const roll = await bp.evaluate(() => { const B = window.__ball, a = B.run(1, 2, 0, [4000, 4000]), x = a.at[0], c = Math.cos(x), s = Math.sin(x), one = B.run(1, 3, 1.7), four = B.run(4, 3, 1.7);
+      return { far: x, off: Math.max(...[c, s, 0, -s, c, 0, 0, 0, 1].map((v, i) => Math.abs(v - a.turn[i]))), n: one.n, same: one.n === four.n && one.path.every((v, i) => v === four.path[i]), walls: Math.max(...one.path.map(Math.abs)) }; });
+    if (!(roll.far > 100 && roll.off < 1e-5)) throw new Error('its turn is not the way it went: ' + JSON.stringify(roll));
+    if (!roll.same || !(roll.n > 50) || roll.walls > 7.001) throw new Error('four times as large: ' + JSON.stringify(roll));
+    const tex = await bp.evaluate(() => { const B = window.__ball, s = B.skinOf(B.SKINS[2]), F = B.readSkin(s.v), K = (u, N) => { const q = Math.sin(Math.PI * u); return Math.abs(q) < 1e-12 ? 1 : Math.sin(N * Math.PI * u) / (N * Math.tan(Math.PI * u)); };
+      let worst = 0; for (let n = 0; n < 300; n++) { const i = n * 97 % 512, j = n < 40 ? n % 3 : n * 61 % 256, u = (i + 0.5) / 512, v = (j + 0.5) / 512; let sum = 0;
+        for (let r = 0; r < 64; r++) for (let k = 0; k < 64; k++) sum += s.v[(r < 32 ? r : 63 - r) * 64 + (r < 32 ? k : (k + 32) % 64)] * K(u - (k + 0.5) / 64, 64) * K(v - (r + 0.5) / 64, 64);
+        worst = Math.max(worst, Math.abs(Math.max(0, Math.min(1, sum)) - F[j * 512 + i])); } return worst; });
+    if (!(tex < 1e-6)) throw new Error('between its points the texture is off by ' + tex);
+    const calls = await bp.evaluate(() => { let n = 0; const was = {}; for (const k of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2']) { was[k] = Math[k]; Math[k] = (...v) => { n++; return was[k](...v); }; }
+      try { const B = window.__ball; B.SKINS.forEach(s => { s.cube = null; B.skinOf(s); }); B.run(1, 3, 1.7); } finally { Object.assign(Math, was); } return n; });
+    if (calls) throw new Error(calls + ' sines');
+    // rolled under a finger, and let go
+    const at = await bp.evaluate(() => window.__ball.spot);
+    await bp.mouse.move(at[0], at[1]); await bp.mouse.down(); for (let i = 1; i <= 6; i++) { await bp.mouse.move(at[0] + 9 * i, at[1]); await bp.waitForTimeout(16); } await bp.mouse.up();
+    await bp.waitForFunction(x => window.__ball.spot[0] > x + 60, at[0], { timeout: 10000 });
+    await bp.waitForFunction(() => { const b = window.__ball.ball; return !b.vx && !b.vz; }, null, { timeout: 30000 });
+    if ((await bp.locator('#bar button').count()) !== 6) throw new Error('the buttons');
+  } catch (e) { failures.push('[the ball] ' + e.message.split('\n')[0]); }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the ball: its texture goes the way it rolls, at any size, with no sine`);
+  await bp.close();
+}
+
 await T.finish();

@@ -99,6 +99,11 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   return nothing. `shapes-panel.js` is the builder alone since the Shapes popover went (13 Nov 2026). The AI panel must run at the
   start: it takes the sign-in redirect's token from the address (`captureRedirect`) and sets the hooks the scene
   link reads (`__animOutline`, `__sceneBoxOf`); it costs 2 to 4 ms there, so it is not worth deferring.
+- `ball.html`: **a textured ball that rolls** (27 Dec 2026, Tom: "start with the texture fills, then the ball"): seen from above on a
+  table, rolled with a finger. `pool-engine.js` moves it, wander's file word for word (wander's is the source; `node tests/pool-sync.mjs`
+  compares them), and `tvf-core.js` reads its texture in slopes. The turn is four numbers, the texture 64 by 32 points whose rows and
+  columns are both loops, so the poles are no edge. Everything is a ratio of the ball's radius and nothing calls a sine; the comment at its top says how.
+  Tested in `tests/gallery.mjs`.
 - `index.html`: forwards `/draw/` to `draw.html`, keeping `?lab=` and `?bucket=`.
 - `labs/` and `labs.html`: every lab group in the drawer is a file in `labs/`, loaded on the
   first press of its button (`LAB_FILES` in the editor maps a lab's data-code to its file) and
