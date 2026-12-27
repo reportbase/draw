@@ -453,7 +453,7 @@ compatibly.
   `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): seven tiles before the ends, which so stay beside Line where the strip goes round.
   Since "2 3 5 1" the same day: a line tool choice restyles only what was selected when the tool was opened
   (`lineRestyle`, WHAT THE LINE TOOL'S CHOICES RESTYLE); a double-click on a word opens the text tool's typing box on
-  it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed; on a label of an opened SVG too, `labelAt`, and there a tap of the text tool does it), and the popover opens only when no one word
+  it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed; on a label of an opened SVG too, `labelAt`), as a tap of the text tool on either does (27 Dec 2026, Tom: "yes, fix tapping words next"; A WORD SET AGAIN: retyped, it keeps its size, turn, stretch, paint and place, `textMeta.m`, so anything new that moves leaves must call `xformMotionStructs`), and the popover opens only when no one word
   is selected; the shape tool has an ellipse, a rounded rectangle, a block arrow, a cloud and a heart (MORE SHAPES; the
   curved ones carry `ctrl` handles, and a tile is drawn by `shapeToolOutline(a, b, shift, kind)` itself); and on a phone
   (`PHONE_BAR`, asked once at the start) the pencil, line, shape and text buttons are held off the bar for one Draw
