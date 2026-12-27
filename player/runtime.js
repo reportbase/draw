@@ -473,7 +473,8 @@ function penOf(m) {
         dash: Array.isArray(m.dash) && m.dash.length && m.dash.every(v => v >= 0 && isFinite(v)) ? m.dash.map(Number) : null, // in the width's unit
         dashAt: num(m.dashOffset, 0),
         arrows: Math.max(0, LINE_ENDS.indexOf(m.arrows || '')), // LINE ENDS
-        head: m.head ? headMade(m.head) : null // its arrowheads, how long, how far across, how deep a notch and, of an open one, how thick its strokes, in widths; without: the editor's own
+        head: m.head ? headMade(m.head) : null, // its arrowheads, how long, how far across, how deep a notch and, of an open one, how thick its strokes, in widths; without: the editor's own
+        headInk: inkMade(m.headColor) // …and their colour, when it is not the line's
     };
 }
 function setPen(ctx, sp, line, from) { // (from: how much of its start is under a head)
@@ -499,9 +500,9 @@ function penOff(ctx, line) {
 function lineShort(V, sp, K, width, k) {
     return lineUnderHeads(linePieces(K.x, K.y, K.r, K.smooth, K.ctrl), sp.arrows, headUnder(width / V.dot, sp) * V.dot / k);
 }
-function lineEnds(ctx, V, sp, K, width, k) {
+function lineEnds(ctx, V, sp, K, width, k, ink) { // ink: what its heads are drawn with, when it is not what the line was
     ctx.lineCap = sp.cap;
-    lineMarks(ctx, sp.arrows, K.x, K.y, null, K.smooth, K.ctrl, width / V.dot, k / V.dot, sp.head);
+    lineMarks(ctx, sp.arrows, K.x, K.y, null, K.smooth, K.ctrl, width / V.dot, k / V.dot, sp.head, ink);
 }
 function lineSays(ctx, V, sp, P, col, seen) { // P: its corners, on the scene's page
     const m = sp.arrows === 4 && seen > 0 ? exactMeasure(P.x, P.y, 0) : null;
@@ -522,6 +523,7 @@ function lineOf(run, t, V, P) {
     return {
         stroke: Q ? morphPenHex(Q) : run.sp.stroke,
         grad: (Q ? Q.grad : run.sp.lineGrad) || null,
+        head: Q && Q.h ? morphHeadHex(Q) : run.sp.headInk, // its heads' own colour
         opacity: Q ? Q.a : run.sp.strokeOpacity,
         width: w * k,
         dash: d ? d.map(v => v * k) : null,
@@ -539,14 +541,19 @@ function inkWith(ctx, V, line, P, strong) {
     ctx.strokeStyle = gradStroke(ctx, line.grad, [V.k, 0, 0, -V.k, V.px(0), V.py(0)],
         lineCovers(morphBoxOf([P, { x: c.flatMap(q => [q[0], q[2]]), y: c.flatMap(q => [q[1], q[3]]) }]), line.width / V.k));
 }
+// …and with what its heads are, of a colour of their own (as strong as the line, which a gradient has told ctx already)
+function headWith(line, strong) {
+    return line.head && (line.grad ? line.head : rgba({ color: line.head, opacity: 1 }, strong) || line.head);
+}
 function paint(ctx, V, fill, line, fade, open, sp, P) {
     if (!open)
         pour(ctx, V, fill, fade);
     if (line.stroke && line.width > 0) {
         const a = ctx.globalAlpha,
+            strong = (line.opacity != null ? +line.opacity : 1) * fade,
             K = open && sp.arrows ? { x: Array.from(P.x, V.px), y: Array.from(P.y, V.py), r: hasRound(P.r) ? Array.from(P.r, r => r * V.k) : null, ctrl: hasCtrl(P.c) ? ctrlMapped(P.c, [V.k, 0, 0, -V.k, V.px(0), V.py(0)]) : null } : null,
             H = K && sp.arrows < 4 ? lineShort(V, sp, K, line.width, 1) : null;
-        inkWith(ctx, V, line, P, (line.opacity != null ? +line.opacity : 1) * fade);
+        inkWith(ctx, V, line, P, strong);
         ctx.lineWidth = line.width;
         if (H) {
             ctx.beginPath();
@@ -556,7 +563,7 @@ function paint(ctx, V, fill, line, fade, open, sp, P) {
         ctx.stroke();
         penOff(ctx, line);
         if (K)
-            lineEnds(ctx, V, sp, K, line.width, 1);
+            lineEnds(ctx, V, sp, K, line.width, 1, headWith(line, strong));
         ctx.globalAlpha = a;
         if (open)
             lineSays(ctx, V, sp, P, line.stroke, fade);
@@ -720,7 +727,7 @@ function drawStill(ctx, V, st) {
         ctx.stroke(P);
         penOff(ctx, line);
         if (st.open && st.exact && st.arrows)
-            lineEnds(ctx, V, st, st.exact, st.width * k * V.k, V.k);
+            lineEnds(ctx, V, st, st.exact, st.width * k * V.k, V.k, headWith({ head: st.headInk, grad: st.lineGrad }, st.strokeOpacity));
     }
     ctx.restore();
     if (st.open && st.exact && st.stroke && st.width > 0)

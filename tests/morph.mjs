@@ -848,7 +848,7 @@ T.current = 'dashes';
    the animated svg, and drawn by the player: on a still line, and on a live one with its end as it moves, once it is whole when it
    is drawn on. A line stops half a head short of its point, so a wide one is not seen beside it. A measure line says the same length
    when its link is opened, at whatever size it was drawn. A line may say what its heads are (`head`: how long, how far across and how
-   deep a notch, in its widths), and has them so everywhere. */
+   deep a notch, in its widths), and has them so everywhere; and what colour (`headColor`), which blends into another line's. */
 T.current = 'arrows';
 {
   const zlib = await import('node:zlib');
@@ -921,6 +921,28 @@ T.current = 'arrows';
       if (one !== (open ? '1 0 0 1 none,1' : '1 0 1 1')) throw new Error(called + ', in the animated svg of ' + where + ': ' + one);
       if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
     } }
+    // heads in their own colour, as strong as their line, and blending into another line's: the colour in the middle of each, at the start, half-way and at the end,
+    // in the player, on the page and in the animated svg
+    const tints = () => ap.evaluate(async () => {
+      const S = JSON.parse(JSON.stringify(window.__box.tvfScene())), R = S.items[0].exact, box = [Math.min(...R.x), Math.min(...R.y), Math.max(...R.x), Math.max(...R.y)], k = 800 / (box[2] - box[0]); S.camera = [{ t: 0, box }];
+      const c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d', { willReadFrequently: true }), r = document.querySelector('#cv').getBoundingClientRect(), T = TVFPlayer.load(S), out = [];
+      const d = document.createElement('div'); d.style.cssText = 'position:fixed;width:400px;pointer-events:none'; d.innerHTML = window.__box.morphSvg({ loop: 'cycle' }); document.body.append(d); const s = d.querySelector('svg'), dur = +/dur="([\d.]+)s"/.exec(d.innerHTML)[1], P = [...s.querySelectorAll('path')], hs = [...P.filter(p => p.closest('#scene') && p.getAttribute('stroke') === 'none').slice(-2), P.find(p => p.querySelector('title') && !p.closest('#scene')).nextElementSibling]; s.pauseAnimations();
+      for (const t of [0, 0.5, 0.97]) {
+        TVFPlayer.draw(g, T, t, 800, 600); window.__box.seek(t); s.setCurrentTime(t * dur); const im = new Image(); im.src = window.__box.canvasUrl(); await im.decode(); e.width = im.width; e.height = im.height; const f = e.getContext('2d', { willReadFrequently: true }); f.drawImage(im, 0, 0);
+        const L = [...S.items.filter(i => i.arrows).map(i => i.exact), ...TVFPlayer.poses(T, t)].map(q => { const m = q.x.length - 1, l = q.x[m] - q.x[0]; return [q.x[m] - 25 / 400 * (box[2] - box[0]) * Math.sign(l), q.y[m] + 12 / 400 * (box[2] - box[0])]; }); // (2.5 widths back, and to one side, off the line)
+        out.push(L.map(([x, y], i) => { const p = window.__box.toPx(x, y), q = im.width / r.width, F = getComputedStyle(hs[i]), v = F.fill.match(/\d+/g).map(Number), a = +F.fillOpacity;
+          return [g.getImageData(Math.round((x - box[0]) * k), Math.round((box[3] - y) * k), 1, 1).data, f.getImageData(Math.round((p.x - r.left) * q), Math.round((p.y - r.top) * q), 1, 1).data, v.map(u => Math.round(u * a + 255 * (1 - a)))].map(d => [...d].slice(0, 3)); }));
+      } d.remove(); window.__box.seek(0); return out; });
+    const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 7), H = 'data-head="5 8 0" data-arrows="end"';
+    await go(link({ svg: fig(P('M20 60H380', H + ' data-head-color="#e0a020" stroke-opacity=".5"') + P('M20 120H380', H) + P('M20 200H180', H + ' data-head-color="#101010"') + `<path d="M220 200H380" stroke="#2040c0" stroke-width="10" ${H}/>`), morphs: [[3, 4]] }));
+    for (const where of ['a scene', 'its link']) {
+      const got = await tints();
+      for (const [n, want] of [[240, 208, 144], [192, 48, 48], [16, 16, 16]].entries()) for (const [i, at] of got.entries()) {
+        const w = n < 2 || !i ? want : i === 2 ? [32, 64, 192] : at[n][0];
+        if (!at[n].every(c => near(c, w)) || n === 2 && i === 1 && (near(w, want) || near(w, [32, 64, 192]))) throw new Error('heads in their own colour, in ' + where + ': ' + say([n, i, at[n]]));
+      }
+      if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
+    }
   } catch (e) { failures.push('[arrows] ' + e.message.split('\n')[0]); }
   if (failures.length === before) console.log('  ok  arrows: a line\'s heads, and a measure line\'s ticks and length, in the .tvfs, the player, the animated svg and a link, on a line that moves and on one drawn on');
   await ap.close();

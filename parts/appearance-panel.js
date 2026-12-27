@@ -34,7 +34,7 @@
                 laVal = $('spLineAlphaVal');
 
             // Built from the ramps, not written into the markup: one list, one source of truth.
-            const buildGrid = (grid, stops, apply) => {
+            const buildGrid = (grid, stops, apply, none = 'no fill', done = commit) => {
                 if (!grid)
                     return;
                 grid.textContent = '';
@@ -44,10 +44,10 @@
                     el.dataset.i = String(i);
                     if (c != null)
                         el.style.background = c;
-                    el.title = c == null ? 'no fill' : c;
+                    el.title = c == null ? none : c;
                     el.addEventListener('click', () => {
                         apply(c);
-                        commit();
+                        done();
                     });
                     grid.appendChild(el);
                 });
@@ -70,6 +70,7 @@
 
             buildGrid(fillGrid, FILL_STOPS, c => setSelectionFillColor(c));
             buildGrid(lineGrid, LINE_STOPS, c => setSelectionStrokeColor(c));
+            buildGrid($('spHeadGrid'), HEAD_STOPS, c => window.__strip.headInk(c), 'the line\'s colour', () => {}); // (the line tool's: HEADS IN THEIR OWN COLOUR)
 
             if (wIn) {
                 wIn.addEventListener('input', () => {

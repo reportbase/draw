@@ -3302,6 +3302,9 @@
                     /* "No fill" cannot be shown as a colour, so it is shown as a hole: the plate colour
                        with a stroke through it, the same way the canvas row drew that cell. */
                     .sw.none { background: #14141a; position: relative; overflow: hidden; }
+                    #spHeadGrid .sw.none { grid-column: 1 / -1; width: auto; color: var(--fg); font-size: 11px; line-height: 1; }
+                    #spHeadGrid .sw.none::before { content: 'as the line'; }
+                    #spHeadGrid .sw.none::after { content: none; }
                     .sw.none::after {
                       content: ''; position: absolute; left: -30%; right: -30%; top: 50%;
                       border-top: 1.5px solid rgba(212,160,82,0.85); transform: rotate(-45deg);
@@ -4277,6 +4280,12 @@
             <input type="range" id="spLineAlpha" min="0" max="1" step="0.05" value="1" title="outline opacity">
             <span class="pop-val" id="spLineAlphaVal">100%</span>
         </div>
+    </div>
+
+    <!-- The arrowheads' colour, over its tile in the line tool's strip: the first cell is the line's own. -->
+    <div class="pop" id="headPop" role="dialog" aria-label="arrowhead colour">
+        <div class="pop-title">arrowhead colour</div>
+        <div class="sw-grid" id="spHeadGrid"></div>
     </div>
 
     <!-- The background grid's dials. Cells are in world units (the grid pans and zooms with
@@ -16430,6 +16439,7 @@
         // which is what the row above it is for.
         const FILL_STOPS = [null, ...COLOR_RAMP];
         const LINE_STOPS = COLOR_RAMP.slice();
+        const HEAD_STOPS = [null, ...COLOR_RAMP]; // an arrowhead's: null is the line's own
 
         // Which cell a colour sits in. Exact match first; a colour picked from the native
         // dialog lands on its nearest neighbour so the knob still has somewhere to stand.
@@ -22449,6 +22459,7 @@
         //   head   its arrowheads, [how long, how far across, how deep the notch in the back], in widths (27 Dec 2026, MARKERS;
         //          without one, 3.5 long and no less than 9 pixels, 0.84 of that across, and no notch); a fourth number makes
         //          them open (OPEN HEADS)
+        //   headInk their colour, #rrggbb, where it is not the line's (HEADS IN THEIR OWN COLOUR)
         // A shape's lineWidth is still a width in screen pixels, and wins over w: whatever sets one has set the line.
         //
         // A FILE'S OWN DASHES (25 Dec 2026, Tom: "Work on dashes next"). dash may also be a list, dash and gap by turns, as a
@@ -22473,6 +22484,11 @@
             const head = L && L.head && headMade(L.head);
             if (head)
                 o.head = head;
+            // HEADS IN THEIR OWN COLOUR (27 Dec 2026, Tom: "yes, work on arrowhead colours next"): a line's strength is theirs too, and
+            // nothing else of its paint: not its colour nor its gradient. A measure line has none.
+            const ink = L && o.arrows < 4 && inkMade(L.headInk);
+            if (ink)
+                o.headInk = ink;
             return o;
         }
         // what a line's ends are called in every file: a TVF's `arrows` (§2.9), a scene's, a link's data-arrows; by lineStyle.arrows
@@ -22487,12 +22503,13 @@
                 return open ? [0, 0, 0, pen] : null;
             return [long, across > 0 && isFinite(across) ? across : headAcross(open) * long, notch > 0 && !open ? Math.min(notch, 0.49 * long) : 0, ...(open ? [pen] : [])];
         }
+        const inkMade = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : null; // a head's colour, or null
         const headOpen = H => !!H && H[3] > 0,
             headAcross = open => open ? 1.2 : 0.84, // of its length, a usual one
             headSaid = H => H.slice(0, headOpen(H) ? 4 : H[2] ? 3 : 2).map(v => +v.toPrecision(5));
         // the record as a shape keeps it, or null for the editor's own line
         function lineStyleMade(L) {
-            return L.dash || L.arrows || L.head || L.cap || L.join || L.w ? L : null;
+            return L.dash || L.arrows || L.head || L.headInk || L.cap || L.join || L.w ? L : null;
         }
         // screen pixels to one of the page's units, on a canvas w by h (the editor's, if not said)
         function pagePx(w, h) {
@@ -22661,6 +22678,8 @@
                 o.arrows = ends;
             if (ends > 0 && el.hasAttribute('data-head'))
                 o.head = headMade(el.getAttribute('data-head'));
+            if (ends > 0)
+                o.headInk = inkMade(el.getAttribute('data-head-color'));
             if (cs.strokeLinecap !== 'round')
                 o.cap = cs.strokeLinecap === 'square' ? 'square' : 'butt';
             if (cs.strokeLinejoin !== 'round')
@@ -22695,7 +22714,7 @@
                 return;
             const w = l.w * (l.px ? 1 : k);
             sp.lineWidth = !(w > 0) ? 0 : l.px ? w : null;
-            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign(dashNamed(l), { arrows: l.arrows, head: l.head, cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w }) }));
+            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign(dashNamed(l), { arrows: l.arrows, head: l.head, headInk: l.headInk, cap: l.cap, join: l.join, miter: l.miter, w: l.px ? 0 : w }) }));
             if (l.opacity < 1)
                 sp.strokeOpacity = +l.opacity.toFixed(4);
         }
@@ -23049,11 +23068,12 @@
                 return [];
             if (arrows < 4) {
                 const R = lzRoundBaked(lz),
-                    H = lineStyleOf(sp).head;
+                    H = lineStyleOf(sp).head,
+                    paint = lineStyleOf(sp).headInk || ink;
                 return exactArrowHeads(X, Y, R ? R.map(r => r * M[0]) : null, lz.smooth, arrows, headLen(sw, H), ctrlMapped(lzCtrlBaked(lz), M), H)
                     .map(t => 'M' + t.map(q => n(q[0]) + ' ' + n(q[1])).join(' L'))
-                    .map(d => headOpen(H) ? `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${+(H[3] * sw).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"${so < 1 ? ` stroke-opacity="${so}"` : ''}/>`
-                        : `<path d="${d} Z" fill="${ink}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
+                    .map(d => headOpen(H) ? `<path d="${d}" fill="none" stroke="${paint}" stroke-width="${+(H[3] * sw).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"${so < 1 ? ` stroke-opacity="${so}"` : ''}/>`
+                        : `<path d="${d} Z" fill="${paint}" stroke="none"${so < 1 ? ` fill-opacity="${so}"` : ''}/>`);
             }
             const m = exactMeasure(X, Y, Math.max(6, 2.5 * sw)),
                 own = exactMeasure(lz.x, lz.y, 0);
@@ -23111,8 +23131,9 @@
             const H = lineUnderHeads(P, arrows, headUnder(w, L));
             return Object.assign([{ x: H.P[0][0], y: H.P[0][1] }, ...H.P.flatMap(p => [{ x: p[4][0], y: p[4][1] }, { x: p[4][2], y: p[4][3] }, { x: p[2], y: p[3] }])], { from: H.from });
         }
-        // an open line's arrowheads, or a measure line's ticks, drawn in the canvas's units, penA screen pixels each
-        function lineMarks(ctx, arrows, X, Y, R, S, C, width, penA, head) {
+        // an open line's arrowheads, or a measure line's ticks, drawn in the canvas's units, penA screen pixels each. ink: what the heads
+        // are drawn with, when it is not what the line was
+        function lineMarks(ctx, arrows, X, Y, R, S, C, width, penA, head, ink) {
             const M = arrows === 4 && exactMeasure(X, Y, Math.max(6, 2.5 * width) / penA);
             if (M) {
                 ctx.beginPath();
@@ -23122,6 +23143,9 @@
                 }
                 ctx.stroke();
             }
+            const lined = ctx.strokeStyle;
+            if (ink)
+                ctx.strokeStyle = ink;
             ctx.fillStyle = ctx.strokeStyle;
             for (const t of exactArrowHeads(X, Y, R, S, arrows, headLen(width, head) / penA, C, head)) {
                 ctx.beginPath();
@@ -23139,6 +23163,7 @@
                 ctx.closePath();
                 ctx.fill();
             }
+            ctx.strokeStyle = lined;
         }
         function selectionHasExact(open) {
             return selectedIndices().some(i => {
@@ -23163,6 +23188,28 @@
             scheduleSave();
             drawAll();
             flashStatus(n === 4 ? 'a measure line: it shows its length' : 'arrowheads: ' + ['none', 'at the end', 'at both ends', 'at the start'][n]);
+        }
+        // a line's heads given a colour of their own, or null for the line's (HEADS IN THEIR OWN COLOUR)
+        function headInked(sp, ink) {
+            sp.lineStyle = lineStyleMade(lineStyleOf({ lineStyle: Object.assign({}, sp.lineStyle, { headInk: ink }) }));
+        }
+        // …of the lines selected that have any, else, given one, of all, at their ends
+        function setLineHeadInk(ink) {
+            const all = selectedIndices().map(i => state.subpaths[i]).filter(sp => sp && isLine(sp)),
+                headed = all.filter(sp => lineStyleOf(sp).arrows % 4),
+                sel = headed.length ? headed : ink ? all : [];
+            if (!sel.length)
+                return;
+            for (const sp of sel) {
+                sp.lineStyle = Object.assign({}, sp.lineStyle, { arrows: lineStyleOf(sp).arrows % 4 || 1 });
+                headInked(sp, ink);
+                morphPenSet(sp, { heads: ink });
+                sp._lazyP2d = null;
+            }
+            pushHistory();
+            scheduleSave();
+            drawAll();
+            flashStatus('arrowheads: ' + (ink || 'the line\'s colour'));
         }
         // …their heads made open, a V, or filled, of the size they are: of the lines selected that have any, else of all, at their ends
         function setLineHead(open) {
@@ -30934,7 +30981,7 @@
         // which stands where the file's stylesheet may not find it; what it asks of its line (context-stroke) is given it.
         //   An arrowhead at the end of an open line is then taken for the editor's own (svgHead): the line has `arrows` and
         // `head`, how long its heads are in line widths, and the copy is left out. So it can be turned off, bent, morphed and drawn on.
-        // Anything else, a dot, a bar, a head of another colour or in the middle of a line, stays a shape.
+        // Anything else, a dot, a bar, a head in the middle of a line, stays a shape.
         const SVG_MARKED = 'path, line, polyline, polygon',
             SVG_MARKS_MAX = 20000; // past which none is drawn: a chart may have one at each of its points
         // where a line's markers stand, in its own units: its ends and corners, each with the way the line goes there, in degrees,
@@ -31477,12 +31524,14 @@
                                 return null;
                             const M = placeOf(el),
                                 { fill, line: own, stroke } = paintsOf(el, M),
-                                alike = c => gradRgb(c).every((v, i) => Math.abs(v - gradRgb(sh.stroke)[i]) < 24),
+                                alike = (c, to) => gradRgb(c).every((v, i) => Math.abs(v - gradRgb(to)[i]) < 24),
                                 { rings, opens } = fill || own ? outlinesOf(el, M, !!fill, !fill) : { rings: [], opens: [] },
                                 vee = !fill && opens.length === 1 && !rings.length && opens[0].x.length === 3 && !opens[0].ctrl ? opens[0] : null; // OPEN HEADS
-                            if (!vee && !(fill && rings.length === 1) || sh.lineGrad || own && own.w > 0 && (own.px || own.dash || !alike(stroke)))
+                            if (!vee && !(fill && rings.length === 1) || !vee && fill.grad || own && own.w > 0 && (own.px || own.dash))
                                 return null;
-                            if (vee ? !(own.w > 0) || Math.abs(own.opacity - line.opacity) > 0.1 : fill.grad || !alike(fill.color) || Math.abs(fill.opacity - line.opacity) > 0.1)
+                            const colour = vee ? stroke : fill.color,
+                                ink = sh.lineGrad || !alike(colour, sh.stroke) ? { ink: colour } : null; // HEADS IN THEIR OWN COLOUR; one about the line's is the line's
+                            if (vee ? !(own.w > 0) || Math.abs(own.opacity - line.opacity) > 0.1 : own && own.w > 0 && !alike(stroke, colour) || Math.abs(fill.opacity - line.opacity) > 0.1)
                                 return null;
                             const c = R.ctrl && R.ctrl[first ? 0 : n - 1],
                                 e = first ? 0 : n,
@@ -31494,17 +31543,17 @@
                             if (vee) {
                                 const H = svgOpenHead(vee.x.map((x, i) => [x, vee.y[i]]), own.w, [R.x[e], R.y[e]], [(R.x[e] - from[0]) / L, (R.y[e] - from[1]) / L], line.w),
                                     seen = H && cutter.cut({ ring: vee, holes: [], open: true, fill: null, stroke, lineGrad: null, line: own }, cutter.of(el), null, true);
-                                return seen && seen.length === 1 && seen[0].open ? Object.assign(H, { el }) : null;
+                                return seen && seen.length === 1 && seen[0].open ? Object.assign(H, { el }, ink) : null;
                             }
                             const r = rings[0],
                                 D = ringPoints(r.x, r.y, null, r.smooth, r.ctrl).pts,
                                 H = svgHead(D, own ? own.w / 2 : 0, [R.x[e], R.y[e]], [(R.x[e] - from[0]) / L, (R.y[e] - from[1]) / L], line.w),
                                 seen = H && cutter.cut({ ring: r, holes: [], open: false, fill, stroke: null, lineGrad: null, line: null }, cutter.of(el), null, true); // (a marker's own edge may cut it short)
-                            return seen && seen.length === 1 && Math.abs(ringArea(ringPoints(seen[0].ring.x, seen[0].ring.y, null, seen[0].ring.smooth, seen[0].ring.ctrl).pts)) > 0.93 * Math.abs(ringArea(D)) ? Object.assign(H, { el }) : null;
+                            return seen && seen.length === 1 && Math.abs(ringArea(ringPoints(seen[0].ring.x, seen[0].ring.y, null, seen[0].ring.smooth, seen[0].ring.ctrl).pts)) > 0.93 * Math.abs(ringArea(D)) ? Object.assign(H, { el }, ink) : null;
                         };
                     let a = headAt(isFirst && at.start, true);
                     const b = headAt(isLast && at.end, false);
-                    if (a && b && (Math.abs(Math.log(a.head[0] / b.head[0])) > 0.25 || headOpen(a.head) !== headOpen(b.head))) // (a line's two heads are one size, and of one kind)
+                    if (a && b && (Math.abs(Math.log(a.head[0] / b.head[0])) > 0.25 || headOpen(a.head) !== headOpen(b.head) || a.ink !== b.ink)) // (a line's two heads are one size, of one kind and one colour)
                         a = null;
                     if (!a && !b)
                         return null;
@@ -31514,7 +31563,7 @@
                     if (a && Math.abs(a.over) > 0.02)
                         ring = lineReaching(ring, a.over * line.w, true);
                     const both = [a, b].filter(Boolean);
-                    return { of: both.map(h => h.el), sh: Object.assign({}, sh, { ring, line: Object.assign({}, line, { arrows: a ? b ? 2 : 3 : 1, head: (b || a).head }) }) };
+                    return { of: both.map(h => h.el), sh: Object.assign({}, sh, { ring, line: Object.assign({}, line, { arrows: a ? b ? 2 : 3 : 1, head: (b || a).head, headInk: (b || a).ink }) }) };
                 };
                 for (const el of svg.querySelectorAll(SVG_DRAWN)) {
                     if (el.closest('defs, symbol, clipPath, mask, pattern, marker, [data-svg-cut]'))
@@ -44067,7 +44116,7 @@
                                 ctx.stroke(p2);
                                 linePenOff(ctx, sp);
                                 if (ends)
-                                    lineMarks(ctx, LS.arrows, ...ends, spLW, _penA, LS.head);
+                                    lineMarks(ctx, LS.arrows, ...ends, spLW, _penA, LS.head, LS.headInk);
                             } else {
                                 const q2 = new Path2D(), T = ctx.getTransform(), was = ctx.strokeStyle;
                                 q2.addPath(p2, under ? new DOMMatrix() : new DOMMatrix(_lm));
@@ -44080,7 +44129,7 @@
                                 ctx.stroke(q2);
                                 linePenOff(ctx, sp);
                                 if (ends)
-                                    lineMarks(ctx, LS.arrows, ...ends, spLW, _worldA, LS.head);
+                                    lineMarks(ctx, LS.arrows, ...ends, spLW, _worldA, LS.head, LS.headInk);
                                 ctx.setTransform(T);
                                 ctx.strokeStyle = was;
                                 ctx.lineWidth = spLW / _penA;
@@ -44416,7 +44465,7 @@
                             ctx.stroke(p2);
                             linePenOff(ctx, sp);
                             if (ends)
-                                lineMarks(ctx, ends, curveX.subarray(0, _to + 1), curveY.subarray(0, _to + 1), null, null, null, spLW, _worldA, lineStyleOf(sp).head);
+                                lineMarks(ctx, ends, curveX.subarray(0, _to + 1), curveY.subarray(0, _to + 1), null, null, null, spLW, _worldA, lineStyleOf(sp).head, lineStyleOf(sp).headInk);
                             ctx.globalAlpha = _a1;
                         }
                     }
@@ -51581,7 +51630,7 @@
               morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor, morphDrawFill, morphCameraOk,
               morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk, morphBeatSpans, morphStopBefore,
               morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphKeyMoved, morphOnes, morphEffsOf, morphEffAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
-              morphPenAt, morphPenHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
+              morphPenAt, morphPenHex, morphHeadHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen, morphApplyPath, morphBareCentre,
               MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig, morphSpringXform, morphLookTurn,
               morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop, morphSetParent, morphSetPath,
               morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions, drawMorphPath,
@@ -59413,6 +59462,7 @@
                 // LINES THAT BLEND: the line's colour, strength, width and dashes, each on that schedule where it changes
                 let widthAnim = '',
                     headAnim = '', // (an open head's strokes)
+                    headInkAnim = null, // HEADS IN THEIR OWN COLOUR: what changes of it, given the attribute it is in
                     inkAnim = () => ''; // (what is in the line's colour and as strong, given the attributes it has them in)
                 const penAnim = (() => {
                     const pens = run.pens ? showTs.map(t => morphPenAt(run, t)) : null,
@@ -59430,6 +59480,9 @@
                         return '';
                     widthAnim = moves(ws) ? anim('stroke-width', ws) : '';
                     headAnim = headOpen(head) && moves(ws) ? anim('stroke-width', ws.map(w => +(w * head[3]).toFixed(3))) : '';
+                    const hs = pens && pens[0].h ? pens.map(morphHeadHex) : [],
+                        strong = pens && !begin ? pens.map(p => +p.a.toFixed(3)) : [];
+                    headInkAnim = attr => (moves(hs) ? anim(attr, hs) : '') + (moves(strong) ? anim(attr + '-opacity', strong) : '');
                     inkAnim = attr => (moves(cs) ? anim(attr, cs) : '') + (moves(as) ? anim(attr + '-opacity', as) : '');
                     return inkAnim('stroke') + widthAnim
                         + (moves(ds) ? anim('stroke-dasharray', ds) : '') + (moves(os) ? anim('stroke-dashoffset', os) : '');
@@ -59489,12 +59542,14 @@
                             M = F.map((R, i) => cubicLineMarks(R, arrows, w[i], head)),
                             vee = arrows < 4 && headOpen(head),
                             [d, move] = outlines(drawn(run, at, M), M, R => R, arrows === 4 || vee, LINE_MARK_CUBICS(arrows, head)),
-                            so = inkOf('stroke-opacity'),
+                            own = arrows < 4 && (run.pens && run.pens[0].h ? morphHeadHex(morphPenAt(run, 0)) : lineStyleOf(run.sp).headInk),
+                            a0 = own && lined ? +morphPenAt(run, 0).a.toFixed(3) : 1, // (a gradient has the line's strength in it)
+                            so = own && lined ? a0 < 1 ? a0 : '' : inkOf('stroke-opacity'),
                             a = arrows === 4 || vee ? 'stroke' : 'fill',
-                            says = vee ? `fill="none" stroke="${inkOf('stroke')}" stroke-width="${+(inkOf('stroke-width') * head[3]).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"`
-                                : arrows === 4 ? `fill="none" stroke="${inkOf('stroke')}" stroke-width="${inkOf('stroke-width')}"` : `fill="${inkOf('stroke')}" stroke="none"`;
+                            says = vee ? `fill="none" stroke="${own || inkOf('stroke')}" stroke-width="${+(inkOf('stroke-width') * head[3]).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"`
+                                : arrows === 4 ? `fill="none" stroke="${inkOf('stroke')}" stroke-width="${inkOf('stroke-width')}"` : `fill="${own || inkOf('stroke')}" stroke="none"`;
                         return `<path d="${d}" ${says}${so ? ` ${a}-opacity="${so}"` : ''}>`
-                            + move + inkAnim(a) + (vee ? headAnim : arrows === 4 ? widthAnim : '') + seenAnim() + '</path>';
+                            + move + (own && headInkAnim ? headInkAnim(a) : inkAnim(a)) + (vee ? headAnim : arrows === 4 ? widthAnim : '') + seenAnim() + '</path>';
                     },
                     lengthOf = () => { // the words change in steps, at most 48 in a loop, and go with the line's middle
                         if (arrows !== 4)
@@ -60002,6 +60057,8 @@
                 lines.push(`#meta arrows:${LINE_ENDS[LS.arrows]}`);
             if (LS.head && LS.arrows > 0 && LS.arrows < 4)
                 lines.push(`#meta head:${headSaid(LS.head).join(' ')}`);
+            if (LS.headInk && LS.arrows)
+                lines.push(`#meta headcolor:${LS.headInk}`);
             // A LINE AS ITS FILE DRAWS IT: its width, in the units the corners are in or in screen pixels (px), its
             // ends and its corners
             if (subpath.lineWidth != null) {
@@ -60532,8 +60589,9 @@
         let capCfg = null,
             joinCfg = null;
         // …and whether its arrowheads are open, a V (OPEN HEADS)
-        let headCfg = false;
-        const lineCfg = arrows => lineStyleMade(lineStyleOf({ lineStyle: { dash: dashCfg, arrows, cap: capCfg, join: joinCfg, head: headCfg && arrows % 4 ? [0, 0, 0, 1] : null } }));
+        let headCfg = false,
+            headInkCfg = null; // …and their colour, null the line's (HEADS IN THEIR OWN COLOUR)
+        const lineCfg = arrows => lineStyleMade(lineStyleOf({ lineStyle: { dash: dashCfg, arrows, cap: capCfg, join: joinCfg, head: headCfg && arrows % 4 ? [0, 0, 0, 1] : null, headInk: arrows % 4 ? headInkCfg : null } }));
         // …and how it is drawn (14 Nov 2026, Tom: "1 2 3 5", the third "fold Straight lines into Line"): false, a drag
         // from end to end; true, a PATH, clicked corner by corner, which is the line pen (lineMode) armed from the line
         // tool's strip instead of from a button of its own. The pen's button left the top bar; a path closed on its
@@ -60976,15 +61034,16 @@
                         ctx.lineTo(p.x - 7 * uy, p.y + 7 * ux);
                     }
                 }
+                ctx.stroke();
+                ctx.beginPath();
                 if (arrowCfg === 1 || arrowCfg === 2)
                     head(b, 1);
                 if (arrowCfg === 3 || arrowCfg === 2)
                     head(a, -1);
+                ctx.strokeStyle = ctx.fillStyle = headInkCfg || ctx.strokeStyle;
                 ctx.stroke();
-                if (arrowCfg % 4 && !headCfg) {
-                    ctx.fillStyle = ctx.strokeStyle;
+                if (arrowCfg % 4 && !headCfg)
                     ctx.fill();
-                }
                 ctx.restore();
                 return;
             }
@@ -61447,7 +61506,7 @@
             pop.style.left = left + 'px';
             pop.style.top = top + 'px';
         }
-        const POP_IDS = ['textPop', 'plotPop', 'alignPop', 'orderPop', 'arrangePop', 'morphPop', 'toolsPop', 'stylePop', 'linePop', 'gridPop', 'descPop', 'readPop', 'buildPop', 'aiPop', 'exactHelpPop'];
+        const POP_IDS = ['textPop', 'plotPop', 'alignPop', 'orderPop', 'arrangePop', 'morphPop', 'toolsPop', 'stylePop', 'linePop', 'headPop', 'gridPop', 'descPop', 'readPop', 'buildPop', 'aiPop', 'exactHelpPop'];
         function closeAllPops() {
             for (const id of POP_IDS) {
                 const el = $(id);
@@ -61512,7 +61571,7 @@
             // cases and the canvas hit-test this used to need is gone. A press on an opener must
             // fall through untouched: dismissing here would close the popover a moment before the
             // button's own click reopens it, and the toggle would look like nothing happened.
-            if (e.target.closest && e.target.closest('#bText, #bPlot, #bBuild, #bAi, #bAlign, #bOrder, #bArrangeOpen, #bMorphOpen, #bTools, #bStyle, #bLine, #bGrid, #bDesc, #bRead, #bReadEdit'))
+            if (e.target.closest && e.target.closest('#bText, #bPlot, #bBuild, #bAi, #bAlign, #bOrder, #bArrangeOpen, #bMorphOpen, #bTools, #bStyle, #bLine, #bGrid, #bDesc, #bRead, #bReadEdit, .add-strip [data-head-ink]'))
                 return;
             closeAllPops();
         }, true);
@@ -63833,7 +63892,7 @@
                         syncShapeToolStrip();
                     },
                     on: b => shapeToolCfg.kind === b.dataset.kind && (!+b.dataset.n || shapeToolCfg.n === +b.dataset.n) },
-                arrows: { btn: 'bArrows',
+                arrows: { btn: 'bArrows', more: 'headPop',
                     build: host => {
                         // a line with its heads as each choice puts them, drawn as the editor draws them
                         const head = (x, d) => `<path d="M${x - 7 * d} 21L${x} 28L${x - 7 * d} 35"/>`;
@@ -63893,6 +63952,16 @@
                                 + (v === 'open' ? '<path d="M8 28H42M26 13L43 28L26 43"/>' : '<path d="M8 28H28"/><path d="M26 15L45 28L26 41Z" fill="currentColor" stroke-width="2"/>') + '</svg>';
                             host.appendChild(b);
                         }
+                        { // …and their colour: the panel over it (headPop), whose choice its own head wears
+                            const b = document.createElement('button');
+                            b.type = 'button';
+                            b.className = 'icon-btn strip-tile';
+                            b.dataset.headInk = '';
+                            b.setAttribute('aria-label', 'Arrowhead colour');
+                            b.innerHTML = '<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                                + '<path d="M8 28H28"/><path class="ink" d="M26 15L45 28L26 41Z" stroke-width="2"/></svg>';
+                            host.appendChild(b);
+                        }
                         for (let n = 0; n < 5; n++) {
                             const b = document.createElement('button');
                             b.type = 'button';
@@ -63934,6 +64003,14 @@
                                     setLineEnds(what, b.dataset[what] || null);
                                 return;
                             }
+                        if (b.dataset.headInk != null) {
+                            const p = $('headPop'), up = p.classList.contains('open');
+                            closeAllPops();
+                            if (!up)
+                                placePop(p, b);
+                            [...$('spHeadGrid').children].forEach((c, i) => c.classList.toggle('on', (HEAD_STOPS[i] || null) === headInkCfg));
+                            return;
+                        }
                         if (b.dataset.head) { // filled or open, on the next line drawn too, which then has one
                             headCfg = b.dataset.head === 'open';
                             arrowCfg = arrowCfg % 4 || 1;
@@ -63949,6 +64026,7 @@
                         : b.dataset.dash ? (dashCfg || 'solid') === b.dataset.dash
                         : b.dataset.cap != null ? (capCfg || '') === b.dataset.cap
                         : b.dataset.join != null ? (joinCfg || '') === b.dataset.join
+                        : b.dataset.headInk != null ? (b.querySelector('.ink').style.fill = headInkCfg || 'none', !!headInkCfg)
                         : b.dataset.head ? (headCfg ? 'open' : 'filled') === b.dataset.head : arrowCfg === +b.dataset.arrows },
                 build: { btn: 'bBuild',
                     build: host => {
@@ -64772,7 +64850,16 @@
                 get mode() {
                     return mode;
                 },
-                ring: m => rings[m] || null
+                ring: m => rings[m] || null,
+                headInk: c => { // the arrowheads' colour, chosen in their panel: on the next line drawn, and on what was selected when the tool was opened
+                    headInkCfg = c;
+                    arrowCfg = c ? arrowCfg % 4 || 1 : arrowCfg;
+                    closeAllPops();
+                    if (lineRestyles())
+                        setLineHeadInk(c);
+                    if (mode === 'arrows')
+                        mirror(mode);
+                }
             };
             window.__addStrip = {
                 open: on => setMode(on ? 'add' : null),
@@ -65811,7 +65898,7 @@
             let got = null;
             for (const line of text.split(/\r?\n/)) {
                 const h = line.trim().match(/^TVF\s+(\d+)\s+(\d+)\s+(\d+)\s*$/),
-                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|cap|join|effects|within|withincurves)\s*:(.*)$/.exec(line);
+                    g = !h && /^\s*#meta\s+(gradient|fillOpacity|width|strokeOpacity|strokeGradient|dash|dashoffset|arrows|head|headcolor|cap|join|effects|within|withincurves)\s*:(.*)$/.exec(line);
                 if (h) {
                     got = {};
                     for (let r = 0; r < +h[2]; r++)
@@ -65840,6 +65927,7 @@
                             dashAt: +q.dashoffset,
                             arrows: LINE_ENDS.indexOf(q.arrows || ''),
                             head: q.head,
+                            headInk: q.headcolor,
                             w: px != null ? 0 : +q.width,
                             cap: q.cap,
                             join,
@@ -69113,7 +69201,7 @@
                         cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
                     return w > 0 && !(state.showFills !== false && lineLeftOut(sp, open, onPage)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: sp.lineGrad ? +fillFlat(linePaintOf(sp)).opacity.toFixed(4) : strokeOpacityOf(sp) },
                         sp.lineGrad ? { strokeGradient: gradText(linePaintOf(sp)) } : {},
-                        page ? { widthUnit: 'page' } : {}, open && L.arrows ? { arrows: LINE_ENDS[L.arrows] } : {}, open && L.head && L.arrows > 0 && L.arrows < 4 ? { head: headSaid(L.head) } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
+                        page ? { widthUnit: 'page' } : {}, open && L.arrows ? { arrows: LINE_ENDS[L.arrows] } : {}, open && L.head && L.arrows > 0 && L.arrows < 4 ? { head: headSaid(L.head) } : {}, open && L.headInk && L.arrows ? { headColor: L.headInk } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
                         D.length ? { dash: D.map(v => +v.toPrecision(7)) } : {}, D.length && L.dashAt ? { dashOffset: +(L.dashAt * w).toPrecision(7) } : {},
                         L.join ? { join: L.join } : {}, L.miter ? { miter: L.miter } : {}) : { stroke: null, width: 0 };
                 },
@@ -69208,7 +69296,7 @@
                 cols: r.cols ? r.cols.map(c => ({ r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7) })) : null,
                 grads: r.grads ? r.grads.map(F => F ? gradText(F) : null) : undefined, // GRADIENTS THAT MORPH
                 effs: r.effs ? r.effs.map(e => effOut(e) || null) : undefined, // EFFECTS THAT MORPH
-                pens: r.pens ? morphPenFills(r.pens).cols.map((c, k) => ({ grad: r.pens[k].grad ? gradText({ grad: r.pens[k].grad, opacity: r.pens[k].a }) : undefined, r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined })) : undefined, // LINES THAT BLEND
+                pens: r.pens ? morphPenFills(r.pens).cols.map((c, k) => ({ grad: r.pens[k].grad ? gradText({ grad: r.pens[k].grad, opacity: r.pens[k].a }) : undefined, r: +c.r.toPrecision(7), g: +c.g.toPrecision(7), b: +c.b.toPrecision(7), a: +c.a.toPrecision(7), w: +c.w.toPrecision(7), d: c.d ? c.d.map(v => +v.toPrecision(7)) : undefined, o: c.o ? +c.o.toPrecision(7) : undefined, h: c.h ? c.h.map(v => +v.toPrecision(7)) : undefined })) : undefined, // LINES THAT BLEND
                 path: P ? {
                     x: _f32b64(P.src.x),
                     y: _f32b64(P.src.y),
@@ -69251,6 +69339,8 @@
                 if (F && F.grad)
                     Object.assign(run.pens[k], { a: F.opacity, grad: F.grad });
             }
+            if (run.pens && o.pens.every(c => Array.isArray(c.h) && c.h.length === 3)) // …and their heads' colours
+                run.pens.forEach((p, k) => { p.h = o.pens[k].h.map(v => +v || 0); });
             if (run.pens && !run.pens.every(p => p.d && p.d.length && p.d.length % 2 === 0 && p.d.length === run.pens[0].d.length))
                 run.pens.forEach(p => { p.d = null; });
             if (o.path) {

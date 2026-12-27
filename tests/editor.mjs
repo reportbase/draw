@@ -1446,6 +1446,12 @@ T.current = 'the arrow tool';
     const v = await ap.evaluate(() => [window.__box.tvfScene().items.filter(i => i.arrows).map(i => i.arrows + ' ' + (i.head || '')).join('|'),
       [...document.querySelectorAll('.add-strip [data-mode="arrows"] :is([data-head], [data-arrows]).on')].map(t => t.dataset.head || t.dataset.arrows).join()].join(' lit '));
     if (v !== 'end |both |end 0,0,0,1 lit open,1') throw new Error('an open arrow drawn: ' + v);
+    // …and its colour, chosen in the panel over its tile, which it leaves lit (the same day, Tom: "yes, work on arrowhead colours next")
+    await ap.evaluate(() => document.querySelector('.add-strip [data-mode="arrows"] [data-head-ink]').click());
+    await ap.click('#spHeadGrid .sw[title="#3aa758"]');
+    await drag(300, 420, 700, 480);
+    const c = await ap.evaluate(() => [window.__box.tvfScene().items.map(i => i.headColor || '-').slice(-4).join(), document.querySelector('.add-strip [data-mode="arrows"] [data-head-ink]').classList.contains('on'), !!document.querySelector('#headPop.open')].join(' '));
+    if (c !== '-,-,-,#3aa758 true false') throw new Error('an arrow with a green head: ' + c);
   } catch (e) {
     failures.push(`[arrow tool] ${e.message.split('\n')[0]}`);
   }
@@ -1504,7 +1510,7 @@ T.current = 'the shape and line tools in the strip';
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Solid"]');
     // the line tool: the stroke beside the ends; dashed and both ends, drawn
     const l0 = await tp.evaluate(() => [...document.querySelectorAll('.add-strip [data-mode="arrows"] .strip-tile')].map(t => t.getAttribute('aria-label')).join());
-    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,Filled arrowhead,Open arrowhead,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
+    if (l0 !== 'Line,Path,Solid,Dashed,Dotted,Round ends,Flat ends,Square ends,Round corners,Sharp corners,Cut corners,Filled arrowhead,Open arrowhead,Arrowhead colour,No arrows,Arrow at the end,Arrows at both ends,Arrow at the start,Measure line') throw new Error('the line tool\'s tiles: ' + l0);
     await tp.click('.add-strip [data-mode="arrows"] [aria-label="Dashed"]');
     // (its own ends and corners, round without them; off the screen here since 27 Dec 2026, when the strip had two tiles more than this page is wide)
     await tp.evaluate(() => { for (const q of ['Flat ends', 'Sharp corners']) document.querySelector(`.add-strip [data-mode="arrows"] [aria-label="${q}"]`).click(); });

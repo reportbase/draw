@@ -1154,7 +1154,7 @@ An arrowhead at the end of an open line is that line's own now (`arrows`, the ar
 Of 74 test files of the resvg project's, those about markers match but for a marker inside a marker, and the middle of a curve that turns right back. Chromium, Firefox and WebKit read 21 of these files alike.
 Opening them all takes what it did, some 2.2 s, within what two runs differ by; a file of 3,000 lines with an arrow each takes 0.38 s where it took 0.10. The gallery's 50 animated SVGs are what they were, 45 to the byte and five that differ a little from one export to the next anyway.
 
-Not done: one of another colour than its line, two of different sizes on one line, dots, bars and anything in the middle of a line stay shapes, and so stay behind when their line is moved. (So did an open arrow, a V, until "V-shaped arrows", below.)
+Not done: two of different sizes on one line, dots, bars and anything in the middle of a line stay shapes, and so stay behind when their line is moved. (So did an open arrow, a V, until "V-shaped arrows", and one of another colour than its line until "Arrowheads in their own colour", both below.)
 A marker inside a marker is not drawn.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, and the heads of their own size in "arrows" in `tests/morph.mjs`.
@@ -1174,5 +1174,23 @@ Tom: "yes, work on V-shaped arrows next". Many diagrams, those an AI draws above
 Of the 203 files of "Arrows in an opened SVG", above, ten had such arrows. In nine all of them, 68, are their lines' own now; in the tenth the line runs on past the point, and they stay shapes. The files are as near the browser's picture as they were, 0.62% apart on average. The gallery's animated SVGs are what they were.
 
 Not done: a V whose strokes end flat or meet in a sharp point is drawn with round ones; two strokes that are paths of their own stay a shape; and a line see-through in itself is darker where the V lies on it, as under a filled head.
+
+Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
+
+## 27 Dec 2026: arrowheads in their own colour
+
+Tom: "yes, work on arrowhead colours next". A file's arrowhead of another colour than its line, a black one on a grey line, was a shape and stayed behind when its line was moved. A line's arrowheads may have a colour of their own now.
+
+- **`headInk`** on a line's style (HEADS IN THEIR OWN COLOUR in `draw.html`): `#rrggbb`, where it is not the line's. The heads are as strong as their line, and take nothing else of its paint, not its colour nor its gradient. A measure line has none.
+  It goes where `head` goes: the page, the player, both SVGs (`data-head-color` in a scene's), a `.tvf` (`#meta headcolor`, `papers/tvf.md` §2.9), a scene (`headColor`, §2.10) and a link. A reader of the day before draws the heads in the line's colour.
+- **A line given another colour** leaves heads of their own colour as they are. Heads with none are the line's and go with it.
+- **In a morph** the heads' colour goes from one key's to the next as the line's does (`h` on a pen, `morphPensOf`). A key whose heads have none is its line's colour there.
+- **The line tool** has a tile, Arrowhead colour, after the filled and open ones. The colours open over it (`#headPop`), "as the line" first, for the next line and for what was selected when the tool was opened (`setLineHeadInk`), and the tile's own head wears the one chosen.
+  The strip has 19 tiles.
+- **In an opened SVG** a head of any one colour is its line's own. One within 24 of 255 of the line's in red, green and blue is taken to be the line's, so that the two change together. A line with a gradient can have a filled head now, in the head's own colour.
+
+Of the 203 files of "Arrows in an opened SVG", above, 13 have 61 more arrowheads on their lines, and eight of the 13 are Mermaid diagrams. 168 files have arrows of draw's own now, 1,304 in all. The files are as near the browser's picture as they were, 0.62% apart on average. The gallery's animated SVGs are what they were.
+
+Not done: a hollow head, white or another colour inside its outline, as UML has, stays a shape, and so do both of a line's heads when they are of two colours.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
