@@ -1273,7 +1273,7 @@ Each file was opened, saved as an SVG and laid on the browser's own picture of i
 
 Not done:
 
-- The letters are shapes: they cannot be typed over.
+- The letters are shapes. They could not be typed over, until "Words typed over", below.
 - A font this machine has not got, one the file carries or one from the web, is drawn in a similar one.
 - Colour emoji are left out. Bullets, and other things a web page draws without letters, are not read.
 - A drawing inside a web page inside the file has no words. Chinese written downwards may sit a little off.
@@ -1315,3 +1315,23 @@ The 382 SVG files from public repositories that open with shapes were saved as S
 Not done: the `<g>`s of a file that draw did not save are not groups when it is opened. With "SVG as exact shapes" off there are no groups. An animated SVG of a morph has none.
 
 Tests: "groups that are saved" in `tests/exact.mjs`.
+
+## 27 Dec 2026: words typed over
+
+Tom: "yes", to words that can be edited next. A label of an opened SVG was letter shapes: it could be moved and painted, and its words not changed. Now a double-click on it opens the typing box with its words in it, and Enter sets them again where they stood. With the text tool on, one tap does it.
+
+- **What is kept** (WORDS TYPED OVER in `draw.html`; `typing` in `svg-words.js`): a label's first shape has `sp.typed`, what the label was typed as. That is its fonts, its lines, where each line is held and by which end, and which part of the label each shape is. It moves with the shape (`typedMoved`), as a gradient does.
+- **The browser sets it again** (`svgWordsOut.again`, `retypeLabel`), as it set the file's words. So a centred label stays centred, one held by its end grows the other way, and a turned or stretched one stays so. Letters before and after what was changed keep their fonts. The new ones have the font of what stood there.
+- **In the middle of its box** (`labelCentred`). A program that draws diagrams writes where a label's first letter goes, so the file does not say that it is centred, and longer words ran out of the box on one side. A label held by its start is held by its middle if that is the middle of the smallest shape it stands on, or of its own background. The longest line of a list fills its box, so a label that begins where a shorter one in the same box does is not taken for one. In the files below this is so of 1,279 of the 4,001 labels held by their start. A list of one cannot be told from a centred label, so the only member in a class's box is centred when it is retyped: 73 of 313 members were.
+- **The colours are the page's**, not the file's: a new letter is painted as an old one in the same font is now. A line drawn behind the letters is drawn behind the new ones, and a background widens with the words.
+- **Lines**: Shift+Enter starts one, as far below as the others are apart.
+- **The strip's fonts, Bold, Italic and Outline** work on a label as on a word of the text tool. Size does not; a label is sized by its corners.
+- **A label is found by its box** (`labelAt`), so a double-click between two letters is on it. It need not be selected, may be in a group of more, and is not found where something filled is drawn over it.
+- **Which labels** (`labelOf`): those that are whole. One that has lost a letter, or had one added, is letters. So is one taken apart, until its letters are a group again.
+- **Where it goes**: a `.tvf` (`#meta words`, `papers/tvf.md` §2.15), a saved SVG and a link (`data-tvf-typed` on the label's first shape), a copy, undo, and the page's own save. A label that was in a morph has it again when the morph ends.
+
+The 382 SVG files from public repositories that open have words in 336 of them that can be typed over: 6,818 labels. All were still whole after a saved SVG and after a `.tvf`, which are 3.1% and 2.2% larger for it. Of those, 5,567 were set again with the same words. Half were within a thousandth of a letter's height of where they had been, and 99 in 100 within a fiftieth. 19 came back otherwise, none of them wrong: words cut by the page's edge came back whole, an underline drawn twice was drawn once, and the holes of hollow letters became part of their letters. The slowest took a fifth of a second.
+
+Not done: a box does not grow with its label. Letters that turn along a path, run down the page or are written from the right cannot be typed over. A font this machine does not have is drawn in one it has, as when the file was opened. A gradient that ran over a whole label stays where it was. The array tool's copies keep the words when one label is repeated, and not when several are repeated together. Drawings saved before today have letters only.
+
+Tests: "words typed over" in `tests/exact.mjs`.

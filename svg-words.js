@@ -20,7 +20,13 @@
 //
 // NOT DONE: a colour emoji has no one outline and is left out (`left` says which); a font the file carries inside
 // itself is not waited for; a drawing inside a web page inside the file keeps its words to itself; bullets and other
-// things CSS draws without letters. The letters are shapes: they cannot be typed over.
+// things CSS draws without letters.
+//
+// WORDS THAT CAN BE TYPED OVER (the same day, Tom: "yes", to words that can be edited next). A label's <g> says in
+// data-tvf-typed what it was typed as (`typing`, below): the editor keeps that beside the letters, and svgWordsOut.again
+// makes of it, and of other words, an SVG with that label alone, for the same browser to lay out in the same way. Each
+// letter says in data-tvf-part which of the label's fonts it is in, so that the new ones can be painted as the old.
+// Not for letters that turn along a path, run down the page or are written from the right: those are shapes and no more.
 //
 // A classic script with one global. It reads the browser and nothing of the editor's.
 'use strict';
@@ -32,7 +38,8 @@ const svgWordsOut = (() => {
         NS = 'http://www.w3.org/2000/svg',
         XHTML = 'http://www.w3.org/1999/xhtml',
         AWAY = 'defs, symbol, clipPath, mask, pattern, marker',
-        JOINED = /[\u0590-\u109f\u1780-\u17ff\ufb1d-\ufefc]/,
+        JOINED = /[\u0590-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]/,
+        LEFTWARD = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, // written from the right
         letters = new Map();
 
     // The outlines of what is inked in a w by h picture (its four bytes a pixel, the last the ink, nothing at the
@@ -273,9 +280,68 @@ const svgWordsOut = (() => {
         return out;
     }
 
+    const saidBy = as => as.l.map(L => L.r.map(r => r[0]).join('')).join('\n'); // what a label says, a line a line
+
+    // A label typed over: `as` what it was typed as, `text` what it is to say, and `change` a font for all of it where one is
+    // asked for ({ family, bold, italic }). Out comes an SVG with that label alone, in its own units, for svgWordsOut to read:
+    // its lines are laid, held and spaced by the browser as they were the first time. The letters before the first that
+    // differs and after the last keep their own fonts, and what is between them has the font of what stood there. A fill is no
+    // colour here: it is the number of the font the letters had, so that whoever asked can paint them as those are painted.
+    function svgWordsAgain(as, text, change) {
+        const old = [],
+            now = Array.from(String(text).replace(/\r\n?/g, '\n').replace(/\t/g, ' '), ch => ({ ch }));
+        as.l.forEach((L, line) => {
+            if (line)
+                old.push({ ch: '\n', line });
+            for (const [t, n, down, off] of L.r)
+                Array.from(t).forEach((ch, i) => old.push({ ch, n, down: down || 0, off: i ? 0 : off || 0, line }));
+        });
+        let a = 0,
+            b = 0;
+        while (a < old.length && a < now.length && old[a].ch === now[a].ch)
+            a++;
+        while (b < old.length - a && b < now.length - a && old[old.length - 1 - b].ch === now[now.length - 1 - b].ch)
+            b++;
+        const lettered = [old[a], old[a - 1], ...old.slice(a), ...old].find((q, i) => q && q.n != null && (i || a < old.length - b)) || { n: 0, down: 0 };
+        now.forEach((q, i) => Object.assign(q, i < a ? old[i] : i >= now.length - b ? old[i - now.length + old.length] : q.ch === '\n' ? {} : { n: lettered.n, down: lettered.down, off: i === a && lettered === old[a] && lettered.off || 0 }));
+        // where each line stands: one that was there where it was, further down by the lines put in above it, and a new one under the last
+        const size = as.f[as.l[0].r[0][1]].z,
+            step = as.l.length > 1 && as.l[1].y - as.l[0].y > 0.5 * size ? as.l[1].y - as.l[0].y : 1.2 * size,
+            more = now.filter(q => q.ch === '\n').length + 1 - as.l.length,
+            rows = [{ at: as.l[0], y: as.l[0].y, r: [] }];
+        now.forEach((q, i) => {
+            const up = rows[rows.length - 1],
+                at = as.l[q.line];
+            if (q.ch !== '\n')
+                up.r.push(q);
+            else
+                rows.push({ at: at || up.at, y: at ? at.y + (i < a ? 0 : more * step) : up.y + step, r: [] });
+        });
+        const put = as.v ? -more * step / 2 : 0, // (a web page's label grows both ways)
+            xml = t => t.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'),
+            styles = as.f.map((f, n) => {
+                const F = (change && change.family ? '"' + change.family.replace(/"/g, '') + '", sans-serif' : f.f).replace(/[;{}()<>\\]/g, ''),
+                    ink = '#' + (n + 1).toString(16).padStart(6, '0');
+                return `font:${(change && change.italic != null ? change.italic : f.i) ? 'italic ' : ''}${f.c ? 'small-caps ' : ''}${change && change.bold != null ? (change.bold ? 700 : 400) : f.w || 400} ${f.z}px ${F};letter-spacing:${f.s || 0}px;text-decoration:${f.d || 'none'};fill:${ink};`
+                    + (f.o ? `stroke:${ink};paint-order:stroke;` : '');
+            }),
+            body = rows.map(({ at, y, r }) => {
+                let out = '',
+                    was = 0;
+                for (let i = 0, j; i < r.length; i = j) {
+                    for (j = i; j < r.length && r[j].n === r[i].n && r[j].down === r[i].down && (j === i || !r[j].off); j++);
+                    out += `<tspan dx="${r[i].off}" dy="${r[i].down - was}" style="${xml(styles[r[i].n])}">${xml(r.slice(i, j).map(q => q.ch).join(''))}</tspan>`;
+                    was = r[i].down;
+                }
+                return /\S/.test(r.map(q => q.ch).join('')) ? `<tspan x="${at.x}" y="${y + put}" style="text-anchor:${['start', 'middle', 'end'][at.a || 0]}">${out}</tspan>` : '';
+            }).join('');
+        const wide = as.l[0].k || 1; // (letters drawn wider than their font has them)
+        return body && `<svg xmlns="${NS}" viewBox="0 0 ${20 * size} ${20 * size}"><text style="white-space:pre" transform="matrix(${wide} 0 0 1 ${as.l[0].x * (1 - wide)} 0)">${body}</text></svg>`;
+    }
+
     // Returns { svg, left }, left the colour emoji there was no outline for, or null where the file has no words. Each
-    // label is a <g data-tvf-words="what it says"> put just after what it was read from.
-    return function svgWordsOut(svgText) {
+    // label is a <g data-tvf-words="what it says"> put just after what it was read from, with what it was typed as.
+    function svgWordsOut(svgText) {
         if (!/<(?:\w+:)?(?:text|foreignObject)\b/.test(svgText))
             return null;
         const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml'),
@@ -360,9 +426,10 @@ const svgWordsOut = (() => {
                 cased = (s, c) => c.textTransform === 'uppercase' ? s.toUpperCase() : c.textTransform === 'lowercase' ? s.toLowerCase() : s;
 
             // ── what is put in the file ──
-            const shape = (g, d, style) => {
+            const shape = (g, d, style, part) => { // part: which of the label it is (WORDS THAT CAN BE TYPED OVER)
                 const p = doc.createElementNS(NS, 'path');
                 p.setAttribute('d', d);
+                p.setAttribute('data-tvf-part', part);
                 p.setAttribute('style', Object.entries({ 'fill-rule': 'evenodd', opacity: 1, display: 'inline', visibility: 'visible', transform: 'none', filter: 'none', 'clip-path': 'none', mask: 'none', ...style }).map(([k, v]) => `${k}:${v}!important`).join(';'));
                 return g.appendChild(p);
             };
@@ -387,7 +454,7 @@ const svgWordsOut = (() => {
                     return paints.get(e);
                 };
             // a letter of a size laid with its origin at x, y, turned by `turn` and drawn wide by kx
-            const lay = (g, styles, G, size, x, y, turn, kx) => {
+            const lay = (g, styles, G, size, x, y, turn, kx, n) => {
                 const q = size / WORD_PX,
                     co = Math.cos(turn) * q,
                     si = Math.sin(turn) * q,
@@ -399,13 +466,13 @@ const svgWordsOut = (() => {
                         return (c ? 'C' + at(c[0], c[1]) + ' ' + at(c[2], c[3]) + ' ' : 'L') + at(R.x[j], R.y[j]);
                     }).join('') + 'Z').join('');
                 if (d)
-                    for (const s of styles) {
+                    styles.forEach((s, i) => {
                         const last = g.lastChild;
                         if (styles.length === 1 && /url\(/.test(s.fill + s.stroke) && last && last._of === s) // one gradient over them all
                             last.setAttribute('d', last.getAttribute('d') + d);
                         else
-                            shape(g, d, s)._of = s;
-                    }
+                            shape(g, d, s, 4 * n + i)._of = s;
+                    });
             };
             // the lines under, over and through a run of words: whoever of theirs asks for one says its colour
             const rulesOf = (e, top, html) => {
@@ -419,17 +486,106 @@ const svgWordsOut = (() => {
                             return L;
                     }
                 },
-                rule = (g, rules, size, up, row) => {
+                rule = (g, rules, size, up, row, n) => {
                     const [x0, x1, y] = row,
                         thick = size / 10;
                     for (const [k, fill] of rules) {
                         const v = k === 'underline' ? y + thick / 2 : k === 'overline' ? y - up * size : k === 'line-through' ? y - up * size / 3 - thick / 2 : null;
                         if (v !== null && x1 > x0)
-                            shape(g, `M${x0} ${v}H${x1}V${v + thick}H${x0}Z`, { fill, stroke: 'none' });
+                            shape(g, `M${x0} ${v}H${x1}V${v + thick}H${x0}Z`, { fill, stroke: 'none' }, 4 * n + 2);
                     }
                 };
 
-            const made = [], // [what it was read from, that in the frame, the letters, how its units lie in its parent's]
+            // ── WORDS THAT CAN BE TYPED OVER ──
+            // What a label says and how it is set, in its own units, told by where its letters were found to stand:
+            //     { f: [{ f: "Arial, sans-serif", z: 16, w: '700', … }],      its fonts, one for each way its letters are painted
+            //       l: [{ x, y, a, r: [["One ", 0], ["two", 1, 4]] }] }       its lines: where each is held, by its start, middle or
+            //                                                                 end (a 0, 1, 2), and its runs: the words, the font, how far down
+            // Null for words that turn, run down the page or are written from the right.
+            const fine = (v, z) => +v.toFixed(Math.max(0, Math.min(9, Math.ceil(3 - Math.log10(z))))), // to a thousandth of the letters' size
+                typing = html => {
+                    const fonts = [],
+                        keys = [],
+                        lines = [];
+                    let line = null,
+                        gaps = [],
+                        far = 0, // where the last letter ended
+                        no = false;
+                    return {
+                        fontOf(c, rules, paint) {
+                            const f = { f: c.fontFamily, z: parseFloat(c.fontSize) };
+                            if (paint.length > 1) // drawn twice, its line beneath
+                                f.o = 1;
+                            if (c.fontWeight !== '400')
+                                f.w = c.fontWeight;
+                            if (c.fontStyle !== 'normal')
+                                f.i = 1;
+                            if (c.fontVariantCaps === 'small-caps')
+                                f.c = 1;
+                            if (parseFloat(c.letterSpacing))
+                                f.s = parseFloat(c.letterSpacing);
+                            if (rules.length)
+                                f.d = [...new Set(rules.map(r => r[0]))].join(' ');
+                            const key = JSON.stringify([f, paint, rules]);
+                            if (!keys.includes(key)) {
+                                keys.push(key);
+                                fonts.push(f);
+                            }
+                            return keys.indexOf(key);
+                        },
+                        gap(s, n, c) { // white space, in font n
+                            if (c && !/^(pre|break-spaces)/.test(c.whiteSpace)) // (a web page's: one space is kept of several)
+                                s = gaps.length ? '' : s.replace(/[ \t\n\r\f]+/g, ' ');
+                            if (s = s.replace(/[\n\r]/g, ''))
+                                gaps.push([s, n]);
+                        },
+                        put(s, n, x, y, end, turn, anchor, k, from) {
+                            const z = fonts[n].z,
+                                by = line ? y - line.y : 0, // how far under the line it stands
+                                on = x - far;
+                            if (turn || LEFTWARD.test(s))
+                                no = true;
+                            if (!line || Math.abs(by) > 0.7 * z || on < -0.3 * z || on > z + 2 * (fonts[n].s || 0) || (by !== 0 && Math.abs(on) > 0.15 * z + gaps.length * z && Math.abs(by - line.by) > 0.02 * z)) {
+                                lines.push(line = { x, y, a: anchor, k, r: [], by: 0 });
+                                gaps = [];
+                            }
+                            const down = Math.abs(y - line.y) < 0.02 * z ? 0 : fine(y - line.y, z),
+                                off = !line.r.length || from == null && gaps.length ? 0 : x - (from == null ? far : from), // set off from what is before it
+                                more = Math.abs(off) < 0.05 * z ? 0 : fine(off, z);
+                            const run = (s, n, down, more) => {
+                                const last = line.r[line.r.length - 1];
+                                if (last && last[1] === n && (last[2] || 0) === down && !more)
+                                    last[0] += s;
+                                else
+                                    line.r.push(more ? [s, n, down, more] : down ? [s, n, down] : [s, n]);
+                            };
+                            for (const [t, m] of gaps) {
+                                const last = line.r[line.r.length - 1];
+                                run(t, m == null ? last[1] : m, last[2] || 0); // (between two elements it has neither's font)
+                            }
+                            run(s, n, down, more);
+                            gaps = [];
+                            line.by = y - line.y;
+                            line.end = far = end;
+                        },
+                        said() {
+                            if (no || !lines.length)
+                                return null;
+                            return { f: fonts, l: lines.map(L => {
+                                const at = L.a === 1 ? (L.x + L.end) / 2 : L.a ? L.end : L.x,
+                                    z = fonts[L.r[0][1]].z,
+                                    M = { x: fine(at, z), y: fine(L.y, z), r: L.r };
+                                if (L.a)
+                                    M.a = L.a;
+                                if (Math.abs(L.k - 1) > 0.005)
+                                    M.k = +L.k.toFixed(4);
+                                return M;
+                            }), ...(html ? { v: 1 } : {}) };
+                        }
+                    };
+                };
+
+            const made = [], // [what it was read from, that in the frame, the letters, how its units lie in its parent's, what it is typed as]
                 nodesOf = o => {
                     const w = D.createTreeWalker(o, 4),
                         T = [];
@@ -481,6 +637,7 @@ const svgWordsOut = (() => {
                 if (based)
                     for (const q of all)
                         q.style.setProperty('dominant-baseline', 'auto', 'important');
+                const as = typing(false);
                 let i0 = 0;
                 for (const T of nodesOf(o)) {
                     const e = T.parentNode,
@@ -490,8 +647,11 @@ const svgWordsOut = (() => {
                     const size = parseFloat(c.fontSize),
                         font = fontOf(c),
                         rules = rulesOf(e, o),
-                        down = /^(vertical|sideways|tb)/.test(c.writingMode);
+                        down = /^(vertical|sideways|tb)/.test(c.writingMode),
+                        nth = as.fontOf(c, rules, paintOf(e, o)),
+                        held = { start: 0, middle: 1, end: 2 }[c.textAnchor] || 0;
                     let row = null,
+                        done = 0,
                         up = 0;
                     if (c.visibility === 'visible' && size > 0)
                         for (const [i, s] of piecesOf(T.data)) {
@@ -519,20 +679,26 @@ const svgWordsOut = (() => {
                                 x -= size * G.wide / 2;
                                 y += size * G.up;
                             }
-                            lay(g, paintOf(e, o), G, size, x, y, turn * Math.PI / 180, squeezed && G.wide > 0 ? cell.width / (G.wide * size) : 1);
+                            const wide = squeezed && G.wide > 0 ? cell.width / (G.wide * size + (parseFloat(c.letterSpacing) || 0)) : 1,
+                                tail = s.length > 1 && k + s.length <= n ? o.getExtentOfChar(k + s.length - 1) : cell;
+                            as.gap(T.data.slice(done, i), nth);
+                            as.put(cased(s, c), nth, x, y, Math.max(cell.x + cell.width, tail.x + tail.width), down || turn, held, wide, k ? (q => q.x + q.width)(o.getExtentOfChar(k - 1)) : null);
+                            done = i + s.length;
+                            lay(g, paintOf(e, o), G, size, x, y, turn * Math.PI / 180, wide, nth);
                             if (rules.length && !turn && !down) {
                                 if (row && Math.abs(row[2] - y) > 0.01) {
-                                    rule(g, rules, size, up, row);
+                                    rule(g, rules, size, up, row, nth);
                                     row = null;
                                 }
                                 row = [row ? row[0] : cell.x, cell.x + cell.width, y];
                             }
                         }
                     if (row)
-                        rule(g, rules, size, up, row);
+                        rule(g, rules, size, up, row, nth);
+                    as.gap(T.data.slice(done), nth);
                     i0 += T.data.length;
                 }
-                made.push([el, o, g, over(o)]);
+                made.push([el, o, g, over(o), as.said()]);
             }
 
             // ── a web page's words ──
@@ -566,7 +732,8 @@ const svgWordsOut = (() => {
                     shut = css(o).overflow !== 'visible',
                     shows = r => !shut || (r.left + r.right > 2 * room.left && r.left + r.right < 2 * room.right && r.top + r.bottom > 2 * room.top && r.top + r.bottom < 2 * room.bottom),
                     walk = D.createTreeWalker(o, 5, q => q !== o && (q.localName === 'svg' || /^(style|title|script)$/i.test(q.localName || '')) ? 2 : 1),
-                    range = D.createRange();
+                    range = D.createRange(),
+                    as = typing(true);
                 while (walk.nextNode()) {
                     const T = walk.currentNode;
                     if (T.nodeType === 1) { // what is behind the words
@@ -577,19 +744,25 @@ const svgWordsOut = (() => {
                         const inner = c.display === 'inline' ? [...T.children].filter(q => !/^inline/.test(css(q).display)).map(q => q.getBoundingClientRect()) : []; // (not behind a block in a line)
                         for (const r of T.getClientRects())
                             if (r.width > 0 && r.height > 0 && shows(r) && !inner.some(q => q.top < r.bottom - 1 && q.bottom > r.top + 1))
-                                shape(g, `M${X(r.left)} ${Y(r.top)}H${X(r.right)}V${Y(r.bottom)}H${X(r.left)}Z`, { fill: c.backgroundColor, stroke: 'none' });
+                                shape(g, `M${X(r.left)} ${Y(r.top)}H${X(r.right)}V${Y(r.bottom)}H${X(r.left)}Z`, { fill: c.backgroundColor, stroke: 'none' }, -1);
                         continue;
                     }
                     const e = T.parentNode;
-                    if (e.namespaceURI !== XHTML || !/\S/.test(T.data))
+                    if (e.namespaceURI !== XHTML || !/\S/.test(T.data)) {
+                        if (e.namespaceURI === XHTML)
+                            as.gap(T.data, null, css(e));
                         continue;
+                    }
                     const c = css(e),
                         size = parseFloat(c.fontSize),
                         font = fontOf(c),
                         rules = rulesOf(e, o, true);
                     if (c.visibility !== 'visible' || !(size > 0))
                         continue;
+                    const nth = as.fontOf(c, rules, paintOf(e, o, true)),
+                        held = /center$/.test(c.textAlign) ? 1 : /^(right|end)$/.test(c.textAlign) || /right$/.test(c.textAlign) ? 2 : 0;
                     let row = null,
+                        done = 0,
                         tall = 0;
                     for (const [i, s] of piecesOf(T.data)) {
                         range.setStart(T, i);
@@ -602,22 +775,26 @@ const svgWordsOut = (() => {
                         tall = G.up;
                         if (G.colour)
                             left.add(s);
-                        lay(g, paintOf(e, o, true), G, size, X(r.left), y, 0, 1);
+                        as.gap(T.data.slice(done, i), nth, c);
+                        as.put(cased(s, c), nth, X(r.left), y, X(r.right), 0, held, 1);
+                        done = i + s.length;
+                        lay(g, paintOf(e, o, true), G, size, X(r.left), y, 0, 1, nth);
                         if (rules.length) {
                             if (row && Math.abs(row[2] - y) > 0.01) {
-                                rule(g, rules, size, tall, row);
+                                rule(g, rules, size, tall, row, nth);
                                 row = null;
                             }
                             row = [row ? row[0] : X(r.left), X(r.right), y];
                         }
                     }
                     if (row)
-                        rule(g, rules, size, tall, row);
+                        rule(g, rules, size, tall, row, nth);
+                    as.gap(T.data.slice(done), nth, c);
                 }
-                made.push([el, o, g, up]);
+                made.push([el, o, g, up, as.said()]);
             }
 
-            for (const [el, o, g, M] of made) {
+            for (const [el, o, g, M, as] of made) {
                 if (!g.firstChild)
                     continue;
                 const c = css(o);
@@ -625,12 +802,15 @@ const svgWordsOut = (() => {
                 for (const k of ['opacity', 'clip-path', 'mask', 'filter'])
                     if (!/^(none|1|)$/.test(c.getPropertyValue(k)))
                         g.style.setProperty(k, c.getPropertyValue(k), 'important');
-                g.setAttribute('data-tvf-words', (o.localName === 'text' ? nodesOf(o).map(T => T.data).join('') : o.innerText || o.textContent).replace(/\s+/g, ' ').trim());
+                g.setAttribute('data-tvf-words', (as ? saidBy(as) : o.localName === 'text' ? nodesOf(o).map(T => T.data).join('') : o.innerText || o.textContent).replace(/\s+/g, ' ').trim());
+                if (as)
+                    g.setAttribute('data-tvf-typed', JSON.stringify(as));
                 el.parentNode.insertBefore(g, el.parentNode.localName === 'switch' ? el : el.nextSibling); // (a <switch> draws the first it can)
             }
             return { svg: new XMLSerializer().serializeToString(root), left: [...left] };
         } finally {
             frame.remove();
         }
-    };
+    }
+    return Object.assign(svgWordsOut, { again: svgWordsAgain, saidBy });
 })();

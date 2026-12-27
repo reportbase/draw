@@ -872,6 +872,111 @@ T.current = 'groups that are saved';
   await gp.close();
 }
 
+/* WORDS TYPED OVER (27 Dec 2026, Tom: "yes", to words that can be edited next). A label of an opened SVG is retyped where it stands.
+   No font has to be a given one: what a label must look like is what the same file looks like with those words written in it, read by the
+   same page, colour for colour. Retyped here, by a double-click or a tap of the text tool: a line held by its middle, whose bold part stays bold; one on a tilt; one
+   of two lines, given a third; one in the middle of its box; letters with a line drawn behind them; a web page's word on its background; one letter. Then after each way
+   a drawing is moved, saved, sent and copied; as one of a group; repainted; made bold in the strip. Left as it was, or a letter
+   short, it is not set again. */
+T.current = 'words typed over';
+{
+  const before = failures.length, home = new URL('draw.html', base).href;
+  let wp;
+  const page = async href => {
+    if (wp) await wp.context().close();
+    wp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
+    wp.on('pageerror', e => failures.push(`[words typed over] ${e.message}`));
+    await wp.route(/fonts\.g/, r => r.abort()); await wp.goto(href, { waitUntil: 'load' }); await up();
+    if (/#/.test(href)) await wp.waitForFunction(() => !/scene=/.test(location.hash) && window.__box.count() > 5, null, { timeout: 15000 });
+  };
+  const up = async () => { await wp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await wp.waitForTimeout(400); };
+  const open = async (id, name, text) => { await wp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await wp.waitForTimeout(600); };
+  const save = async id => { const [dl] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+  // the drawing, a colour a line: where its shapes are and how many there are
+  const seen = () => wp.evaluate(() => { const G = {}; for (const s of window.__lab.state.subpaths) { const k = s.fill && s.fill.color || s.stroke, b = s._lazy.box, g = G[k] = G[k] || [9, 9, -9, -9, 0]; [0, 1].forEach(i => g[i] = Math.min(g[i], b[i])); [2, 3].forEach(i => g[i] = Math.max(g[i], b[i])); g[4]++; } return G; });
+  // …against what it must be, wherever the white page under it has been put
+  const same = async (how, want) => {
+    const got = await seen(), P = want['#ffffff'], Q = got['#ffffff'], on = b => b.map((v, i) => i < 4 ? Q[i % 2] + (v - P[i % 2]) * (Q[2 + i % 2] - Q[i % 2]) / (P[2 + i % 2] - P[i % 2]) : v), off = Object.keys({ ...want, ...got }).filter(k => !got[k] || !want[k] || on(want[k]).some((v, i) => !(Math.abs(v - got[k][i]) < 0.006)));
+    if (off.length) throw new Error(`${how}: ` + off.map(k => `${k} at ${got[k] && got[k].map(v => +v.toFixed(3))} and not ${want[k] && on(want[k]).map(v => +v.toFixed(3))}`).join('; '));
+  };
+  const pick = at => wp.evaluate(at => window.__box.select(at || [...Array(window.__box.count()).keys()]), at);
+  // the middle, on the screen, of the n shapes of the label called this
+  const at = (name, n) => wp.evaluate(([name, n]) => {
+    const i = window.__lab.state.subpaths.findIndex(s => s.typed && (s._inner ? s._inner.name : s.gname) === name), was = window.__box.selected(), r = document.getElementById('cv').getBoundingClientRect();
+    window.__box.select([...Array(n).keys()].map(k => i + k)); const b = window.__box.handles().box; window.__box.select(was);
+    return { x: r.left + (b.x0 + b.x1) / 2, y: r.top + (b.y0 + b.y1) / 2, i };
+  }, [name, n]);
+  const box = () => wp.evaluate(() => { const i = document.querySelector('#textAt textarea'); return i && i.value; });
+  const type = async (name, n, text, keep) => {
+    const p = await at(name, n);
+    if (await wp.evaluate(() => window.__strip.mode === 'text')) await wp.mouse.click(p.x, p.y); else await wp.mouse.dblclick(p.x, p.y);
+    const was = await box();
+    if (was === null) throw new Error(`no box to retype ${name} in`);
+    if (keep) await wp.keyboard.press('Control+End');
+    for (const [i, line] of text.split('\n').entries()) { if (i) await wp.keyboard.press('Shift+Enter'); await wp.keyboard.type(line); }
+    await wp.keyboard.press('Enter'); await wp.waitForTimeout(100);
+    return was;
+  };
+  const toolOff = async () => { if (await wp.evaluate(() => window.__strip.mode === 'text')) await wp.click('#bText'); };
+  const names = () => wp.evaluate(() => { const G = new Map(), out = []; for (const s of window.__lab.state.subpaths) { if (s.gid == null) out.push(s.gname || '.'); else if (!G.has(s.gid)) { G.set(s.gid, 1); out.push(s.gname || '-'); } } return out.join(' | '); });
+  const file = (a = 'One ', b = 'two', c = 'a&lt;b&gt; g', d = '', e = 'Hoe', f = 'page', g = 'b', ink = '#0000a0') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><style>.big { font: 16px sans-serif }</style><rect width="200" height="120" fill="#ffffff"/>
+    <text class="big" x="60" y="20" text-anchor="middle" fill="#a00000">${a}<tspan font-weight="bold" fill="${ink}">${b}</tspan></text>
+    <g transform="translate(110 22) rotate(12)"><text class="big" letter-spacing="2" fill="#00a000">${c}</text></g>
+    <text class="big" x="10" y="50" fill="#006060"><tspan x="10">first</tspan><tspan x="10" dy="18">second</tspan>${d}</text>
+    <text class="big" x="150" y="68" text-anchor="end" fill="#a0a000" stroke="#00a0a0" stroke-width="3" paint-order="stroke">${e}</text>
+    <foreignObject x="100" y="80" width="90" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="text-align:center;font:16px/20px serif;color:#a000a0"><span style="background:#ffe0a0">${f}</span></div></foreignObject>
+    <text class="big" x="185" y="72" text-anchor="middle" fill="#603000">${g}</text></svg>`;
+  try {
+    await page(home);
+    const now = ['A longer ', 'two', 'x&amp;y', '<tspan x="10" dy="18">third</tspan>', 'Rake', 'pages', 'ox'], looks = {};
+    for (const [how, ...words] of [['new', ...now], ['next', 'A longer ', 'ten', ...now.slice(2)], ['red', 'A longer ', 'ten', ...now.slice(2, 7), '#ff0000'], ['bold', '<tspan font-weight="bold">A longer </tspan>', ...now.slice(1)], ['old']]) { await open('#fLoad', 'words.svg', file(...words)); looks[how] = await seen(); }
+    // each kind of label
+    const said = [];
+    for (const [name, n, text, keep] of [['One two', 6, 'A longer two'], ['a‹b› g', 5, 'x&y'], ['first second', 12, '\nthird', true], ['Hoe', 6, 'Rake'], ['page', 5, 'pages'], ['b', 1, 'ox']]) said.push(await type(name, n, text, keep));
+    if (said.join() !== 'One two,a<b> g,first\nsecond,Hoe,page,b') throw new Error('the boxes held ' + said);
+    await same('retyped', looks.new);
+    const called = '. | A longer two | x&y | first second third | Rake | pages | ox';
+    if (await names() !== called) throw new Error('the labels are called ' + await names());
+    // left as it was: by Escape, and by Enter with nothing changed
+    const steps = () => wp.evaluate(() => window.__lab.state.subpaths.map(s => s._lazy.x.length).join()), kept = await steps();
+    const p = await at('Rake', 8); await wp.mouse.click(p.x, p.y); await wp.keyboard.type('no'); await wp.keyboard.press('Escape'); await type('Rake', 8, 'Rake');
+    if (await steps() !== kept) throw new Error('left as it was, it has changed');
+    // after each way it is kept, moved or sent
+    const tvf = await save('bSaveTvf'), svg = await save('bExportSvg'), link = await wp.evaluate(() => window.__sceneShare().then(r => r.link));
+    const next = async how => { await type('A longer two', 10, 'A longer ten'); await same(how, looks.next); };
+    await next('retyped again'); await wp.evaluate(() => window.__lab.undo()); await same('undone', looks.new); await next('undone, and retyped');
+    await open('#fLoadTvf', 'words.tvf', tvf); await next('a .tvf');
+    await wp.waitForTimeout(1200); await wp.reload(); await up(); await type('A longer ten', 10, 'A longer two'); await same('a reload', looks.new);
+    await toolOff(); await pick(); await wp.keyboard.press('Control+c'); await wp.evaluate(() => { window.__lab.state.subpaths = []; document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); });
+    await next('pasted, a group of them');
+    // made smaller by a corner, all of it
+    await open('#fLoad', 'words.svg', svg); await toolOff(); await pick(); await wp.keyboard.press('g');
+    const B = await wp.evaluate(() => window.__box.handles().box), C = await wp.locator('#cv').boundingBox();
+    await wp.mouse.move(C.x + B.x1, C.y + B.y1); await wp.mouse.down(); await wp.mouse.move(C.x + B.x1 - 90, C.y + B.y1 - 60, { steps: 4 }); await wp.mouse.up();
+    const small = await seen(); if (!(small['#ffffff'][2] - small['#ffffff'][0] < 0.95 * (looks.new['#ffffff'][2] - looks.new['#ffffff'][0]))) throw new Error('it has not been made smaller');
+    await next('a saved SVG, a group made smaller');
+    // painted another colour it is retyped in that; and bold, in the strip
+    await open('#fLoadTvf', 'words.tvf', tvf.replaceAll('#0000a0', '#ff0000')); await next('repainted').catch(() => 0); await same('repainted', looks.red);
+    await open('#fLoadTvf', 'words.tvf', tvf); await pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); await wp.click('.add-strip [data-mode="text"] [aria-label="Bold"]'); await wp.waitForTimeout(100); await same('made bold', looks.bold);
+    // held by its start in the file, and in the middle of its box: there it stays, and too long for it once it still does. The longest
+    // of two that begin at one place, which fills its box, does not
+    await open('#fLoad', 'boxes.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="20" y="10" width="60" height="24" fill="#e0e0ff"/><foreignObject x="20" y="12" width="60" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;justify-content:center;font:12px serif;color:#a00000">mid</div></foreignObject>
+      <rect x="100" y="10" width="80" height="50" fill="#e0ffe0"/><g style="font:12px serif" fill="#0000a0"><text x="106" y="30" textLength="68">longest one</text><text x="106" y="50" fill="#00a000">two</text></g></svg>`);
+    const middle = b => (b[0] + b[2]) / 2, first = await seen();
+    if (await wp.evaluate(() => window.__lab.state.subpaths.some(s => s.typed && s.typed.l[0].a))) throw new Error('a label in a box is not held by its start');
+    await type('mid', 3, 'much too long for its box'); const long = await seen(); await type('much too long for its bo…', 20, 'mid'); const back = await seen(); await type('longest one', 10, 'short'); const short = await seen();
+    for (const [how, b] of [['too long', long], ['short again', back]]) if (!(Math.abs(middle(b['#a00000']) - middle(b['#e0e0ff'])) < 0.02)) throw new Error(`${how}, a label is not in the middle of its box: ${middle(b['#a00000'])} in ${middle(b['#e0e0ff'])}`);
+    if (!(long['#a00000'][0] < long['#e0e0ff'][0]) || !(Math.abs(short['#0000a0'][0] - first['#0000a0'][0]) < 0.015) || !(short['#0000a0'][2] < first['#0000a0'][2] - 0.1)) throw new Error('one of a list has moved: ' + [short['#0000a0'], first['#0000a0']].join(' and '));
+    // a letter short, it is letters
+    await open('#fLoadTvf', 'words.tvf', tvf); const q = await at('Rake', 8); await pick([q.i + 2]); await wp.keyboard.press('Delete'); await wp.mouse.click(q.x, q.y); if (await box() !== null) throw new Error('a label a letter short is opened to retype');
+    await page(link); await next('a link');
+  } catch (e) {
+    failures.push(`[words typed over] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a label of an opened SVG is retyped where it stands, as the file would have it, and after a save, a link, a copy and a move`);
+  await wp.context().close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
