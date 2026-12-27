@@ -13130,6 +13130,8 @@
                 sp.lineGrad = lineGradOf(sp, mapOfPoints(fx));
             if (sp.typed) // and where a label's words are set (WORDS TYPED OVER)
                 sp.typed = typedMoved(sp.typed, mapOfPoints(fx));
+            if (sp.textMeta) // and how a word of the text tool's stands (A WORD SET AGAIN)
+                sp.textMeta = textMoved(sp.textMeta, mapOfPoints(fx));
             if (sp.base) // and the exact shape its leaves stand on (PUSHED LEAVES)
                 sp.base = baseMoved(sp.base, mapOfPoints(fx));
             if (sp.motion && sp.motion.leafX) {
@@ -13387,7 +13389,7 @@
                     lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
                     smoothing: sp.smoothing != null ? sp.smoothing : null,
                     ...runs(sp),
-                    textMeta: sp.textMeta ? Object.assign({}, sp.textMeta) : null,
+                    textMeta: textMoved(sp.textMeta, mapOfPoints(xform)), // A WORD SET AGAIN
                     // A copy of a named thing is that thing again — the name and the note travel,
                     // where the group binding and the shared orbit deliberately do not (see below).
                     gname: sp.gname || null,
@@ -16050,11 +16052,6 @@
                         sp.refY[k] = cy + x * sa + y * ca;
                     }
                 xformMotionStructs(sp, (x, y) => [cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca]);
-                // Text keeps its own angle so a re-edit can put the new letters back at the
-                // rotation the old ones had. Rotation is baked into the leaves and cannot be
-                // recovered from them afterwards, so it has to be recorded as it happens.
-                if (sp.textMeta)
-                    sp.textMeta.angle = (sp.textMeta.angle || 0) + ang;
                 sp.dirty = true;
             }
             return true;
@@ -30498,7 +30495,8 @@
                 const g = groupActive();
                 if (g && g.ok) {
                     refreshGroupBtn();
-                    flashStatus('text added as a group of ' + g.count + ' — [ and ] resize it, < and > rotate it');
+                    if (!o.noHistory)
+                        flashStatus('text added as a group of ' + g.count + ' — [ and ] resize it, < and > rotate it');
                 }
             }
             syncNReadout();
@@ -30588,20 +30586,31 @@
                 box: boxOfIndices(members)
             };
         }
-        // the label at a point of the canvas, on its letters or between them: the smallest whose box has it, unless something
-        // filled is drawn over it there
-        function labelAt(px, py, w, h) {
+        // the label at a point of the canvas, on its letters or between them, or with `any` a word of the text tool's too: the
+        // smallest whose box has it, unless something filled is drawn over it there. The box lies as the words do, so what is
+        // beside the ends of turned ones is not on them.
+        function labelAt(px, py, w, h, any) {
             let best = null;
+            const at = pxToWorld(px, py, w, h),
+                near = 6 * Math.abs(pxToWorld(px + 1, py, w, h).x - at.x),
+                seen = new Set();
             for (const sp of state.editMode ? [] : state.subpaths) {
-                const lab = sp.typed ? labelOf(sp) : null;
-                if (!lab)
+                const lab = sp && sp.typed ? labelOf(sp) : null,
+                    word = !lab && any && sp && sp.textMeta && sp.textRun != null && !seen.has(sp.textRun);
+                if (word)
+                    seen.add(sp.textRun);
+                if (!lab && !word)
                     continue;
-                const run = labelRun(lab),
-                    b = run.box,
-                    p = b && worldToPx(b.minx, b.maxy, w, h),
-                    q = b && worldToPx(b.maxx, b.miny, w, h);
-                if (b && px > p.x - 6 && px < q.x + 6 && py > p.y - 6 && py < q.y + 6 && (!best || (q.x - p.x) * (q.y - p.y) <= best.size))
-                    best = { size: (q.x - p.x) * (q.y - p.y), run };
+                const run = lab ? labelRun(lab) : textRunOf(sp.textRun),
+                    m = lab ? lab.lead.typed.m : textMap(sp.textMeta),
+                    back = gradBack(m),
+                    b = rectIn(run.members.map(i => state.subpaths[i]), back),
+                    [x, y] = onMap(back, at.x, at.y),
+                    nx = near * Math.hypot(back[0], back[2]),
+                    ny = near * Math.hypot(back[1], back[3]),
+                    size = (b[2] - b[0]) * (b[3] - b[1]) * Math.abs(m[0] * m[3] - m[1] * m[2]);
+                if (x > b[0] - nx && x < b[2] + nx && y > b[1] - ny && y < b[3] + ny && (!best || size <= best.size))
+                    best = { size, run };
             }
             const top = best ? findShapeAt(px, py, w, h) : -1;
             return best && !(top > Math.max(...best.run.members) && state.subpaths[top].fill && state.subpaths[top].fill.color) ? best.run : null;
@@ -30685,14 +30694,7 @@
                     ky = (c[3] - c[1]) / (b[3] - b[1]);
                 lazyXform(sp, gradAfter(as.m, gradAfter([kx, 0, 0, ky, c[0] - kx * b[0], c[1] - ky * b[1]], gradBack(as.m))));
             }
-            // the same place in the drawing, the same groups, and the same name where it went by what it said
-            const L = [...behind, ...made],
-                gone = new Set([...all, ...lab.holes]),
-                round = lead._inner || all.length === 1 && isFrozen(lead) ? lead.gid : null, // the group it is in, if that is not its own
-                own = L.length < 2 ? null : round == null && all.length > 1 ? lead.gid : round != null && lead._inner ? lead._inner.gid : state.nextGid++,
-                head = all.find(sp => sp.groupLead),
-                was = round != null && all.length > 1 ? all.map(sp => sp._inner && sp._inner.name).find(Boolean) : lead.gname,
-                name = was && was !== wordsName(svgWordsOut.saidBy(as)) ? was : wordsName(svgWordsOut.saidBy(now));
+            const L = [...behind, ...made];
             now.of = [...behind.map(() => -1), ...now.of];
             if (as.v)
                 now.v = 1;
@@ -30700,9 +30702,21 @@
                 now.c = 1;
             if (room)
                 now.b = room;
-            const { gname, motion, note } = head || lead;
+            L.forEach((sp, i) => sp.typed = i ? null : now);
+            wordsPlaced(L, lead, all, lab.holes, svgWordsOut.saidBy(as), svgWordsOut.saidBy(now));
+            return { ok: true, count: L.length, label: labelOf(L[0]) };
+        }
+        // Words set again, L, where the old ones were, `all` and their holes: the same place in the drawing, the same groups, and
+        // the same name where it went by what it said
+        function wordsPlaced(L, lead, all, holes, wasSaid, said) {
+            const gone = new Set([...all, ...holes]),
+                round = lead._inner || all.length === 1 && isFrozen(lead) ? lead.gid : null, // the group they are in, if that is not their own
+                own = L.length < 2 ? null : round == null && all.length > 1 ? lead.gid : round != null && lead._inner ? lead._inner.gid : state.nextGid++,
+                head = all.find(sp => sp.groupLead),
+                was = round != null && all.length > 1 ? all.map(sp => sp._inner && sp._inner.name).find(Boolean) : lead.gname,
+                name = lead.typed || L[0].typed ? was && was !== wordsName(wasSaid) ? was : wordsName(said) : was || null, // (a word of the text tool's has none till it is given one)
+                { gname, motion, note } = head || lead;
             L.forEach((sp, i) => Object.assign(sp, {
-                typed: i ? null : now,
                 note: i ? null : note || null,
                 motion: !i && motion || null,
                 gid: round != null ? round : own,
@@ -30719,7 +30733,6 @@
             updateStatus();
             drawAll();
             pushHistory();
-            return { ok: true, count: L.length, label: labelOf(L[0]) };
         }
 
         // ── A BOX FITTED TO ITS WORDS (27 Dec 2026, Tom: "yes, add the fit button") ──────────────────────────────
@@ -30758,8 +30771,7 @@
             if (!lab) {
                 if (!sp || sp.textRun == null || !sp.textMeta)
                     return null;
-                const t = sp.textMeta.angle || 0,
-                    m = [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0],
+                const m = textMap(sp.textMeta),
                     all = state.subpaths.filter(q => q && q.textRun === sp.textRun),
                     b = rectIn(all, gradBack(m));
                 return { all, own: [], m, b, size: (b[3] - b[1]) / 0.75, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] };
@@ -31284,90 +31296,100 @@
             }
             // Every member of the run must be selected, or a replace would silently drop the
             // glyphs that were not.
-            const members = [];
-            for (let i = 0; i < state.subpaths.length; i++) {
-                const sp = state.subpaths[i];
-                if (sp && sp.textRun === run)
-                    members.push(i);
-            }
-            if (members.length !== sel.length)
-                return null;
-            return {
-                run,
-                members,
-                meta: state.subpaths[members[0]].textMeta,
-                box: boxOfIndices(members)
-            };
+            const cur = textRunOf(run);
+            return cur.members.length === sel.length ? cur : null;
+        }
+        // a word of the text tool's, by its number, wherever it is in the drawing by now; null when it is gone
+        function textRunOf(run) {
+            const members = state.subpaths.map((sp, i) => sp && sp.textRun === run && sp.textMeta ? i : -1).filter(i => i >= 0);
+            return members.length ? { run, members, meta: state.subpaths[members[0]].textMeta, box: boxOfIndices(members) } : null;
+        }
+        // A WORD SET AGAIN (27 Dec 2026, Tom: "yes, fix tapping words next"). The letters are set upright, at the size they were
+        // first typed at (unitScale), and textMeta.m is what they have been through since, resized, turned or stretched: the
+        // map from there to the page, without its shift. xformMotionStructs keeps it; a word saved before then has its turn alone.
+        function textMap(meta) {
+            const a = meta.angle || 0;
+            return [...(meta.m || [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a)]), 0, 0];
+        }
+        function textMoved(meta, t) {
+            if (!meta || !t || Math.abs(t[0] - 1) + Math.abs(t[1]) + Math.abs(t[2]) + Math.abs(t[3] - 1) < 1e-9)
+                return meta ? Object.assign({}, meta) : null;
+            return Object.assign({}, meta, { m: gradAfter([t[0], t[1], t[2], t[3], 0, 0], textMap(meta)).slice(0, 4).map(v => +v.toPrecision(9)), angle: 0 });
         }
 
-        // Retype / restyle a run in place: same centre, same letter size, same rotation.
-        function replaceTextRun(newText, style, label) {
-            const cur = label ? labelRun(label) : selectedTextRun();
-            if (cur && cur.label) { // a font is another one only where it was changed
-                const change = {},
-                    m = cur.meta;
-                for (const k of ['family', 'bold', 'italic'])
-                    if (style && style[k] != null && style[k] !== m[k])
-                        change[k] = style[k];
-                const text = String(newText || '').replace(/\r\n?/g, '\n').replace(/^\s*\n|\s+$/g, '');
-                return text === m.text && !Object.keys(change).length ? { ok: true, count: cur.members.length, label: cur.label } : retypeLabel(cur.label, text, change);
-            }
+        // Retype / restyle a run in place, the one selected or `cur`: its new letters stand on the same middle, as big, as turned
+        // and as stretched as the old ones, painted as they are now, at their place in the drawing and in their groups.
+        // Nothing is done where that would change nothing (same).
+        function replaceTextRun(newText, style, cur = selectedTextRun()) {
             if (!cur)
                 return {
                     ok: false,
                     reason: 'select one text object first'
                 };
+            const was = cur.meta,
+                change = {}; // a font is another one only where it was changed
+            for (const k of ['family', 'bold', 'italic'])
+                if (style && style[k] != null && style[k] !== (k === 'family' ? was[k] : !!was[k]))
+                    change[k] = style[k];
+            const changed = Object.keys(change).length > 0;
+            if (cur.label) {
+                const text = String(newText || '').replace(/\r\n?/g, '\n').replace(/^\s*\n|\s+$/g, '');
+                return text === was.text && !changed ? { ok: true, same: true, count: cur.members.length, label: cur.label } : retypeLabel(cur.label, text, change);
+            }
             const t = (newText || '').trim();
             if (!t)
                 return {
                     ok: false,
                     reason: 'type something to replace it with'
                 };
-            const oldMeta = cur.meta;
-            const cx = (cur.box.minx + cur.box.maxx) / 2,
-                cy = (cur.box.miny + cur.box.maxy) / 2;
-            const angle = oldMeta.angle || 0;
-            const st = Object.assign({}, oldMeta, style || {});
-            // Drop the old shapes first so the index bookkeeping stays simple, then build the
-            // new run through the ordinary creation path — no second copy of the text pipeline.
-            const doomed = new Set(cur.members);
-            state.subpaths = state.subpaths.filter((_, i) => !doomed.has(i));
-            applyShapeSelection(new Set());
-            const res = addTextShapes(t, {
-                family: st.family,
-                bold: st.bold,
-                italic: st.italic,
-                size: st.size,
-                noHistory: true
-            });
+            const old = cur.members.map(i => state.subpaths[i]),
+                lead = old[0],
+                hollow = style && style.outline != null && !!style.outline !== !!(lead.stroke && !(lead.fill && lead.fill.color));
+            if (t === was.text && !changed) {
+                if (hollow) {
+                    setTextRunOutline(cur.members, style.outline);
+                    drawAll();
+                    pushHistory();
+                }
+                return { ok: true, same: !hollow, count: cur.members.length };
+            }
+            const middle = W => onMap(W.m, ...W.hold),
+                mid = middle(wordsOf(lead)),
+                svgName = state.svgName,
+                res = addTextShapes(t, Object.assign({}, was, change, { noHistory: true }));
             if (!res || !res.made.length)
                 return {
                     ok: false,
                     reason: 'no outlines traced for that text'
                 };
-            // Match the OLD letter size, not the old bounding box: a longer string has to get
-            // wider, not smaller.
-            const f = oldMeta.unitScale / res.unitScale;
-            if (isFinite(f) && f > 0 && Math.abs(f - 1) > 1e-12)
-                scaleActive(f);
-            if (angle)
-                rotateActive(angle);
-            const nb = boxOfIndices(res.made);
-            nudgeIndices(res.made, cx - (nb.minx + nb.maxx) / 2, cy - (nb.miny + nb.maxy) / 2);
-            for (const i of res.made) {
-                const sp = state.subpaths[i];
-                if (sp && sp.textMeta) {
-                    sp.textMeta.unitScale = oldMeta.unitScale;
-                    sp.textMeta.angle = angle;
-                }
+            state.svgName = svgName; // (nothing was added to the drawing)
+            // Match the OLD letter size, not the old bounding box: a longer string has to get wider, not smaller.
+            const made = res.made.map(i => state.subpaths[i]),
+                k = was.unitScale / res.unitScale,
+                M = textMap(was).map(v => v * (k > 0 && isFinite(k) ? k : 1)),
+                paint = paintOf(lead);
+            for (const sp of made) {
+                const f = (x, y) => onMap(M, x, y);
+                for (const [X, Y] of [[sp.leafX, sp.leafY], [sp.refX, sp.refY]])
+                    for (let i = 0; X && i < X.length; i++)
+                        [X[i], Y[i]] = f(X[i], Y[i]);
+                xformMotionStructs(sp, f);
+                Object.assign(sp, paintOf(paint), { dirty: true });
+                sp.textMeta.outline = !!was.outline;
             }
-            rebuildScroller();
-            updateStatus();
-            drawAll();
-            pushHistory();
+            if (state.autoRung && Math.abs(sizeOfMap(M) - 1) > 0.05) // as many leaves as their size asks for
+                applyAutoRung(res.made, { scale: fitPxPerWorld() });
+            const now = middle(wordsOf(made[0]));
+            nudgeIndices(res.made, mid[0] - now[0], mid[1] - now[1]);
+            for (const sp of made)
+                sp.textRun = cur.run; // (the typing box knows it by that)
+            if (hollow)
+                setTextRunOutline(res.made, style.outline);
+            state.subpaths = state.subpaths.filter(sp => !made.includes(sp));
+            wordsPlaced(made, lead, old, [], was.text, t);
             return {
                 ok: true,
-                count: res.made.length
+                count: made.length
             };
         }
 
@@ -33260,6 +33282,7 @@
                     sp.fill = fillCopy(sp.fill, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     sp.eff = effCopy(sp.eff, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     sp.typed = typedMoved(sp.typed, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
+                    sp.textMeta = textMoved(sp.textMeta, [s, 0, 0, s, 0, 0]);
                     sp.lineGrad = lineGradOf(sp, [s, 0, 0, s, ccx - bcx * s, ccy - bcy * s]);
                     for (let i = 0; i < sp.refX.length; i++) {
                         sp.refX[i] = (sp.refX[i] - bcx) * s + ccx;
@@ -47741,14 +47764,15 @@
                 return;
             }
             // THE SHAPE TOOL takes the press before anything else: it is a drawing tool
-            // THE TEXT TOOL: a press says where the words go, or on a label of an opened file that it is to be retyped (WORDS TYPED OVER)
+            // THE TEXT TOOL: a press says where the words go, or on words that are there that they are to be retyped: a label of an
+            // opened file (WORDS TYPED OVER) or a word the tool itself set, which it wrote over until A WORD SET AGAIN
             if (textTool) {
                 e.preventDefault();
                 const rr = cv.getBoundingClientRect();
                 closeTextAt(true);
-                const label = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height);
-                if (label)
-                    editTextInPlace(label);
+                const words = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height, true);
+                if (words)
+                    editTextInPlace(words);
                 else openTextAt(e.clientX - rr.left, e.clientY - rr.top);
                 return;
             }
@@ -61890,7 +61914,8 @@
         // landed in the middle of the view. Now Text turns the strip to its choices (MODES.text: the size, bold, italic,
         // outline, then a tile a font, each saying "Ag" in it) and arms this tool: a tap on the drawing opens a typing
         // box at that point (#textAt), and Enter sets the words there, centred on the tap. The tool stays on for the
-        // next. The popover is kept for a word already set: a double-click on it opens it to retype.
+        // next. The popover is kept for a word already set: a double-click on it opens it to retype. (Since 27 Dec 2026 so does a
+        // tap on it with the tool: A WORD SET AGAIN.)
         let textTool = false;
         let textAt = null; // { px, py, el, input }: the typing box open on the canvas, if one is
         function closeTextAt(commit) {
@@ -61903,13 +61928,14 @@
             if (t.edit) {
                 // a word being retyped (WORDS ARE RETYPED WHERE THEY STAND): set again from what the box holds now
                 if (commit && val && val.trim()) {
-                    const label = t.label && labelOf(t.label); // (WORDS TYPED OVER)
-                    if (t.label && !label)
+                    const words = wordsOpen(t);
+                    if (!words)
                         return;
-                    if (!label)
-                        applyShapeSelection(new Set(t.edit));
-                    const r = replaceTextRun(val, textStyle(), label);
-                    flashStatus(!r.ok ? r.reason : pastBox() ? 'text updated, but it reaches past its box: “Fit box” makes the box fit it' : 'text updated');
+                    applyShapeSelection(new Set(words.members));
+                    const r = replaceTextRun(val, textStyle(), words);
+                    if (r.same)
+                        drawAll();
+                    else flashStatus(!r.ok ? r.reason : pastBox() ? 'text updated, but it reaches past its box: “Fit box” makes the box fit it' : 'text updated');
                     scheduleSave();
                 }
                 return;
@@ -61919,6 +61945,11 @@
                 addTextShapes(val, { at: pxToWorld(t.px, t.py, r.width, r.height) });
                 scheduleSave();
             }
+        }
+        // the words the typing box t is open on, as they are now: a style chosen meanwhile sets them again. Null where they are gone, and for new ones.
+        function wordsOpen(t) {
+            const label = t.label && labelOf(t.label); // (WORDS TYPED OVER)
+            return label ? labelRun(label) : t.run != null ? textRunOf(t.run) : null;
         }
         function styleTextAt() {
             if (!textAt)
@@ -61946,7 +61977,7 @@
             window.__strip.open('text');
             const bx = boxOfIndices(cur.members), r = cv.getBoundingClientRect();
             const p = bx ? worldToPx((bx.minx + bx.maxx) / 2, (bx.miny + bx.maxy) / 2, r.width, r.height) : { x: r.width / 2, y: r.height / 2 };
-            openTextAt(p.x, p.y, { members: cur.members.slice(), text: m.text || '', label: cur.label });
+            openTextAt(p.x, p.y, { text: m.text || '', label: cur.label, run: cur.run });
             if (window.__strip.mirror)
                 window.__strip.mirror();
             return true;
@@ -61961,7 +61992,7 @@
                 + '<button type="button" class="pop-act" aria-label="set the text" title="set the text (Enter)">✓</button>';
             document.body.appendChild(el);
             const input = el.querySelector('input, textarea');
-            textAt = { px, py, el, input, edit: edit ? edit.members : null, label: label ? label.lead : null };
+            textAt = { px, py, el, input, edit: !!edit, label: label ? label.lead : null, run: edit && !label ? edit.run : null };
             if (edit) {
                 input.value = edit.text;
                 input.placeholder = 'retype, then Enter';
@@ -65120,10 +65151,10 @@
                             return;
                         }
                         const st = textStyle();
-                        const cur = textAt && textAt.label && labelOf(textAt.label) ? labelRun(labelOf(textAt.label)) : selectedTextRun();
-                        if (cur && cur.label) // its own font is what is changed, one thing at a time
+                        const cur = textAt ? wordsOpen(textAt) : selectedTextRun(); // (with the box open on new words, theirs alone)
+                        if (cur) // its own font is what is changed, one thing at a time
                             for (const k of ['family', 'bold', 'italic', 'outline'])
-                                st[k] = cur.meta[k];
+                                st[k] = cur.meta[k] != null ? cur.meta[k] : k === 'family' && st[k];
                         if (b.dataset.flag === 'outline') {
                             // paint only, so a word selected wears it at once (as the popover's button did)
                             st.outline = !st.outline;
@@ -65143,7 +65174,7 @@
                             // a word selected is set again in the new face, weight or slant (its size is its own:
                             // it has been placed and may have been resized)
                             if (cur && !b.dataset.size) {
-                                const r = replaceTextRun(cur.meta.text, st, cur.label);
+                                const r = replaceTextRun(cur.meta.text, st, cur);
                                 if (!r.ok)
                                     flashStatus(r.reason);
                                 else if (textAt && textAt.label && r.label) // (the box open on it is on the new one)

@@ -1600,6 +1600,73 @@ T.current = 'the text tool';
   await xp2.close();
 }
 
+/* A word set again (27 Dec 2026, Tom: "yes, fix tapping words next"): with the text tool on, a tap on a word the tool set opens
+   that word and not a new one over it, on its letters or between them, and not beside the ends of a turned one. Entered as it
+   was, it is not touched. Retyped, it keeps its size, its stretch, its turn, its colour, its middle, and its place in the drawing
+   and in its group; a word saved before its size was kept has its turn still. */
+T.current = 'a word set again';
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true }), wp = await ctx.newPage(), before = failures.length;
+  wp.on('pageerror', e => failures.push(`[a word set again] ${e.message}`));
+  await wp.route(/fonts\.g/, r => r.abort());
+  try {
+    await wp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await wp.waitForFunction(() => window.__strip && window.__box && window.__lab, null, { timeout: 60000 }); // (a finger's bar has no Undo on it)
+    const cv = await wp.locator('#cv').boundingBox(),
+      open = () => wp.evaluate(() => { const i = document.querySelector('#textAt input'); return i ? i.value : null; }),
+      tool = on => wp.evaluate(on => { if ((window.__strip.mode === 'text') !== on) document.getElementById('bText').click(); }, on),
+      retype = async t => { await wp.keyboard.press('Control+A'); await wp.keyboard.type(t); await wp.keyboard.press('Enter'); },
+      // the words in the drawing, from the back: what each says, its middle on the screen and its size there
+      words = () => wp.evaluate(() => { const S = window.__lab.state.subpaths, r = document.getElementById('cv').getBoundingClientRect(), by = new Map();
+        S.forEach((s, i) => { if (s.textMeta) (by.get(s.textRun) || by.set(s.textRun, []).get(s.textRun)).push(i); });
+        return [...by.values()].map(I => { const P = I.flatMap(i => Array.from(S[i].leafX, (x, k) => window.__lab.worldToPx(x, S[i].leafY[k], r.width, r.height))), X = P.map(p => p.x), Y = P.map(p => p.y), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), s = S[I[0]];
+          return { t: s.textMeta.text, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, fill: s.fill && s.fill.color, bold: !!s.textMeta.bold, at: I.join(), gid: s.gid, inner: s._inner && s._inner.gid }; }); }),
+      near = (a, b, by) => Math.abs(a - b) <= by, steps = () => wp.evaluate(() => window.__lab.history.index),
+      same = (a, b, what) => { if (!(near(a.x, b.x, 1.5) && near(a.y, b.y, 1.5) && near(a.w, b.w, 2.5) && near(a.h, b.h, 2.5) && a.fill === b.fill)) throw new Error(what + ': ' + JSON.stringify([a, b])); },
+      pick = f => wp.evaluate(f => { const L = window.__lab, S = L.state.subpaths; L.applyShapeSelection(new Set(S.map((s, i) => s.textMeta ? i : -1).filter(i => i >= 0))); new Function('L', f)(L); L.pushHistory(); L.drawAll(); }, f);
+    await wp.evaluate(() => { window.__box.select([0]); }); await wp.keyboard.press('Delete');
+    await tool(true); await wp.mouse.click(cv.x + 600, cv.y + 400); await retype('HHH');
+    const w0 = (await words())[0], n0 = await steps();
+    if (!near(w0.x, 600, 3) || !near(w0.y, 400, 3)) throw new Error('set at ' + JSON.stringify(w0));
+    // between two letters, and entered as it was
+    await wp.mouse.click(cv.x + w0.x + w0.w / 6, cv.y + w0.y + w0.h * 0.42);
+    if (await open() !== 'HHH') throw new Error('a tap between its letters: ' + JSON.stringify(await open()));
+    await wp.keyboard.press('Enter');
+    let W = await words(); same(W[0], w0, 'entered as it was'); if (W.length !== 1 || await steps() !== n0) throw new Error('entering it as it was changed the drawing');
+    // twice as big and red, and stretched, and turned: a letter less and the letter again, and it is as it was
+    for (const how of ["L.scaleActiveXY(2, 2); L.setSelectionFillColor('#cc2200')", 'L.scaleActiveXY(0.5, 1.2)', 'L.rotateActive(0.5)']) {
+      await tool(false); await pick(how); const was = (await words())[0];
+      await tool(true); await wp.touchscreen.tap(cv.x + was.x, cv.y + was.y); if (await open() !== 'HHH') throw new Error('a finger on it, after ' + how + ': ' + JSON.stringify(await open()));
+      await retype('HH'); const less = (await words())[0]; if (less.t !== 'HH' || !(less.w < was.w * 0.8) || !near(less.x, was.x, 1.5) || !near(less.y, was.y, 1.5) || less.fill !== '#cc2200') throw new Error('a letter less, after ' + how + ': ' + JSON.stringify([was, less]));
+      await wp.mouse.click(cv.x + less.x, cv.y + less.y + 1); await retype('HHH'); same((await words())[0], was, 'typed again after ' + how);
+    }
+    // beside it, turned, is a new word's place
+    W = await words(); await wp.mouse.click(cv.x + W[0].x - W[0].w / 2 + 8, cv.y + W[0].y - W[0].h / 2 + 8);
+    if (await open() !== '') throw new Error('a tap beside a turned word: ' + JSON.stringify(await open()));
+    // …and a style chosen now is the new word's; chosen with the old one open, it is that one's, and what was typed there is not lost
+    await wp.click('.add-strip [data-mode="text"] [aria-label="Bold"]'); if ((await words())[0].bold) throw new Error('Bold for a new word went to the old one');
+    await wp.keyboard.press('Escape'); await wp.mouse.click(cv.x + W[0].x, cv.y + W[0].y); await wp.keyboard.press('Control+A'); await wp.keyboard.type('HI');
+    await wp.click('.add-strip [data-mode="text"] [aria-label="Bold"]'); if (!(await words())[0].bold || await open() !== 'HI') throw new Error('Bold with the word open: ' + JSON.stringify([await words(), await open()]));
+    await wp.keyboard.press('Enter'); W = await words(); if (W.length !== 1 || W[0].t !== 'HI' || !W[0].bold || W[0].fill !== '#cc2200') throw new Error('typed, then Bold, then Enter: ' + JSON.stringify(W));
+    // between two shapes, all three in a group
+    await tool(false); await wp.evaluate(() => { const L = window.__lab, S = L.state, sq = (c, x) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect x="${x}" y="0" width="40" height="40" fill="${c}"/></svg>`; L.loadSvg(sq('#123456', 0), 'a.svg', true, true); L.loadSvg(sq('#654321', 300), 'b.svg', true, true);
+      const at = c => S.subpaths.findIndex(s => s.fill && s.fill.color === c), a = S.subpaths.splice(at('#123456'), 1)[0]; S.subpaths.unshift(a); L.applyShapeSelection(new Set(S.subpaths.map((_, i) => i))); L.groupActive(); L.pushHistory(); L.drawAll(); });
+    const g0 = (await words())[0]; await tool(true); await wp.mouse.click(cv.x + g0.x, cv.y + g0.y); await retype('HILL');
+    const g1 = (await words())[0], ends = await wp.evaluate(() => { const S = window.__lab.state.subpaths; return [S[0], S[S.length - 1]].map(s => s.fill.color + s.gid).join(); });
+    if (g1.t !== 'HILL' || g1.gid !== g0.gid || g1.inner !== g0.inner || g1.inner == null || g1.at !== '1,2,3,4' || ends !== `#123456${g0.gid},#654321${g0.gid}`) throw new Error('in a group, between two shapes: ' + JSON.stringify([g0, g1, ends]));
+    // a copy half as big, and the drawing saved and opened: its size is its own there too
+    const kept = await wp.evaluate(() => { const L = window.__lab, S = L.state, I = S.subpaths.map((s, i) => s.textMeta ? i : -1).filter(i => i >= 0); L.ungroupActive(); L.cloneSubpathsWith(I, (x, y) => [x / 2 + 0.9, y / 2 - 0.9]); const s = JSON.parse(JSON.stringify(L.serializeScene())); L.restoreScene(s); L.applyShapeSelection(new Set()); L.drawAll(); return S.subpaths.length; });
+    const c0 = (await words())[1]; await wp.mouse.click(cv.x + c0.x, cv.y + c0.y); if (await open() !== 'HILL') throw new Error('the copy: ' + JSON.stringify([kept, c0, await open()])); await retype('HI'); await wp.mouse.click(cv.x + c0.x, cv.y + c0.y); await retype('HILL'); same((await words())[1], c0, 'the copy typed again');
+    // …and one saved before, which says its turn alone
+    await wp.evaluate(() => { const L = window.__lab, S = L.state; S.subpaths.length = 0; L.addTextShapes('HHH'); L.rotateActive(0.7); for (const s of S.subpaths) { const m = Object.assign({}, s.textMeta, { angle: 0.7 }); delete m.m; s.textMeta = m; } L.applyShapeSelection(new Set()); L.drawAll(); });
+    const o0 = (await words())[0]; await wp.mouse.click(cv.x + o0.x, cv.y + o0.y); await retype('HH'); await wp.mouse.click(cv.x + o0.x, cv.y + o0.y); await retype('HHH'); same((await words())[0], o0, 'an old one typed again');
+  } catch (e) {
+    failures.push(`[a word set again] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a tap with the text tool opens the word that is there, and retyped it keeps its size, colour and place`);
+  await ctx.close();
+}
+
 /* A measure line, a speech bubble and a bracket (14 Nov 2026, Tom: "1 2 3 5", the fifth): the shape tool's last two
    tiles drag out a bubble (seven corners, closed) and a bracket (four, open); the line tool's Measure line is a line
    with a tick at each end and its length written beside it, in the drawing and in the SVG. */

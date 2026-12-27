@@ -1354,3 +1354,17 @@ In 389 SVG files from public repositories, up to four labels a file were made tw
 Not done: the boxes beside it do not make room, so a box that grows can lie over the next one. A shape that only looks like a box is taken for one, as a square of four lines round a network is; undo puts that back. The room round a word of the text tool is not kept, so one retyped longer than its box is given a usual margin.
 
 Tests: "a box fitted to its words" in `tests/exact.mjs`.
+
+## 27 Dec 2026: a word set again
+
+With the text tool on, a tap on a label of an opened SVG opened it, and a tap on a word the tool itself had set started a new one on top of it; only a double-click opened the old one. Tom: "yes, fix tapping words next".
+
+- **A tap opens the word** (`labelAt`, with `any`), on its letters or between them, by mouse or by finger. The box it is found by lies as the words do, for labels too, so a tap beside the end of a turned one is not on it.
+- **Entered as it was, it is not touched**, and undo has no step for it. Before, it was set again.
+- **It keeps its size, its stretch and its colour** (A WORD SET AGAIN in `draw.html`). A word retyped went back to the size it was first typed at, and to white. `textMeta.m` is now what its letters have been through since they were set, without the shift; `xformMotionStructs` keeps it, as it does a label's. A word saved before this has its turn alone, and is set at its first size.
+- **It keeps its place**: its middle, though it is turned; its place among the shapes, where it went to the front; and its group. A word grouped with a box could not be retyped, because the group was selected and not the word alone (`wordsPlaced`, which labels use too).
+- **A font or a style chosen while a word is open** is that word's, and what was typed is not lost. Chosen for a new word, it no longer changes the one set before it.
+
+Not done: words are held by their middle and not by their line, so a word that gains a letter with a tail moves up a little. A word saved in a `.tvf` or an SVG comes back as shapes, and cannot be retyped, as a label can.
+
+Tests: "a word set again" in `tests/editor.mjs`.
