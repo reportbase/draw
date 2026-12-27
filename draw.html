@@ -12055,6 +12055,55 @@
             });
         }
 
+        // …AND IN A SAVED SVG (27 Dec 2026, Tom: "yes, work on saved SVGs next"). There a group is a <g>, which is SVG's own word for
+        // one, and what it is called is its <title>, which a browser shows and reads aloud, and its id, which is what other programs
+        // go by. What draw reads back is `data-tvf-group`, as above: "1 = Speed" on the <g>, and on another of the same group "1":
+        // a <g> has its shapes together, and a group of draw's may have others between them.
+        const xmlSaid = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        // a name's attribute and what stands inside the element; ids: those the file has so far
+        function svgNamed(ids, name, note) {
+            let id = (name || '').replace(/[^\p{L}\p{N}\p{M}_.-]+/gu, '_').replace(/^_+|_+$/g, '');
+            for (let n = 2, was = id; id && ids.has(id); n++)
+                id = was + '_' + n;
+            if (id)
+                ids.add(id);
+            return { attr: id ? ` id="${xmlSaid(id)}"` : '', inside: (name ? `<title>${xmlSaid(name)}</title>` : '') + (note ? `<desc>${xmlSaid(note)}</desc>` : '') };
+        }
+        // of each shape its own name, and the groups it is in, outermost first, for effGroups to begin
+        function svgGroups(sps, ids) {
+            const said = groupsSaid(sps),
+                all = new Map();
+            return {
+                names: said.map(q => q.name),
+                within: groupsFrom(said.map(q => q.text)).map(path => path.map(g => {
+                    if (!all.has(g)) {
+                        const n = all.size + 1;
+                        let begun = false;
+                        all.set(g, {
+                            begin() {
+                                if (begun)
+                                    return `<g data-tvf-group="${n}">`;
+                                begun = true;
+                                const { attr, inside } = svgNamed(ids, g.name);
+                                return `<g${attr} data-tvf-group="${(n + ' = ' + xmlSaid(g.name || '').replace(/\|/g, '¦')).trim()}">${inside}`;
+                            }
+                        });
+                    }
+                    return all.get(g);
+                }))
+            };
+        }
+        // …and read: `gs`, of each shape the <g>s it stands in that say so, outermost first
+        function svgGroupsSaid(gs) {
+            const begun = new Set();
+            return gs.map(path => path.map(g => {
+                const said = g.getAttribute('data-tvf-group'),
+                    first = !begun.has(g);
+                begun.add(g);
+                return first ? said : said.split('=')[0];
+            }).join(' | '));
+        }
+
         // Is the current selection a group (any selected shape carries a gid)?
         function selectionIsGrouped() {
             return selectedIndices().some(i => isFrozen(state.subpaths[i]));
@@ -15183,8 +15232,9 @@
         function svgTitleOf(text) {
             if (typeof text !== 'string')
                 return '';
-            const head = text.slice(0, 8192);
-            let m = /<title[^>]*>([\s\S]{0,200}?)<\/title>/i.exec(head);
+            const head = text.slice(0, 8192),
+                drawn = head.replace(/<defs\b[\s\S]*?<\/defs>/gi, '').search(/<(g|path|rect|circle|ellipse|line|polyline|polygon|text|use|image|a|symbol)\b/i);
+            let m = /<title[^>]*>([\s\S]{0,200}?)<\/title>/i.exec(drawn < 0 ? head : head.replace(/<defs\b[\s\S]*?<\/defs>/gi, '').slice(0, drawn)); // (a later one is a shape's, or a group's)
             if (m) {
                 const t = cleanGroupName(m[1]);
                 if (t)
@@ -22721,6 +22771,17 @@
             + ((ends || D.length) && cap !== 'butt' ? ` stroke-linecap="${cap}"` : '')
             + (L.join !== 'miter' ? ` stroke-linejoin="${L.join || 'round'}"` : L.miter ? ` stroke-miterlimit="${L.miter}"` : '')
             + (D.length ? ` stroke-dasharray="${dashSay(D)}"` + (L.dashAt ? ` stroke-dashoffset="${+(L.dashAt * width).toFixed(3)}"` : '') : '');
+        }
+        // what stands on its ends, as an SVG's line says it and svgLineOf reads it. w: its width in the file, for a head of the
+        // usual size to be told the size it has there
+        function lineEndsAttrs(L, w) {
+            const sized = H => {
+                const long = headLen(w, H) / w;
+                return H && H[0] || !w ? H : headMade([long, 0, headDiamond(H) ? -long : 0, ...(H || []).slice(3)]);
+            },
+                head = L.arrows < 4 && sized(L.head);
+            return !L.arrows ? '' : ` data-arrows="${LINE_ENDS[L.arrows]}"` + (head ? ` data-head="${headSaid(head).join(' ')}"` : '')
+            + (L.startHead ? ` data-start-head="${headSaid(sized(L.startHead)).join(' ')}"` : '') + (L.headInk ? ` data-head-color="${L.headInk}"` : '');
         }
         const lineInk = (sp, defs) => sp.lineGrad && defs ? defs.url(sp.lineGrad) : sp.stroke || STROKE_DEFAULT; // what it is drawn with there
         // a shape's width in the units of a file that has `scale` of them to one of the page's: the page's own scaled, a
@@ -31096,7 +31157,7 @@
                 }
                 if (!L && (!line || lv > 0) && (!sh.fill || whole(F, R)))
                     return line || sh.fill ? [Object.assign({}, sh, { fill: sh.fill && seen(sh.fill, F[0].v) }, line ? { line: Object.assign({}, line, { opacity: by(line.opacity, lv) }) } : null)] : [];
-                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, lineGrad: null, line: null, name: sh.name, bare: !!sh.stroke || sh.bare })));
+                const shapes = (parts, fill) => parts.flatMap(p => outlined(p.rings).map(o => Object.assign(o, { open: false, fill: seen(fill, p.v), stroke: null, lineGrad: null, line: null, name: sh.name, note: sh.note, within: sh.within, words: sh.words, bare: !!sh.stroke || sh.bare })));
                 const out = !sh.fill ? [] : whole(F, R) ? [Object.assign({}, sh, { fill: seen(sh.fill, F[0].v), stroke: null, lineGrad: null, line: null, bare: true })] : shapes(F, sh.fill);
                 if (L)
                     out.push(...shapes(L, Object.assign(fillCopy(lined && lined.grad ? lined : { color: sh.stroke }), { opacity: line.opacity })));
@@ -31572,6 +31633,28 @@
                     };
                 const shapes = [],
                     effs = new Map(); // EFFECTS: a filter's element, and what it does to what is drawn in it
+                // what the file says of an element in a <title> or a <desc>: in its own, or in that of a <g> that draws nothing else
+                const lone = new Map(),
+                    isLone = g => {
+                        if (!lone.has(g))
+                            lone.set(g, [...g.querySelectorAll(SVG_DRAWN)].filter(q => !q.closest('[data-tvf-words]')).length === 1);
+                        return lone.get(g);
+                    },
+                    told = (el, tag) => {
+                        for (let q = el; q === el || q.localName === 'g' && isLone(q); q = q.parentNode) {
+                            const said = [...q.children].find(c => c.localName === tag && c.textContent.trim());
+                            if (said)
+                                return said.textContent.trim();
+                        }
+                        return '';
+                    };
+                // and the groups of a file draw saved that it stands in, outermost first
+                const stands = new Map([[svg, []]]),
+                    withinOf = q => {
+                        if (!stands.has(q))
+                            stands.set(q, [...withinOf(q.parentNode), ...(q.hasAttribute('data-tvf-group') ? [q] : [])]);
+                        return stands.get(q);
+                    };
                 // what an element is painted with: its fill (true for one that is no colour), its line's colour, and its line
                 const paintsOf = (el, M) => {
                     const cs = getComputedStyle(el);
@@ -31873,13 +31956,16 @@
                                 if (parent[i] < 0 || area[j] < area[parent[i]])
                                     parent[i] = j;
                             }
-                    const name = (el.getAttribute('data-use-id') || el.getAttribute('id') || (el.querySelector('title') && el.querySelector('title').textContent) || '').trim() || null;
+                    const id = el.getAttribute('data-use-id') || el.getAttribute('id'),
+                        name = ((paged && !el.hasAttribute('data-use-id') && told(el, 'title') || id || (el.querySelector('title') || {}).textContent) || '').trim() || null; // (a scene finds its shapes by their ids)
                     const style = {
                         fill,
                         stroke,
                         lineGrad: lined && lined.grad || null,
                         line,
                         name,
+                        note: told(el, 'desc'),
+                        within: withinOf(el.parentNode), // …AND IN A SAVED SVG
                         words: el.closest('[data-tvf-words]') // WORDS IN AN OPENED FILE: the label it is a letter of
                     };
                     // one whose line is left open comes in two: what is filled, and over it its line as the file has it
@@ -31968,8 +32054,42 @@
         // (svg-words.js) lets the browser lay them out and hands back the same file with each label's letters as paths. From
         // there they are shapes like the rest, and each label is a group that goes by what it says. (A scene writes its
         // words its own way, sceneTextOut, in parts/scene-link.js.)
+        // what a path is known again by: its length, and where it begins and ends
+        function lineToldBy(d) {
+            const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            p.setAttribute('d', d);
+            const long = p.getTotalLength(),
+                ends = long > 0 ? [p.getPointAtLength(0), p.getPointAtLength(long)] : [];
+            return [long, ...ends.flatMap(q => [q.x, q.y]), 0, 0, 0, 0].slice(0, 5).map(v => +v.toFixed(2));
+        }
+        // A LINE AND WHAT IS ON ITS ENDS, of a file draw saved (exportSvg): the line as it was, and its heads, ticks and length not
+        // shapes beside it. One that another program has since changed is what that program made it, and its heads are shapes.
+        function svgOwnLines(svgText) {
+            if (!/ data-tvf-line="/.test(svgText))
+                return svgText;
+            const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+            for (const g of doc.querySelectorAll('g[data-tvf-line]')) {
+                const [, was, from, d] = /^((?:\S+ ){5})(\S+) (.*)$/.exec(g.getAttribute('data-tvf-line')) || [],
+                    line = [...g.children].find(c => c.localName === 'path'),
+                    is = line && d && lineToldBy(line.getAttribute('d') || '');
+                if (!is || !was.trim().split(' ').every((v, i) => Math.abs(v - is[i]) <= (i ? 0.1 : 0.1 + 0.002 * v))) // (Inkscape writes the same line another way)
+                    continue;
+                line.setAttribute('d', d);
+                if (line.hasAttribute('stroke-dashoffset'))
+                    line.setAttribute('stroke-dashoffset', from);
+                for (const a of ['data-arrows', 'data-head', 'data-start-head', 'data-head-color']) // (on the <g>, or a reader of the day before would draw them twice)
+                    if (g.hasAttribute(a))
+                        line.setAttribute(a, g.getAttribute(a));
+                for (const c of [...g.children])
+                    if (c !== line && !/^(title|desc)$/.test(c.localName))
+                        c.remove();
+            }
+            return new XMLSerializer().serializeToString(doc);
+        }
         function loadSvgExact(svgText, name, append, lines, paged) {
             let words = null;
+            if (paged && lines)
+                svgText = svgOwnLines(svgText);
             if (paged)
                 try {
                     words = svgWordsOut(svgText);
@@ -32027,6 +32147,8 @@
                     fileTag,
                     gname: (typeof cleanGroupName === 'function' ? cleanGroupName(sh.name) : sh.name) || null
                 };
+                if (paged && sh.note)
+                    sp.note = cleanNote(sh.note) || null;
                 if (lines)
                     lineFromSvg(sp, sh.line, sc);
                 if (sh.bare) // a piece of a shape whose line is a piece of its own (CLIPS AND MASKS)
@@ -32064,6 +32186,8 @@
                 const gid = state.nextGid++;
                 L.forEach((sp, i) => Object.assign(sp, { gid, groupLead: !i }));
             }
+            if (paged)
+                groupsSet(newSubs, groupsFrom(svgGroupsSaid(ex.shapes.map(sh => sh.within)))); // …AND IN A SAVED SVG
             if (doAppend) {
                 state.subpaths = state.subpaths.concat(newSubs);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (name || 'svg');
@@ -44197,19 +44321,41 @@
             return box;
         }
         // IN A FILE: a list of parts, put[i] what shape sps[i] is written as, those with effects gathered into groups that have
-        // them. width: a shape's line there, in the page's units
-        function effGroups(sps, put, defs, width, pad = '  ') {
-            const out = [];
+        // them. width: a shape's line there, in the page's units. within: the groups each is in, outermost first (svgGroups);
+        // a group is round an effect's own <g> when all that the effect is on is in it, and within it otherwise
+        function effGroups(sps, put, defs, width, pad = '  ', within = []) {
+            const out = [],
+                stood = [], // the groups open here
+                standIn = path => {
+                    let k = 0;
+                    while (k < stood.length && stood[k] === path[k])
+                        k++;
+                    for (; stood.length > k; stood.pop())
+                        out.push(pad + '</g>');
+                    for (const g of path.slice(k)) {
+                        stood.push(g);
+                        out.push(pad + g.begin());
+                    }
+                };
             for (let i = 0; i < sps.length;) {
                 const n = effRun(sps, i, q => q && q.eff),
                     run = sps.slice(i, i + (n || 1)),
-                    text = put.slice(i, i + (n || 1)).filter(Boolean);
+                    here = run.map((_, k) => i + k).filter(k => put[k]),
+                    paths = here.map(k => within[k] || []);
                 i += n || 1;
-                if (!text.length)
+                if (!here.length)
                     continue;
-                const box = n && effInk(run, width);
-                out.push(...(box ? [`${pad}<g${defs.eff(run[0].eff, box, run.every(effSolid))}>`, ...text, pad + '</g>'] : text));
+                const box = n && effInk(run, width),
+                    eff = box && { begin: () => `<g${defs.eff(run[0].eff, box, run.every(effSolid))}>` };
+                let all = 0;
+                while (paths[0][all] && paths.every(q => q[all] === paths[0][all]))
+                    all++;
+                here.forEach((k, j) => {
+                    standIn(box ? [...paths[j].slice(0, all), eff, ...paths[j].slice(all)] : paths[j]);
+                    out.push(put[k]);
+                });
             }
+            standIn([]);
             return out;
         }
         // `layer`, EFFECTS: only the shapes from `from` up to `to`, onto a canvas whose corner stands at x, y of this one's, in its
@@ -58580,12 +58726,12 @@
             // One contour as path data. Cubics when they fit; the old flattened polygon when
             // they do not, so a pathological contour still exports rather than exporting wrong.
             let dashFrom = 0; // (how much of the start of the last one is under its head)
-            const contourD = sp2 => {
+            const contourD = (sp2, whole) => { // (whole: a line to its ends, under its heads and all)
                 // An exact shape (EXACT SHAPES) is written as its own corners joined by straight
                 // segments — what it is — not fitted with curves; a line is left open.
                 // A rounded corner is written as an arc (ROUNDED CORNERS). A shape of leaves that was one is too,
                 // where it was not pushed (PUSHED LEAVES).
-                const lz2 = lineDrawn(sp2._lazy ? sp2._lazy.exact && sp2._lazy : pushedRecord(sp2, FIT_TOL / scale), lineStyleOf(sp2).arrows, headsUnder(lineFileW(sp2, scale), lineStyleOf(sp2), 1 / scale)); // A LINE ENDS UNDER ITS HEAD
+                const lz2 = lineDrawn(sp2._lazy ? sp2._lazy.exact && sp2._lazy : pushedRecord(sp2, FIT_TOL / scale), whole ? 0 : lineStyleOf(sp2).arrows, headsUnder(lineFileW(sp2, scale), lineStyleOf(sp2), 1 / scale)); // A LINE ENDS UNDER ITS HEAD
                 if (lz2) {
                     dashFrom = lz2.from * scale || 0;
                     const R0 = lzRoundBaked(lz2);
@@ -58618,24 +58764,23 @@
             // A NAMED SHAPE SAYS SO IN THE FILE. <title> and <desc> are SVG's own answer to
             // "what is this element" — every viewer shows the title as a tooltip, and this
             // editor's importer already reads a <title> back — so a name survives the round trip
-            // out to disk and in again without a private attribute anywhere. Wrapped in a <g>
-            // rather than nested inside the <path> so the pair applies to the whole element even
-            // when a compound run has written several contours into one d.
-            const xmlEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const metaWrap = (sp2, body) => {
-                const nm = sp2.gname,
-                    nt = sp2.note;
-                if (!nm && !nt)
-                    return body;
-                let head = '';
-                if (nm)
-                    head += '    <title>' + xmlEsc(nm) + '</title>\n';
-                if (nt)
-                    head += '    <desc>' + xmlEsc(nt) + '</desc>\n';
-                return '  <g>\n' + head + '  ' + body.trim() + '\n  </g>';
+            // out to disk and in again without a private attribute anywhere. (…AND IN A SAVED SVG)
+            const ids = new Set(),
+                { names, within } = svgGroups(state.subpaths, ids);
+            const metaWrap = (sp2, body, at) => {
+                const { attr, inside } = svgNamed(ids, names[at], sp2.note);
+                return inside ? body.replace(/<path/, '<path' + attr).replace(/\/>$/, `>${inside}</path>`) : body;
+            };
+            // A LINE AND WHAT IS ON ITS ENDS are one thing here and several paths in a file, the line's own cut short under its
+            // heads. They stand in a <g> that says what the line was; svgOwnLines has it back
+            const lineWrap = (sp2, line, marks, w, at) => {
+                const { attr, inside } = svgNamed(ids, names[at], sp2.note),
+                    cut = / d="([^"]*)"/.exec(line)[1],
+                    from = (/ stroke-dashoffset="([^"]*)"/.exec(lineSvg(sp2, w, true)) || [0, 0])[1];
+                return [`  <g${attr}${lineEndsAttrs(lineStyleOf(sp2), w)} data-tvf-line="${lineToldBy(cut).join(' ')} ${from} ${contourD(sp2, true).trim()}">${inside}`, line, ...marks, '  </g>'];
             };
             const said = []; // what each shape is written as
-            state.subpaths.forEach(sp => {
+            state.subpaths.forEach((sp, at) => {
                 const paths = [];
                 said.push(paths);
                 if (!sp._lazy && (!sp.leafX || sp.leafX.length < 2))
@@ -58666,7 +58811,7 @@
                     const M = ceilPow2(Math.min(2048, Math.max(384, N * 2)));
                     const { x: cx, y: cy } = leafOutline(sp, M);
                     const col = reconstructColors(N, M, sp);
-                    paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} stroke="none" fill-rule="evenodd"/>`));
+                    paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} stroke="none" fill-rule="evenodd"/>`, at));
                     const segs = [];
                     let runColor = null,
                         runPts = [];
@@ -58702,12 +58847,12 @@
                     const strokeAttr = sw > 0
                     ? dashesFrom(lineSvg(sp, sw, !!(LS && lz3.open), defs), LS && lz3.open ? dashFrom : 0)
                     : 'stroke="none"';
-                    paths.push(metaWrap(sp, `  <path d="${d.trim()}" ${fill} ${strokeAttr} fill-rule="evenodd"/>`));
-                    if (LS && lz3.open)
-                        paths.push(...lineEndsSvg(sp, lz3, sw, [scale, 0, 0, -scale, half - ox * scale, half + oy * scale], defs).map(q => '  ' + q));
+                    const marks = LS && lz3.open ? lineEndsSvg(sp, lz3, sw, [scale, 0, 0, -scale, half - ox * scale, half + oy * scale], defs).map(q => '  ' + q) : [],
+                        body = `  <path d="${d.trim()}" ${fill} ${strokeAttr} fill-rule="evenodd"/>`;
+                    paths.push(...(marks.length ? lineWrap(sp, body, marks, sw, at) : [metaWrap(sp, body, at)]));
                 }
             });
-            paths.push(...effGroups(state.subpaths, said.map(q => q.join('\n')), defs, sp => lineFileW(sp, scale) / scale)); // EFFECTS
+            paths.push(...effGroups(state.subpaths, said.map(q => q.join('\n')), defs, sp => lineFileW(sp, scale) / scale, '  ', within)); // EFFECTS
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB} ${VB}" width="${VB}" height="${VB}">\n${defs.text('  ')}${paths.join('\n')}\n</svg>\n`;
             downloadTextFile(svg, safeFileName(state.svgName, 'svg'));
         }

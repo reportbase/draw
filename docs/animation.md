@@ -1294,6 +1294,24 @@ Tom: "yes, work on groups next". A `.tvf` and a link said each shape and not whi
 
 389 SVG files from public repositories were opened, saved as `.tvf` and opened again. 328 have groups, 6,109 in all, and every one came back with its name and its shapes. Saying them is 1.8% of those files.
 
-Not done: a saved SVG has no groups, and neither has a `.tvfs`. Two levels are kept and no more. The copies an array makes are a group each, without the groups inside.
+Not done: a `.tvfs` has no groups. (Nor had a saved SVG, until "Groups and arrows in a saved SVG", below.) Two levels are kept and no more. The copies an array makes are a group each, without the groups inside.
 
 Tests: "groups that are saved" and "words in an opened file" in `tests/exact.mjs`.
+
+## 27 Dec 2026: groups and arrows in a saved SVG
+
+Tom: "yes, work on saved SVGs next". A saved SVG lost every group, and every name when it was opened again, and an arrow came back as a line with a loose triangle beside it. It keeps all three now.
+
+- **A group is a `<g>`** (…AND IN A SAVED SVG in `draw.html`; `svgGroups`, `svgGroupsSaid`). What it is called is its `<title>`, and its `id` with `_` for spaces, which is where other programs look. `data-tvf-group` on it is what draw reads back: `1 = Speed`, in the words of a `.tvf` (`papers/tvf.md` §2.14). A group inside a group is a `<g>` in a `<g>`.
+- **A `<g>` has its shapes together**, and a group of draw's may have others drawn between them. Then it is several `<g>`s, the first `1 = Speed` and the others `1`, and one group when opened.
+- **Effects** (`effGroups`): a shadow that several shapes share is a `<g>` too. It is outside the groups when it covers more than one, and inside when all of it is in one.
+- **A shape's name and note** are its own `<title>` and `<desc>`. Files draw saved until now had them on a `<g>` round the shape, where only the old reader looked; a `<g>` that draws one thing names it now. A title goes before an `id`, for a file that is opened or pasted. A scene still goes by ids.
+- **An arrow is a `<g data-tvf-line>`** of its line, cut short under the heads, and the heads. It says what ends the line has and the whole of the line, so it comes back as it was (`svgOwnLines`). It says how long the short line is and where it begins and ends too. If another program has changed the line those no longer hold, and what is there is read as it is drawn.
+- **A label cut by a clip** or by the page's edge stays in its label's group. Its cut letters fell out before.
+- **A pasted SVG was called by its first `<title>`**, a shape's if the file had none of its own. Only the file's own counts now.
+
+The 382 SVG files from public repositories that open with shapes were saved as SVG and opened again. Every one had the same number of shapes, the same groups and names, and the same arrowheads, and looked the same. Ten of the files, written as before and as now, look the same too, and are 1.8% larger. In Inkscape 1.2 the groups are listed by name; a group turned and an arrow moved there came back to draw as a group and an arrow. Figma and Illustrator were not tried.
+
+Not done: the `<g>`s of a file that draw did not save are not groups when it is opened. With "SVG as exact shapes" off there are no groups. An animated SVG of a morph has none.
+
+Tests: "groups that are saved" in `tests/exact.mjs`.

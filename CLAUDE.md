@@ -49,7 +49,7 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   `docs/animation.md`): one global, `svgWordsOut`, an SVG's text in, the same SVG out with each label's letters beside it as
   paths, which `parseSvgExact` reads as it does any other; `loadSvgExact` makes a label a group with its words for a name. The browser lays the
   words out, in a sealed frame, and a letter's outline is traced once. For a file opened or pasted; a scene keeps its own way (`sceneTextOut`).
-  A `.tvf`, a link and a copy keep groups, and the one inside each (the same day, Tom: "yes, work on groups next"; Groups that are saved, there): code
+  A `.tvf`, a saved SVG, a link and a copy keep groups, and the one inside each (the same day, Tom: "yes, work on groups next"; Groups that are saved, there): code
   that writes shapes out or reads them in goes through `groupsSaid`, `groupsFrom` and `groupsSet`.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
