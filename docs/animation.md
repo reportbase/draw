@@ -1191,7 +1191,7 @@ Tom: "yes, work on arrowhead colours next". A file's arrowhead of another colour
 
 Of the 203 files of "Arrows in an opened SVG", above, 13 have 61 more arrowheads on their lines, and eight of the 13 are Mermaid diagrams. 168 files have arrows of draw's own now, 1,304 in all. The files are as near the browser's picture as they were, 0.62% apart on average. The gallery's animated SVGs are what they were.
 
-Not done: both of a line's heads stay shapes when they are of two colours. (So did a hollow head, white or another colour inside its outline, until "Hollow arrowheads", below.)
+Not done: when a line's two heads are of two colours, or two sizes or kinds, the one at its end is the line's and the one at its start stays a shape. (So did a hollow head, white or another colour inside its outline, until "Hollow arrowheads", below.)
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
 
@@ -1209,6 +1209,24 @@ Tom: "yes", to hollow arrowheads next. A UML diagram shows inheritance by one, a
 
 Of the 203 files of "Arrows in an opened SVG", above, two had such arrows, nine in all, and they are their lines' own now. Both files are nearer the browser's picture than they were. In a class diagram drawn by Mermaid 11, the three arrows for inheritance are their lines' own too. The gallery's animated SVGs are what they were.
 
-Not done: a diamond, which UML has for a part of a whole, stays a shape, filled or hollow, and so does a triangle more than 1.6 times as wide as long. The tool has no choice of a colour for the middle.
+Not done: a triangle more than 1.6 times as wide as long stays a shape. (So did a diamond, until "Diamonds", below.) The tool has no choice of a colour for the middle.
+
+Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.
+
+## 27 Dec 2026: diamonds
+
+Tom: "Work on diamonds next". A UML diagram has a filled diamond where a thing is made of another, and a hollow one where it holds it. They came in as shapes of their own. A line's arrowheads may be diamonds now.
+
+- **`head`'s third number, less than 0** (DIAMONDS in `draw.html`): more than 0 it is how deep the back is cut in, and less than 0 how far it comes out, to a corner behind the wings. `4 5 -4` is a filled diamond 8 widths long and 5 across, and `4 5 -4 0.8 none` a hollow one. `0 0 -1` is of the usual size, 8 widths long and at least 18 pixels, and two thirds of that across.
+  A reader of the day before draws an arrowhead of the front half, with its point in the same place.
+- **The line stops** at the wings of a filled one, and of a hollow one at the outline in its back corner (`headUnder`).
+- **The line tool** has two tiles more, Diamond arrowhead and Hollow diamond arrowhead. A head made another kind is as long and as far across as it was. The strip has 22 tiles.
+- **In an opened SVG** (`svgDiamond`): one outline with four corners or about that, its wings in the middle third or near it, its back corner where the line reaches. A hollow one with nothing in its middle must have its back corner where its line ends. A circle and a square with a side to the line are not taken for one.
+- **Deeper notches**: Mermaid's own arrow is cut in by more than half its length, which was more than a head could have. A notch may be 0.8 of the length now, and the line under it stops short of it.
+  Mermaid draws a line round that arrow, so its wings are thick and blunt. A head's are sharp, so it is made as much larger as covers the same.
+
+A class diagram drawn by Mermaid 11, with seven arrows of five kinds, opens with all seven their lines' own; three were before. Of 28 more diagrams from public repositories, nearly all Mermaid's and most of them flow charts, three had such arrows, 31 in all, and all are their lines' own now. In the 203 files of "Arrows in an opened SVG", above, nothing changed, and neither did the gallery's animated SVGs.
+
+Not done: a line with a diamond at its start and an arrow at its end, as UML also has, keeps the arrow, and its diamond stays a shape. Circles and squares stay shapes.
 
 Tests: "arrows in an opened file" in `tests/exact.mjs`, "arrows" in `tests/morph.mjs` and "the arrow tool" in `tests/editor.mjs`.

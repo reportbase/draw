@@ -30,7 +30,7 @@ const ROOTS = ['morphPoseInto', 'morphPoseExact', 'morphExactCubics', 'morphColo
     'morphStopCrossed', 'morphStopBefore', 'morphKeysTake', 'morphPushTake', 'morphHolesTake', 'morphHolesAt', 'morphHoleRingsAt', 'exactCarry', 'exactKeyCopy',
     'morphPenAt', 'morphPenHex', 'morphHeadHex', 'morphWkAt', 'morphFillAt', 'fillFrom', 'gradPour', 'gradAfter', 'gradFrom', 'gradStroke', 'lineCovers', 'morphBoxOf',
     'effIn', 'effRun', 'effPour', 'effBox', 'effSolid', 'morphEffAt',
-    'LINE_ENDS', 'lineEndsOut', 'lineMarks', 'exactMeasure', 'measureSaid', 'ctrlMapped', 'headLen', 'headMade', 'headUnder', 'headOpen', 'headHollow', 'headHole', 'HEAD_LAP', 'headAcross', 'inkMade', 'linePieces', 'lineUnderHeads', 'tracePieces', 'piecesRecord'];
+    'LINE_ENDS', 'lineEndsOut', 'lineMarks', 'exactMeasure', 'measureSaid', 'ctrlMapped', 'headLen', 'headMade', 'headUnder', 'headOpen', 'headHollow', 'headDiamond', 'headHole', 'HEAD_LAP', 'headAcross', 'inkMade', 'linePieces', 'lineUnderHeads', 'tracePieces', 'piecesRecord'];
 
 // names the player provides itself (the shim), so they are never taken from the editor
 const SHIM = new Set(['state', 'morphLive', 'morphRuns', 'TAU']);

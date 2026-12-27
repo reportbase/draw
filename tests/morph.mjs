@@ -945,16 +945,20 @@ T.current = 'arrows';
       }
       if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
     }
-    // hollow ones (27 Dec 2026): the middle in its own colour and as strong as the line, or none, with no line in it, inside an outline
-    const O = m => `data-head="5 8 0 .6 ${m}" data-arrows="end"`;
-    await go(link({ svg: fig(P('M20 60H380', O('#ffe080') + ' data-head-color="#101010" stroke-opacity=".5"') + P('M20 120H380', O('none')) + P('M20 200H180', O('#ffe080') + ' data-head-color="#101010"') + `<path d="M220 200H380" stroke="#2040c0" stroke-width="10" ${O('#ffe080')}/>`), morphs: [[3, 4]] }));
-    for (const where of ['a scene', 'its link']) {
-      const inside = await tints(3, 0, true), edge = await tints(4.7, 2, true), W = [255, 255, 255], Y = [255, 224, 128];
-      for (const [i, at] of inside.entries())
-        if (![[255, 240, 192], W, Y].every((w, n) => at[n].slice(0, n === 1 ? 2 : 3).every(c => near(c, w)))) throw new Error('the middle of a hollow head, in ' + where + ': ' + say([i, at]));
-      for (const [i, at] of edge.entries())
-        if (![[136, 136, 136], [192, 48, 48], i ? i === 2 ? [32, 64, 192] : at[2][0] : [16, 16, 16]].every((w, n) => at[n].every(c => near(c, w)))) throw new Error('the outline of a hollow head, in ' + where + ': ' + say([i, at]));
-      if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
+    // hollow ones (27 Dec 2026): the middle in its own colour and as strong as the line, or none, with no line in it, inside an outline; and diamonds, whose outline goes on behind their wings
+    for (const [shape, ...sides] of [['5 8 0', [4.7, 2]], ['2.5 8 -2.5', [1.5, 1.84], [3.5, 1.84]]]) {
+      const O = m => `data-head="${shape} .6 ${m}" data-arrows="end"`;
+      await go(link({ svg: fig(P('M20 60H380', O('#ffe080') + ' data-head-color="#101010" stroke-opacity=".5"') + P('M20 120H380', O('none')) + P('M20 200H180', O('#ffe080') + ' data-head-color="#101010"') + `<path d="M220 200H380" stroke="#2040c0" stroke-width="10" ${O('#ffe080')}/>`), morphs: [[3, 4]] }));
+      for (const where of ['a scene', 'its link']) {
+        const inside = await tints(3, 0, true), edges = [], W = [255, 255, 255], Y = [255, 224, 128];
+        for (const [back, side] of sides)
+          edges.push(await tints(back, side, true));
+        for (const [i, at] of inside.entries())
+          if (![[255, 240, 192], W, Y].every((w, n) => at[n].slice(0, n === 1 ? 2 : 3).every(c => near(c, w)))) throw new Error('the middle of a hollow head, ' + shape + ', in ' + where + ': ' + say([i, at]));
+        for (const edge of edges) for (const [i, at] of edge.entries())
+          if (![[136, 136, 136], [192, 48, 48], i ? i === 2 ? [32, 64, 192] : at[2][0] : [16, 16, 16]].every((w, n) => at[n].every(c => near(c, w)))) throw new Error('the outline of a hollow head, ' + shape + ', in ' + where + ': ' + say([i, at]));
+        if (where === 'a scene') await go((await ap.evaluate(() => window.__sceneShare())).link);
+      }
     }
   } catch (e) { failures.push('[arrows] ' + e.message.split('\n')[0]); }
   if (failures.length === before) console.log('  ok  arrows: a line\'s heads, and a measure line\'s ticks and length, in the .tvfs, the player, the animated svg and a link, on a line that moves and on one drawn on');

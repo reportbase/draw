@@ -22458,7 +22458,8 @@
         //          before it is cut off, in widths (without one, 4)
         //   head   its arrowheads, [how long, how far across, how deep the notch in the back], in widths (27 Dec 2026, MARKERS;
         //          without one, 3.5 long and no less than 9 pixels, 0.84 of that across, and no notch); a fourth number makes
-        //          them open (OPEN HEADS), and a fifth, what is in their middle, hollow (HOLLOW HEADS)
+        //          them open (OPEN HEADS), and a fifth, what is in their middle, hollow (HOLLOW HEADS); a notch less than 0 makes
+        //          them diamonds (DIAMONDS)
         //   headInk their colour, #rrggbb, where it is not the line's (HEADS IN THEIR OWN COLOUR)
         // A shape's lineWidth is still a width in screen pixels, and wins over w: whatever sets one has set the line.
         //
@@ -22498,21 +22499,25 @@
         // of a V are, which is what such a head is, its point and its ends round. It has no notch, and is of the usual size when `long` is 0.
         // HOLLOW HEADS (27 Dec 2026, Tom: "yes", to working on hollow arrowheads next): a fifth is the colour of the head's middle, #rrggbb, or
         // `none`. Such a head is as large as a filled one, corners sharp, with an outline `pen` wide inside its edge, and the line stops at its back.
+        // DIAMONDS (27 Dec 2026, Tom: "Work on diamonds next"): with a notch less than 0 the back comes out instead, to a corner that far behind the
+        // wings, and `long` is from the point to the wings. Filled or hollow; of the usual size when `long` is 0. An open one has no back.
         function headMade(v) {
             const W = Array.isArray(v) ? v : String(v).trim().split(/\s+/),
                 [long, across, notch, pen] = W.map(Number),
                 lined = pen > 0 && isFinite(pen),
                 middle = lined && (W[4] === 'none' ? 'none' : inkMade(W[4])),
-                more = lined ? middle ? [pen, middle] : [pen] : [];
+                more = lined ? middle ? [pen, middle] : [pen] : [],
+                back = !isFinite(notch) || lined && !middle ? 0 : notch;
             if (!(long > 0 && isFinite(long)))
-                return lined ? [0, 0, 0, ...more] : null;
-            return [long, across > 0 && isFinite(across) ? across : headAcross(more) * long, notch > 0 && (!lined || middle) ? Math.min(notch, 0.49 * long) : 0, ...more];
+                return lined || back < 0 ? [0, 0, back < 0 ? -1 : 0, ...more] : null;
+            return [long, across > 0 && isFinite(across) ? across : headAcross(back, ...more) * long, Math.min(back, 0.8 * long), ...more];
         }
         const inkMade = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : null; // a head's colour, or null
         const headHollow = H => !!H && !!H[4],
             headOpen = H => !!H && H[3] > 0 && !H[4],
-            headKind = H => headHollow(H) ? 'hollow' : headOpen(H) ? 'open' : 'filled',
-            headAcross = ([pen, middle]) => middle ? 1 : pen ? 1.2 : 0.84, // of its length, a usual one
+            headDiamond = H => !!H && H[2] < 0,
+            headKind = H => headDiamond(H) ? headHollow(H) ? 'hollow-diamond' : 'diamond' : headHollow(H) ? 'hollow' : headOpen(H) ? 'open' : 'filled',
+            headAcross = (notch, pen, middle) => notch < 0 ? 4 / 3 : middle ? 1 : pen ? 1.2 : 0.84, // of its length, a usual one
             headSaid = H => H.slice(0, H[3] ? 5 : H[2] ? 3 : 2).map(v => typeof v === 'string' ? v : +v.toPrecision(5));
         // the record as a shape keeps it, or null for the editor's own line
         function lineStyleMade(L) {
@@ -22558,7 +22563,7 @@
         }
         // How far the page's own widths reach outside the shapes they run round: half the widest, or a side of its arrowheads. What
         // frames a drawing for a file adds it all round, or a wide line would be cut off at the edge.
-        const lineEndsOut = (arrows, open, head) => open && arrows ? arrows === 4 ? 2.5 : head ? Math.max(0.5, (head[1] || (headHollow(head) ? 6 : 3.5) * headAcross(head.slice(3))) / 2 + (headOpen(head) ? head[3] / 2 : 0)) : 1.5 : 0.5; // in widths
+        const lineEndsOut = (arrows, open, head) => open && arrows ? arrows === 4 ? 2.5 : head ? Math.max(0.5, (head[1] || (headDiamond(head) ? 4 : headHollow(head) ? 6 : 3.5) * headAcross(...head.slice(2))) / 2 + (headOpen(head) ? head[3] / 2 : 0)) : 1.5 : 0.5; // in widths
         function lineOut(sps) {
             return sps.reduce((most, sp) => {
                 const run = sp && morphPenPage(sp) ? morphRuns.find(r => r.sp === sp) : null,
@@ -22869,17 +22874,23 @@
         // A LINE ENDS UNDER ITS HEAD (26 Dec 2026, Tom: "yes", to fixing thick arrows). A line went on to the point of its arrowhead, where it
         // is wider than the head, so its end showed round the point. It stops half a head short instead, where the head is half as wide
         // again as it is, and that is all that changes: a line is kept, saved and measured to the point.
-        const headLen = (w, head) => head && head[0] ? head[0] * w : headHollow(head) ? Math.max(14, 6 * w) : Math.max(9, 3.5 * w); // how long a head is, for a line w wide (head: lineStyle.head)
-        // …and how much of the line's end it covers, which is not drawn (L: { head, cap }): half its length; of a hollow one all of it, to the
-        // middle of the outline at its back; or, of an open one, whose strokes meet at the line's end, only what would show past them, by how the line ends.
+        const headLen = (w, head) => head && head[0] ? head[0] * w : headDiamond(head) ? Math.max(9, 4 * w) : headHollow(head) ? Math.max(14, 6 * w) : Math.max(9, 3.5 * w); // how long a head is, a diamond to its wings, for a line w wide (head: lineStyle.head)
+        // …and how much of the line's end it covers, which is not drawn (L: { head, cap }): half its length, or less where its notch
+        // is deeper, or a diamond's to its wings; of a hollow one all of it, to the middle of the outline at its back; or, of an open one, whose strokes meet at the line's end, only what would show past them, by how the line ends.
         function headUnder(w, L) {
             const H = L.head,
                 long = headLen(w, H);
+            if (headDiamond(H)) {
+                const out = H[0] ? -H[2] * w : long,
+                    half = (H[0] ? H[1] * w : headAcross(-1) * long) / 2,
+                    sin = half / Math.hypot(half, out); // (its corner there, where the outline is thicker, but not so wide as the line)
+                return !headHollow(H) ? long : long + out - w * (Math.max(H[3] / 2 / sin, Math.min(out / half / 2, H[3] / sin)) - (L.cap === 'butt' ? 0 : 0.5));
+            }
             if (headHollow(H))
                 return long - w * (H[2] + H[3] / 2 - (L.cap === 'butt' ? 0 : 0.5));
             if (!headOpen(H))
-                return long / 2;
-            const half = (H[0] ? H[1] / H[0] : headAcross([1])) / 2, // its slope
+                return Math.min(long / 2, H && H[2] ? 0.98 * (long - H[2] * w) : Infinity);
+            const half = (H[0] ? H[1] / H[0] : headAcross(0, 1)) / 2, // its slope
                 sin = half / Math.hypot(1, half),
                 cos = 1 / Math.hypot(1, half),
                 flat = L.cap === 'butt' || L.cap === 'square',
@@ -23025,7 +23036,7 @@
         const dashesFrom = (attrs, from) => !(from > 0) || !/ stroke-dasharray=/.test(attrs) ? attrs : attrs.replace(/ stroke-dashoffset="[^"]*"/, '')
             .replace(/ stroke-dasharray="[^"]*"/, q => q + ` stroke-dashoffset="${+(from + +((/ stroke-dashoffset="([^"]*)"/.exec(attrs) || [])[1] || 0)).toFixed(3)}"`);
         // (C: its curve edges, whose own ends say which way an arrowhead points)
-        // The outline of each: its point, a wing, the notch if it has one, the other wing; or of an open one its line, wing, point, wing. H: lineStyle.head
+        // The outline of each: its point, a wing, the notch if it has one or a diamond's back, the other wing; or of an open one its line, wing, point, wing. H: lineStyle.head
         function exactArrowHeads(X, Y, R, S, arrows, len, C, H) {
             if (!arrows || arrows === 4 || X.length < 2)
                 return [];
@@ -23041,8 +23052,8 @@
                 const bx = tx - dx * len,
                     by = ty - dy * len,
                     open = headOpen(H),
-                    hw = len * (H && H[0] ? H[1] / H[0] : headAcross(H ? H.slice(3) : [])) / 2,
-                    deep = H && H[2] ? len * H[2] / H[0] : 0,
+                    hw = len * (H && H[0] ? H[1] / H[0] : headAcross(...(H || []).slice(2))) / 2,
+                    deep = H && H[2] ? H[0] ? len * H[2] / H[0] : -len : 0,
                     wings = [[bx - dy * hw, by + dx * hw], [bx + dy * hw, by - dx * hw]];
                 return open ? [wings[0], [tx, ty], wings[1]] : [[tx, ty], wings[0], ...(deep ? [[bx + dx * deep, by + dy * deep]] : []), wings[1]];
             };
@@ -23120,7 +23131,7 @@
         const measureText = (m, x, y, col, more) =>
             `<text x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" font-family="system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="middle" fill="${col}">${fmtLen(m.length)}${more || ''}</text>`;
         // …and of a line written as cubics, one frame of a morph's: the same marks for a line w wide, each as many cubics as in every
-        // other frame, a head's three, or four with a notch, and closed (LINE_MARK_CUBICS), an open head's two or a tick's one. A line shut to a point has them there too, of no size.
+        // other frame, a head's three, or four with a notch or of a diamond, and closed (LINE_MARK_CUBICS), an open head's two or a tick's one. A line shut to a point has them there too, of no size.
         // A hollow head's outline is two such, one inside the other; or (middle) what is in it, one.
         const LINE_MARK_CUBICS = (arrows, head, middle) => arrows === 4 ? [4, 4] : (arrows === 2 ? [0, 0] : [0]).flatMap(() => headOpen(head) ? 7 : Array(headHollow(head) && !middle ? 2 : 1).fill(head && head[2] ? 13 : 10));
         function cubicLineMarks(S, arrows, w, head, middle) {
@@ -23261,13 +23272,15 @@
             drawAll();
             flashStatus('arrowheads: ' + (ink || 'the line\'s colour'));
         }
-        // a head of that kind (headKind) and of the size H is, or usual without one; the strokes of a hollow one leave a small one its middle
+        // a head of that kind (headKind) and of the size H is, from its point to its back, or usual without one; the strokes of a hollow one leave a small one its middle
         function headOfKind(kind, H) {
-            const [long, across, notch] = H || [0, 0, 0];
-            return kind === headKind(H) ? H : kind === 'open' ? headMade([long, across, 0, 1]) : kind === 'hollow' ? headMade([long, across, notch, long ? Math.min(0.8, 0.16 * Math.min(long, across)) : 0.8, 'none'])
-                : long ? headMade([long, across, notch]) : null;
+            const [long, across, notch] = H || [0, 0, 0],
+                all = long && long - Math.min(0, notch),
+                size = !/diamond/.test(kind) ? [all, across, Math.max(0, notch)] : headDiamond(H) ? [long, across, notch] : [all / 2, across, long ? -all / 2 : -1];
+            return kind === headKind(H) ? H : kind === 'open' ? headMade([all, across, 0, 1])
+                : headMade([...size, ...(/hollow/.test(kind) ? [long ? Math.min(0.8, 0.16 * Math.min(all, across)) : 0.8, 'none'] : [])]);
         }
-        // …their heads made open, a V, or hollow, or filled, of the size they are: of the lines selected that have any, else of all, at their ends
+        // …their heads made open, a V, or hollow, or filled, or diamonds, of the size they are: of the lines selected that have any, else of all, at their ends
         function setLineHead(kind) {
             const all = selectedIndices().map(i => state.subpaths[i]).filter(sp => sp && sp._lazy && sp._lazy.exact && sp._lazy.open),
                 headed = all.filter(sp => lineStyleOf(sp).arrows % 4),
@@ -23286,7 +23299,7 @@
             pushHistory();
             scheduleSave();
             drawAll();
-            flashStatus('arrowheads: ' + kind);
+            flashStatus('arrowheads: ' + kind.replace('-', ' '));
         }
         // the stroke of every exact shape selected, set to d (null solid, 'dash', 'dot'): the line tool's stroke tiles
         function setLineDash(d) {
@@ -31249,12 +31262,20 @@
                 })),
                 notch = Math.max(0, at - back),
                 area = Math.abs(ringArea(Q.map(([x, y]) => ({ x, y }))));
-            if (Q.some(q => (Math.abs(q[1] - mid) - (tip[0] - q[0]) * slope) * cos > 0.08 * long) || !(notch < 0.48 * long) || Math.abs(area / (wide * (long - notch)) - 1) > 0.15)
+            if (Q.some(q => (Math.abs(q[1] - mid) - (tip[0] - q[0]) * slope) * cos > 0.08 * long) || !(notch < 0.7 * long) || notch > 0.48 * long && at > 0.75 + brim / w || Math.abs(area / (wide * (long - notch)) - 1) > 0.15)
                 return null;
             const rim = brim / w, // (its own line round it, whose corner reaches further at the point)
                 more = Math.min(rim / (slope * cos), 0.3 * long),
                 over = tip[0] + more;
-            return over > -0.75 && back - rim < 0.6 ? { over, head: [long + more + rim, 2 * wide + 2 * rim, notch > 0.05 * long ? notch : 0] } : null;
+            if (!(over > -0.75 && back - rim < 0.6))
+                return null;
+            if (!(notch > 0.48 * long) || !(rim > 0))
+                return { over, head: [long + more + rim, 2 * wide + 2 * rim, notch > 0.05 * long ? notch : 0] };
+            // With so deep a notch its own line makes its wings thick, and blunt, which a head's are not: so the head is as long to the notch,
+            // its sides are where they were, and it is wide enough to cover as much
+            const solid = long - notch + more + rim * Math.hypot(wide, notch) / wide,
+                half = Math.min(wide + 2.5 * rim, (wide * (long - notch) + rim * 2 * (Math.hypot(long, wide) + Math.hypot(notch, wide))) / solid);
+            return { over, head: [half / slope, 2 * half, half / slope - solid] };
         }
         // …and is it a hollow one, an outline round a middle of another colour, or none (HOLLOW HEADS)? As svgHead's, but the outline has sharp
         // corners, no notch and room inside it, and with nothing in its middle the line stops at its back.
@@ -31270,6 +31291,31 @@
                 all = long + past + rim;
             return rim < 0.9 * long * across / (across + 2 * side) && (middle !== 'none' || H.over - long < 0.75 + rim && H.over - long > -0.75 - rim)
                 ? { over: H.over + past, head: [all, 2 * slope * all, 0, 2 * rim, middle] } : null;
+        }
+        // …and is it a diamond (DIAMONDS), its point ahead on the line and a corner behind that the line reaches, filled, or hollow with that
+        // in its middle? Its own line reaches out from it all round, corners sharp.
+        function svgDiamond(P, brim, end, way, w, middle) {
+            const Q = P.map(p => [((p.x - end[0]) * way[0] + (p.y - end[1]) * way[1]) / w, ((p.y - end[1]) * way[0] - (p.x - end[0]) * way[1]) / w]),
+                most = f => (L => L.reduce((a, b) => f(b) > f(a) + 1e-9 ? b : a)),
+                ends = L => [most(q => q[0])(L), most(q => q[1])(L), most(q => -q[0])(L), most(q => -q[1])(L)],
+                [tip, up, tail, down] = ends(Q),
+                all = tip[0] - tail[0],
+                at = (up[0] + down[0]) / 2,
+                wide = (up[1] - down[1]) / 2,
+                rim = brim / w,
+                like = v => Math.abs(v) < 0.08 * all;
+            if (!(all > 2.4 && wide > 0.9) || !(wide > 0.2 * all && wide < 0.75 * all) || !(at > tail[0] + 0.3 * all && at < tip[0] - 0.3 * all)
+                || ![up[1] + down[1], up[0] - down[0], tip[1], tail[1]].every(like))
+                return null;
+            const mid = (up[1] + down[1]) / 2,
+                area = Math.abs(ringArea(Q.map(([x, y]) => ({ x, y }))));
+            if (Q.some(q => Math.abs(q[1] - mid) / wide + (q[0] > at ? (q[0] - at) / (tip[0] - at) : (at - q[0]) / (at - tail[0])) > 1.08) || Math.abs(area / (wide * all) - 1) > 0.15)
+                return null;
+            const [a, b, c] = ends(headHole([[tip[0], 0], [at, wide], [tail[0], 0], [at, -wide]], -rim)),
+                room = wide * all / (Math.hypot(tip[0] - at, wide) + Math.hypot(at - tail[0], wide)); // (the largest circle in it)
+            if (!(tip[0] > -0.75 && c[0] < 0.6) || middle && !(rim > 0.12 && rim < 0.9 * room) || middle === 'none' && !(Math.abs(tail[0]) < 0.75 + rim))
+                return null;
+            return { over: a[0], head: [a[0] - b[0], 2 * b[1], c[0] - b[0], ...(middle ? [2 * rim, middle] : [])] };
         }
         // …and is it an open one, two strokes from a point ahead on the line back to its wings? P: its three corners, own: how thick its strokes are
         function svgOpenHead(P, own, end, way, w) {
@@ -31622,7 +31668,8 @@
                             }
                             const r = rings[0],
                                 D = ringPoints(r.x, r.y, null, r.smooth, r.ctrl).pts,
-                                H = (hollow ? svgHollowHead : svgHead)(D, own ? own.w / 2 : 0, [R.x[e], R.y[e]], [(R.x[e] - from[0]) / L, (R.y[e] - from[1]) / L], line.w, hollow),
+                                asks = [D, own ? own.w / 2 : 0, [R.x[e], R.y[e]], [(R.x[e] - from[0]) / L, (R.y[e] - from[1]) / L], line.w, hollow],
+                                H = (hollow ? svgHollowHead : svgHead)(...asks) || svgDiamond(...asks),
                                 seen = H && cutter.cut({ ring: r, holes: [], open: false, fill: fill || { color: stroke, opacity: 1 }, stroke: null, lineGrad: null, line: null }, cutter.of(el), null, true); // (a marker's own edge may cut it short)
                             return seen && seen.length === 1 && Math.abs(ringArea(ringPoints(seen[0].ring.x, seen[0].ring.y, null, seen[0].ring.smooth, seen[0].ring.ctrl).pts)) > 0.93 * Math.abs(ringArea(D)) ? Object.assign(H, { el }, ink) : null;
                         };
@@ -60671,7 +60718,7 @@
         // …and its ends and corners (25 Dec 2026, Tom: "Work on dashes next"): null round, else lineStyleOf's cap and join
         let capCfg = null,
             joinCfg = null;
-        // …and whether its arrowheads are filled, open, a V (OPEN HEADS), or hollow (HOLLOW HEADS)
+        // …and whether its arrowheads are filled, open, a V (OPEN HEADS), hollow (HOLLOW HEADS), or diamonds (DIAMONDS), filled or hollow: headKind
         let headCfg = 'filled',
             headInkCfg = null; // …and their colour, null the line's (HEADS IN THEIR OWN COLOUR)
         const lineCfg = arrows => lineStyleMade(lineStyleOf({ lineStyle: { dash: dashCfg, arrows, cap: capCfg, join: joinCfg, head: arrows % 4 ? headOfKind(headCfg, null) : null, headInk: arrows % 4 ? headInkCfg : null } }));
@@ -61097,8 +61144,10 @@
                 linePen(ctx, { lineStyle: lineCfg(0) }, 2);
                 const ux = (b.x - a.x) / L,
                     uy = (b.y - a.y) / L,
-                    h = Math.min(14, L / 3),
-                    under = headCfg === 'hollow' && arrowCfg % 4 ? h : 0, // (HOLLOW HEADS: the line stops at their backs)
+                    hollow = /hollow/.test(headCfg),
+                    diamond = /diamond/.test(headCfg),
+                    h = Math.min(diamond ? 18 : 14, L / 3),
+                    under = arrowCfg % 4 && (hollow || diamond) ? h : 0, // (HOLLOW HEADS: the line stops at their backs)
                     [p, q] = [arrowCfg > 1 ? under : 0, arrowCfg < 3 ? under : 0];
                 ctx.beginPath();
                 ctx.moveTo(a.x + p * ux, a.y + p * uy);
@@ -61109,10 +61158,13 @@
                 ctx.lineJoin = 'round';
                 ctx.beginPath();
                 const head = (p, d) => {
-                    ctx.moveTo(p.x - d * h * ux - h * 0.5 * uy, p.y - d * h * uy + h * 0.5 * ux);
+                    const [l, w] = diamond ? [h / 2, h / 3] : [h, h / 2]; // to its wings, and half across them
+                    ctx.moveTo(p.x - d * l * ux - w * uy, p.y - d * l * uy + w * ux);
                     ctx.lineTo(p.x, p.y);
-                    ctx.lineTo(p.x - d * h * ux + h * 0.5 * uy, p.y - d * h * uy - h * 0.5 * ux);
-                    if (headCfg === 'hollow')
+                    ctx.lineTo(p.x - d * l * ux + w * uy, p.y - d * l * uy - w * ux);
+                    if (diamond)
+                        ctx.lineTo(p.x - d * h * ux, p.y - d * h * uy);
+                    if (hollow || diamond)
                         ctx.closePath();
                 };
                 if (arrowCfg === 4) { // A MEASURE LINE: a tick across each end
@@ -61129,7 +61181,7 @@
                     head(a, -1);
                 ctx.strokeStyle = ctx.fillStyle = headInkCfg || ctx.strokeStyle;
                 ctx.stroke();
-                if (arrowCfg % 4 && headCfg === 'filled')
+                if (arrowCfg % 4 && (headCfg === 'filled' || headCfg === 'diamond'))
                     ctx.fill();
                 ctx.restore();
                 return;
@@ -64029,7 +64081,7 @@
                         }
                         // what its heads are (OPEN HEADS), each alone and large. Before the ends, which stay beside the first
                         // tile where the strip goes round
-                        for (const [v, name] of [['filled', 'Filled arrowhead'], ['open', 'Open arrowhead'], ['hollow', 'Hollow arrowhead']]) {
+                        for (const [v, name] of [['filled', 'Filled arrowhead'], ['open', 'Open arrowhead'], ['hollow', 'Hollow arrowhead'], ['diamond', 'Diamond arrowhead'], ['hollow-diamond', 'Hollow diamond arrowhead']]) {
                             const b = document.createElement('button');
                             b.type = 'button';
                             b.className = 'icon-btn strip-tile';
@@ -64037,6 +64089,7 @@
                             b.setAttribute('aria-label', name);
                             b.innerHTML = '<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
                                 + (v === 'open' ? '<path d="M8 28H42M26 13L43 28L26 43"/>' : v === 'hollow' ? '<path d="M8 28H25"/><path d="M26 14L46 28L26 42Z" stroke-width="3.4"/>'
+                                    : /diamond/.test(v) ? `<path d="M6 28H17"/><path d="M18 28L33 18L48 28L33 38Z" stroke-width="3.4"${v === 'diamond' ? ' fill="currentColor"' : ''}/>`
                                     : '<path d="M8 28H28"/><path d="M26 15L45 28L26 41Z" fill="currentColor" stroke-width="2"/>') + '</svg>';
                             host.appendChild(b);
                         }
@@ -64100,7 +64153,7 @@
                             [...$('spHeadGrid').children].forEach((c, i) => c.classList.toggle('on', (HEAD_STOPS[i] || null) === headInkCfg));
                             return;
                         }
-                        if (b.dataset.head) { // filled, open or hollow, on the next line drawn too, which then has one
+                        if (b.dataset.head) { // filled, open, hollow or a diamond, on the next line drawn too, which then has one
                             headCfg = b.dataset.head;
                             arrowCfg = arrowCfg % 4 || 1;
                             if (lineRestyles())
