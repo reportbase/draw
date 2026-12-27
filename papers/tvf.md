@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 27 December 2026: a line may say how large its arrowheads are and how deep a notch they have (§2.9, `head`, "Line ends"), in a drawing and in a scene (§2.10). It is optional, a reader that does not know it draws a head of the usual size with its point in the same place, and a file without it means what it did.*
+
 *Revised 26 December 2026, a ninth time: a line is drawn to the middle of its arrowhead and not to its point (§2.9, "Line ends"), where a wide one showed on either side of it. The files are unchanged: a line's corners still say where its point is.*
 
 *Revised 26 December 2026, an eighth time: a line's arrowheads in a scene (§2.10, `arrows`, on a still or a morph), and §2.9 now says what they look like, and that a line may measure itself, which the drawing tool had written since November and this document had left out. It is optional, a reader from before draws the same line with nothing on its ends, and a file without it means what it did.*
@@ -812,6 +814,7 @@ shape was saved as leaves.
 | `holecurves` | Curve edges per hole, in the form of `curves`, a vertical bar between holes. |
 | `dash`, `arrows` | Line style: `dash`, `dot`, or lengths, dash and gap by turns, in widths of the line (`3 1.5`), measured along it from its start, a closed one's first corner, and gone through again to its end; what an open line has on its ends, `end`, `start`, `both` or `measure` ("Line ends", below). |
 | `dashoffset` | How far into its dashes the line starts, in widths of the line. |
+| `head` | Beside `arrows`: how large its arrowheads are, `long across` or `long across notch`, in widths of the line (`6 6`, `7 4 2`; "Line ends", below). |
 | `width`, `strokeOpacity` | The line's width in the corners' units, or in screen pixels (`2px`, which is what a line has without it); its strength, 0 to 1 (1 without it). |
 | `cap`, `join` | The line's ends, `butt` or `square` (round without it); its corners, `miter` or `bevel` (round without it), a `miter` followed by its limit when that is not 4. |
 | `leafcount` | With no rows: how many leaves a reader that needs some should make, the way back of an open line counted too. |
@@ -824,7 +827,9 @@ shape was saved as leaves.
 filled triangle in the line's colour and strength. Its point is at the line's end; it is 3½ widths of the line long, and no less
 than 9 pixels, and 0.84 of that across; and it points the way the line arrives, along the last edge or, where that is a cubic, from
 its second control point. The line under it is drawn only to half-way back along the head, by the line's own length, so that it does not show beside the point;
-its dashes stay where they would be on the whole of it. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
+its dashes stay where they would be on the whole of it. `head` gives the heads another size: how long, how far across and how deep the notch
+in the back is, in widths of the line, with no least size in pixels; without a third number, or with 0, the back is straight. A notch of half the head or more is drawn as just under half,
+so that the line still ends inside it. `head` says nothing of a `measure`. `measure` is a line that says how long it is: a tick across each end, 2½ widths to either side and no less
 than 6 pixels, in the line's own stroke, and its length, corner to corner and in the corners' units, written beside its middle. A reader that knows
 neither draws the line alone.
 
@@ -957,7 +962,8 @@ Optional, on a still or a morph: `cap`, the line's ends (`"butt"`,
 `"bevel"` or `"miter"`; round without it), and `miter`, how far a sharp corner may
 reach before it is cut off, in widths (4 without it). `arrows` is what an open line has
 on its ends, `"end"`, `"start"`, `"both"` or `"measure"`, drawn as §2.9 says ("Line ends"); on a
-morph's they go with the line, and one being drawn on (`own.clip`) has them once it is whole. `dash` is the lengths of its
+morph's they go with the line, and one being drawn on (`own.clip`) has them once it is whole. `head`, beside it, is their size as a list
+of two or three numbers in widths of the line, `[long, across]` or `[long, across, notch]` (§2.9), the usual one without it. `dash` is the lengths of its
 dashes and gaps by turns, as many of one as of the other, in the unit of `width`,
 measured along the line from its start (a closed one's first corner) and gone
 through again to its end, and `dashOffset` how far into them it starts (0 without
