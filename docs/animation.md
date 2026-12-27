@@ -1332,6 +1332,25 @@ Tom: "yes", to words that can be edited next. A label of an opened SVG was lette
 
 The 382 SVG files from public repositories that open have words in 336 of them that can be typed over: 6,818 labels. All were still whole after a saved SVG and after a `.tvf`, which are 3.1% and 2.2% larger for it. Of those, 5,567 were set again with the same words. Half were within a thousandth of a letter's height of where they had been, and 99 in 100 within a fiftieth. 19 came back otherwise, none of them wrong: words cut by the page's edge came back whole, an underline drawn twice was drawn once, and the holes of hollow letters became part of their letters. The slowest took a fifth of a second.
 
-Not done: a box does not grow with its label. Letters that turn along a path, run down the page or are written from the right cannot be typed over. A font this machine does not have is drawn in one it has, as when the file was opened. A gradient that ran over a whole label stays where it was. The array tool's copies keep the words when one label is repeated, and not when several are repeated together. Drawings saved before today have letters only.
+Not done: a box does not grow with its label by itself ("A box fitted to its words", below, does it when asked). Letters that turn along a path, run down the page or are written from the right cannot be typed over. A font this machine does not have is drawn in one it has, as when the file was opened. A gradient that ran over a whole label stays where it was. The array tool's copies keep the words when one label is repeated, and not when several are repeated together. Drawings saved before today have letters only.
 
 Tests: "words typed over" in `tests/exact.mjs`.
+
+## 27 Dec 2026: a box fitted to its words
+
+Tom, asked whether a box should grow with its label: "is that standard behavior". Whiteboards and slides do it, draw.io does it when asked, and drawing programs such as Inkscape do not. So nothing is resized by itself; there is a button. Tom: "yes, add the fit button".
+
+- **Where it is**: "Fit box", in the selection's strip and beside the sizes in the text tool's, which is the strip that is up when a label has just been retyped. When the words reach past their box, the status line says so and names the button. It works from the words or from the box, on a label of an opened SVG and on a word of the text tool.
+- **Which box** (A BOX FITTED TO ITS WORDS in `draw.html`; `boxUnder`, `wordsOn`): an SVG does not say. It is the smallest closed shape the words stand on, and all the words that stand on it count. Words with a background of their own have one that fits already, and words on nothing have none; the status line says which.
+- **How much room is left** (`boxRoom`, `fitPlan`): as much as before the first of the words was retyped, on each side. A label keeps that (`typed.b`, `papers/tvf.md` §2.15), so it is right after a save too. Where the room is not known, or is more than two letter sizes, a usual margin is left. So a box shrinks round shorter words as well.
+- **A title over a list** stays in the middle, and the list where it begins (`titlesIn`).
+- **How the box changes** (`shapeRemade`): one with straight sides is cut down its middle and the halves moved, so round corners stay as round. An ellipse or a diamond is stretched until the words' corners have the room they had (`roundRoom`), and does not become narrower than it is tall.
+- **What goes with it**: a shape over the whole of the box, a line from side to side, and what stands between the words and one side. Anything else in the box stays, and the box does not shrink past it. A box that holds other boxes with words only grows. What belongs to a neighbour stays.
+- **Lines that end on it** have that end moved to the same place on its new edge, an arrowhead that is a shape of its own too (`lineEndsMoved`). A line with square corners keeps them square; any other bends along its length. A line that runs along the box's side, as a frame's does, does not end there.
+- One undo puts it all back, and a second press does nothing.
+
+In 389 SVG files from public repositories, up to four labels a file were made twice as long and their boxes fitted: 1,237 labels, of which 972 stood on a box in 317 files, 159 on none, and 106 on their own background. In 4 of the 972 some of a letter was still outside its box. 5,431 ends of lines were on those boxes, and all but one still were. The slowest took under a fifth of a second.
+
+Not done: the boxes beside it do not make room, so a box that grows can lie over the next one. A shape that only looks like a box is taken for one, as a square of four lines round a network is; undo puts that back. The room round a word of the text tool is not kept, so one retyped longer than its box is given a usual margin.
+
+Tests: "a box fitted to its words" in `tests/exact.mjs`.
