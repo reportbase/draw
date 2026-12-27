@@ -25,7 +25,7 @@ const load = async (...names) => {                 // several, as a page loads t
   return ctx.module.exports;
 };
 const CORE = await load('tvf-core.js'), t = CORE.tvf;
-const { parseTvfText, tvfLeavesOf } = await load('tvf-reader.js');
+const { parseTvfText, tvfLeavesOf, tvfWhole } = await load('tvf-reader.js');
 
 const failures = [];
 function step(name, fn){
@@ -243,6 +243,31 @@ step('a shape saved by its corners alone gets its leaves from them, on the shape
   want(/bad dimensions/.test(why('TVF 0 2 2\n')) && /bad dimensions/.test(why('TVF 1 1 2\n0 1\n0 1\n')), 'other headers with nothing to read');
 });
 
+// A SHAPE SAID ONCE, AND ITS COPIES (papers/tvf.md §2.16, 27 Dec 2026): `original:3` is not drawn, `copies` draws it, and the
+// text comes back with each copy written out.
+const once = `TVF 0 1 2\n#meta original:3\n#meta exact:polygon\n#meta corners:0 0 100 0 100 100 -5e1 100\n#meta radii:0 0 0 10\n#meta smooth:2\n#meta curves:1 120 30 120 70, 3 -60 60 -10 -20\n#meta holes:20 20 20 80 80 80 | 40 1 41 1 41 2\n#meta holecurves:0 10 30 10 60 | \n#meta holesmooth: | 0 2\n`;
+const copied = (copies, tags = '') => `TVF 0 1 2\n${tags}#meta copies:${copies}\n`;
+step('a shape said once is drawn as its copies, moved, sized and turned', () => {
+  const docs = text => tvfWhole(text).split(/^(?=TVF )/m).filter(d => d.trim()).map(d => Object.fromEntries(d.trim().split('\n').slice(1).map(l => { const m = /^#meta ([^:]+):(.*)$/.exec(l); return [m[1], m[2]]; })));
+  const plain = bare(['exact:polygon', 'corners:0 0 1 0 1 1']); want(tvfWhole(plain) === plain && tvfWhole('hello') === 'hello', 'text with no copies is changed');
+  const two = docs(once + copied('0.5 -1 0.001 0: 3 0 0, 3 200 -300, 3 400 | 1 2 0 0.01: 3 10', '#meta fill:#cc3322\n#meta name:one\n#meta note:a note\n#meta group:1 = a word | 2 = x=1\n#meta words:{"f":1}\n#meta width:0.02\n') + plain);
+  want(two.length === 5 && two[4].corners === '0 0 1 0 1 1' && !two.some(d => d.original || d.copies), 'four copies and what comes after them: ' + two.length);
+  want(JSON.stringify(two[0]) === JSON.stringify({ fill: '#cc3322', name: 'one', note: 'a note', group: '1 = a word | 2 = x=1', words: '{"f":1}', width: '0.02', exact: 'polygon', corners: '0.5 -1 0.6 -1 0.6 -0.9 0.45 -0.9', radii: '0 0 0 0.01', smooth: '2',
+    curves: '1 0.62 -0.97 0.62 -0.93, 3 0.44 -0.94 0.49 -1.02', holes: '0.52 -0.98 0.52 -0.92 0.58 -0.92 | 0.54 -0.999 0.541 -0.999 0.541 -0.998', holecurves: '0 0.51 -0.97 0.51 -0.94 |', holesmooth: '| 0 2' }), 'the first: ' + JSON.stringify(two[0]));
+  want(two[1].corners === '0.7 -1.3 0.8 -1.3 0.8 -1.2 0.65 -1.2' && Object.keys(two[1]).join() === 'fill,group,width,exact,corners,radii,smooth,curves,holes,holecurves,holesmooth' && two[1].group === '1 | 2', 'the second has what is said of them all: ' + JSON.stringify(two[1]));
+  want(two[2].corners === '0.9 -1.3 1 -1.3 1 -1.2 0.85 -1.2', 'as far up as the one before it: ' + two[2].corners);
+  want(two[3].corners === '1 2.1 1 3.1 0 3.1 0 1.6' && two[3].radii === '0 0 0 0.1' && two[3].group === '1 | 2', 'a quarter turn round, and ten times the size: ' + two[3].corners);
+  // files joined end to end: a number is the last original of that number above
+  const other = once.replace('corners:0 0 100 0 100 100', 'corners:0 0 200 0 100 100'), joined = docs(once + copied('0 0 1: 3 0') + other + copied('0 0 1: 3 0'));
+  want(joined.length === 2 && joined[0].corners.startsWith('0 0 100 0') && joined[1].corners.startsWith('0 0 200 0'), 'two files in one');
+  const leaves = parseTvfText(once + copied('0 0 1: 3 0, 3 500', '#meta leafcount:64\n')).subpaths;
+  want(leaves.length === 2 && leaves[1].leafX.length === 64 && worst(leaves[1].leafX, (v, i) => v - leaves[0].leafX[i] - 500) < 1e-9 && worst(leaves[1].leafY, (v, i) => v - leaves[0].leafY[i]) < 1e-9, 'its leaves');
+  const why = text => { try { parseTvfText(text); return ''; } catch (e) { return e.message; } };
+  want(/no original 4 stands above/.test(why(once + copied('0 0 1: 4 0'))) && /no original 3 stands above/.test(why(copied('0 0 1: 3 0') + once)), 'a copy of nothing: ' + why(once + copied('0 0 1: 4 0')));
+  for (const c of ['', '0 0 1', '0 0: 3 0', '0 0 0: 3 0', '0 x 1: 3 0', '0 0 1: 3', '0 0 1: 3 0,', '0 0 1: 3 <b>']) want(/number along up/.test(why(once + copied(c))) && !/</.test(why(once + copied(c))), `refuses "${c}": ${why(once + copied(c))}`);
+  want(why(once) !== '', 'an original that nothing copies is no drawing');
+});
+
 // The gallery's pages open from disk as one file, so they read a .tvf with small readers of their own: fromTVF on the
 // shape pages, parseTvf in levels and the inspector, over one curveRows (npm run sync keeps the copies). Until 25 Dec
 // 2026 each cut a row that was longer than the header said, without a word. They are held here to the editor's reader.
@@ -251,7 +276,7 @@ const pageReader = async (page, ...names) => {
   for (const f of names) { const i = src.indexOf('\nfunction ' + f + '('); if (i < 0) throw new Error(`gallery/${page} has no ${f}`); vm.runInNewContext(src.slice(i, src.indexOf('\n}\n', i) + 2), vm.isContext(ctx) ? ctx : vm.createContext(ctx)); }
   return ctx;
 };
-const G1 = await pageReader('gallery.html', 'tvfLeavesOf', 'curveRows', 'cornerRows', 'fromTVF'), G2 = await pageReader('levels.html', 'tvfLeavesOf', 'curveRows', 'cornerRows', 'parseTvf'), G3 = await pageReader('inspect.html', 'tvfLeavesOf', 'curveRows', 'cornerRows', 'parseTvf', 'depthFromTVF');
+const G1 = await pageReader('gallery.html', 'tvfLeavesOf', 'tvfWhole', 'curveRows', 'cornerRows', 'fromTVF'), G2 = await pageReader('levels.html', 'tvfLeavesOf', 'tvfWhole', 'curveRows', 'cornerRows', 'parseTvf'), G3 = await pageReader('inspect.html', 'tvfLeavesOf', 'tvfWhole', 'curveRows', 'cornerRows', 'parseTvf', 'depthFromTVF');
 step('the gallery reads a .tvf as the editor does, right or miscounted, and refuses what it refuses', () => {
   const show = L => L.map(s => Array.from(s[0]).join() + '|' + Array.from(s[1]).join()).join(' ');
   const of = f => { try { return show(f()); } catch (e) { return 'refused: ' + e.message.replace(/^(block|curve) \d+: /, ''); } };
@@ -262,6 +287,7 @@ step('the gallery reads a .tvf as the editor does, right or miscounted, and refu
     'two curves, each its own count': 'TVF 4 1 2\n#meta ends:chord\n' + x + y + '\n# --- next subpath ---\nTVF 9 1 2\n0 1 2 3\n0 4 5 6\n', 'a bundle': 'TVF 9 2 2\n0 1 2 3\n0 4 5 6\n' + x + y,
     'corners alone': bare(['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:0.3 0 0 0.2', 'leafcount:12']),
     'leaves pushed': bare(['exact:polygon', 'corners:0 0 1 0 1 1 0 1', 'radii:0.3 0 0 0.2', 'leafcount:12', 'push:0 .1 0, 10 0 .2 .1 .1 0 0 .3 -.1']), 'a line, then rows': bare(['exact:line', 'corners:0 0 1 0 2 5', 'smooth:1']) + '\n\n# --- next subpath ---\nTVF 4 1 2\n' + x + y,
+    'copies': once + copied('0 1 0.01 0.02: 3 0, 3 200 50 | 5 5 0.1: 3 0', '#meta leafcount:12\n') + bare(['exact:line', 'corners:0 0 1 0']), 'a copy of nothing': copied('0 0 1: 1 0'),
     'no corners': bare([]), 'no corners, then a shape': bare([]) + '\n# --- next subpath ---\nTVF 4 1 2\n' + x + y, 'rows under a header of 0': bare(['exact:line', 'corners:0 0 1 0']) + '\n' + x + y };
   for (const [what, text] of Object.entries(files)) {
     const ed = of(() => parseTvfText(text).subpaths.map(s => [s.leafX, s.leafY]));

@@ -16,6 +16,8 @@
 
 *Revised 25 December 2026: §2.4 and the appendix said the first part of a row's coefficients is the whole signal at a lower resolution. It is not. Coefficients run left to right, so the first part of a row is its left part. §2.4 now says how a lower resolution is had. The order itself is unchanged.*
 
+*Revised 27 December 2026, a ninth time: a shape that a file has many of, as the letters of its words, may be said once and drawn as copies (§2.16, `original` and `copies`). The drawing tool writes it so, and a file with words is about a quarter as long as it was. A reader from before refuses such a file, and says so. A file without the two tags means what it did.*
+
 *Revised 27 December 2026, an eighth time: letters may say what was typed, in a `words` line (§2.15). It is optional, and a reader that does not know it shows the same shapes.*
 
 *Revised 27 December 2026, a seventh time: a shape may say which others it goes together with, by a `group` line (§2.14), and `name` and `note`, which the drawing tool had written for months and this document had left out, are described there too. It is optional, a reader that does not know it shows the same shapes, each by itself, and a file without it means what it did.*
@@ -404,6 +406,9 @@ should travel together. A single-document parser reads the first document and
 stops (forward-compatible); supporting concatenation is one outer loop around
 the single-document parse.
 
+A document of copies (§2.16) needs the originals that stand above it in its file. Files with copies may be joined
+as any others; one that is to be cut up is written out whole first.
+
 ### 2.6 Standard meta tags
 
 `cascade:N=…,L=…,arctan=…` (reconstruction parameters), `range`, `type`,
@@ -417,7 +422,7 @@ it too, up to one that says another. A file that is split keeps it only on the f
 ### 2.7 What the format does not include
 
 No binary mode (compression is a transport concern — gzip/zstd the text). No
-progressive-ordering modes. No nested *syntax*, references, or schema: depth
+progressive-ordering modes. No nested *syntax* or schema, and one kind of reference, a copy of a shape in the same file (§2.16): depth
 is nested, but the nesting lives in `#meta address` tags on flat documents
 (§2.8), not in the grammar; a drawn shape's corners and holes, and the gradients
 of its fill and its line, live in `#meta` tags (§2.9, §2.12, §2.13), and so does what
@@ -1439,8 +1444,76 @@ It is JSON on one line. Lengths are in units of the words' own, with y down.
 - **It holds while the group has as many shapes as `of`.** After that they are letters and no more.
 - **A tool that moves the shapes** changes `m` with them, or leaves the line out.
 
-**Measured.** 6,818 labels of 336 SVG files from public repositories came back from a `.tvf` with their words. The lines are 2.2%
-of the files.
+**Measured.** 6,818 labels of 336 SVG files from public repositories came back from a `.tvf` with their words. The lines were 2.2%
+of the files, before letters were said once (§2.16).
+
+### 2.16 A shape said once, and its copies
+
+A drawing has the same letters again and again. Since 27 December 2026 a file may say a shape once, as an original, and then
+draw it wherever it stands:
+
+```
+TVF 0 1 2
+#meta original:1
+#meta exact:polygon
+#meta corners:0 0 400 0 400 80 90 80 90 716 0 716
+
+TVF 0 1 2
+#meta original:2
+#meta exact:polygon
+#meta corners:0 0 90 0 90 716 0 716
+
+TVF 0 1 2
+#meta fill:#333333
+#meta group:1 = LILI
+#meta copies:-0.4 0.1 0.0001: 1 0, 2 470, 1 720, 2 1190
+```
+
+**`original:n`** is a shape that is not drawn where it stands. It is one closed or open curve, with the geometry tags of §2.9
+(`exact`, `corners`, `radii`, `smooth`, `curves`, `holes`, `holesmooth`, `holecurves`) in units of its own, and no others.
+
+**`copies`** is on a document with no shape of its own. It says where copies are drawn: `x y a b: n along up, n along up, …`
+
+- **`x y`** is where the line of them starts, and **`a b`** how large one unit is and which way it runs. `b` is 0 when left out.
+- **`n`** is which original, and **`along`** and **`up`** how far along and up that line it stands, in the same units. `up` is what it was
+  for the copy before when left out, and 0 for the first of a line.
+- **A point** u, v of the original is drawn at x′ = x + a(u + along) − b(v + up) and y′ = y + b(u + along) + a(v + up).
+  Radii are multiplied by √(a² + b²).
+- **A bar** goes between lines that start elsewhere, or are of another size or turn: `x y a b: … | x y a b: …`
+- **Everything else in the document** (paint, line, group, blur) is said of each copy as it is drawn, so a line's width is the
+  same on a large copy and a small one. `name`, `note`, `words`, `source` and a group's `= name` are the first copy's alone.
+- **An original stands above its copies.** The last of its number is the one meant, so files may still be joined end to end
+  (§2.5).
+- **A copy is moved, turned and sized alike**, and not mirrored, slanted or stretched. Those are shapes of their own.
+
+**Reading it.** Write each copy out as a document of its own, with the original's tags at their places, and leave the originals out. That is
+what the file means, and a reader can do it to the text before anything else. A copy of an original that is not there is
+refused.
+
+**A reader from before** refuses the file, since a document of copies has neither rows nor corners. It does not draw it wrong.
+
+**What the drawing tool writes.** Any reader may take what is above; this is one writer's choice.
+
+- **Letters** of a label that has its `words` (§2.15) are in thousandths of an em, the grid most fonts are drawn on, from their
+  baseline. So one original serves the word at every size and turn. Two letters are the same when nothing in them is
+  more than 1.5 thousandths apart. Where a thousandth of an em is more than 0.00004 of the page's units, more digits
+  are written and the 1.5 is that much smaller, so that a large letter is no coarser on the page.
+- **Any other shape** is copied when a copy is as near as its corners are written (§2.9), and when that is much the shorter. A box is said as it is.
+
+**Measured.** 389 SVG files from public repositories were opened and saved both ways.
+
+| | With words, 343 files | Without, 46 files |
+|---|---|---|
+| Times the SVG, before (median) | 7.8 | 0.49 |
+| Times the SVG, now (median) | 1.6 | 0.49 |
+| All of them together | 69,686 KB to 12,266 KB | 394 KB to 279 KB |
+| Compressed, together | 19,627 KB to 3,306 KB | 69 KB to 54 KB |
+
+- **The letters** are 77,607 of 93,929 shapes, and 15,755 originals serve the copies.
+- **How near.** Written out again, every shape has the tags it had, as many corners, and the same corners smooth. No letter is off by more than
+  2 thousandths of its em, and 98 in 100 are within 1. The others are as near as their corners were written.
+- **Against the SVG.** An SVG still says a word shorter, because it leaves the letters to a font, and the reader has to have that
+  font. The files here carry their letters' shapes.
 
 ---
 
@@ -2097,7 +2170,8 @@ inner wall).
   - one leaf moved by 0.05 fails it, and that shape comes back as its leaves.
   - the leaves made from the corners lie on the shape, and a file with both opens as it did;
   - groups (§2.14, 27 December) come back from a file and from two joined end to end;
-  - letters can be typed over (§2.15, 27 December) after a save.
+  - letters can be typed over (§2.15, 27 December) after a save;
+  - a shape said once is drawn at each of its copies (§2.16, 27 December), and saved again it is the same text.
 - **Not done:** a reader outside this repository that opens a document of structure alone (3d reads structure, and
   games leaves; each carries a copy of the drawing tool's reader, to be brought up to date).
 

@@ -12,7 +12,8 @@
 //   the rest of the bundle (to FORMAT)     gallery/gallery.html     the shape pages
 //   the tile code                          gallery/gallery.html     the shape pages
 //   the .tvf reader (READER_BLOCKS)        gallery/gallery.html     every page that reads a .tvf
-//   a cornered shape's leaves (LEAVES_OF)  tvf-reader.js            the same pages
+//   a cornered shape's leaves, and a shape  tvf-reader.js            the same pages
+//     said once written out (KEPT)
 //   the animated examples                  gallery/animated.html    gallery/embedded.html
 //   the depth code and WLS_K               draw.html                inspect, depth, standpoint
 //   each page's "N of M" and next link      gallery/index.html       every gallery page, the cards' numbers
@@ -49,8 +50,8 @@ const EX_CLOSE = '// <<< end of EXAMPLES';
 // a page's reader of curve files: how one curve's rows are read, and the reader the bundle ends with. The chart pages
 // carry the bundle too, less of it than the shape pages, so these two are copied by themselves.
 const READER_BLOCKS = ['function curveRows(', 'function cornerRows(', 'function fromTVF('];
-// and tvfLeavesOf, the editor's reader's own, with the comment over it, at the margin and above curveRows
-const LEAVES_OF = 'function tvfLeavesOf(', LEAVES_FROM = '// A SHAPE SAVED WITHOUT ITS LEAVES';
+// and tvfLeavesOf and tvfWhole, the editor's reader's own, with the comment over each, at the margin and above curveRows
+const KEPT = [['a cornered shape\'s leaves', '// A SHAPE SAVED WITHOUT ITS LEAVES', 'function tvfLeavesOf('], ['a shape said once', '// A SHAPE SAID ONCE, AND ITS COPIES', 'function tvfWhole(']];
 const DEPTH_PAGES = ['inspect.html', 'depth.html', 'standpoint.html'];
 const DEPTH_BLOCKS = ['const DEPTH = (function() {', ...['fmtSig', 'rungOfRow', 'depthToTVF', 'depthFromTVF', 'depthLearnedFacing',
     'depthEnterWhereNeeded', 'wlsSlopeRow', 'wlsSolve', 'depthEnterFlat', 'depthEnterFlatWalls'].map(f => 'function ' + f + '(')];
@@ -122,18 +123,16 @@ export async function sync({ write = true } = {}) {
             }
         }
     }
-    {
-        const R = await read(join(ROOT, 'tvf-reader.js')), i = R.indexOf('        ' + LEAVES_FROM), j = R.indexOf('\n        }\n', R.indexOf(LEAVES_OF));
-        if (i < 0 || j < i) problems.push('tvf-reader.js has no ' + LEAVES_OF);
-        else {
-            const want = R.slice(i, j + 10).replace(/^ {8}/gm, '');
-            for (const g of [...pages, 'inspect.html']) {
-                const p = join(G, g), s = await read(p), at = s.indexOf(READER_BLOCKS[0]);
-                if (at < 0) continue;
-                const a = s.indexOf('\n' + LEAVES_FROM) + 1, b = a ? s.indexOf('\n}\n', s.indexOf(LEAVES_OF, a)) + 2 : 0;
-                if (!a) { const top = s.lastIndexOf('/**', at); put(p, s.slice(0, top) + want + '\n\n' + s.slice(top), 'a cornered shape\'s leaves'); }
-                else if (s.slice(a, b) !== want) put(p, s.slice(0, a) + want + s.slice(b), 'a cornered shape\'s leaves');
-            }
+    for (const [what, top, name] of KEPT) {
+        const R = await read(join(ROOT, 'tvf-reader.js')), i = R.indexOf('        ' + top), j = R.indexOf('\n        }\n', R.indexOf(name));
+        if (i < 0 || j < i) { problems.push('tvf-reader.js has no ' + name); continue; }
+        const want = R.slice(i, j + 10).replace(/^ {8}/gm, '');
+        for (const g of [...pages, 'inspect.html']) {
+            const p = join(G, g), s = await read(p), at = s.indexOf(READER_BLOCKS[0]);
+            if (at < 0) continue;
+            const a = s.indexOf('\n' + top) + 1, b = a ? s.indexOf('\n}\n', s.indexOf(name, a)) + 2 : 0;
+            if (!a) { const over = s.lastIndexOf('/**', at); put(p, s.slice(0, over) + want + '\n\n' + s.slice(over), what); }
+            else if (s.slice(a, b) !== want) put(p, s.slice(0, a) + want + s.slice(b), what);
         }
     }
 

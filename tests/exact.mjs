@@ -13,8 +13,8 @@ import { begin, readFile } from './harness.mjs';
 // their check, and files like that are about: this makes one out of today's, with the reader's own leaves, for the checks
 // that they still open as they did. (An open line's row was half of them, tagged chord. They said more of each shape as well,
 // that it is a curve and closed, that its fill is whole and that it has no line, which go without saying now.)
-const { parseTvfText } = await (async () => { const c = vm.createContext({ module: { exports: {} } }); vm.runInContext(await readFile(new URL('../tvf-reader.js', import.meta.url), 'utf8'), c); return c.module.exports; })();
-const blocksOf = text => text.split(/^(?=TVF )/m);
+const { parseTvfText, tvfWhole } = await (async () => { const c = vm.createContext({ module: { exports: {} } }); vm.runInContext(await readFile(new URL('../tvf-reader.js', import.meta.url), 'utf8'), c); return c.module.exports; })();
+const blocksOf = text => tvfWhole(text).split(/^(?=TVF )/m); // (each shape in full, one that a file says once and copies too: TVF §2.16)
 const solid = b => /^#meta fill:/m.test(b) ? +(b.match(/^#meta fillOpacity:(.*)$/m) || [, 1])[1] : '-'; // how solid its fill is: wholly, where it does not say
 const isRow = t => /^-?\d+ -?[\d.]/.test(t);
 const withLeaves = text => blocksOf(text).map(b => {
@@ -178,6 +178,7 @@ T.current = 'a big drawing';
       + '<path fill="none" stroke="#0a0" stroke-width="3" d="M200 250 L300 220"/>' + Array.from({ length: 200 }, (_, i) => petal(5 + 20 * (i % 20), 10 + 20 * Math.floor(i / 20))).join('') + '</svg>') });
     await sp.waitForTimeout(1500);
     const now = await save(), B = blocksOf(now), svg = await get('bExportSvg'), P = svg.match(/<path [^>]*>/g) || [];
+    if ((now.match(/^TVF /gm) || []).length !== 6 || (now.match(/^#meta original:/gm) || []).length !== 1) throw new Error('200 petals of one shape and four others are ' + (now.match(/^TVF /gm) || []).length + ' documents'); // the petal once, and its copies (TVF §2.16)
     if (B.length !== 204 || B.some(b => !b.startsWith('TVF 0 1 2') || b.split('\n').some(isRow))) throw new Error(`of 204 shapes, ${B.length} were saved, ${B.filter(b => b.startsWith('TVF 0 ')).length} by their corners`);
     if (!/#meta fillOpacity:0?\.40*\b/.test(B[1]) || !/#meta fill:#ff0000\n/.test(B[2] + '\n') || /#meta gradient:/.test(B[2])) throw new Error('a see-through colour and a gradient of one stop: ' + JSON.stringify([B[1], B[2]].map(b => b.match(/#meta fill.*/g))));
     if (P.length !== 204 || P.filter(p => /fill="#48c"|fill="#4488cc"/.test(p) && /stroke="none"/.test(p)).length !== 200 || !/stroke="#00aa00"/.test(P[3])) throw new Error('the picture: ' + P.length + ' paths, ' + P[3] + ' ' + P[4]);
@@ -193,7 +194,7 @@ T.current = 'a big drawing';
     await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
     await sp.waitForTimeout(800);
     // the autosave keeps corners to seven figures, and a reload writes the page's own pen on the one shape with no line
-    const near = (a, b) => { const [A, C] = [a, b].map(q => q.split(/[\s:,]+/)); return A.length === C.length && A.every((w, i) => w === C[i] || Math.abs(w - C[i]) < 1e-6); };
+    const near = (a, b) => { const [A, C] = [a, b].map(q => tvfWhole(q).split(/[\s:,]+/)); return A.length === C.length && A.every((w, i) => w === C[i] || Math.abs(w - C[i]) < 2.1e-6); }; // (a petal's corners and its place rounded each by itself)
     if (!near((await save()).replace('#meta width:0.6px\n', ''), now)) throw new Error('a reload did not give the drawing back');
     await open(now);
     if ((await save()) !== now) throw new Error('the .tvf did not give the drawing back');
@@ -805,7 +806,7 @@ T.current = 'groups that are saved';
     await open('#fLoad', 'two.svg', file);
     await is('opened', say);
     const first = await link(), tvf = await save();
-    if ((tvf.match(/^#meta (group|name).*$/mg) || []).join() !== '#meta group:1 = abc,#meta group:1,#meta group:1,#meta group:2 = code,#meta group:2,#meta group:2,#meta group:2') throw new Error('the .tvf: ' + tvf.match(/^#meta (group|name).*$/mg));
+    if ((tvfWhole(tvf).match(/^#meta (group|name).*$/mg) || []).join() !== '#meta group:1 = abc,#meta group:1,#meta group:1,#meta group:2 = code,#meta group:2,#meta group:2,#meta group:2') throw new Error('the .tvf: ' + tvf.match(/^#meta (group|name).*$/mg));
     await open('#fLoadTvf', 'two.tvf', tvf);
     await is('a .tvf', say);
     await open('#fLoadTvf', 'twice.tvf', tvf + '\n' + tvf);
@@ -1330,6 +1331,67 @@ T.current = 'a .tvf says each thing once';
     failures.push(`[a .tvf says each thing once] ${e.message.split('\n')[0]}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a .tvf says each thing once, and no line said is no line`);
+  await op.close();
+}
+
+/* LETTERS SAID ONCE (27 Dec 2026, Tom: "store each letter once in tvf next"; papers/tvf.md §2.16). Four labels, one small, one turned
+   and one large, are five letters and their copies, whatever their size, and so is a badge drawn five times, turned and sized; a box is said
+   as it is. The file opens, pasted or joined to itself too, as the drawing it was saved from: every shape in its place, painted
+   and called what it was, every label one that can be typed over, and saved again it is the same text. A letter that is not
+   quite the same is another. */
+T.current = 'letters said once';
+{
+  const op = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+  op.on('pageerror', e => failures.push(`[letters said once] ${e.message}`));
+  await op.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await op.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await op.waitForFunction(() => window.__lab && window.__box && window.__strip, null, { timeout: 60000 });
+    const get = async id => { const [dl] = await Promise.all([op.waitForEvent('download', { timeout: 30000 }), op.evaluate(i => document.getElementById(i).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+    const save = () => get('bSaveTvf').then(t => t.replace(/#meta source:.*\n/, ''));
+    const open = async text => { await op.setInputFiles('#fLoadTvf', { name: 'a.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) }); await op.waitForTimeout(700); };
+    // each shape: its corners and curves, what it is painted and called, and what its label says
+    const all = () => op.evaluate(() => window.__lab.state.subpaths.map(s => ({ at: [s._lazy, ...(s._lazy.holes || [])].flatMap(R => [...R.x, ...R.y, ...(R.ctrl || []).filter(Boolean).flat()]), said: [s.fill && s.fill.color, s.stroke, s.gname, s.gid != null, s._lazy.x.length, s._lazy.open].join(), typed: s.typed ? s.typed.l.map(L => L.r.map(r => r[0]).join('')).join('/') + s.typed.of.length : '' })));
+    const same = async (how, want, far = 6e-5) => {
+      const got = await all(); if (got.length !== want.length) throw new Error(`${how}: ${got.length} shapes and not ${want.length}`);
+      got.forEach((g, i) => { const w = want[i], off = g.at.length === w.at.length ? Math.max(...g.at.map((v, k) => Math.abs(v - w.at[k]))) : 'other corners'; if (g.said !== w.said || g.typed !== w.typed || !(off < far)) throw new Error(`${how}: shape ${i} is ${g.said} "${g.typed}", ${off} off, and was ${w.said} "${w.typed}"`); });
+    };
+    const badge = '<path id="b" d="M0 -10C3 -10 3 -5 6 -6C9 -7 11 -3 8 -1C6 1 10 4 7 7C4 9 2 5 0 8C-2 5 -5 10 -7 6C-9 3 -5 2 -8 -1C-10 -4 -6 -8 -4 -5C-3 -4 -2 -10 0 -10ZM-1 -1L1 -1L1 1L-1 1Z" fill-rule="evenodd"/>';
+    const svg = more => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs>${badge}</defs><rect x="50" y="50" width="200" height="60" fill="#e0e0ff" stroke="#333333"/><rect x="50" y="150" width="200" height="60" fill="#e0e0ff" stroke="#333333"/>`
+      + '<g font-family="Arial"><text x="150" y="85" text-anchor="middle" font-size="20">Speed e</text><text x="150" y="185" text-anchor="middle" font-size="12" fill="#ff0000">needed</text><text transform="translate(30 250) rotate(-90)" font-size="14">deep</text><text x="280" y="280" font-size="120">d</text>' + more + '</g>'
+      + [[300, 40, ''], [340, 40, 'scale(.5)'], [370, 40, 'rotate(30)'], [300, 80, 'scale(1.5) rotate(200)'], [350, 80, '']].map(([x, y, t], i) => `<use href="#b" fill="${i === 4 ? '#00aa00' : '#aa5500'}" transform="translate(${x} ${y}) ${t}"/>`).join('') + '</svg>';
+    const load = async text => { await op.setInputFiles('#fLoad', { name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(text) }); await op.waitForTimeout(900); };
+    const count = (t, re) => (t.match(re) || []).length, made = t => [/^#meta original:/gm, /^#meta copies:/gm, /^TVF /gm].map(re => count(t, re)).join();
+    await load(svg(''));
+    const was = await all(), text = await save(), whole = blocksOf(text), pen = await op.evaluate(() => document.getElementById('status').textContent);
+    if (was.length !== 2 + 6 + 6 + 4 + 1 + 5 || whole.length !== was.length || !pen.includes(`saved ${was.length} shapes`)) throw new Error(`${was.length} shapes are ${whole.length} in the file, "${pen}"`);
+    // the two boxes, S p e d n and the badge, the four labels, the five badges, each with a name of its own
+    if (made(text) !== '6,9,17' || count(text, /^#meta corners:/gm) !== 8) throw new Error('originals, documents of copies, documents: ' + made(text));
+    if (whole.join('').length < 3 * text.length) throw new Error(`the file is ${text.length} characters, and ${whole.join('').length} written out`);
+    const seven = /^#meta copies:([^:|]*): ((\d+ -?[\d.]+(, )?){6})$/m.exec(text); // on one line, in one size: how far along is all each letter after the first says
+    if (!seven || seven[1].split(' ').length !== 3) throw new Error('the first label\'s copies: ' + (text.match(/^#meta copies.*/m) || [''])[0]);
+    await same('the drawing itself', was, 1e-12);
+    for (const [how, go, n] of [['opened', () => open(text), 1], ['written out and opened', () => open(whole.join('')), 1], ['joined to itself', () => open(text + '\n' + text), 2]]) {
+      await go(); await same(how, Array(n).fill(was).flat());
+      if (n === 1 && await save() !== text) throw new Error(how + ' and saved again, the file changed');
+    }
+    // the ones that are not letters are as near as any corner is written
+    const now = await all(); for (const i of [0, 1, 19, 20, 21, 22, 23]) if (now[i].at.some((v, k) => Math.abs(v - was[i].at[k]) > 3e-6)) throw new Error(`shape ${i}, no letter, was moved`);
+    // …and the great d is as near as a small one, though 120 units an em
+    if (!now[18].at.every((v, k) => Math.abs(v - was[18].at[k]) < 5e-5)) throw new Error('the great d was moved');
+    await op.evaluate(() => { const L = window.__lab; L.state.subpaths = []; L.loadSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#ffffff"/></svg>', 'b', false, true); });
+    await op.evaluate(t => window.__lab.pasteTvfShapes(t), text);
+    const pasted = (await all()).slice(1); if (pasted.length !== was.length || pasted.some((p, i) => p.typed !== was[i].typed || p.said.split(',')[0] !== was[i].said.split(',')[0])) throw new Error('pasted: ' + pasted.map(p => p.typed).join());
+    // one letter pulled out of shape is a letter of its own, and the rest stay copies
+    await load(svg(''));
+    await op.evaluate(() => { const L = window.__lab, s = L.state.subpaths[4], z = s._lazy; z.x[3] += 0.002; });
+    const bent = await all(), other = await save(); if (made(other) !== '7,9,18') throw new Error('one letter changed: ' + made(other));
+    await open(other); await same('with one letter changed', bent);
+  } catch (e){
+    failures.push(`[letters said once] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a letter is said once in a .tvf, and drawn wherever it stands`);
   await op.close();
 }
 
