@@ -960,6 +960,8 @@ T.current = 'words typed over';
     await next('retyped again'); await wp.evaluate(() => window.__lab.undo()); await same('undone', looks.new); await next('undone, and retyped');
     await open('#fLoadTvf', 'words.tvf', tvf); await next('a .tvf');
     await wp.waitForTimeout(1200); await wp.reload(); await up(); await type('A longer ten', 10, 'A longer two'); await same('a reload', looks.new);
+    // …copied where the browser refuses the clipboard, and says so only once the next label is open: the keyboard stays in its box
+    await wp.evaluate(() => { navigator.clipboard.writeText = () => new Promise((_, no) => { new MutationObserver((_, o) => { if (document.querySelector('#textAt textarea')) { o.disconnect(); no(new Error('refused')); } }).observe(document.body, { childList: true }); }); });
     await toolOff(); await pick(); await wp.keyboard.press('Control+c'); await wp.evaluate(() => { const S = window.__lab.state, n = S.subpaths.length; S.subpaths = []; document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); if (S.subpaths.length !== n) throw new Error(`${S.subpaths.length} of ${n} shapes are pasted`); });
     await next('pasted, a group of them');
     // made smaller by a corner, all of it

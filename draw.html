@@ -61978,7 +61978,12 @@
         // is the fallback every browser has always allowed. Failing silently here would be
         // the worst outcome — the whole point is that something is now on the clipboard.
         function copyTextToClipboard(text) {
+            // THE KEYBOARD STAYS WHERE IT IS (27 Dec 2026). Selecting that textarea takes the focus, and the refusal that leads
+            // here can come a moment after the copy, with a word opened to retype by then: its letters went to the page as
+            // shortcuts. So the focus goes back to what had it, which hears nothing of it (a name being typed is set on blur).
             const fallback = () => {
+                const had = document.activeElement, quiet = e => e.stopImmediatePropagation();
+                window.addEventListener('blur', quiet, true);
                 try {
                     const ta = document.createElement('textarea');
                     ta.value = text;
@@ -61987,10 +61992,14 @@
                     document.body.appendChild(ta);
                     ta.select();
                     const ok = document.execCommand('copy');
+                    if (had && had !== document.body)
+                        had.focus({ preventScroll: true });
                     document.body.removeChild(ta);
                     return ok;
                 } catch (e) {
                     return false;
+                } finally {
+                    window.removeEventListener('blur', quiet, true);
                 }
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
