@@ -1134,3 +1134,27 @@ turning lines keep one more wave each, the cut not going round as evenly as the 
 Not done: a line see-through in itself is still darker where its head lies on it, less of it than before; and on a tight curve the line meets the back of its head off the middle, the head pointing the way the line arrives.
 
 Tests: "arrows" in `tests/morph.mjs`, and the still SVG's in "combining, line style, push and pull" (`tests/exact.mjs`).
+
+## 27 Dec 2026: arrows in an opened SVG
+
+Tom: "yes, work on arrowheads in opened SVG files next". Nearly every program writes an arrow as a marker, a small drawing the file sets on a line's ends. draw passed them over, and a diagram opened as plain lines.
+An arrowhead at the end of an open line is that line's own now (`arrows`, the arrows strip), so it can be turned off, bent, morphed and drawn on. Any other marker is a shape where the file draws it.
+
+- **A copy of each marker** is set after its line (`svgMarkers`, MARKERS in `draw.html`) with the line's place, clip and strength, turned with the line, in the marker's own style and cut at its own edge, and is read as any shape is.
+  Past 20,000 pieces a file's markers are left out, as they were.
+- **What an arrowhead is** (`svgHead`): one filled outline in the line's colour and strength, a point ahead on the line, two wings, and a back that is straight or notched. Its copy is left out and the line goes to
+  its point (`lineReaching`): straight on, a curve as it was going where that is as good as straight, else by a short straight piece.
+- **`head`**: how long the heads are, how far across, and how deep the notch, in the line's widths, on a line's style. Without it a head is what it was. It goes with the line everywhere `arrows` does: the page, the player, both SVGs (`data-head`), a `.tvf`
+  (`#meta head`, `papers/tvf.md` §2.9), a scene (§2.10) and a link. Turning a line's arrows off and on keeps it.
+- **In a scene link** the copies come after all the file's own shapes, so the numbers its morphs go by have not moved.
+- **Two older faults**, met on the way. A file with Inkscape's `flowRoot`, which no browser draws, could not be read exactly and opened the old way, its text boxes as black rectangles; what is no drawing is passed over. A page told in cm or mm and
+  with no viewBox was read as that many pixels, so all of it lay past the page's edge.
+
+203 SVG files with markers, by many programs, from public repositories (of 206; three are not well-formed XML), each opened, saved as an SVG and laid on the browser's own picture of the file: 2.45% of the picture differed on average before and 0.62% does now. 148 have arrows of draw's own, 1,175 in all.
+Of 74 test files of the resvg project's, those about markers match but for a marker inside a marker, and the middle of a curve that turns right back. Chromium, Firefox and WebKit read 21 of these files alike.
+Opening them all takes what it did, some 2.2 s, within what two runs differ by; a file of 3,000 lines with an arrow each takes 0.38 s where it took 0.10. The gallery's 50 animated SVGs are what they were, 45 to the byte and five that differ a little from one export to the next anyway.
+
+Not done: an open arrow (a V of two strokes, about 17 of the files), one of another colour than its line, two of different sizes on one line, dots, bars and anything in the middle of a line stay shapes, and so stay behind when their line is moved.
+A marker inside a marker is not drawn.
+
+Tests: "arrows in an opened file" in `tests/exact.mjs`, and the heads of their own size in "arrows" in `tests/morph.mjs`.

@@ -4730,7 +4730,7 @@
             const ends = run.open ? lineStyleOf(sp).arrows : 0,
                 px = pagePx(w, h);
             if (ends > 0 && ends < 4 && lineWidthOf(sp, px) > 0) { // A LINE ENDS UNDER ITS HEAD, before the head is there too
-                const H = lineUnderHeads(linePieces(O.x, O.y), ends, headLen(lineWidthOf(sp, px)) / px);
+                const H = lineUnderHeads(linePieces(O.x, O.y), ends, headLen(lineWidthOf(sp, px), lineStyleOf(sp).head) / px);
                 O = piecesRecord(H);
                 from = H.from * px;
             }

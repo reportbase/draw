@@ -40,7 +40,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   150-shape limit next"; `docs/animation.md`, Big drawings), and draws every copy a `<use>` asks for as a shape of its own
   (`expandUseReferences`, in this file, for both importers and 3d's copy; Shapes used again, there). It keeps a gradient
   (`sp.fill.grad`, and a line's, `sp.lineGrad`; copy them with `fillCopy` and `lineGradOf`, never by hand; Gradients, there) and blurs and shadows (`sp.eff`, `effCopy`; Blurs and shadows, there), and what its clips, masks and page's edge hide is cut away as it is read (`svgCutter`;
-  Clips and masks, there). A filled shape nobody gave a line has a gold outline on the page to work by, which no
+  Clips and masks, there). A marker, which is how a file writes an arrow, is its line's own arrowhead (`lineStyle.head`, its size) or a shape where the file draws it (27 Dec 2026, Tom: "yes, work on
+  arrowheads in opened SVG files next"; `svgMarkers`; Arrows in an opened SVG, there). A filled shape nobody gave a line has a gold outline on the page to work by, which no
   export writes (`lineGuide`, `lineLeftOut`; The editor's own outline, there). `npm test` fails if `draw.html` grows its own copy. Both importers put the
   file's elements in the page to measure them, so `svgInert` first takes out its scripts, handlers and HTML (25 Dec 2026):
   an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.

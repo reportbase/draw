@@ -549,6 +549,69 @@ T.current = 'clips and masks';
   await cp.close();
 }
 
+/* ARROWS IN AN OPENED FILE (27 Dec 2026, Tom: "yes, work on arrowheads in opened SVG files next"). A file's arrow is a marker, a
+   drawing set on a line's end, and none were read: a diagram opened as plain lines. An arrowhead at the end of an open line is the
+   line's own now, its size, width and notch as the file has them and its point where the file has it. Any other marker is a shape
+   where the file draws it, at an end or a corner, turned with the line, in its own colours and cut at its own edge. A page told in cm
+   is as large as that, and what stands in Inkscape's flowRoot, which no browser draws, is not drawn: both opened the old way, without. */
+T.current = 'arrows in an opened file';
+{
+  const mp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  mp.on('pageerror', e => failures.push(`[arrows in an opened file] ${e.message}`));
+  await mp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await mp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await mp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const frame = '<path id="page" d="M0 0H200V100H0Z" fill="#ffffff"/>';
+    const load = async (s, page = 'viewBox="0 0 200 100"') => { await mp.setInputFiles('#fLoad', { name: 'marked.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" ${page}>${s}</svg>`) }); await mp.waitForTimeout(1000); };
+    const saved = async () => { const [dl] = await Promise.all([mp.waitForEvent('download', { timeout: 30000 }), mp.evaluate(() => document.getElementById('bSaveTvf').click())]); return readFile(await dl.path(), 'utf8'); };
+    const tag = (b, k) => (b.match(new RegExp(`^#meta ${k}:(.*)$`, 'm')) || [])[1] || '-';
+    const at = b => { const v = tag(b, 'corners').split(' ').map(q => +q * 100 / 0.9); return v.map((q, i) => +(i % 2 ? 50 - q : q + 100).toFixed(1)); };
+    const heads = `<defs><style>.led { marker-end: url(#plain) } .led path { fill: lime }</style>
+      <marker id="plain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="barbed" orient="auto" style="overflow:visible"><path d="M0 0L5 -5L-12.5 0L5 5Z" transform="scale(.4) rotate(180) translate(10 0)" style="fill:context-stroke;stroke:none"/></marker>
+      <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="4" fill="#00aa00"/></marker>
+      <marker id="open" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke"/></marker>
+      <marker id="bar" refX="1" refY="3" markerWidth="2" markerHeight="4" orient="auto"><path d="M0 0H2V6H0Z"/></marker></defs>`;
+    // what each line has: its name, its corners, what is on its ends and what its heads are
+    const lines = B => B.filter(b => tag(b, 'exact') === 'line').map(b => [tag(b, 'name'), at(b).join(' '), tag(b, 'arrows'), tag(b, 'head')].join(' | ')).join('\n');
+    await load(frame + heads + `<g fill="none" stroke="#000" stroke-width="2"><path id="a" d="M20 20H60" class="led"/><line id="b" x1="20" y1="40" x2="60" y2="40" marker-start="url(#plain)" marker-end="url(#plain)"/>
+      <polyline id="c" points="100,20 140,20 140,50" stroke="#c03030" marker-end="url(#barbed)"/><path id="d" d="M20 80C40 60 60 60 80 80" marker-start="url(#plain)"/></g>`);
+    const own = ['a | 20 20 61.2 20 | end | 6 6', 'b | 18.8 40 61.2 40 | both | 6 6', 'c | 100 20 140 20 140 52 | end | 7 4 2', 'd | 19.2 80.8 80 80 | start | 6 6'].join('\n');
+    let text = await saved(), B = blocksOf(text);
+    if (B.length !== 5 || lines(B) !== own) throw new Error('a line\'s own arrows: ' + B.length + '\n' + lines(B));
+    const curve = tag(B[4], 'curves').split(/[ ,]+/).slice(1).map(q => +q * 100 / 0.9), ahead = [curve[0] + 100 - 19.15, 50 - curve[1] - 80.85];
+    if (Math.abs(ahead[0] + ahead[1]) > 0.03 * ahead[0]) throw new Error('a curve\'s arrow points another way: ' + ahead);
+    const played = () => mp.evaluate(() => window.__box.tvfScene().items.filter(i => i.arrows).map(i => i.arrows + ' ' + i.head.join(' ')).join()),
+      want = 'end 6 6,both 6 6,end 7 4 2,start 6 6';
+    if (await played() !== want) throw new Error('in the player: ' + await played());
+    // …kept in the .tvf, and by a line whose arrows are turned off and on
+    await mp.setInputFiles('#fLoad', { name: 'again.tvf', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await mp.waitForTimeout(1000);
+    if (await played() !== want) throw new Error('saved and opened: ' + await played());
+    await mp.evaluate(() => { window.__box.select([3]); window.__strip.open('arrows'); for (const n of [0, 1]) document.querySelector(`.add-strip [data-mode="arrows"] [data-arrows="${n}"]`).click(); });
+    if (!(await played()).endsWith(',end 7 4 2,start 6 6')) throw new Error('turned off and on: ' + await played());
+    // what is no arrowhead of the line's: a dot at an end and a corner, an open arrow, one of another colour, one in the middle, one on a closed shape
+    const box = b => { const v = at(b), X = v.filter((_, i) => i % 2 === 0), Y = v.filter((_, i) => i % 2); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].map(q => +q.toFixed(1)).join(' '); };
+    const said = B => B.slice(1).map(b => [tag(b, 'exact'), box(b), tag(b, 'fill'), tag(b, 'stroke'), tag(b, 'arrows')].join(' ')).join('\n');
+    await load(frame + heads + `<g fill="none" stroke="#c03030" stroke-width="2"><path d="M20 20H60V40" marker-mid="url(#dot)" marker-end="url(#dot)"/><path d="M100 20H140" marker-end="url(#open)"/><path d="M20 60H60" marker-end="url(#plain)"/>
+      <path d="M100 60H120V80" stroke="#000" marker-mid="url(#plain)"/><path d="M160 60H180V80H160Z" stroke="#000" marker-end="url(#plain)"/><path d="M160 20H180" stroke="#000" marker-end="url(#bar)"/></g>`);
+    B = blocksOf(await saved());
+    const shapes = ['line 20 20 60 40 - #c03030 -', 'polygon 56 16 64 24 #00aa00 - -', 'polygon 56 36 64 44 #00aa00 - -', 'line 100 20 140 20 - #c03030 -', 'line 132.8 15.2 140 24.8 - #c03030 -', 'line 20 60 60 60 - #c03030 -', 'polygon 49.2 54 61.2 66 #000000 - -',
+      'line 100 60 120 80 - #000000 -', 'polygon 108.1 48.1 120.8 60.8 #000000 - -', 'polygon 160 60 180 80 - #000000 -', 'polygon 148.1 59.2 160.8 71.9 #000000 - -', 'line 160 20 180 20 - #000000 -', 'polygon 178 14 182 22 #000000 - -'].join('\n');
+    if (said(B) !== shapes) throw new Error('markers as shapes:\n' + said(B));
+    // Inkscape's page, in cm, with a rectangle that is no drawing
+    await load(heads + '<rect width="200" height="100" fill="#ffffff"/><flowRoot><flowRegion><rect x="50" y="50" width="100" height="40"/></flowRegion></flowRoot><path id="a" d="M20 20H60" stroke="#000" stroke-width="2" class="led"/>', 'width="5.291667cm" height="2.6458333cm"');
+    B = blocksOf(await saved());
+    if (B.length !== 2 || lines(B) !== 'a | 20 20 61.2 20 | end | 6 6') throw new Error('a page in cm: ' + B.length + '\n' + lines(B));
+  } catch (e) {
+    failures.push(`[arrows in an opened file] ${e.message}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file's arrows are its lines' own, and its other markers are shapes where it draws them`);
+  await mp.close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
