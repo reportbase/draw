@@ -5034,6 +5034,7 @@
                          out beside load/save/save, and png size and transparency have nothing to say
                          about it. -->
                 <button id="bExportSvg" title="save the shapes as an .svg file — outlines fitted as cubic Béziers, so the curve stays a curve at any zoom">save .svg</button>
+                <button id="bReadWords2" title="read the words of the picture that was traced, so that a double-click retypes them. The reader is fetched when it is first asked for, about 4 MB; the picture is read here and sent nowhere" hidden>read the picture's words</button>
                 <!-- WORDS OVER THEIR LETTERS -->
                 <label class="toggle" style="display:flex;align-items:center;gap:6px;margin-top:6px;" title="an .svg draws its words as shapes, the same wherever it is opened. With this on they lie over those as text too, which is not seen: in a browser the words can be searched, selected and copied. A drawing program lists each as an object of its own; switch it off to leave them out.">
                     <input type="checkbox" id="tSvgWords" checked>
@@ -6860,6 +6861,8 @@
         </canvas>
         <div class="status" id="status" hidden></div>
         <div class="tracing" id="tracing" role="status" hidden><span id="tracingName"></span><b id="tracingTime" aria-hidden="true"></b><button id="bTracingStop" type="button">Stop</button></div>
+        <!-- THE WORDS OF A TRACED PICTURE -->
+        <div class="tracing" id="wordsOffer" role="status" hidden><span id="wordsSaid"></span><button id="bReadWords" type="button">Read words, 4 MB</button><button id="bNoWords" type="button" aria-label="Close">&#10005;</button></div>
         <div class="dropzone" id="dropzone">
             <div class="msg" aria-label="drop one or more SVG files to load (tiled on a grid)">
                 <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -7203,6 +7206,7 @@
     <!-- A PICTURE AS COLOURED SHAPES (28 Dec 2026): pictureSvg, a picture's pixels in and an SVG out. It fits its outlines
          with the file above. See its header. -->
     <script src="picture-trace.js"></script>
+    <script src="picture-words.js"></script>
 
     <!-- THE .tvf READER, in its own file (12 Nov 2026): parseTvfText, cut from this page's script unchanged.
          A classic script like the two beside it. 3d and games copy it: see its header. -->
@@ -30896,6 +30900,8 @@
         //             that (which is then its halo), 4n + 2 a line under it, over it or through it, -1 what is behind the words
         //   c         held by the middle of them all, however its lines are (labelCentred)
         //   b         how far the box it stands on went past its words before they were first retyped (boxRoom)
+        //   w         of each shape, which of the label's words it is of: letters traced from a picture (THE WORDS OF A TRACED
+        //             PICTURE), of which only the words that are changed are set again
         //   m         the map from those units to the page; it moves as a gradient does (gradMoved), and like one is never
         //             changed in place, so copies share it
         //
@@ -30921,6 +30927,11 @@
                 const ok = Array.isArray(out.f) && out.f.length && out.f.every(f => typeof f.f === 'string' && f.z > 0 && num(f.z) && opt(f.s) && /^\d*$/.test(f.w || '') && /^[a-z -]*$/.test(f.d || ''))
                     && Array.isArray(out.l) && out.l.length && out.l.every(L => num(L.x) && num(L.y) && opt(L.a) && opt(L.k) && Array.isArray(L.r) && L.r.length && L.r.every(([t, n, down, off]) => typeof t === 'string' && Number.isInteger(n) && out.f[n] && opt(down) && opt(off)))
                     && Array.isArray(out.of) && out.of.length && out.of.every(Number.isInteger) && Array.isArray(out.m) && out.m.length === 6 && out.m.every(num) && Math.abs(out.m[0] * out.m[3] - out.m[1] * out.m[2]) > 1e-18;
+                if (ok && Array.isArray(as.w) && as.w.length === out.of.length && out.l.length === 1) {
+                    const n = out.l[0].r.map(r => r[0]).join('').split(' ').length;
+                    if (as.w.every(k => Number.isInteger(k) && k >= 0 && k < n) && new Set(as.w).size === n)
+                        out.w = as.w;
+                }
                 return ok ? out : null;
             }
             catch (_) {
@@ -30967,7 +30978,7 @@
             };
         }
         // the label at a point of the canvas, on its letters or between them, or with `any` a word of the text tool's too: the
-        // smallest whose box has it, unless something filled is drawn over it there. The box lies as the words do, so what is
+        // smallest whose box has it, or if none has the smallest it is near, unless something filled is drawn over it there. The box lies as the words do, so what is
         // beside the ends of turned ones is not on them.
         function labelAt(px, py, w, h, any) {
             let best = null;
@@ -30989,8 +31000,9 @@
                     nx = near * Math.hypot(back[0], back[2]),
                     ny = near * Math.hypot(back[1], back[3]),
                     size = (b[2] - b[0]) * (b[3] - b[1]) * Math.abs(m[0] * m[3] - m[1] * m[2]);
-                if (x > b[0] - nx && x < b[2] + nx && y > b[1] - ny && y < b[3] + ny && (!best || size <= best.size))
-                    best = { size, run };
+                const on = x > b[0] && x < b[2] && y > b[1] && y < b[3];
+                if (x > b[0] - nx && x < b[2] + nx && y > b[1] - ny && y < b[3] + ny && (!best || (on === best.on ? size <= best.size : on)))
+                    best = { size, on, run };
             }
             const top = best ? findShapeAt(px, py, w, h) : -1;
             return best && !(top > Math.max(...best.run.members) && state.subpaths[top].fill && state.subpaths[top].fill.color) ? best.run : null;
@@ -31021,6 +31033,9 @@
         }
         // The label set again to say `text`, in another font where `change` has one ({ family, bold, italic }).
         function retypeLabel(lab, text, change) {
+            const some = !Object.keys(change || {}).length && retypeSome(lab, text);
+            if (some)
+                return some;
             const { lead, all } = lab,
                 as = lead.typed,
                 file = svgWordsOut.again(as, text, change),
@@ -31085,6 +31100,104 @@
             L.forEach((sp, i) => sp.typed = i ? null : now);
             wordsPlaced(L, lead, all, lab.holes, svgWordsOut.saidBy(as), svgWordsOut.saidBy(now));
             return { ok: true, count: L.length, label: labelOf(L[0]) };
+        }
+        // A line traced from a picture (typed.w). It was read by machine and may have been read wrong, and its font is the nearest
+        // there is to the picture's: so the words that are the same before and after what was changed keep the letters they
+        // have, those after it moving along. Null where it is not such a line, or must be set again whole.
+        function retypeSome(lab, text) {
+            const { lead, all } = lab,
+                as = lead.typed;
+            if (!as.w || lab.holes.length || /\n/.test(text) || !all.every(sp => sp._lazy))
+                return null;
+            const old = svgWordsOut.saidBy(as).split(' '),
+                now = text.trim().replace(/[ \t]+/g, ' ').split(' '),
+                back = gradBack(as.m),
+                boxIn = sps => rectIn(sps, back),
+                fontAt = []; // of each old word, its font
+            if (!now[0])
+                return null;
+            as.w.forEach((k, i) => fontAt[k] = as.of[i] >> 2);
+            let a = 0,
+                b = 0;
+            while (a < old.length && a < now.length && old[a] === now[a])
+                a++;
+            while (b < old.length - a && b < now.length - a && old[old.length - 1 - b] === now[now.length - 1 - b])
+                b++;
+            if (a === old.length && a === now.length)
+                return { ok: true, count: all.length, label: lab };
+            const last = old.length - b, // the first word after what was changed
+                shapesOf = k => all.filter((_, i) => as.w[i] === k),
+                at = old.map((_, k) => boxIn(shapesOf(k))),
+                gaps = at.slice(1).map((q, k) => q[0] - at[k][2]).sort((p, q) => p - q),
+                gap = gaps.length ? gaps[gaps.length >> 1] : 0.28 * as.f[0].z,
+                A = boxIn(all),
+                mid = now.slice(a, now.length - b),
+                nearest = a < last ? a : Math.max(0, a - 1),
+                slide = (sps, dx) => dx && sps.forEach(sp => lazyXform(sp, gradAfter(as.m, gradAfter([1, 0, 0, 1, dx, 0], back))));
+            const x0 = a < last || !a ? at[a][0] : at[a - 1][2] + gap;
+            let made = [],
+                end = x0;
+            if (mid.length) {
+                // each word in a font of its own, all the same one, so that its letters are told from the next one's
+                const f = Object.assign({}, as.f[fontAt[nearest]]),
+                    set = { f: mid.map(() => f), l: [{ x: 0, y: as.l[0].y, r: mid.map((t, k) => [t + (k < mid.length - 1 ? ' ' : ''), k]) }], of: [0], m: as.m },
+                    file = svgWordsOut.again(set, svgWordsOut.saidBy(set)),
+                    read = file && svgWordsOut(file),
+                    ex = read && parseSvgExact(read.svg, true);
+                if (!ex || !ex.shapes.length)
+                    return { ok: false, reason: 'no outlines traced for that text' };
+                const size = sp => { const q = boxIn([sp]); return (q[2] - q[0]) * (q[3] - q[1]); },
+                    from = shapesOf(nearest).reduce((p, q) => size(q) > size(p) ? q : p),
+                    M = gradAfter(as.m, gradBack(ex.at)),
+                    make = M => ex.shapes.map(sh => {
+                        const sp = Object.assign({ refLength: 0, source: from.source, dirty: false, fileTag: from.fileTag }, paintOf(from));
+                        heldAsRead(sp, sh, M);
+                        return sp;
+                    });
+                const B = boxIn(make(M)),
+                    sps = make(gradAfter(gradAfter(as.m, gradAfter([1, 0, 0, 1, x0 - B[0], 0], back)), M)),
+                    wordOf = ex.shapes.map(sh => parseInt((sh.fill ? sh.fill.color : sh.stroke || '#000001').slice(1), 16) - 1);
+                if (new Set(wordOf).size !== mid.length || wordOf.some(k => !(k >= 0 && k < mid.length)))
+                    return null; // (a word with no letter this font has)
+                made = sps.map((sp, i) => ({ sp, w: a + wordOf[i], n: fontAt[nearest] }));
+                end = x0 + B[2] - B[0];
+            }
+            const words = wordsOf(lead),
+                box = boxUnder(words),
+                room = box && !words.own.includes(box) ? boxRoom(words, box, wordsOn(box)) : as.b, // (A BOX FITTED TO ITS WORDS)
+                centred = as.c || labelCentred(lab, A, boxIn),
+                kept = (from, to, by) => all.flatMap((sp, i) => as.w[i] >= from && as.w[i] < to ? [{ sp, w: as.w[i] + by, n: as.of[i] >> 2 }] : []),
+                before = kept(0, a, 0),
+                after = kept(last, old.length, now.length - old.length);
+            if (after.length)
+                slide(after.map(q => q.sp), (mid.length ? end + (a < last ? at[last][0] - at[last - 1][2] : gap) : x0) - at[last][0]);
+            const L = [...before, ...made, ...after],
+                sps = L.map(q => q.sp);
+            if (centred) {
+                const B = boxIn(sps);
+                slide(sps, (A[0] + A[2] - B[0] - B[2]) / 2);
+            }
+            const C = boxIn(sps),
+                runs = [];
+            now.forEach((t, k) => {
+                const n = L.find(q => q.w === k).n,
+                    r = runs[runs.length - 1];
+                if (r && r[1] === n)
+                    r[0] += ' ' + t;
+                else {
+                    if (r)
+                        r[0] += ' ';
+                    runs.push([t, n]);
+                }
+            });
+            const said = { f: as.f, l: [{ x: +(as.l[0].x + C[0] - A[0]).toPrecision(9), y: as.l[0].y, r: runs }], of: L.map(q => 4 * q.n), w: L.map(q => q.w), m: as.m };
+            if (centred)
+                said.c = 1;
+            if (room)
+                said.b = room;
+            sps.forEach((sp, i) => sp.typed = i ? null : said);
+            wordsPlaced(sps, lead, all, [], svgWordsOut.saidBy(as), svgWordsOut.saidBy(said));
+            return { ok: true, count: sps.length, label: labelOf(sps[0]) };
         }
         // Words set again, L, where the old ones were, `all` and their holes: the same place in the drawing, the same groups, and
         // the same name where it went by what it said
@@ -33391,6 +33504,7 @@
             const Mw = [sc, 0, 0, -sc, -cx * sc, cy * sc];
             const doAppend = append && state.subpaths.length > 0;
             const fileTag = (name || 'svg') + '#' + (state._fileSeq = (state._fileSeq || 0) + 1);
+            loadSvgExact.last = { fileTag, m: gradAfter(Mw, ex.at) }; // (THE WORDS OF A TRACED PICTURE)
             const newSubs = ex.shapes.map(sh => {
                 const sp = {
                     refLength: 0,
@@ -60039,7 +60153,9 @@
                 return [`  <g${attr}${lineEndsAttrs(lineStyleOf(sp2), w)} data-tvf-line="${lineToldBy(cut).join(' ')} ${from} ${contourD(sp2, true).trim()}">${inside}`, line, ...marks, '  </g>'];
             };
             const toFile = [scale, 0, 0, -scale, half - ox * scale, half + oy * scale],
-                typedAttr = sp2 => typedSvg(sp2, toFile); // WORDS TYPED OVER
+                // (the letters of a traced picture are kept one to a shape, though their outlines cross: the mark picture-trace.js gives them)
+                traced = new Set(state.subpaths.filter(sp => sp && sp.typed && sp.typed.w).flatMap(sp => (labelOf(sp) || { all: [] }).all)),
+                typedAttr = sp2 => (traced.has(sp2) ? ' data-tvf-letters=""' : '') + typedSvg(sp2, toFile); // WORDS TYPED OVER
             const said = []; // what each shape is written as
             state.subpaths.forEach((sp, at) => {
                 const paths = [];
@@ -68795,13 +68911,16 @@
         function stopTracing() {
             if (_tracing)
                 _tracing.end(null);
+            offerWords(null);
         }
         $('bTracingStop').addEventListener('click', () => {
-            stopTracing();
+            if (_tracing) // (a picture whose words were being read is still there to be read)
+                _tracing.end(null);
             flashStatus('tracing stopped');
         });
-        // what pictureSvg makes of the pixels, or null if it was stopped
-        function tracedAway(name, px) {
+        // Something done in the background, with the notice up. `start` is given the work in hand, and returns how to put it away;
+        // the work says what it came to with have(out), and fails with end(null, error). Null if it was stopped.
+        function noticed(what, start) {
             return new Promise((done, fail) => {
                 const box = $('tracing'),
                     t0 = performance.now(),
@@ -68809,9 +68928,8 @@
                         const s = Math.floor((performance.now() - t0) / 1000);
                         $('tracingTime').textContent = s ? s + ' s' : '';
                     },
-                    me = {};
-                let w = null,
-                    url = null,
+                    me = { on: () => _tracing === me, say: t => $('tracingName').textContent = t };
+                let tidy = null,
                     held = 0, // fingers down: the page is not changed under a hand that is drawing
                     ready = null;
                 const hand = e => {
@@ -68827,13 +68945,6 @@
                 const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
                 HANDS.forEach(k => window.addEventListener(k, hand, true));
                 const clock = setInterval(tell, 250);
-                const tidy = () => {
-                    if (w)
-                        w.terminate();
-                    if (url)
-                        URL.revokeObjectURL(url);
-                    w = url = null;
-                };
                 me.end = (out, err) => {
                     if (_tracing !== me)
                         return;
@@ -68841,32 +68952,48 @@
                     clearInterval(clock);
                     HANDS.forEach(k => window.removeEventListener(k, hand, true));
                     box.hidden = true;
-                    tidy();
+                    if (tidy)
+                        tidy();
                     err ? fail(err) : done(out);
                 };
-                const have = out => held ? ready = out : me.end(out);
+                me.have = out => held ? ready = out : me.end(out);
+                _tracing = me;
+                me.say(what);
+                tell();
+                box.hidden = false;
+                tidy = start(me);
+            });
+        }
+        // what pictureSvg makes of the pixels, or null if it was stopped
+        function tracedAway(name, px) {
+            return noticed('Tracing ' + name, me => {
+                let w = null,
+                    url = null;
+                const tidy = () => {
+                    if (w)
+                        w.terminate();
+                    if (url)
+                        URL.revokeObjectURL(url);
+                    w = url = null;
+                };
                 const here = () => { // (a moment for the notice to be seen)
                     tidy();
                     setTimeout(() => {
-                        if (_tracing !== me)
+                        if (!me.on())
                             return;
                         try {
-                            have(pictureSvg(px.data, px.width, px.height));
+                            me.have(pictureSvg(px.data, px.width, px.height));
                         } catch (e) {
                             me.end(null, e);
                         }
                     }, 30);
                 };
-                _tracing = me;
-                $('tracingName').textContent = 'Tracing ' + name;
-                tell();
-                box.hidden = false;
                 try {
                     const from = f => JSON.stringify(new URL(f, location.href).href);
                     url = URL.createObjectURL(new Blob(['importScripts(' + from('svg-words.js') + ', ' + from('picture-trace.js') + ');\n'
                         + 'onmessage = e => postMessage(pictureSvg(e.data.data, e.data.width, e.data.height));'], { type: 'text/javascript' }));
                     w = new Worker(url);
-                    w.onmessage = e => have(e.data);
+                    w.onmessage = e => me.have(e.data);
                     w.onerror = e => {
                         e.preventDefault();
                         if (w)
@@ -68876,8 +69003,173 @@
                 } catch (_) {
                     here();
                 }
+                return tidy;
             });
         }
+        // ── THE WORDS OF A TRACED PICTURE (28 Dec 2026, Tom: "yes", to editable words for traced pictures) ──────────
+        // After a picture is traced a notice offers to read its words (picture-words.js), and the menu does for as long as it is
+        // the picture on the page. Nothing is fetched before that is pressed. The letters stay as they were traced: a line of them
+        // becomes a group that keeps what it says (WORDS TYPED OVER), so a double-click opens it for typing, and of a line retyped
+        // only the words that were changed are set again (retypeSome).
+        let _traced = null, // { file, W, H, fileTag, m, gids }: the picture on the page, the map from its pixels to there, and the groups it came in
+            _saidTimer = 0;
+        // the notice: about a picture, with the button; or something said, for a while
+        function offerWords(t, said) {
+            clearTimeout(_saidTimer);
+            _traced = t;
+            $('wordsSaid').textContent = said || 'Edit its words?';
+            $('bReadWords').hidden = !!said;
+            $('bReadWords2').hidden = !t;
+            $('wordsOffer').hidden = !t && !said;
+            if (said)
+                _saidTimer = setTimeout(() => $('wordsOffer').hidden = true, 9000);
+        }
+        // marks in a row, as letters are: is there likely to be a word?
+        const looksLettered = sps => sps.filter(sp => sp.gid != null).length > 3 || sps.length > 8;
+        async function readPictureWords() {
+            const t = _traced;
+            closeMenu();
+            if (!t || _tracing)
+                return;
+            $('wordsOffer').hidden = true;
+            let L;
+            try {
+                L = await noticed('Reading the words', me => {
+                    let kill = null;
+                    (async () => {
+                        const got = await pictureWords.read(t.file, t.W, t.H, { step: me.say, stopped: () => !me.on(), kill: f => me.on() ? kill = f : f() });
+                        if (!got || !me.on())
+                            return;
+                        me.say('Finding their fonts');
+                        const back = gradBack(t.m),
+                            sps = state.subpaths.filter(sp => sp && sp.fileTag === t.fileTag && sp._lazy && !sp.typed && !sp.textMeta && !labelOf(sp)),
+                            area = P => { let a = 0; for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++) a += P.x[j] * P.y[i] - P.x[i] * P.y[j]; return Math.abs(a) / 2; },
+                            solid = (n, box) => n * Math.abs(back[0] * back[3] - back[1] * back[2]) / Math.max(1e-9, (box[2] - box[0]) * (box[3] - box[1])),
+                            all = sps.flatMap(sp => {
+                                const box = rectIn([sp], back),
+                                    lz = sp._lazy,
+                                    H = lzHolesBaked(lz) || [],
+                                    whole = area(lz),
+                                    from = { box, n: H.length, solid: solid(whole, box) };
+                                return [{ sp, box, solid: H.length > 2 ? from.solid : solid(whole - H.reduce((n, h) => n + area(h), 0), box) },
+                                    ...H.map((h, hole) => {
+                                        const b = rectOf(h, back);
+                                        return { sp, hole, box: b, solid: solid(area(h), b), from };
+                                    })];
+                            }),
+                            labels = pictureWords.labels(got.lines, all);
+                        await pictureWords.fonts(labels, got.ink, availableFonts(), () => !me.on());
+                        labels.forEach(q => q.marks = q.at.map(i => all[i]));
+                        me.have({ labels, read: got.lines.reduce((n, l) => n + l.length, 0) });
+                    })().catch(e => me.end(null, e));
+                    return () => kill && kill();
+                });
+            } catch (e) {
+                console.warn('the words were not read: ' + (e && e.message || e));
+                offerWords(t, 'The words could not be read. Is this device online?');
+                $('bReadWords').hidden = false; // (to try again)
+                return;
+            }
+            if (!L) { // stopped, or something else was opened
+                if (_traced === t)
+                    offerWords(t);
+                return;
+            }
+            const n = keepWords(L.labels, t);
+            offerWords(n ? null : t, n ? 'Double-click a line of words to change it' : L.read ? 'The words were read, but the drawing has been moved since' : 'No words were found in it');
+        }
+        // the lines found, each made a label; how many
+        function keepWords(labels, { m, gids }) {
+            let n = 0;
+            const on = new Set(state.subpaths),
+                many = new Map(), // of each group, how many it has
+                left = new Set(); // the groups something was taken out of
+            for (const sp of state.subpaths)
+                if (sp && sp.gid != null)
+                    many.set(sp.gid, (many.get(sp.gid) || 0) + 1);
+            const inside = (P, x, y) => {
+                    let is = false;
+                    for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++)
+                        if (P.y[i] > y !== P.y[j] > y && x < (P.x[j] - P.x[i]) * (y - P.y[i]) / (P.y[j] - P.y[i]) + P.x[i])
+                            is = !is;
+                    return is;
+                },
+                freed = new Map(); // of each shape, those of its holes that are letters: [which, the letter]
+            // A letter that is a hole becomes a shape, painted as what is seen through it; null where that is nothing
+            const letterOf = ({ sp, hole }) => {
+                const h = lzHolesBaked(sp._lazy)[hole],
+                    under = state.subpaths.slice(0, state.subpaths.indexOf(sp)).reverse().find(q => q && q._lazy && q.fill && q.fill.color && !isLine(q)
+                        && inside(lzOutlinePts(q._lazy), h.x[0], h.y[0]) && !(lzHolesBaked(q._lazy) || []).some(g => inside(g, h.x[0], h.y[0])));
+                if (!under)
+                    return null;
+                const q = Object.assign({ refLength: 0, source: sp.source, dirty: false, fileTag: sp.fileTag }, paintOf(under), { eff: null });
+                makeLazy(q, h.x, h.y, 0, null, { exact: true, open: false, smooth: h.smooth, ctrl: h.ctrl });
+                return q;
+            };
+            for (const { marks, typed } of labels) {
+                if (!typed || !marks.every(({ sp }) => on.has(sp) && sp._lazy && !sp.typed))
+                    continue;
+                const cut = marks.map(q => q.from ? letterOf(q) : null);
+                if (marks.some((q, i) => q.from && !cut[i]))
+                    continue;
+                marks.forEach((q, i) => {
+                    if (q.from)
+                        freed.set(q.sp, [...freed.get(q.sp) || [], [q.hole, cut[i]]]);
+                });
+                const sps = marks.map((q, i) => cut[i] || q.sp);
+                const as = typedFrom(typed, m),
+                    held = new Map();
+                for (const sp of sps)
+                    if (sp.gid != null)
+                        held.set(sp.gid, (held.get(sp.gid) || 0) + 1);
+                // a group with more in it than these letters stays, and they are one inside it
+                // (but for the tracer's own, which are marks that stand close, of two lines at times)
+                const more = [...held].filter(([g, k]) => many.get(g) > k && !gids.has(g)),
+                    round = more.length ? more[0][0] : null;
+                if (!as || more.length && (held.size > 1 || held.get(round) < sps.length || sps.some(sp => sp._inner)))
+                    continue;
+                for (const sp of sps)
+                    if (sp.gid != null && round == null) {
+                        many.set(sp.gid, many.get(sp.gid) - 1);
+                        left.add(sp.gid);
+                    }
+                const name = wordsName(svgWordsOut.saidBy(as)),
+                    gid = sps.length > 1 ? state.nextGid++ : null;
+                sps.forEach((sp, i) => {
+                    sp.typed = i ? null : as;
+                    if (round != null)
+                        sp._inner = gid == null ? null : { gid, lead: !i, name: i ? null : name };
+                    else
+                        Object.assign(sp, { gid, groupLead: gid != null && !i, gname: i ? null : name, _inner: null });
+                });
+                n++;
+            }
+            for (const [sp, L] of freed) {
+                const lz = sp._lazy,
+                    gone = new Set(L.map(q => q[0]));
+                makeLazy(sp, lz.x, lz.y, lz.scale, null, { exact: true, open: lz.open, round: lzRoundBaked(lz), smooth: lz.smooth, ctrl: lzCtrlBaked(lz), holes: lzHolesBaked(lz).filter((_, i) => !gone.has(i)) });
+                state.subpaths.splice(state.subpaths.indexOf(sp) + 1, 0, ...L.map(q => q[1]));
+            }
+            for (const g of left) {
+                const rest = state.subpaths.filter(sp => sp && sp.gid === g);
+                if (rest.length === 1)
+                    Object.assign(rest[0], { gid: null, groupLead: false });
+                else if (rest.length && !rest.some(sp => sp.groupLead))
+                    rest[0].groupLead = true;
+            }
+            if (n) {
+                refreshGroupBtn();
+                rebuildScroller();
+                updateStatus();
+                drawAll();
+                pushHistory();
+                scheduleSave();
+            }
+            return n;
+        }
+        $('bReadWords').addEventListener('click', readPictureWords);
+        $('bReadWords2').addEventListener('click', readPictureWords);
+        $('bNoWords').addEventListener('click', () => $('wordsOffer').hidden = true);
         async function loadImageFile(file) {
             closeMenu();
             clearSelectionsForLoad();
@@ -68922,6 +69214,8 @@
             drawAll();
             if (typeof scheduleSave === 'function')
                 scheduleSave();
+            if (looksLettered(state.subpaths))
+                offerWords(Object.assign({ file, W: c.width, H: c.height, gids: new Set(state.subpaths.map(sp => sp.gid)) }, loadSvgExact.last));
             const say = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
             flashStatus('traced ' + nm + ': ' + say(out.shapes, 'shape') + ' in ' + say(out.colours, 'colour') + (out.fades ? ', ' + say(out.fades, 'fade') + ' among them' : '') + (out.shadows ? ', with ' + say(out.shadows, 'shadow') : '')
             + (out.full ? '. A photograph comes out as a poster of itself: a drawing with a few flat colours traces best' : ''));

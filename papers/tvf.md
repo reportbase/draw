@@ -1463,6 +1463,10 @@ It is JSON on one line. Lengths are in units of the words' own, with y down.
   right and bottom, and then how wide and how tall they were. All the words on the box count. Where a title stands in the
   middle over a list, the left, the right and the width are the list's, and a seventh number is how far the box went past
   the title on either side. A tool that fits the box to its words leaves that much; one that does not may ignore it.
+- **`w`**: for each shape of the group, in the same order as `of`, which word of the line it is of, counted from 0, the words
+  being what single spaces part. It is there when the letters were traced from a picture and the words read off them by machine, which
+  may have read some wrong and can only guess at the font. A tool that knows it sets again only the words that are changed
+  and moves those after them along; one that does not sets the line again whole. One line only. Since 28 December 2026.
 - **It says what was typed, not what is drawn.** The shapes are the drawing, and a reader that does not know `words` shows
   all of it.
 - **It holds while the group has as many shapes as `of`.** After that they are letters and no more.
