@@ -202,7 +202,7 @@
                     st.outline = !st.outline;
                     state.textOutline = st.outline;
                     const cur = selectedTextRun();
-                    const target = (editing && editing.members) || (cur && cur.members) || null;
+                    const target = (cur && (cur.letters || cur.members)) || (editing && editing.members) || null; // (a label's box and halo are no letters)
                     if (target && target.length) {
                         const n = setTextRunOutline(target, st.outline);
                         refreshScrollerThumbs && refreshScrollerThumbs();
