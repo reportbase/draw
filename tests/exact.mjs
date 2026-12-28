@@ -374,6 +374,24 @@ T.current = 'textures';
     await sp.mouse.move(box.x + 0.5 * box.width, box.y + 0.4 * box.height); await sp.mouse.down(); await sp.mouse.move(box.x + 0.5 * box.width, box.y + 0.5 * box.height, { steps: 5 }); await sp.mouse.up();
     const D = await save(), was = tile(a[0]), now = tile(said(D)[0]), moved = Array.from({ length: 1024 }, (_, i) => was.substr(2 * i, 2) !== now.substr(2 * i, 2) ? i : -1).filter(i => i >= 0);
     if (moved.length < 40 || moved.length > 260 || tile(said(D)[1]) !== tile(a[1])) throw new Error('a push moved ' + moved.length + ' of its points');
+    /* ON THE BALL (28 Dec 2026, Tom: "Put textures on the ball"). The button opens ball.html with the texture in its address. Seen from above, about the
+       middle, the ball is the shape as it is drawn, sized, turned and pushed; nowhere on it is there a seam; no sine is called; an address that is no texture is left alone. */
+    const [bp] = await Promise.all([sp.context().waitForEvent('page'), sp.click('#spTexBall')]);
+    bp.on('pageerror', e => failures.push(`[textures] the ball: ${e.message}`));
+    await bp.waitForFunction(() => window.__ball, null, { timeout: 20000 });
+    const AT = Array.from({ length: 400 }, (_, i) => [(i % 20 - 9.5) / 32, (Math.floor(i / 20) - 9.5) / 32]);  // right and down of the middle, in radii
+    const drawn = await sp.evaluate(AT => { const L = window.__lab, { m, tex } = L.state.subpaths[0].fill.grad, b = L.boxOfIndices([0]), r = (b.maxx - b.minx) / 2, d = m[0] * m[3] - m[1] * m[2], n = 1024, F = L.texField(tex, n, n);
+      return AT.map(([a, c]) => { const x = (b.minx + b.maxx) / 2 + a * r - m[4], y = (b.miny + b.maxy) / 2 - c * r - m[5], at = v => Math.floor((v - Math.floor(v)) * n) % n; return F[at((m[0] * y - m[1] * x) / d) * n + at((m[3] * x - m[2] * y) / d)]; }); }, AT);
+    const ball = await bp.evaluate(AT => { const B = window.__ball; let n = 0; const was = {}; for (const k of ['sin', 'cos', 'tan', 'atan', 'atan2']) { was[k] = Math[k]; Math[k] = (...v) => { n++; return was[k](...v); }; }
+      const own = B.ownFrom(location.hash), at = B.laid(own); Object.assign(Math, was);
+      const wild = (() => { let q = 5; const r = () => (q = q * 16807 % 2147483647) / 2147483647 * 2 - 1; let most = 0; for (let i = 0; i < 20000; i++) { const p = [r(), r(), r()], l = Math.hypot(...p), e = p.map(v => v / l + 0.002 * r()); most = Math.max(most, Math.abs(at(...p) - at(...e))); } return most; })();
+      return { first: B.SKINS[0].name, got: AT.map(([a, c]) => 255 * at(a, Math.sqrt(1 - a * a - c * c), c)), n, wild, bad: ['', '#t=33x32.00.1,0,0,1,0,0..0:000000:1', location.hash.replace(/x32\./, 'x16.'), location.hash.replace(/[0-9a-f]{6}:1$/, 'red:1')].map(h => B.ownFrom(h)) }; }, AT);
+    const out = Math.max(...drawn.map((v, i) => Math.abs(v - ball.got[i])));
+    if (ball.first !== 'yours' || !(out < 5)) throw new Error('the ball from above is not the shape, out by ' + out + ' of 255');
+    if (ball.wild > 0.12 || ball.n || ball.bad.some(v => v)) throw new Error('the ball: ' + say({ ...ball, got: 0 }));
+    await bp.focus('#c'); await bp.keyboard.press('ArrowRight'); await bp.waitForFunction(() => window.__ball.ball.x > 0.3 && Math.abs(window.__ball.turn[3]) > 0.1, null, { timeout: 10000 }); // and it rolls
+    console.log('     on the ball: from above, out by ' + out.toFixed(1) + ' of 255 at worst; between near places, ' + ball.wild.toFixed(3));
+    await bp.close();
     for (let i = 0; i < 3; i++) await sp.evaluate(() => document.getElementById('bUndo').click());
     if (await save() !== A) throw new Error('three undos did not give the drawing back');
     for (let i = 0; i < 3; i++) await sp.evaluate(() => document.getElementById('bRedo').click());

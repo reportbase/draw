@@ -103,7 +103,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   table, rolled with a finger. `pool-engine.js` moves it, wander's file word for word (wander's is the source; `node tests/pool-sync.mjs`
   compares them), and `tvf-core.js` reads its texture in slopes. The turn is four numbers, the texture 64 by 32 points whose rows and
   columns are both loops, so the poles are no edge. Everything is a ratio of the ball's radius and nothing calls a sine; the comment at its top says how.
-  Tested in `tests/gallery.mjs`.
+  A texture made in draw comes in the address ("Roll it on a ball", `ballLink` in `draw.html`; `docs/animation.md`, Textures).
+  Tested in `tests/gallery.mjs` and, with draw's textures, `tests/exact.mjs`.
 - `tools/measure-ratios.mjs`, output in `tools/measure-ratios.txt`: **ratios against angles** (28 Dec 2026, Tom: "yes, start the AI test"):
   what a language model says happens next on a pool table, written in units or ratios and by an angle or a pair, marked by
   `pool-engine.js`. Ratios were not shown to be easier for a model; working it out was what helped. A run costs tokens, about three
