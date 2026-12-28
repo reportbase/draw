@@ -23,7 +23,7 @@ When a change adds something a later session would need to know, put the rule he
 line and the account of it in the `docs/` file, dated, in the voice those have.
 
 ## Files
-- `draw.html`: **the editor and the file to edit.** About 63,400 lines, one page with no
+- `draw.html`: **the editor and the file to edit.** About 73,700 lines, one page with no
   build step. It loads four library files beside it and thirteen of its own blocks from `parts/`,
   and the labs' files in `labs/` only when one is asked for. All are classic scripts loaded by
   `<script src>`, so the page still works opened from disk.
@@ -333,12 +333,12 @@ compatibly.
   should be used by default. draw repos uses the old ring. update it to the new ring."; THE RING READ FROM ONE VANTAGE at
   `makeRing`): every bar made by `makeRing` (the top bar, the edit view's footer, each strip mode, the animation's chips)
   lays chip k at d = k − f from the focus f, on the line chart x = s/(1 + |s|) with s = d/H (no square root, no trig, the
-  strip's ends the horizon until 1 Dec 2026, see the foot's item below), each chip drawn smaller as its room shrinks (`--ring-s`, gone below `RING_GONE`), and is a plain
+  strip's ends the horizon until 1 Dec 2026, see the foot's item below), each chip drawn smaller as its room shrinks (`--ring-s`), and is a plain
   centred row, nothing turning, whenever the chips' own widths fit side by side. `focus(i)` and `__ring.focus` are in chips;
   `__ring.angle` is kept as a name for the same number. The shape browser follows the same law since the same day (Tom:
   "update the shape browser to the new ring to."; THE SHAPE BROWSER IS THE RING READ FROM ONE VANTAGE TOO at `currentAngle`):
   `layoutCarousel` still pools its tiles, but `currentAngle` is its focus in entries, a drag keeps the tile under the finger
-  (`browseDrag`), and it lies as a row whenever its tiles fit side by side (`stripFits`); `boma` lays out nothing now.
+  (`browseDrag`), and it lies as a row whenever its tiles fit side by side (`stripFits`).
   The bars' ring is on the Cauchy again (7 Dec 2026, Tom: "Switch to use cauchy in the toolbars in all applications, create
   an array of buttons.      The array of buttons is the physics."; THE CAUCHY'S TURN at `RING_CAUCHY`, THE CAUCHY IS THE STAGE
   in `makeRing`): where a bar turns, chip k stands at the turn (k − f)·π/n, laid by its slope, x = P·s, at full size; the
@@ -593,7 +593,7 @@ compatibly.
   `.shape-scroller` and `.add-strip` are transparent, and `#animBar` since "do thesae for draw"). The animation's chips are glyphs (the same day: "draw glyphs for chips and the background should be transparent, pass events to the footer if not interatcting with the buttons"; THE CHIPS ARE GLYPHS in the styles): each `.ab-chip` is an svg with its word kept in a hidden `.cap` and as its `aria-label`, the name the popup says; a new chip needs a glyph. While a morph is live the canvas runs to the window's foot as it does otherwise ("to footer is still not transparent": `#shapeBar`'s margin, which ended the canvas above the bar and the strip, is gone; THE DRAWING RUNS UNDER THE FOOT WHILE A MORPH IS LIVE TOO). `#animBar` takes no press itself (`pointer-events: none`; its buttons, slider and dials do). A press beside the buttons is the drawing's (the same day: "the mouse events are not being passed to the main canvas if not interacting with the buttons"; A PRESS BESIDE THE BUTTONS IS THE DRAWING'S in the styles): `.topbar`, `.shape-scroller`, `.add-strip` and their `.controls` take no pointer events, their buttons, tiles and fields do; a new kind of child put in a bar must be one of those or it will not be pressed. A drag beside the buttons turns the bar (6 Dec 2026, Tom: "paning the header and footer should work when a button is not hit. currently, the pan event is going to main view."; A DRAG BESIDE THE BUTTONS TURNS THE BAR): a bar that turns (`.turns`, set by `makeRing` and `layoutCarousel` while the chips do not fit side by side) takes the press on its own ground, a drag there turns it, and a press that never travels is handed to what lies beneath (`passTapBelow`); a bar lying as a row still takes nothing. `#bFoot`'s glyph is three dots (the same day: "the upper left icons should be triple dots"). A ring uses the whole strip ("The footer should use the full
   width, it is being clipped"; THE RING USES THE WHOLE STRIP at `makeRing`, and the shape browser's `layoutCarousel`):
   the horizon is moved out past the strip's ends until the chip farthest round stands on them, the focus's neighbours
-  still a pitch apart, and a chip is drawn down to 0.06 of its size (`RING_GONE`; it was 0.15).
+  still a pitch apart, and a chip is drawn down to 0.06 of its size (it was 0.15).
 - Comments explain *why*, at length. Keep the voice.
 
 ## Testing

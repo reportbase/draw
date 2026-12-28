@@ -1417,27 +1417,13 @@
         }/* The buttons opt back into the mouse. Everything else in the bar — the row itself,
            the spacer, the padding — stays transparent to it. */
 
-        .topbar button, .topbar label, .topbar select, .topbar input, .topbar .toggle, .topbar #gearBtn, .topbar .zorder-group {
+        .topbar button, .topbar label, .topbar select, .topbar input, .topbar .toggle, .topbar #gearBtn {
             pointer-events: auto;
         }/* THE CHIPS KEEP THEIR PLATES. They were stripped to bare glyphs for a while on the
            reasoning that a row of small boxes is a row of small walls; it is not. The BAR is
            the wall, and the bar has no background — the chips are the buttons themselves, and a
            button that shows no edge until you are already touching it is a button you have to
            find by memory. Transparent bar, opaque buttons. */
-
-        .brand {
-            font-family: 'DM Serif Display', serif;
-            font-size: 19px;
-            color: var(--gold);
-            letter-spacing: 0.02em;
-        }
-
-        .brand .v {
-            font-family: 'DM Mono', monospace;
-            font-size: 10px;
-            color: var(--fg-muted);
-            margin-left: 6px;
-        }
 
         .subtitle {
             color: var(--fg-muted);
@@ -1508,11 +1494,7 @@
             transform: scale(calc(var(--ring-s, 1) * 0.94));
         }
 
-        .zorder-group {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-        }/* The close X: only in edit mode, pinned to the top right corner of the page, above
+        /* The close X: only in edit mode, pinned to the top right corner of the page, above
            the number line strip so it is never buried by it. *//* The close button lives in the edit bar now, not pinned to the top corner:
            the top of the page belongs to the triangle strip, and the footer is where the
            mode's other controls already are. Same gold accent, edit-bar sizing. */
@@ -1578,27 +1560,6 @@
 
         .topbar.editing > * {
             display: none;
-        }
-
-        .control-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 11px;
-        }
-
-        .control-group label {
-            color: var(--fg-muted);
-        }
-
-        .control-group .val {
-            color: var(--gold);
-            min-width: 32px;
-            text-align: right;
-        }
-
-        .control-group .val.crowded {
-            color: var(--red);
         }
 
         button {
@@ -1783,19 +1744,6 @@
                   border-color: rgba(255,255,255,0.16); background: var(--chip-bg); color: var(--chip-fg);
                   box-shadow: none;
                 }
-                .toggle.icon-toggle {
-                  display: inline-flex; align-items: center; justify-content: center;
-                  width: 30px; height: 30px;
-                  border: 1px solid var(--line2); border-radius: 3px;
-                  background: var(--panel);
-                  cursor: pointer;
-                  transition: all 0.15s;
-                  color: var(--fg-muted);
-                }
-                .toggle.icon-toggle:hover { border-color: var(--fg-muted); background: #181a22; }
-                .toggle.icon-toggle input { position: absolute; opacity: 0; pointer-events: none; }
-                .toggle.icon-toggle svg { width: 16px; height: 16px; display: block; }
-                .toggle.icon-toggle:has(input:checked) { color: var(--gold); border-color: var(--gold-dim); background: rgba(212,160,82,0.06); }
 
                 input[type=range] {
                   -webkit-appearance: none; appearance: none;
@@ -1817,21 +1765,6 @@
                   cursor: pointer;
                 }
                 .toggle input { cursor: pointer; }
-
-                .preset-select {
-                  background: var(--panel); color: var(--fg);
-                  border: 1px solid var(--line2);
-                  border-radius: 3px;
-                  padding: 5px 8px;
-                  font-family: 'DM Mono', monospace;
-                  font-size: 11px;
-                  cursor: pointer;
-                  min-width: 170px;
-                }
-                .preset-select:hover { border-color: var(--fg-muted); }
-                .preset-select:focus { outline: none; border-color: var(--gold-dim); }
-                .preset-select optgroup { color: var(--fg-muted); font-style: normal; }
-                .preset-select option { color: var(--fg); background: var(--bg2); }
 
                 .main {
                   flex: 1; min-height: 0;
@@ -2441,7 +2374,6 @@
                     .shape-bar::-webkit-scrollbar-thumb { background: rgba(212,160,82,0.35); border-radius: 4px; }
                     .shape-bar::-webkit-scrollbar-thumb:hover { background: rgba(212,160,82,0.55); }
                     .shape-bar::-webkit-scrollbar-track { background: transparent; }
-                    .shape-bar .control-group { display: flex; align-items: center; gap: 8px; }
                     .shape-bar label { color: var(--fg-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
                     .shape-bar input[type=range] { accent-color: var(--gold); cursor: ew-resize; }
                     .shape-bar input.combo {
@@ -2475,31 +2407,8 @@
                       padding: 3px 8px; cursor: pointer; line-height: 1.4;
                     }
                     .shape-bar .res-btn:hover { border-color: var(--fg-muted); color: var(--fg); }
-                    .shape-bar .res-auto { text-transform: uppercase; letter-spacing: 0.5px; }
-                    .shape-bar .res-auto.on {
-                      color: var(--gold); border-color: var(--gold-dim);
-                      background: rgba(212,160,82,0.12);
-                    }
-                    .shape-bar .res-stepper { display: flex; align-items: center; gap: 0; }
-                    .shape-bar .res-step { padding: 3px 7px; border-radius: 0; }
-                    .shape-bar .res-step:first-child { border-radius: 4px 0 0 4px; }
-                    .shape-bar .res-step:last-child { border-radius: 0 4px 4px 0; border-left: none; }
                     .shape-bar .res-btn:disabled { opacity: 0.3; cursor: default; }
                     .shape-bar .res-btn:disabled:hover { border-color: var(--line2); color: var(--fg-muted); }
-                    .shape-bar .res-rung {
-                      color: var(--gold); font-variant-numeric: tabular-nums; font-size: 12px;
-                      min-width: 26px; text-align: center;
-                      border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2);
-                      padding: 3px 2px; line-height: 1.4;
-                    }
-                    .shape-bar .res-rung.mixed { color: var(--violet); font-size: 11px; min-width: 38px; }
-                    /* Crowding tint, inherited from the removed leaf-count readout: the rung goes red
-                       when the leaf dots have been auto-shrunk because they no longer fit. */
-                    .shape-bar .res-rung.crowded { color: var(--red); }
-
-                    /* Smooth is a slider now. Sized so the whole 0.1-4 range is a comfortable sweep
-                       without the group growing wide enough to push the animate menu off the bar. */
-                    .shape-bar .res-slider { width: 96px; margin: 0; padding: 0; }
 
                     /* ── Edit-mode toolbar ──
                        Same chassis as the main bar (it reuses .shape-bar). It ADDS a row rather than
@@ -2743,7 +2652,6 @@
                        nothing — a wire stretched across the artwork at a height that means something only to
                        the chrome. The buttons say where the footer is. */
                     .edit-bar { border-top: none; }
-                    .edit-bar-sep { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--line2); }
                     .shape-bar .bar-select {
                       background: var(--bg); color: var(--gold);
                       border: 1px solid var(--line2); border-radius: 4px;
@@ -2947,7 +2855,6 @@
                     }
                     .strip-ghost svg { width: 54px; height: 54px; }
                     body.lifting, body.lifting * { cursor: grabbing !important; }
-
 
                     /* and while a morph is live its bar takes the foot of the page (body.morphing #shapeBar) */
                     body.editing .add-strip { display: none; }
@@ -3231,10 +3138,6 @@
                     @media (pointer: coarse), (max-width: 700px) {
                       body { font-size: 14px; }
                       .topbar { padding: 10px 12px; gap: 12px; min-height: 56px; }
-                      .brand { font-size: 24px; }
-                      .brand .v { font-size: 12px; }
-                      .control-group { font-size: 13px; }
-                      .control-group .val { min-width: 38px; }
                       button { font-size: 13px; padding: 9px 14px; }
                       /* The corner radius grows with the box, so a touch-size chip keeps the same
                          shape rather than turning into a square with clipped corners. */
@@ -3243,8 +3146,6 @@
                       /* The ring's items grow too, so the centring offset has to follow them. */
                       .controls { height: 44px; }
                       .controls > .icon-btn { margin: -21px 0 0 -21px; }
-                      .toggle.icon-toggle { width: 42px; height: 42px; }
-                      .toggle.icon-toggle svg { width: 20px; height: 20px; }
                       .shape-bar { padding: 10px 12px; gap: 16px; }
                       .shape-bar label { font-size: 13px; }
                       .shape-bar .val { font-size: 14px; min-width: 36px; }
@@ -3287,10 +3188,6 @@
                       /* (it is on the ring itself since 15 Nov 2026, so only the menu's button is kept clear of) */
                       .controls { padding-right: 52px; }
                       .shape-bar .res-btn { padding: 8px 12px; font-size: 13px; }
-                      .shape-bar .res-step { padding: 10px 13px; }
-                      .shape-bar .res-step { padding: 8px 12px; }
-                      .shape-bar .res-rung { font-size: 15px; min-width: 34px; }
-                      .shape-bar .res-slider { width: 120px; }
                       .pop { padding: 14px; }
                       .pop-row button, .pop-act { padding: 10px 14px; font-size: 13px; }
                       .pop-act svg { width: 22px; height: 22px; }
@@ -3491,7 +3388,6 @@
         #morphTimeline .tl-key { position: absolute; top: 3px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--gold); border-radius: 2px; cursor: grab; z-index: 2; touch-action: none; }
         #morphTimeline .tl-key.copy { opacity: 0.55; }
         #morphTimeline .tl-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(212,160,82,0.7); pointer-events: none; }
-        #morphTimeline .tl-note { color: var(--fg-muted); font-size: 10px; text-align: right; }
         #morphTimeline .tl-tools { display: flex; gap: 6px; align-items: center; margin: 4px 0 2px 70px; }
         #morphTimeline .tl-hint { color: var(--fg-muted); font-size: 10px; }
         #morphTimeline .tl-showlab { color: var(--fg-muted); font-size: 10px; }
@@ -7472,19 +7368,6 @@
         // to a shape, not something that happens to the next one.
         const NEW_SHAPE_MIN_N = 256;
 
-        // True when every pointer this device has is coarse — a phone or a tablet with nothing
-        // else attached. Read at boot for the lock's default (see `locked` below); deliberately
-        // NOT live, because a lock that flips itself when a mouse is plugged in would be
-        // changing what a drag means underneath a hand already moving.
-        function touchOnlyDevice() {
-            if (typeof matchMedia !== 'function')
-                return false;
-            try {
-                return matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-            } catch (e) {
-                return false;
-            }
-        }
         // THE EMBED (25 Oct 2026, Tom: "2,5,3,1"): draw.html?embed=1#scene=… is the editor as a
         // player, for gallery/animated.html's tiles. Only the canvas shows; nothing the editor draws
         // for itself (selection, guides, numbers) is drawn; and above all it neither reads nor writes
@@ -11687,167 +11570,6 @@
             return '';
         }
 
-        // ────────────────────────────────────────────────────────────────────
-        // BOOLEAN UNION (merge selected shapes into one outline)
-        // ────────────────────────────────────────────────────────────────────
-        // Union via marching squares over a point-in-any-polygon field, then
-        // directed-segment chaining into the boundary loop. Verified against the
-        // analytic two-disc lens area to 0.1%.
-        function _pointInPoly(px, py, poly) {
-            let inside = false;
-            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-                const xi = poly[i][0],
-                    yi = poly[i][1],
-                    xj = poly[j][0],
-                    yj = poly[j][1];
-                if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-12) + xi))
-                    inside = !inside;
-            }
-            return inside;
-        }
-        function _inUnion(px, py, polys) {
-            for (const p of polys)
-                if (_pointInPoly(px, py, p))
-                    return true;
-            return false;
-        }
-
-        // Returns { loops: [outlinePoly,...] } — the stitched boundary loops of the
-        // union (largest first). res = grid resolution (higher = finer outline).
-        function unionOutlines(polys, res) {
-            let minX = 1e9,
-                minY = 1e9,
-                maxX = -1e9,
-                maxY = -1e9;
-            for (const p of polys)
-                for (const v of p) {
-                    minX = Math.min(minX, v[0]);
-                    minY = Math.min(minY, v[1]);
-                    maxX = Math.max(maxX, v[0]);
-                    maxY = Math.max(maxY, v[1]);
-                }
-            const pad = (maxX - minX + maxY - minY) * 0.06 || 1;
-            minX -= pad;
-            minY -= pad;
-            maxX += pad;
-            maxY += pad;
-            const nx = res,
-                ny = res,
-                dx = (maxX - minX) / nx,
-                dy = (maxY - minY) / ny;
-            const gx = i => minX + i * dx,
-                gy = j => minY + j * dy;
-            const f = [];
-            for (let j = 0; j <= ny; j++) {
-                f[j] = [];
-                for (let i = 0; i <= nx; i++)
-                    f[j][i] = _inUnion(gx(i), gy(j), polys) ? 1 : 0;
-            }
-            const mid = (ax, ay, bx, by) => [(ax + bx) / 2, (ay + by) / 2];
-            const segs = [];
-            for (let j = 0; j < ny; j++)
-                for (let i = 0; i < nx; i++) {
-                    const tl = f[j][i],
-                        tr = f[j][i + 1],
-                        br = f[j + 1][i + 1],
-                        bl = f[j + 1][i];
-                    const c = (tl << 3) | (tr << 2) | (br << 1) | bl;
-                    if (c === 0 || c === 15)
-                        continue;
-                    const x0 = gx(i),
-                        x1 = gx(i + 1),
-                        y0 = gy(j),
-                        y1 = gy(j + 1);
-                    const T = mid(x0, y0, x1, y0),
-                        R = mid(x1, y0, x1, y1),
-                        B = mid(x0, y1, x1, y1),
-                        L = mid(x0, y0, x0, y1);
-                    const S = (a, b) => segs.push([a, b]);
-                    switch (c) {
-                    case 1:
-                        S(B, L);
-                        break;
-                    case 2:
-                        S(R, B);
-                        break;
-                    case 3:
-                        S(R, L);
-                        break;
-                    case 4:
-                        S(T, R);
-                        break;
-                    case 5:
-                        S(T, R);
-                        S(B, L);
-                        break;
-                    case 6:
-                        S(T, B);
-                        break;
-                    case 7:
-                        S(T, L);
-                        break;
-                    case 8:
-                        S(L, T);
-                        break;
-                    case 9:
-                        S(B, T);
-                        break;
-                    case 10:
-                        S(L, T);
-                        S(R, B);
-                        break;
-                    case 11:
-                        S(R, T);
-                        break;
-                    case 12:
-                        S(L, R);
-                        break;
-                    case 13:
-                        S(B, R);
-                        break;
-                    case 14:
-                        S(L, B);
-                        break;
-                    }
-                }
-            const key = p => Math.round(p[0] / dx * 4) + ',' + Math.round(p[1] / dy * 4);
-            const byStart = new Map();
-            segs.forEach((s, idx) => {
-                const k = key(s[0]);
-                if (!byStart.has(k))
-                    byStart.set(k, []);
-                byStart.get(k).push(idx);
-            });
-            const used = new Array(segs.length).fill(false);
-            const loops = [];
-            for (let s0 = 0; s0 < segs.length; s0++) {
-                if (used[s0])
-                    continue;
-                const loop = [segs[s0][0]];
-                let cur = segs[s0],
-                    ci = s0;
-                while (ci >= 0 && !used[ci]) {
-                    used[ci] = true;
-                    loop.push(cur[1]);
-                    const cand = byStart.get(key(cur[1])) || [];
-                    let nxt = -1;
-                    for (const c of cand)
-                        if (!used[c]) {
-                            nxt = c;
-                            break;
-                        }
-                    ci = nxt;
-                    cur = nxt >= 0 ? segs[nxt] : null;
-                }
-                if (loop.length >= 6)
-                    loops.push(loop);
-            }
-            loops.sort((a, b) => b.length - a.length);
-            return {
-                loops
-            };
-        }
-
         // Which signals an operation targets: the isolated/active set, else the single
         // active signal, else nothing (operations that need a selection bail).
         function selectedIndices() {
@@ -12962,70 +12684,6 @@
             return out;
         }
 
-        function duplicateActive() {
-            const sel = selectedIndices();
-            if (!sel.length)
-                return 0;
-            const off = 0.03;
-            const made = [];
-            // A duplicated word keeps its hole rendering, but as its OWN run — joining the
-            // original's run would even-odd the copy against the original wherever the two
-            // overlap, punching holes through both.
-            const runRemap = new Map();
-            for (const i of sel) {
-                const sp = state.subpaths[i];
-                if (!sp.leafX)
-                    continue;
-                if (sp.textRun != null && !runRemap.has(sp.textRun)) {
-                    runRemap.set(sp.textRun, state.nextTextRun = (state.nextTextRun || 0) + 1);
-                }
-                const lx = Float64Array.from(sp.leafX),
-                    ly = Float64Array.from(sp.leafY);
-                for (let k = 0; k < lx.length; k++) {
-                    lx[k] += off;
-                    ly[k] += off;
-                }
-                const rx = sp.refX ? Float64Array.from(sp.refX) : lx.slice();
-                const ry = sp.refY ? Float64Array.from(sp.refY) : ly.slice();
-                if (sp.refX)
-                    for (let k = 0; k < rx.length; k++) {
-                        rx[k] += off;
-                        ry[k] += off;
-                    }
-                state.subpaths.push({
-                    leafX: lx,
-                    leafY: ly,
-                    refX: rx,
-                    refY: ry,
-                    refLength: 0,
-                    source: sp.source,
-                    fromTvf: sp.fromTvf,
-                    dirty: sp.dirty,
-                    wav: sp.wav || null,
-                    fill: fillCopy(sp.fill, [1, 0, 0, 1, off, off]),
-                    eff: effCopy(sp.eff, [1, 0, 0, 1, off, off]), // EFFECTS
-                    typed: typedMoved(sp.typed, [1, 0, 0, 1, off, off]), // WORDS TYPED OVER
-                    stroke: sp.stroke || null,
-                    lineGrad: lineGradOf(sp, [1, 0, 0, 1, off, off]),
-                    base: baseMoved(sp.base, [1, 0, 0, 1, off, off]), // PUSHED LEAVES
-                    strokeOpacity: sp.strokeOpacity != null ? sp.strokeOpacity : null,
-                    lineStyle: sp.lineStyle || null, // dashes and arrowheads (LINE STYLE)
-                    lineWidth: sp.lineWidth != null ? sp.lineWidth : null,
-                    smoothing: sp.smoothing != null ? sp.smoothing : null,
-                    textRun: sp.textRun != null ? runRemap.get(sp.textRun) : null,
-                    textMeta: sp.textMeta ? Object.assign({}, sp.textMeta) : null,
-                });
-                made.push(state.subpaths.length - 1);
-            }
-            if (!made.length)
-                return 0;
-            effApart(made.map(i => state.subpaths[i])); // EFFECTS
-            state.activeSet = new Set(made);
-            state.isolateHide = false;
-            state.selected.clear();
-            return made.length;
-        }
-
         // ── Z-order ─────────────────────────────────────────────────────────
         // Signals draw in array order (later = in front), so z-order ops are
         // reorderings of state.subpaths. Multi-selection moves preserve the
@@ -13364,7 +13022,7 @@
         // ── ARRAY ───────────────────────────────────────────────────────────────────
         // Repeat the selection along a line or around a ring.
         //
-        // It is duplicateActive with a transform and a loop, and it exists as its own function
+        // It is a duplicate with a transform and a loop, and it exists as its own function
         // for the reason any tool does: "duplicate, nudge, duplicate, nudge, …" twelve times
         // gets you twelve shapes that are ALMOST evenly spaced, and the error is not
         // recoverable afterwards because there is nothing left that says what the spacing was
@@ -36708,90 +36366,6 @@
             inp.select();
         }
 
-        /* ─── BOMA fisheye ─────────────────────────────────────────────────────────
-           Bounded Observer Manifold Algebra's real fisheye projection, as the carousel
-           layouts use it: project(index, angle, size, extent) gives an item's position
-           on the circle, realDimension answers "which indices are visible from here" in
-           O(1) whatever N is, and the centred item is READ BACK from the angle rather
-           than tracked — the angle is the single source of truth.
-
-           This is boma's own arithmetic, not a reimplementation of it. Two apps used to
-           carry a copy each and the copies had drifted apart: one had grown angleDelta,
-           the other still had invert, neither had both. This is the union. */
-        const boma = {
-            PSI: 2 / Math.PI,
-            MIN_NORMALIZED_POSITION: 0.001,
-            MAX_NORMALIZED_POSITION: 0.999,
-            fisheye: {
-                project(index, angle, size, itemExtent) {
-                    const extent = size * itemExtent * boma.PSI;
-                    const centerOffset = extent * 0.5;
-                    const angleIncrement = Math.PI / size;
-                    const itemAngle = angle + (index * angleIncrement);
-                    const tanValue = Math.tan(itemAngle);
-                    const normalizedPosition = (tanValue + 1) * 0.5;
-                    return normalizedPosition * extent - centerOffset;
-                },
-                invert(targetY, angle, size, itemExtent) {
-                    const extent = size * itemExtent * boma.PSI;
-                    const centerOffset = extent * 0.5;
-                    const normalizedPosition = (targetY + centerOffset) / extent;
-                    const clamped = Math.max(boma.MIN_NORMALIZED_POSITION,
-                    Math.min(boma.MAX_NORMALIZED_POSITION, normalizedPosition));
-                    const itemAngle = Math.atan(clamped * 2 - 1);
-                    const index = (itemAngle - angle) / (Math.PI / size);
-                    return ((index % size) + size) % size;
-                },
-            },
-            getItemCenterAngle(itemIndex, totalItems) {
-                return (1 - itemIndex / totalItems) * Math.PI;
-            },
-            normalizeAngle(angle) {
-                return ((angle % Math.PI) + Math.PI) % Math.PI;
-            },
-            /* Which index is at the focus right now — the inverse of the angle, read
-                 back rather than tracked. */
-            getCenteredIndex(angle, totalItems) {
-                const index = Math.round(-angle * totalItems / Math.PI);
-                return ((index % totalItems) + totalItems) % totalItems;
-            },
-            /* Signed shortest step between two angles on this manifold.
-                 NOT normalizeAngle: that folds a value into [0, π), which is right for an
-                 angle and wrong for a DIFFERENCE — every negative delta comes back as a
-                 large POSITIVE one near π. The manifold is π-periodic (project goes
-                 through tan), so the shortest signed step lives in (−π/2, π/2]. */
-            angleDelta(a, b) {
-                let d = (a - b) % Math.PI;
-                if (d > Math.PI / 2)
-                    d -= Math.PI;
-                if (d < -Math.PI / 2)
-                    d += Math.PI;
-                return d;
-            },
-            /* O(1) visible set: invert the two viewport edges and walk between them. */
-            realDimension(focusAngle, N, aperture) {
-                if (N <= 0)
-                    return {
-                        indices: [],
-                        count: 0
-                    };
-                const minAngle = Math.atan(-aperture),
-                    maxAngle = Math.atan(aperture);
-                const angleIncrement = Math.PI / N;
-                const startIndex = Math.floor((minAngle - focusAngle) / angleIncrement);
-                const endIndex = Math.ceil((maxAngle - focusAngle) / angleIncrement);
-                const indices = [];
-                for (let i = startIndex; i <= endIndex; i++)
-                    indices.push(((i % N) + N) % N);
-                return {
-                    indices,
-                    count: indices.length,
-                    minAngle,
-                    maxAngle
-                };
-            },
-        };
-
         // Carousel state. ITEM_W is the per-item extent; currentAngle is the ring's focus, in entries (see THE SHAPE
         // BROWSER IS THE RING READ FROM ONE VANTAGE TOO below; until 27 Nov 2026 it was boma's angle).
         // THE PITCH IS MEASURED, exactly as makeRing measures the header's — and for the same
@@ -37081,9 +36655,8 @@
             return true;
         }
 
-        // Center a specific shape, using boma's own getItemCenterAngle for the angle
-        // that brings that item to the focus. Positions still flow from realDimension +
-        // fisheye.project; this only sets currentAngle.
+        // Center a specific shape, by bringing its entry to the focus: this only
+        // sets currentAngle.
         // It takes a SUBPATH index, because that is what every caller has — and it centres the
         // ENTRY that subpath lives in, because that is what the strip shows. Centring a group
         // member on its own index would aim the angle at a slot that no longer exists.
@@ -37366,7 +36939,6 @@
                     // wrong for a DIFFERENCE: every negative step came back as a large POSITIVE one
                     // near π. So the tracker reported a big forward velocity no matter which way the
                     // finger went, and both swipe directions glided the same way, the wrong way.
-                    // boma carries the signed version and says so in its own comment.
                     const n = browseEntries().length || 1;
                     let dA = angle - lastAngle;
                     dA -= Math.round(dA / n) * n; // the signed step, the nearer way round the ring
@@ -38258,16 +37830,6 @@
             state.view.panY = cy - (h / 2 - (assemblyTop + shapeH / 2)) / scale;
             drawAll();
         }
-        function resetView() {
-            if (typeof stopPanMomentum === 'function')
-                stopPanMomentum();
-            if (typeof scheduleAutoRungResolve === 'function')
-                setTimeout(() => scheduleAutoRungResolve(), 0);
-            state.view.zoom = 1;
-            state.view.panX = 0;
-            state.view.panY = 0;
-            drawAll();
-        }
 
         // Bounded-observer marker fisheye. Walks each visible subpath's leaves in index order
         // and shows a leaf only once it clears a screen-spacing that widens with distance from
@@ -38588,31 +38150,6 @@
         // floor came back: the top rung is 2048 leaves and a floor of 2N has to be reachable
         // there or the floor is a fiction at exactly the resolution that needs it most.
         const BRIDGE_M_CAP = 4096;
-        // THE SAMPLE BUDGET for the out-of-loop callers. `px` is the on-screen perimeter; one
-        // sample per pixel is past visible resolution and is the whole of what a smooth-looking
-        // curve needs. The draw loop has the same rule with the device-pixel refinement on top —
-        // see its note, and do not let the two drift.
-        //
-        // (A Nyquist floor at 2N lived here briefly. It read well and measured badly: bounding M
-        // below by the leaf count charges most for the shapes it helps least — a 2048-leaf
-        // contour drawn forty pixels wide has all its structure below one pixel — and it cost
-        // 50% of a dense frame to remove a 0.31 px worst case that only exists where nothing can
-        // see it. Removed, with the numbers, so it does not get reinvented.)
-        function bridgeSampleCount(sp, scale) {
-            const X = sp.leafX,
-                Y = sp.leafY,
-                N = X.length;
-            let perim = 0;
-            for (let k = 0; k < N; k++) {
-                const j = (k + 1) % N;
-                perim += Math.hypot(X[j] - X[k], Y[j] - Y[k]);
-            }
-            const px = perim * scale; // on-screen perimeter in px
-            // The same two floors the draw loop applies — see its note. This helper is the
-            // out-of-loop copy of that decision and must not drift from it again.
-            const m = Math.max(32, Math.min(BRIDGE_M_CAP, px));
-            return 1 << Math.ceil(Math.log2(m)); // round up to a power of two
-        }
 
         /* ═══════════════════════════════════════════════════════════════════════════
            EDIT-MODE HEADER — the real number line and the reading dial.
@@ -38636,7 +38173,6 @@
            Two pieces, and NOTHING else — no readout line, no status text, no margin
            held back for either. The strip is exactly as tall as the line plus the dial.
            ═══════════════════════════════════════════════════════════════════════ */
-        const HEAD_SAFE = Math.PI / 2 - 1e-12; // θ→tan clamp (tns.html's SAFE)
         // rung = floor(log2|x|) + 1, read off the exponent rather than computed.
         function headRungOf(x) {
             const a = Math.abs(x);
@@ -40839,90 +40375,6 @@
             };
         }
 
-        function drawAngularAtom(g, dpr, spi, hoverK, rcx, rcy, pt, label, C) {
-            const ar = angularRead(spi, pt, C);
-            if (!ar)
-                return;
-            const {nA, CELLS, STEPA, startA, steps, sum, closes, turns} = ar;
-            let hovA = (hoverK === 0) ? startA : null;
-            if (hoverK > 0 && hoverK < nA) {
-                let hA = startA;
-                for (let k = 1; k <= hoverK; k++)
-                    hA += steps[k - 1] * STEPA;
-                hovA = hA;
-            }
-            const RR = 26 * dpr;
-            if (label) {
-                g.textAlign = 'center';
-                g.font = (8.5 * dpr) + 'px "DM Mono", monospace';
-                g.fillStyle = 'rgba(255,255,255,0.45)';
-                g.fillText(label, rcx, rcy - RR - 4 * dpr);
-            }
-            g.strokeStyle = 'rgba(255,255,255,0.22)';
-            g.lineWidth = 1;
-            g.beginPath();
-            g.arc(rcx, rcy, RR, 0, 2 * Math.PI);
-            g.stroke();
-            for (let c = 0; c < CELLS; c += (CELLS <= 8 ? 1 : 8)) {
-                // eight quiet ticks name the register without shouting; at C = 2, both cells show
-                const a = c * STEPA;
-                g.beginPath();
-                g.moveTo(rcx + Math.cos(a) * (RR - 2.5 * dpr), rcy - Math.sin(a) * (RR - 2.5 * dpr));
-                g.lineTo(rcx + Math.cos(a) * RR, rcy - Math.sin(a) * RR);
-                g.stroke();
-            }
-            g.strokeStyle = 'rgba(212,160,82,0.9)';
-            g.lineWidth = 1.6 * dpr;
-            g.beginPath();
-            g.moveTo(rcx + Math.cos(startA) * (RR - 4 * dpr), rcy - Math.sin(startA) * (RR - 4 * dpr));
-            g.lineTo(rcx + Math.cos(startA) * (RR + 3 * dpr), rcy - Math.sin(startA) * (RR + 3 * dpr));
-            g.stroke();
-            if (hovA != null) {
-                g.fillStyle = 'rgba(255,255,255,0.95)';
-                g.beginPath();
-                g.arc(rcx + Math.cos(hovA) * (RR - 1.5 * dpr), rcy - Math.sin(hovA) * (RR - 1.5 * dpr), 2.6 * dpr, 0, 2 * Math.PI);
-                g.fill();
-            }
-            g.textAlign = 'center';
-            g.font = (11.5 * dpr) + 'px "DM Mono", monospace';
-            g.fillStyle = closes ? 'rgba(212,160,82,0.95)' : 'rgba(217,110,91,0.95)';
-            g.fillText((turns > 0 ? '+' : '') + turns, rcx, rcy + 4 * dpr);
-            g.font = (8.5 * dpr) + 'px "DM Mono", monospace';
-            g.fillStyle = 'rgba(255,255,255,0.45)';
-            if (pt) {
-                // A RAY ring (Three-Atom §3, §6): an enclosing ring's toll is the
-                // residue's, H(|w|C/L), with no shape term at all; a spectator ring
-                // verifies an absence and is billed by subtense — the swing of the
-                // bearing past a hole the sweep never owns.
-                // At C = 2 the spectator default sharpens (Acquisitive §2): a mark the
-                // sweep does not enclose should be DEAD SILENT — zero cells over the whole
-                // sweep, not a cancelling wobble. When it does speak and still nets zero,
-                // the turns were real (a wound-and-unwound journey): name them.
-                g.fillText(closes ? (turns === 0
-                ? (CELLS === 2 ? (ar.ticks === 0 ? 'dead silent' : 'net 0') : 'spectator')
-                : 'residue') : 'open', rcx, rcy + RR + 11 * dpr);
-                if (turns !== 0) {
-                    const duty = Math.min(1, Math.abs(turns) * CELLS / nA);
-                    const pred = (duty <= 0 || duty >= 1) ? 0 : -(duty * Math.log2(duty) + (1 - duty) * Math.log2(1 - duty));
-                    g.fillStyle = Math.abs(ar.bits - pred) <= 0.03 ? 'rgba(90,210,180,0.7)' : 'rgba(217,110,91,0.85)';
-                    g.fillText(ar.bits.toFixed(3) + ' · H ' + pred.toFixed(3), rcx, rcy + RR + 21 * dpr);
-                } else if (CELLS === 2) {
-                    g.fillStyle = ar.ticks === 0 ? 'rgba(90,210,180,0.7)' : 'rgba(212,160,82,0.7)';
-                    g.fillText(ar.ticks === 0 ? 'zero cells' : ar.ticks + 'c · real', rcx, rcy + RR + 21 * dpr);
-                } else {
-                    g.fillStyle = ar.bits === 0 ? 'rgba(212,160,82,0.7)' : 'rgba(90,210,180,0.7)';
-                    g.fillText(ar.bits === 0 ? 'assumed' : 'sub ' + ar.bits.toFixed(3) + 'b', rcx, rcy + RR + 21 * dpr);
-                }
-            } else {
-                g.fillText(closes ? (Math.abs(turns) === 1 ? 'turn · closed' : 'turns · closed')
-                : ('open · ' + (((sum % CELLS) + CELLS) % CELLS) + ' cells'), rcx, rcy + RR + 11 * dpr);
-                // The tangent ring's rate, read against the convex ceiling ([2] §5): teal
-                // when at or under the circle's toll for this sweep, red beyond it.
-                g.fillStyle = ar.bits <= ar.ceil + 0.02 ? 'rgba(90,210,180,0.7)' : 'rgba(217,110,91,0.85)';
-                g.fillText('ang ' + ar.bits.toFixed(3) + 'b · ceil ' + ar.ceil.toFixed(3), rcx, rcy + RR + 21 * dpr);
-            }
-        }
-
         function drawEditHead() {
             const el = $('editHead');
             if (!el || !state.editMode)
@@ -41065,9 +40517,9 @@
         // the two numbers the line is made of.
         // The tangent ring and the ray rings came off this header: the edit view now
         // shows the number line, its dial, V and H either side of it, the shape and
-        // the footer, and nothing else. drawAngularAtom / drawRayRing / spellWord are
-        // all still defined and still reachable from the lab tab — it is only this
-        // strip that stopped calling them.
+        // the footer, and nothing else. spellWord is still
+        // defined and still reachable from the lab tab — it is only this strip that
+        // stopped calling it.
         //
         // ── AUDIT NOTE, August 2026: THE PAPERS CITE A GAUGE THIS STRIP NO LONGER DRAWS.
         // The Fourth Atom §8 and its `lab` appendix row credit this application with
@@ -45968,7 +45420,7 @@
                 // Two O(N) passes over the leaves, SPLIT ACROSS THE CULL:
                 //   pass 1 · world bbox      → viewport culling (skip off-screen shapes entirely)
                 //   ── cull ──
-                //   pass 2 · perimeter       → adaptive sample count M (was bridgeSampleCount)
+                //   pass 2 · perimeter       → adaptive sample count M
                 //            cache signature → shapeContour cache key (was a second scan inside it)
                 // These were three separate scans once, then one fused scan, which was faster for
                 // a handful of shapes and wrong for a field of them: the fused pass paid a hypot
@@ -51645,17 +51097,6 @@
         }, {
             passive: false
         });
-
-        function resetView() {
-            if (typeof stopPanMomentum === 'function')
-                stopPanMomentum();
-            if (typeof scheduleAutoRungResolve === 'function')
-                setTimeout(() => scheduleAutoRungResolve(), 0);
-            state.view.zoom = 1;
-            state.view.panX = 0;
-            state.view.panY = 0;
-            drawAll();
-        }
 
         // N slider — preserve the user's current sculpted curve, just at a new
         // resolution. Uses the current bridge curve as the source for resampling,
@@ -59759,7 +59200,7 @@
 
         // The duplicate/delete handlers went with their buttons. Both bound by bare id, so
         // leaving them against absent markup would have thrown on load. Neither behaviour is
-        // lost: duplicateActive is still what copy+paste ends up doing, and the Delete key
+        // lost: copy and paste duplicates, and the Delete key
         // carries the same grouped-selection rule this button did (first press deletes the
         // binding and keeps the shapes, second press removes them).
         // bZRaise / bZLower are the top bar's repurposed up/down arrows; bZUp / bZDown are
@@ -64747,9 +64188,6 @@
         //
         // Every chip keeps its own element for its whole life (they are buttons, not the browser's pool of tiles); the
         // layout decides only where each goes, how large, and whether it shows.
-        // a chip is drawn down to this share of its size and not below (it was 0.15: the chips stopped a third of the
-        // strip short of each end; at 0.06 the last ones are specks, and the ring goes on to the strip's ends)
-        const RING_GONE = 0.06;
         // THE CAUCHY'S TURN (7 Dec 2026, Tom: "Switch to use cauchy in the toolbars in all applications, create an array of
         // buttons.      The array of buttons is the physics."): the ring goes back to the Cauchy, which it should never
         // have left (R1266 put the line chart in its place; that was wrong). n chips share one turn, chip k at the turn
@@ -69490,58 +68928,6 @@
             wavStatus(statusText(file.name) + ' · ' + (audio.sampleRate / 1000).toFixed(1) + ' kHz' + (extra || '') + ' · ' + secs);
         }
 
-        // The shape to play or export — the one the editor itself considers current, in the
-        // editor's own terms: the active/isolated shape (selectedIndices, as every other
-        // operation uses), else the shape that owns any selected leaves, else the first.
-        // An earlier version read state.selected as if it held shape indices; it holds
-        // "sp:k" leaf keys, so the lookup always missed and every play fell through to
-        // shape 0 — which is why every shape sounded the same.
-        function wavSubjectIndex() {
-            if (!state.subpaths || state.subpaths.length === 0)
-                return -1;
-            const sel = selectedIndices();
-            if (sel.length >= 1)
-                return sel[0];
-            if (state.editLeafSp != null && state.editLeafSp >= 0 && state.subpaths[state.editLeafSp])
-                return state.editLeafSp;
-            if (state.selected && state.selected.size) {
-                const {sp} = unpackKey([...state.selected][0]);
-                if (state.subpaths[sp])
-                    return sp;
-            }
-            return 0;
-        }
-        function wavSubject() {
-            const i = wavSubjectIndex();
-            return i < 0 ? null : state.subpaths[i];
-        }
-        // THE SHAPES THAT PLAY: every selected shape (the editor's own notion of selected, then
-        // any shape owning selected leaves); nothing selected → the whole scene. Each is a
-        // voice on the same walk, read at the same fraction of its own turn.
-        function wavSubjects() {
-            if (!state.subpaths || state.subpaths.length === 0)
-                return [];
-            const sel = selectedIndices();
-            if (sel.length >= 1)
-                return sel.map(i => state.subpaths[i]).filter(Boolean);
-            const owners = new Set();
-            if (state.editLeafSp != null && state.editLeafSp >= 0 && state.subpaths[state.editLeafSp])
-                owners.add(state.editLeafSp);
-            if (state.selected && state.selected.size)
-                for (const key of state.selected) {
-                    const {sp} = unpackKey(key);
-                    if (state.subpaths[sp])
-                        owners.add(sp);
-                }
-            if (owners.size)
-                return [...owners].sort((a, b) => a - b).map(i => state.subpaths[i]);
-            return state.subpaths.slice();
-        }
-        function wavSubjectName(sp) {
-            const i = state.subpaths.indexOf(sp);
-            return 'shape ' + (i + 1) + ((sp.wav && sp.wav.name) || sp.gname ? ' · ' + ((sp.wav && sp.wav.name) || sp.gname) : '');
-        }
-
         // WHAT A CAUCHY READING RETURNS OF A SHAPE. The reading keeps the turn and cancels the
         // magnitudes (the Cauchy paper, §11), and the census closes what is left into a circle.
         // WHERE THE CIRCLE SITS is computed from the reading itself, not from the leaves: the
@@ -69804,38 +69190,6 @@
             m.x = sp.leafX[m.k] + (sp._mdx || 0);
             m.y = sp.leafY[m.k] + (sp._mdy || 0);
             return m.k;
-        }
-        function censusFrom(X, Y, cx, cy) {
-            const N = X.length;
-            let sig = N;
-            for (let k = 0; k < N; k++)
-                sig += X[k] * (k + 1) + Y[k] * (k + 0.5);
-            const key = sig + '@' + cx.toFixed(6) + ',' + cy.toFixed(6);
-            const hit = _census.get(key);
-            if (hit)
-                return hit;
-            const base = censusOf(X, Y, null); // for the cached contour
-            let sr = 0,
-                n = 0;
-            for (let j = 0; j < CENSUS_RAYS; j++) {
-                const h = rayHit([cx, cy], base.x, base.y, j / CENSUS_RAYS * TAU);
-                if (h) {
-                    sr += h.r;
-                    n++;
-                }
-            }
-            const out = {
-                cx,
-                cy,
-                R: n ? sr / n : base.R,
-                x: base.x,
-                y: base.y,
-                standpoint: true
-            };
-            if (_census.size > 64)
-                _census.clear();
-            _census.set(key, out);
-            return out;
         }
         // The circle as a curve the contour pass can fill and stroke exactly as it would the shape.
         function cauchyCircleCurve(X, Y, M, dx=0, dy=0, focusK, standpoint) {

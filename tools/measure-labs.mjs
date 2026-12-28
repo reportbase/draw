@@ -126,7 +126,7 @@ export async function measureLabs() {
             }
             for (const pt of parts) { const z = /^\s*([A-Za-z_$][\w$]*)\s*=?/.exec(pt); if (z) p.declares.push(z[1]); }
         } else if ((m = /^ {8}class\s+([A-Za-z_$][\w$]*)/.exec(head))) p.declares.push(m[1]);
-        p.mentions = new Set([...code.matchAll(/(?<![.\w$])[A-Za-z_$][\w$]*(?![\w$])/g)].map(q => q[0]));
+        p.mentions = new Set([...code.matchAll(/(?<![\w$]|(?<!\.\.)\.)[A-Za-z_$][\w$]*(?![\w$])/g)].map(q => q[0]));
         p.ids = new Set([...p.text.matchAll(/(?:\$|getElementById)\(\s*['"]([\w-]+)['"]\s*\)/g)].map(q => q[1]));
         for (const q of p.text.matchAll(/['"]#([\w-]+)['"]/g)) p.ids.add(q[1]);
         p.labIds = [...p.ids].filter(i => labIds.has(i));

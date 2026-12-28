@@ -43,7 +43,8 @@ no name only labs/ declares is used by the editor; the smoke test's steps that c
 `tools/measure-labs.mjs` splits the main script into its top-level pieces and finds what only the labs reach
 (by name, as `build-player.mjs` does; `window.__lab`, the `window.runX` exports and the lab deep link count as
 the labs'): about 10,000 of 83,000 lines, 18,000 with the blocks that wire a lab and something else
-(`MIXED=lab`), and the names a moved lab would need from the editor; since the labs moved it also counts `labs/`. `tools/run-labs.mjs out.json [codes…]` runs
+(`MIXED=lab`), and the names a moved lab would need from the editor (a name written `...name(` was missed until
+28 Dec 2026, so three functions in use counted as reached by nothing); since the labs moved it also counts `labs/`. `tools/run-labs.mjs out.json [codes…]` runs
 every lab headless (`draw.html?lab=CODE`) and keeps what it reports: `window.__flashLog` (the last 40 status
 lines, kept by `flashStatus`) and `window.__lastLadder` (the last sheet's name and each cell's caption and
 verdict, kept by `labLadder`). The labs' seeded stream `makeRng`/`makeRngCentered` is defined in `draw.html`
