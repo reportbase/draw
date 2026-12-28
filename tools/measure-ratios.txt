@@ -1,0 +1,91 @@
+tools/measure-ratios.mjs: 40 tables from seed 1 (42 made; the rest were a close thing somewhere). Models A, B and C, smallest first. Calls that gave no answer: 0 of 480; answers with no JSON to read: 0.
+Right answers: first A 13, B 10, C 10, D 7; arrival rolling 23, slipping 17; mark P 11, Q 13, R 8, S 8; after back 16, on 24; reach no 17, yes 23
+
+AT A GLANCE, model B: right answers (40 tables; tokens written, median 40, most 929; thinking in 44 of 160 calls)
+                    first  arrival     mark    after    reach | all five
+  units angle         48%      78%      43%      80%      55% |      61%
+  units pair          57%      63%      43%      73%      53% |      57%
+  ratios angle        65%      78%      60%      80%      55% |      68%
+  ratios pair         63%      68%      55%      68%      53% |      61%
+    all five, points (95%): ratios pair less units angle 0.5 (-10.0 to 10.5); ratios less units 5.3 (-2.0 to 13.0); pair less angle -4.8 (-13.0 to 4.0)
+    first and mark, points (95%): ratios pair less units angle 13.8 (-1.3 to 28.8); ratios less units 13.1 (1.9 to 23.8); pair less angle 0.6 (-11.3 to 13.1)
+    arrival, after, reach, points (95%): ratios pair less units angle -8.3 (-18.3 to 0.8); ratios less units 0.0 (-7.1 to 7.1); pair less angle -8.3 (-16.3 to -0.4)
+    thought after all: units angle 11, 100% right (46% of the rest); units pair 6, 100% right (50% of the rest); ratios angle 15, 100% right (48% of the rest); ratios pair 12, 100% right (44% of the rest)
+    the 13 tables with no thinking in any form: ratios pair less units angle -4.6 (-15.4 to 6.2); ratios less units -3.8 (-14.6 to 6.2)
+
+AT A GLANCE, model C: right answers (40 tables; tokens written, median 41, most 926; thinking in 3 of 160 calls)
+                    first  arrival     mark    after    reach | all five
+  units angle         70%      57%      30%      83%      80% |      64%
+  units pair          78%      53%      20%      85%      85% |      64%
+  ratios angle        80%      57%      25%      88%      93% |      69%
+  ratios pair         78%      55%      33%      85%      88% |      68%
+    all five, points (95%): ratios pair less units angle 3.5 (-3.0 to 9.5); ratios less units 4.0 (-0.5 to 8.3); pair less angle -0.5 (-4.8 to 3.5)
+    first and mark, points (95%): ratios pair less units angle 5.0 (-7.5 to 17.5); ratios less units 4.4 (-2.5 to 11.3); pair less angle 0.6 (-8.1 to 9.4)
+    arrival, after, reach, points (95%): ratios pair less units angle 2.5 (-4.2 to 9.2); ratios less units 3.8 (-0.8 to 8.3); pair less angle -1.3 (-5.4 to 2.9)
+    thought after all: units angle 2, 100% right (62% of the rest); units pair 1, 100% right (63% of the rest); ratios angle 0 (69% of the rest); ratios pair 0 (68% of the rest)
+    the 37 tables with no thinking in any form: ratios pair less units angle 5.4 (-0.0 to 11.4); ratios less units 4.9 (0.3 to 9.5)
+
+WITH WORKING, model A: right answers (20 tables; tokens written, median 6523.5, most 11932; thinking in 80 of 80 calls)
+                    first  arrival     mark    after    reach | all five   tokens, median
+  units angle        100%     100%     100%      85%     100% |      97%             6694
+  units pair         100%     100%     100%      95%     100% |      99%             6652
+  ratios angle       100%     100%      95%      95%     100% |      98%             6218
+  ratios pair        100%     100%      90%      95%     100% |      97%             6411
+    all five, points (95%): ratios pair less units angle 0.0 (-4.0 to 4.0); ratios less units -0.5 (-2.5 to 1.5); pair less angle 0.5 (-1.5 to 2.5)
+    first and mark, points (95%): ratios pair less units angle -5.0 (-12.5 to 0.0); ratios less units -3.8 (-7.5 to 0.0); pair less angle -1.3 (-5.0 to 2.5)
+    arrival, after, reach, points (95%): ratios pair less units angle 3.3 (-3.3 to 10.0); ratios less units 1.7 (-1.7 to 5.0); pair less angle 1.7 (-1.7 to 5.0)
+    tokens: ratios pair over units angle 0.97 x (0.82 to 1.05); ratios over units, both by angle 0.86 x (0.79 to 0.95); pair over angle, both in units 0.97 x (0.84 to 1.08)
+
+WITH WORKING, model B: right answers (20 tables; tokens written, median 1446.5, most 1839; thinking in 80 of 80 calls)
+                    first  arrival     mark    after    reach | all five   tokens, median
+  units angle        100%     100%     100%     100%     100% |     100%             1335
+  units pair         100%     100%     100%     100%     100% |     100%             1435
+  ratios angle       100%     100%     100%     100%     100% |     100%             1454
+  ratios pair        100%     100%     100%     100%     100% |     100%             1481
+    all five, points (95%): ratios pair less units angle 0.0 (0.0 to 0.0); ratios less units 0.0 (0.0 to 0.0); pair less angle 0.0 (0.0 to 0.0)
+    first and mark, points (95%): ratios pair less units angle 0.0 (0.0 to 0.0); ratios less units 0.0 (0.0 to 0.0); pair less angle 0.0 (0.0 to 0.0)
+    arrival, after, reach, points (95%): ratios pair less units angle 0.0 (0.0 to 0.0); ratios less units 0.0 (0.0 to 0.0); pair less angle 0.0 (0.0 to 0.0)
+    tokens: ratios pair over units angle 1.09 x (1.07 to 1.12); ratios over units, both by angle 1.08 x (1.01 to 1.13); pair over angle, both in units 1.09 x (1.03 to 1.13)
+
+Each table: right answers of five for units angle, units pair, ratios angle, ratios pair: at a glance B; at a glance C; with working A; with working B
+   1 D rolling Q on no         3 4 5 5   3 2 3 3   5 5 5 5   5 5 5 5
+   2 B rolling Q on yes        5 3 5 4   2 3 3 2   5 5 5 5   5 5 5 5
+   3 C slipping P on no        5 3 2 3   2 3 5 3   5 5 5 5   5 5 5 5
+   4 B slipping P back yes     5 1 3 1   3 4 4 3   5 5 5 4   5 5 5 5
+   5 C rolling Q back yes      2 2 1 0   2 3 3 3   5 5 5 5   5 5 5 5
+   6 A rolling Q on yes        2 3 5 2   0 1 1 1   4 5 5 5   5 5 5 5
+   7 A slipping Q on no        3 4 2 2   3 3 3 3   4 5 5 4   5 5 5 5
+   8 C rolling P on no         5 4 5 5   3 4 4 2   5 5 5 5   5 5 5 5
+   9 A rolling Q back no       5 2 5 5   5 2 4 2   5 5 5 5   5 5 5 5
+  10 A rolling P back no       2 3 2 2   4 3 3 4   5 5 5 5   5 5 5 5
+  11 A rolling R on no         4 3 3 5   3 3 2 3   5 5 5 4   5 5 5 5
+  12 D rolling Q on yes        2 5 2 3   4 3 2 2   5 5 5 5   5 5 5 5
+  13 B slipping R on no        3 5 3 3   4 3 4 4   5 5 5 5   5 5 5 5
+  14 D rolling P back yes      1 5 1 5   2 1 2 3   5 5 4 5   5 5 5 5
+  15 D slipping S back no      3 1 5 4   4 3 4 3   5 5 5 5   5 5 5 5
+  16 B rolling R on yes        3 4 4 4   5 3 4 4   5 5 5 5   5 5 5 5
+  17 A rolling S on yes        3 4 1 2   3 3 3 3   5 5 5 5   5 5 5 5
+  18 C rolling R on yes        5 5 4 4   3 1 2 3   4 4 4 5   5 5 5 5
+  19 B rolling Q back no       3 2 5 2   2 3 3 2   5 5 5 5   5 5 5 5
+  20 B rolling S back yes      1 3 5 2   3 3 4 4   5 5 5 5   5 5 5 5
+  21 A slipping P on no        2 2 2 2   5 5 4 4
+  22 B rolling S on no         4 3 3 5   3 3 3 3
+  23 C slipping S on yes       2 2 3 3   5 4 5 5
+  24 B slipping P back yes     1 1 0 0   4 3 4 5
+  25 D slipping Q back yes     1 3 5 5   3 4 4 4
+  26 B rolling P on no         5 4 5 5   4 4 3 4
+  27 A slipping R on yes       2 1 3 1   4 4 5 4
+  28 A slipping S on yes       3 1 5 5   3 4 5 5
+  29 B slipping P back yes     5 1 1 1   3 3 5 5
+  30 C rolling R back yes      5 3 3 5   3 5 3 4
+  31 C rolling P on no         3 5 4 4   2 4 4 4
+  32 A slipping P on no        3 2 1 5   4 4 4 4
+  33 C rolling S on yes        4 3 4 4   2 3 3 3
+  34 A slipping S back yes     0 1 5 0   3 4 4 4
+  35 A rolling Q back yes      1 1 1 2   4 4 2 4
+  36 C slipping Q on yes       2 3 5 1   5 4 4 4
+  37 D slipping R on yes       2 1 4 1   3 4 4 4
+  38 A rolling Q on no         5 5 5 5   2 2 2 2
+  39 C slipping R back no      5 2 5 3   4 3 3 3
+  40 D rolling Q back yes      1 5 3 2   2 3 3 3
+
