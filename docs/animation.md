@@ -1434,12 +1434,26 @@ A PNG, JPEG or other picture opened or dropped came in as one outline, what was 
 - **Its colours** are found where the picture is flat, up to 16. The mixed pixels along an edge have no say, and a colour that lies between two others and is only found where they meet is dropped as an edge. A clean picture keeps two colours that are close; one with a JPEG's ripple does not.
 - **A shape is drawn whole**, with what lies on it drawn over it: move an eye and there is face behind it. It has a hole only where the inside is what is outside as well (a ring, an O). Where two areas lie side by side the lower goes on a little under the upper, so the page does not show between them.
 - **An edge** is put where the mix of its pixels says, to a fraction of a pixel, on the picture drawn up to 8 times as large, and fitted with corners and curves as a letter is. In a JPEG it is read from how light the pixels are, since a JPEG keeps the hue for every four.
-- **A line a pixel wide** often lies half in one row and half in the next, so a pixel that stands out from both sides is strengthened first.
+- **A line a pixel wide** often lies half in one row and half in the next, and is nowhere all of its colour. So where a pixel stands out from what is about it, the crest of the line is followed on the larger picture (below, the same day: fine marks in a picture).
 - **More than 16 colours** is taken for a photograph: it comes out as a poster of itself, in a few hundred shapes, and the status line says so.
-- **Undo** brings back what was on the page. A picture is read at 1,100 pixels on its longer side at most, and takes about a second.
+- **Undo** brings back what was on the page. A picture is read at 1,100 pixels on its longer side at most, and takes a second or two.
 
-Tried on flat drawings, a logo, a 64 pixel icon, seven public SVGs drawn as pictures, a gradient and two photographs. A drawing of nine things came out as nine shapes, about 0.03% of its pixels a different colour, and as ten shapes from a JPEG of it at quality 70. A logo of four shapes came out as four, with 47 points.
+Tried on flat drawings, a logo, a 64 pixel icon, seven public SVGs drawn as pictures, a gradient and two photographs. A drawing of nine things came out as nine shapes, about 0.03% of its pixels a different colour, and as ten shapes from a JPEG of it at quality 70. A logo of four shapes came out as four, with 49 points.
 
-Not done: letters under about 12 pixels tall and lines under a pixel come out broken; a gradient comes out as bands; the ground of a picture is a shape like the rest, to be deleted if it is not wanted; the AI panel's Trace & clean up still works from the one outline (`loadImageOutline`).
+Not done: a gradient comes out as bands; the ground of a picture is a shape like the rest, to be deleted if it is not wanted; the AI panel's Trace & clean up still works from the one outline (`loadImageOutline`).
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: fine marks in a picture
+
+Lettering under about 12 pixels tall and lines under a pixel wide came out broken. Tom: "yes", to tiny lettering and thin lines next. In the public SVGs drawn as pictures, 8 pixel lettering can mostly be read now, and a hairline circle or a slanting line is one shape.
+
+- **Drawn larger.** How much larger a picture is drawn goes by its area and not by its longer side; one 700 pixels wide was not enlarged at all.
+- **A crest.** A pixel that is no colour of its own is noted with what it stands out from and as what. On the larger picture, near such a pixel, what is nearly as strong as the strongest across it is the line, however faint. Not beside something solid, where half is the edge as before, and not past the line's end.
+- **Its colour.** A colour found only in thin marks is kept when it is far from the others (an orange dashed line came out grey). One that is another laid thinner is that other: a black line under a pixel wide has no black in it.
+- **No crumbs.** A small area that is nowhere the colour it was given is a blend that happened to match, and goes to the colours beside it.
+- **The fit** is closer for a thin shape, so its two sides do not cross.
+
+Not done: in lettering under about 9 pixels tall a full stop or the dot of an i can be lost, and bold letters can run together, and a bar can stop short of its stem; a thin line can be a little uneven in width; a JPEG's fine marks are as they were, their crests being lost in its ripple.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.

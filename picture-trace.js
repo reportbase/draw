@@ -82,7 +82,7 @@ const pictureSvg = (() => {
                 const few = Math.max(4, all * 0.0002),
                     s = around[i],
                     v = Math.sqrt(s.n + s.thin) * near[i];
-                if (v > worst && (s.n >= few || s.n + s.thin >= 2 * few)) {
+                if (v > worst && (s.n >= few || s.n + s.thin >= (near[i] > 0.0144 ? 0.4 : 2) * few)) {
                     worst = v;
                     at = i;
                 }
@@ -265,6 +265,42 @@ const pictureSvg = (() => {
                 if (met > 0.5 * its)
                     P.splice(k, 1);
             }
+        // (nor is one a colour that is found in thin marks alone and is another laid thinner still: a line a little under a pixel
+        // wide is never all of its colour)
+        if (!full && !rough && P.length > 2) {
+            const solid = P.map(() => 0),
+                far = P.map(() => 9e9),
+                byte = P.map(() => [0, 0, 0]);
+            for (let i = 0; i < n0; i++) {
+                if (!flat[i])
+                    continue;
+                let k = 0,
+                    e = 9e9;
+                P.forEach((c, q) => {
+                    const o = (L0[3 * i] - c[0]) ** 2 + (L0[3 * i + 1] - c[1]) ** 2 + (L0[3 * i + 2] - c[2]) ** 2;
+                    if (o < e) {
+                        e = o;
+                        k = q;
+                    }
+                });
+                solid[k] += flat[i] === 2;
+                if (e < far[k]) {
+                    far[k] = e;
+                    byte[k] = [d[4 * i], d[4 * i + 1], d[4 * i + 2]];
+                }
+            }
+            const gone = P.map((_, k) => solid[k] < Math.max(4, n0 * 0.0002) && byte.some((g, a) => a !== k && solid[a] > 0.02 * n0 && byte.some((m, b) => {
+                if (b === a || b === k)
+                    return false;
+                const u = m.map((v, j) => v - g[j]),
+                    v = byte[k].map((v, j) => v - g[j]),
+                    t = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (u[0] * u[0] + u[1] * u[1] + u[2] * u[2] || 1);
+                return t > 0.7 && t < 0.98 && v.reduce((a, q, j) => a + (q - t * u[j]) ** 2, 0) < 200;
+            })));
+            for (let k = P.length - 1; k >= 0; k--)
+                if (gone[k])
+                    P.splice(k, 1);
+        }
         const K = P.length,
             off = (L, i, k) => (L[3 * i] - P[k][0]) ** 2 + (L[3 * i + 1] - P[k][1]) ** 2 + (L[3 * i + 2] - P[k][2]) ** 2,
             nearest = (L, i, among) => among.reduce((k, q) => off(L, i, q) < off(L, i, k) ? q : k),
@@ -300,27 +336,19 @@ const pictureSvg = (() => {
             along = (u, v) => hue * (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) + light * (0.299 * u[0] + 0.587 * u[1] + 0.114 * u[2]) * (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]);
 
         // A LINE NO WIDER THAN A PIXEL is seldom all of its colour anywhere: it lies across two rows, half in each, and half is
-        // not enough to be seen. So a pixel that stands out from both its neighbours is made more of what it stands out as.
-        const thin = new Uint8Array(n0).fill(NONE);
+        // not enough to be seen. So where a pixel stands out from both its neighbours it is noted what it stands out as, and
+        // from what; the line itself is found below, on the larger picture.
+        const thin = new Uint8Array(n0).fill(NONE), // what it stands out as, and from what
+            from = new Uint8Array(n0).fill(NONE);
         if (!full && !rough && K > 1) {
-            const was = d;
-            d = d.slice();
+            const share = new Float32Array(n0);
             for (let i = 0; i < n0; i++) {
                 if (sure[i] !== NONE)
                     continue;
                 const x = i % w0,
                     y = (i - x) / w0,
                     by = new Map();
-                if (flat[i] !== 1 && ![[1, 0], [0, 1], [1, 1], [1, -1]].some(([u, v]) => { // across it, whichever way it runs
-                    if (x < 1 || x > w0 - 2 || y < 1 || y > h0 - 2)
-                        return false;
-                    const a = i + u + v * w0,
-                        b = i - u - v * w0,
-                        p = Math.min(apart(i, a), apart(i, b));
-                    return p > step && apart(a, b) < 0.5 * p;
-                }))
-                    continue;
-                for (let r = 1; r < 4 && !by.size; r++)
+                for (let r = 2; r < 5 && !by.size; r++)
                     for (let v = Math.max(0, y - r); v <= Math.min(h0 - 1, y + r); v++)
                         for (let u = Math.max(0, x - r); u <= Math.min(w0 - 1, x + r); u++) {
                             const k = sure[v * w0 + u];
@@ -330,40 +358,57 @@ const pictureSvg = (() => {
                 if (!by.size)
                     continue;
                 const [g] = [...by].reduce((a, b) => b[1] > a[1] ? b : a), // the ground it is on
-                    c = [was[4 * i], was[4 * i + 1], was[4 * i + 2]],
+                    c = [d[4 * i], d[4 * i + 1], d[4 * i + 2]],
                     v = c.map((q, j) => q - rgb[g][j]);
-                if ([...by.keys()].some(k => { // the edge of one colour on another, both beside it, is no line
-                    const u = rgb[k].map((q, j) => q - rgb[g][j]),
-                        s = k === g ? 0 : along(v, u) / (along(u, u) || 1);
-                    return k !== g && s > 0 && v.reduce((a, q, j) => a + (q - s * u[j]) ** 2, 0) < 600;
-                }))
-                    continue;
+                const beside = [...by.keys()].filter(k => k !== g);
                 let best = 9e9,
                     m = -1,
                     t = 0;
-                for (const k of any) {
-                    if (k === g)
-                        continue;
-                    const u = rgb[k].map((q, j) => q - rgb[g][j]),
-                        s = Math.max(0, Math.min(1, along(v, u) / (along(u, u) || 1))),
-                        e = v.reduce((a, q, j) => a + (q - s * u[j]) ** 2, 0) + 900 * (1 - s); // (the less it takes the likelier)
-                    if (e < best) {
-                        best = e;
-                        m = k;
-                        t = s;
+                for (const among of [beside, any]) { // a colour that is beside it, or else whichever it could be a little of
+                    if (m >= 0 && best < 600)
+                        break;
+                    best = 9e9;
+                    for (const k of among) {
+                        if (k === g)
+                            continue;
+                        const u = rgb[k].map((q, j) => q - rgb[g][j]),
+                            s = Math.max(0, Math.min(1, along(v, u) / (along(u, u) || 1))),
+                            off = v.reduce((a, q, j) => a + (q - s * u[j]) ** 2, 0),
+                            e = among === any ? off + 900 * (1 - s) : s > 0 ? off : 9e9; // (the less it takes the likelier)
+                        if (e < best) {
+                            best = e;
+                            m = k;
+                            t = s;
+                        }
                     }
                 }
                 if (t < 0.2)
                     continue;
                 thin[i] = m;
-                t = Math.min(1, 1.6 * t);
-                for (let j = 0; j < 3; j++)
-                    d[4 * i + j] = rgb[g][j] + t * (rgb[m][j] - rgb[g][j]);
+                from[i] = g;
+                share[i] = t;
+            }
+            const said = thin.slice(); // a faint pixel could be a little of many colours: it is the one the strongest about it are
+            for (let i = 0; i < n0; i++) {
+                if (said[i] === NONE)
+                    continue;
+                const x = i % w0,
+                    y = (i - x) / w0,
+                    by = new Map();
+                for (let v = Math.max(0, y - 2); v <= Math.min(h0 - 1, y + 2); v++)
+                    for (let u = Math.max(0, x - 2); u <= Math.min(w0 - 1, x + 2); u++) {
+                        const j = v * w0 + u;
+                        if (said[j] !== NONE)
+                            by.set(said[j], (by.get(said[j]) || 0) + share[j] ** 3);
+                    }
+                const [m] = [...by].reduce((a, b) => b[1] > a[1] ? b : a);
+                if (m !== from[i])
+                    thin[i] = m;
             }
         }
 
         // ── drawn larger, and whose each pixel is: the nearer of the colours about it ──
-        const scale = Math.max(1, Math.min(8, Math.floor(1100 / Math.max(w, h))));
+        const scale = Math.max(1, Math.min(8, Math.floor(Math.sqrt((full ? 1.2e6 : 3.4e6) / (w * h)))));
         d = larger(d, w, h, scale);
         w *= scale;
         h *= scale;
@@ -397,6 +442,61 @@ const pictureSvg = (() => {
                             };
                             of[i] = among.reduce((k, q) => far(q) < far(k) ? q : k);
                         }
+                    }
+            }
+        // and where it is fainter still, its crest is followed: what is nearly as strong as it gets across it is the line
+        const round = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)].map(v => Math.round(0.9 * scale * v)));
+        if (scale > 1)
+            for (let i0 = 0; i0 < n0; i0++) {
+                const x0 = i0 % w0,
+                    y0 = (i0 - x0) / w0;
+                let j = -1, // of what it and those beside it stand out as, what stands out most
+                    far = 0;
+                for (let v = Math.max(0, y0 - 1); v <= Math.min(h0 - 1, y0 + 1); v++)
+                    for (let u = Math.max(0, x0 - 1); u <= Math.min(w0 - 1, x0 + 1); u++) {
+                        const q = v * w0 + u;
+                        if (thin[q] === NONE)
+                            continue;
+                        const c = rgb[thin[q]].map((c, k) => c - rgb[from[q]][k]),
+                            l = along(c, c) * (q === i0 ? 1.01 : 1);
+                        if (l > far) {
+                            far = l;
+                            j = q;
+                        }
+                    }
+                if (j < 0 || sure[i0] === thin[j])
+                    continue;
+                const g = rgb[from[j]],
+                    u = rgb[thin[j]].map((q, c) => q - g[c]),
+                    long = along(u, u) || 1,
+                    T = (x, y) => {
+                        const q = 4 * (Math.max(0, Math.min(h - 1, Math.round(y))) * w + Math.max(0, Math.min(w - 1, Math.round(x))));
+                        return along([d[q] - g[0], d[q + 1] - g[1], d[q + 2] - g[2]], u) / long;
+                    },
+                    a = Math.max(1, Math.round(0.6 * scale));
+                for (let y = y0 * scale; y < (y0 + 1) * scale; y++)
+                    for (let x = x0 * scale; x < (x0 + 1) * scale; x++) {
+                        const t = T(x, y);
+                        if (of[y * w + x] === thin[j] || of[y * w + x] === NONE || t < 0.16)
+                            continue;
+                        const about = Math.max(...round.map(([p, q]) => T(x + p, y + q)));
+                        if (about > 0.7 || t < 0.55 * about) // (beside something solid half is enough, a corner is no crest, and past its end a line is over)
+                            continue;
+                        const xx = T(x + a, y) + T(x - a, y) - 2 * t, // how it bends, and the way it bends most: across the line
+                            yy = T(x, y + a) + T(x, y - a) - 2 * t,
+                            xy = (T(x + a, y + a) + T(x - a, y - a) - T(x + a, y - a) - T(x - a, y + a)) / 4,
+                            r = Math.hypot((xx - yy) / 2, xy),
+                            most = (xx + yy) / 2 - r;
+                        if (most > -0.15 * t)
+                            continue;
+                        const turned = Math.atan2(2 * xy, xx - yy) / 2 + Math.PI / 2,
+                            cx = Math.cos(turned),
+                            cy = Math.sin(turned);
+                        let top = t;
+                        for (let k = 1; k <= scale; k++)
+                            top = Math.max(top, T(x + k * cx, y + k * cy), T(x - k * cx, y - k * cy));
+                        if (t > 0.78 * top)
+                            of[y * w + x] = thin[j];
                     }
             }
         if (full) // a photograph: what most of the pixels about it are, twice
@@ -463,7 +563,14 @@ const pictureSvg = (() => {
         const tidy = least => {
             for (let round = 0; round < 6; round++) {
                 areas();
-                const small = A.map(a => a.n < least);
+                // too small to be anything, or nowhere the colour it is given (a blend between two others that is by chance like a third)
+                const seen = A.map(a => full || rough || a.k === NONE);
+                for (let i = 0; i < n0; i++) {
+                    const a = id[((i / w0 | 0) * scale + (scale >> 1)) * w + (i % w0) * scale + (scale >> 1)];
+                    if (sure[i] === A[a].k || thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
+                        seen[a] = true;
+                }
+                const small = A.map((a, i) => a.n < least || !seen[i] && a.n < 40 * scale * scale);
                 if (!small.some(Boolean) || A.length < 2)
                     return;
                 const by = A.map((_, i) => small[i] ? new Map() : null);
@@ -484,8 +591,23 @@ const pictureSvg = (() => {
                     const [b] = [...by[i]].reduce((p, q) => q[1] > p[1] ? q : p);
                     return small[b] && A[b].n < a.n ? a.k : A[b].k;
                 });
-                for (let i = 0; i < n; i++)
-                    of[i] = goes[id[i]];
+                const amid = A.map((a, i) => small[i] && !seen[i] ? [...new Set([...by[i].keys()].map(b => A[b].k))].filter(k => k !== NONE && k !== a.k) : []);
+                for (let i = 0; i < n; i++) {
+                    const beside = amid[id[i]];
+                    if (beside.length < 2) {
+                        of[i] = goes[id[i]];
+                        continue;
+                    }
+                    let best = 9e9; // (a blend goes to the nearer of the two it is between)
+                    for (const k of beside) {
+                        const v = [d[4 * i] - rgb[k][0], d[4 * i + 1] - rgb[k][1], d[4 * i + 2] - rgb[k][2]],
+                            e = along(v, v);
+                        if (e < best) {
+                            best = e;
+                            of[i] = k;
+                        }
+                    }
+                }
             }
             areas();
         };
@@ -626,11 +748,16 @@ const pictureSvg = (() => {
                     }
                     ink[4 * q + 3] = Math.round(255 * v);
                 }
-            const D = [];
-            for (const ring of ringsOf(ink, W, H)) {
+            let round = 0; // how thick it is, in the picture's own pixels: the two sides of a line must not be let cross
+            const D = [],
+                rings = ringsOf(ink, W, H);
+            for (const ring of rings)
+                round += ring.length / 1.27;
+            const thick = 2 * a.n / round / scale;
+            for (const ring of rings) {
                 // fitted a unit to a pixel of the picture's own, for which fitRing knows a corner; the pixels' steps evened out first
                 const u = Math.min(scale, 2),
-                    f = fitRing(evened(ring, (full || rough ? 1.5 : 0.5) * scale).map(q => [q[0] * u / scale, q[1] * u / scale]), u * (full ? 0.5 : rough ? 0.35 : 0.18), true);
+                    f = fitRing(evened(ring, (full || rough ? 1.5 : 0.5) * scale).map(q => [q[0] * u / scale, q[1] * u / scale]), u * (full ? 0.5 : rough ? 0.35 : Math.min(0.18, 0.12 * thick)), true);
                 if (!f || f.x.length < 2)
                     continue;
                 const X = v => num(v * scale / u + x0),

@@ -957,6 +957,13 @@ T.current = 'a picture as shapes';
     if (off[0] > 120 || off[1]) throw new Error(`${off[0]} of its 60,000 pixels are another colour, and ${off[1]} show what is behind`);
     await wp.evaluate(() => document.getElementById('bUndo').click());
     if (await wp.evaluate(() => window.__lab.state.subpaths.length) !== n0) throw new Error('undo does not bring back the page');
+    // FINE MARKS (the same day, Tom: "yes", to tiny lettering and thin lines next): a circle and a slanting line under a pixel wide are each one shape and
+    // not a string of dashes, an orange found only in a line is that colour, and what is lettered 9 pixels tall has a shape a letter
+    const fine = await file(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#ffffff"/><circle cx="70.3" cy="60.4" r="40" fill="#eeeeee" stroke="#000000" stroke-width="0.8"/>
+      <path d="M130 30L280 62" stroke="#e08a1e" stroke-width="1"/><path d="M130 80H190V110" fill="none" stroke="#000000"/><path d="M30.5 150v9M41 150v9M38 150h6M52 150v9h5M65 159v-9l5 9v-9" fill="none" stroke="#000000"/></svg>`, 'image/png');
+    const marks = (await open('fine.png', fine)).split(' ').sort().join(' ');
+    const orange = marks.match(/^#000000(?: #000000){5} (#\w{6}) #eeeeee #ffffff$/); // (as near as a line under a pixel wide can tell)
+    if (!orange || [0xe0, 0x8a, 0x1e].some((v, k) => Math.abs(v - parseInt(orange[1].slice(1 + 2 * k, 3 + 2 * k), 16)) > 20)) throw new Error('fine marks: ' + marks);
     const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
     if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
     const bare = await open('bare.png', await file(art(false), 'image/png'));
