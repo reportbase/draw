@@ -546,8 +546,12 @@ T.current = 'the ball';
       for (const p of [full.path, part.path]) for (let i = 0; i < p.length; i += 22) near = Math.min(near, Math.hypot(p[i] - p[i + 11], p[i + 1] - p[i + 12]));
       const x = full.all[1].at[0] - 8, t = full.all[1].turn, off = k => Math.hypot(Math.cos(x - k) - t[0], Math.sin(x - k) - t[1]); let slid = 0; for (let k = 0; k < 6.28; k += 0.01) if (off(k) < off(slid)) slid = k;
      
-      return { first: full.all[0].at, other: full.all[1].at, slid, near, same: part.n === four.n && part.path.every((v, i) => v === four.path[i]), wide }; });
+      return { trails: full.all.map(b => b.trail), first: full.all[0].at, other: full.all[1].at, slid, near, same: part.n === four.n && part.path.every((v, i) => v === four.path[i]), wide }; });
     if (!(two.first[0] > 8 && two.other[0] > 3 * two.first[0] && two.near > 1.999 && two.same) || !(two.slid > 0.3 && two.slid < 6) || !(two.wide[0] < -1 && two.wide[1] > 2.1)) throw new Error('two balls: ' + JSON.stringify(two));
+    /* THE TRAILS (28 Dec 2026). A rolls to B, slides on from there and rolls again; B slides and then rolls. Each run
+       begins where the last ended, and the last ends at the ball. */
+    const [ta, tb] = two.trails, kinds = t => t.map(r => r.slid ? 's' : 'r').join('').replace(/rr+/, 'r'), joined = (t, end) => t.every((r, i) => !i || r.from[0] === t[i - 1].to[0]) && t[t.length - 1].to[0] === end[0];
+    if (kinds(ta) !== 'rsr' || kinds(tb) !== 'sr' || Math.abs(ta[0].to[0] - 6) > 0.3 || tb[0].from[0] !== 8 || !joined(ta, two.first) || !joined(tb, two.other)) throw new Error('trails: ' + JSON.stringify(two.trails));
     const tex = await bp.evaluate(() => { const B = window.__ball, s = B.skinOf(B.SKINS[2]), F = B.readSkin(s.v), K = (u, N) => { const q = Math.sin(Math.PI * u); return Math.abs(q) < 1e-12 ? 1 : Math.sin(N * Math.PI * u) / (N * Math.tan(Math.PI * u)); };
       let worst = 0; for (let n = 0; n < 300; n++) { const i = n * 97 % 512, j = n < 40 ? n % 3 : n * 61 % 256, u = (i + 0.5) / 512, v = (j + 0.5) / 512; let sum = 0;
         for (let r = 0; r < 64; r++) for (let k = 0; k < 64; k++) sum += s.v[(r < 32 ? r : 63 - r) * 64 + (r < 32 ? k : (k + 32) % 64)] * K(u - (k + 0.5) / 64, 64) * K(v - (r + 0.5) / 64, 64);
