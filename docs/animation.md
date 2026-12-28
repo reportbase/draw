@@ -1496,7 +1496,7 @@ A shadow in a traced picture came out as grey bands about the thing. Tom: "yes",
 - **Its colour** is as strong as it must be for one colour to do it: black, where black will do. One darker colour laid more thinly looks the same, and the picture does not say which it was.
 - **Tracing it.** The ground is given one plain colour, as a fade is, and so the shadow is gone from it; the shape that is all of what threw it is given it. A thing of several shapes side by side has no such shape, and its shadow is traced as it was.
 
-A made page of twelve lettered cards under a bar came out with its thirteen shadows. A card with two shadows, as many web pages have, comes out with one that is near both. Pictures with no shadow in them come out as they did, and as quickly, near enough; that page takes about seven seconds.
+A made page of twelve lettered cards under a bar came out with its thirteen shadows. A card with two shadows, as many web pages have, comes out with one that is near both. Pictures with no shadow in them come out as they did, and as quickly, near enough. That page took ten seconds on a slow machine and takes five now (Tom: "yes, make tracing a full page faster next"), and every one of 57 sample pictures comes out to the last digit as it did. A blur is worked out only from where the outline is, and a pixel is not looked at again where all about it are the same.
 
 Not done: a white card on white in a JPEG; a shadow that lies over two grounds, over a fade or over another thing; a shadow inside a thing; a blurred thing with nothing sharp to throw it.
 
