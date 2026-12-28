@@ -570,13 +570,28 @@ T.current = 'the ball';
     const from = await bp.evaluate(() => window.__ball.spot[0]);
     when = Date.now() / 1000; await finger('mousePressed', from); when += 0.016; await finger('mouseMoved', from + 20); await bp.waitForFunction(x => Math.abs(window.__ball.spot[0] - x - 10) < 1, from, { timeout: 10000 }); when += 1; await finger('mouseReleased', from + 20);
     await bp.waitForTimeout(300); const rest = await bp.evaluate(() => [window.__ball.spot[0], window.__ball.ball.vx]); if (Math.abs(rest[0] - from - 10) > 1 || rest[1]) throw new Error('let go when still it went on: ' + JSON.stringify([from, rest]));
+    /* SLOW MOTION (28 Dec 2026). A shot begun slowly and ended at full speed comes to rest where it does at full speed, to the last bit; slowly, it
+       takes about eight times as long, and every frame shows the ball somewhere new. */
+    const shot = slow => bp.evaluate(async slow => { const B = window.__ball, [a, b] = B.balls, S = document.querySelector('[aria-label="Slow motion"]'), next = () => new Promise(r => requestAnimationFrame(r));
+      const rest = async () => { while (B.balls.some(b => b.vx || b.vz || b.wx || b.wy || b.wz)) await next(); }, put = (p, x, z) => Object.assign(p, { x: x * p.r, z: z * p.r, q: [1, 0, 0, 0] });
+      await rest(); await next(); put(a, -3, 0); put(b, 1, 0.7);
+      if (slow) S.click();
+      for (let i = 0; i < 3; i++) document.getElementById('c').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      const t = performance.now(), seen = []; while (b.x < 1.2 * b.r) { await next(); seen.push(B.spotOf(a)[0]); } const took = performance.now() - t;
+      if (slow) S.click();
+      await rest();
+      return { took, frames: seen.length, places: new Set(seen).size, end: [a, b].flatMap(p => [p.x, p.z, ...p.q]) }; }, slow);
+    await bp.focus('#c'); await bp.evaluate(() => { const B = window.__ball; if (B.ball !== B.balls[0]) throw new Error('the first ball is not the chosen one'); });
+    const quick = await shot(false), slowly = await shot(true);
+    if (quick.end.some((v, i) => v !== slowly.end[i]) || !(slowly.took > 4 * quick.took) || slowly.places < slowly.frames - 2) throw new Error('slow motion: ' + JSON.stringify([quick, slowly]));
+    await bp.evaluate(() => window.__ball.balls.forEach((b, i) => Object.assign(b, { x: (6 * i - 3) * b.r, z: 0 }))); // in line again
     // the other is touched, dressed and rolled into the first by hand, which goes
     const [p1, p2] = await bp.evaluate(() => window.__ball.balls.map(b => window.__ball.spotOf(b)));
     await bp.mouse.click(p2[0], p2[1]); await bp.click('[data-skin=stripe]');
     if (await bp.evaluate(() => { const B = window.__ball; return B.ball !== B.balls[1] || B.SKINS[B.balls[1].skin].name !== 'stripe' || B.SKINS[B.balls[0].skin].name !== 'wood'; })) throw new Error('the buttons dressed the wrong ball');
     await bp.focus('#c'); for (let i = 0; i < 4; i++) await bp.keyboard.press(p2[0] > p1[0] ? 'ArrowLeft' : 'ArrowRight');
     await bp.waitForFunction(([x, y]) => { const [a, b] = window.__ball.spotOf(window.__ball.balls[0]); return Math.hypot(a - x, b - y) > 20; }, p1, { timeout: 15000 });
-    if ((await bp.locator('#bar button').count()) !== 6) throw new Error('the buttons');
+    if ((await bp.locator('#bar button').count()) !== 7) throw new Error('the buttons');
   } catch (e) { failures.push('[the ball] ' + e.message.split('\n')[0]); }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the ball: its texture goes the way it rolls, at any size, with no sine`);
   await bp.close();
