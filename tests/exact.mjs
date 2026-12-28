@@ -962,7 +962,8 @@ T.current = 'a picture as shapes';
     const fine = await file(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#ffffff"/><circle cx="70.3" cy="60.4" r="40" fill="#eeeeee" stroke="#000000" stroke-width="0.8"/>
       <path d="M130 30L280 62" stroke="#e08a1e" stroke-width="1"/><path d="M130 80H190V110" fill="none" stroke="#000000"/><path d="M30.5 150v9M41 150v9M38 150h6M52 150v9h5M65 159v-9l5 9v-9" fill="none" stroke="#000000"/></svg>`, 'image/png');
     const marks = (await open('fine.png', fine)).split(' ').sort().join(' ');
-    if (!/^#000000( #000000){5} #e[0-9a-f]9[0-9a-f]2[0-9a-f] #eeeeee #ffffff$/.test(marks)) throw new Error('fine marks: ' + marks);
+    const orange = marks.match(/^#000000(?: #000000){5} (#\w{6}) #eeeeee #ffffff$/); // (as near as a line under a pixel wide can tell)
+    if (!orange || [0xe0, 0x8a, 0x1e].some((v, k) => Math.abs(v - parseInt(orange[1].slice(1 + 2 * k, 3 + 2 * k), 16)) > 20)) throw new Error('fine marks: ' + marks);
     const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
     if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
     const bare = await open('bare.png', await file(art(false), 'image/png'));
