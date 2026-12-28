@@ -188,7 +188,6 @@ const pictureSvg = (() => {
         const n = w * h,
             NO = 255,
             is = new Uint8Array(n).fill(NO), // which fade a pixel is of
-            seen = new Uint8Array(n),
             G = [],
             BINS = 48;
         // how far along the fade a place is
@@ -397,33 +396,35 @@ const pictureSvg = (() => {
                     smooth[i] = 1;
             }
         const areas = [],
-            stack = new Int32Array(n);
-        for (let i0 = 0; i0 < n; i0++) {
-            if (seen[i0] || !smooth[i0])
-                continue;
-            const list = [],
-                box = [w, h, 0, 0];
-            let top = 0;
-            stack[top++] = i0;
-            seen[i0] = 1;
-            while (top) {
-                const i = stack[--top],
-                    x = i % w,
-                    y = (i - x) / w;
-                list.push(i);
-                box[0] = Math.min(box[0], x);
-                box[1] = Math.min(box[1], y);
-                box[2] = Math.max(box[2], x);
-                box[3] = Math.max(box[3], y);
-                for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i])
-                    if (!seen[j] && smooth[j]) {
-                        seen[j] = 1;
-                        stack[top++] = j;
-                    }
-            }
-            areas.push({ list, box });
-        }
+            stack = new Int32Array(n),
+            piece = (i0, of) => { // what hangs together with a pixel, of those that `of` has a 1 for, which are then 0
+                const list = [],
+                    box = [w, h, 0, 0];
+                let top = 0;
+                stack[top++] = i0;
+                of[i0] = 0;
+                while (top) {
+                    const i = stack[--top],
+                        x = i % w,
+                        y = (i - x) / w;
+                    list.push(i);
+                    box[0] = Math.min(box[0], x);
+                    box[1] = Math.min(box[1], y);
+                    box[2] = Math.max(box[2], x);
+                    box[3] = Math.max(box[3], y);
+                    for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i])
+                        if (of[j]) {
+                            of[j] = 0;
+                            stack[top++] = j;
+                        }
+                }
+                return { list, box };
+            };
+        for (let i = 0; i < n; i++)
+            if (smooth[i])
+                areas.push(piece(i, smooth));
         areas.sort((a, b) => b.list.length - a.list.length);
+        const bits = [];
         for (const area of areas) {
             let { list, box } = area;
             // (a part of one there is already, cut off by what lies over it: the inside of a letter)
@@ -444,18 +445,13 @@ const pictureSvg = (() => {
                 if (g) {
                     k = G.push(g) - 1;
                     if (g.list.length < list.length - 150) { // what is not of it is tried by itself
-                        const mine = new Set(g.list),
-                            rest = list.filter(i => !mine.has(i));
-                        let x0 = w, y0 = h, x1 = 0, y1 = 0;
-                        for (const i of rest) {
-                            const x = i % w,
-                                y = i / w | 0;
-                            x0 = Math.min(x0, x);
-                            y0 = Math.min(y0, y);
-                            x1 = Math.max(x1, x);
-                            y1 = Math.max(y1, y);
-                        }
-                        areas.push({ list: rest, box: [x0, y0, x1, y1] });
+                        for (const i of list)
+                            smooth[i] = 1;
+                        for (const i of g.list)
+                            smooth[i] = 0;
+                        for (const i of list)
+                            if (smooth[i])
+                                areas.push(piece(i, smooth));
                     }
                     list = g.list;
                 }
@@ -463,9 +459,20 @@ const pictureSvg = (() => {
             if (k >= 0)
                 for (const i of list)
                     is[i] = k;
+            if (list.length < 80)
+                bits.push(list);
         }
         if (!G.length)
             return null;
+        // (in a JPEG a bit of one is what its ripple left, and is asked again below, among what lies about it)
+        const smeared = G.some(g => g.e > 1.2),
+            bit = new Uint8Array(n);
+        if (smeared)
+            for (const list of bits)
+                for (const i of list) {
+                    bit[i] = 1;
+                    is[i] = NO;
+                }
         // A colour for each that no other colour of the picture is near, and no edge between two others can pass for: far from
         // all, and from what any two mix to, both in bytes, which is how an edge mixes, and as the eye has it, which is how the
         // colours are told apart below.
@@ -485,17 +492,122 @@ const pictureSvg = (() => {
                     q = c[m][2] - a[m][2],
                     t = Math.max(0, Math.min(1, (u * x + v * y + q * z) / (x * x + y * y + z * z || 1)));
                 return Math.hypot(u - t * x, v - t * y, q - t * z);
-            })),
-            smeared = G.some(g => g.e > 1.2); // a JPEG, where how light a colour is counts for most
+            }));
         for (let i = 0; i < n; i++)
             if (is[i] === NO && flat[i]) {
                 const k = (d[4 * i] >> 4) << 8 | (d[4 * i + 1] >> 4) << 4 | d[4 * i + 2] >> 4;
                 bins.set(k, (bins.get(k) || 0) + 1);
             }
-        const there = [...bins].filter(q => q[1] > n * 0.0005).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => both([(k >> 8) * 17, (k >> 4 & 15) * 17, (k & 15) * 17])),
+        const there = [...bins].filter(q => q[1] > n * 0.0005).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => both([(k >> 8) * 17, (k >> 4 & 15) * 17, (k & 15) * 17])).filter((q, k, all) => !smeared || all.slice(0, k).every(o => off(o, q, q) > 0.08)), // (a JPEG tints what is white)
             could = [];
         for (let k = 0; k < 64; k++)
             could.push(both([(k >> 4) * 85, (k >> 2 & 3) * 85, (k & 3) * 85]));
+        // A JPEG smears its edges, the hue far more than the light, and leaves a ripple beside them. So there each pixel about a
+        // fade's edge is the two of what lies about it that it is likest a mix of, how much of each told by how light it is.
+        const mixed = [];
+        if (smeared) {
+            const seed = new Uint8Array(n).fill(NO), // which plain colour a pixel is that is surely of one
+                miss = new Float32Array(n),
+                unlike = (i, g) => { // too far from a fade to be a ripple of it (one that is no small bit need not be as far)
+                    const o = g.at(along(g, i % w, i / w | 0)).map((c, k) => c - d[4 * i + k]);
+                    return Math.abs(lit(o)) > (bit[i] ? 30 : 12) || Math.hypot(...o) > (bit[i] ? 90 : 45);
+                };
+            for (let i = 0; i < n; i++) {
+                if (is[i] !== NO || flat[i] !== 2 || !G.every(g => unlike(i, g)))
+                    continue;
+                let e = 0.08;
+                there.forEach((q, k) => {
+                    const v = Math.hypot(L[3 * i] - q[1][0], L[3 * i + 1] - q[1][1], L[3 * i + 2] - q[1][2]);
+                    if (v < e) {
+                        e = v;
+                        seed[i] = k;
+                    }
+                });
+            }
+            const mix = i => {
+                const x = i % w,
+                    y = (i - x) / w,
+                    now = [d[4 * i], d[4 * i + 1], d[4 * i + 2]],
+                    l = lit(now);
+                miss[i] = 9e9;
+                for (let reach = 8; reach < 25 && miss[i] > 900; reach += 16) { // (further off where nothing near is like it: the tip of a point)
+                    const by = new Map(),
+                        far = 256 / reach ** 2;
+                    for (let v = Math.max(0, y - reach); v <= Math.min(h - 1, y + reach); v++)
+                        for (let u = Math.max(0, x - reach); u <= Math.min(w - 1, x + reach); u++) {
+                            const j = v * w + u,
+                                near = (u - x) ** 2 + (v - y) ** 2,
+                                key = is[j] !== NO ? is[j] : seed[j] !== NO ? 100 + seed[j] : NO;
+                            if (key !== NO && near < reach * reach + 8 && !(by.get(key) <= near))
+                                by.set(key, near);
+                        }
+                    const S = [...by].map(([key, near]) => {
+                        const f = G[key],
+                            c = f ? f.at(along(f, x, y)) : there[key - 100][2];
+                        return { key, near, c, l: lit(c) };
+                    });
+                    let best = 9e9;
+                    for (const A of S)
+                        for (const B of S) {
+                            if (A !== B && B.l - A.l <= 12)
+                                continue;
+                            const t = A === B ? 0 : Math.max(0, Math.min(1, (l - A.l) / (B.l - A.l))),
+                                o = now.map((v, k) => v - (1 - t) * A.c[k] - t * B.c[k]),
+                                e = lit(o) ** 2 + 0.05 * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]),
+                                all = e + far * ((1 - t) * A.near + t * B.near) + 100 * t * (1 - t);
+                            if (all < best) {
+                                best = all;
+                                miss[i] = e;
+                                mixed[i] = [A.key, B.key, t < 0.15 ? 0 : t > 0.85 ? 1 : t];
+                            }
+                        }
+                }
+            };
+            // the pixels in question: those no more than 8 from a fade, and as far as 24 what is not surely plain
+            const about = [],
+                far = new Uint8Array(n).fill(NO);
+            let now = [];
+            for (let i = 0; i < n; i++)
+                if (is[i] !== NO) {
+                    far[i] = 0;
+                    now.push(i);
+                }
+            for (let r = 1; r < 25; r++) {
+                const then = [];
+                for (const i of now)
+                    for (const j of [i % w ? i - 1 : i, i % w < w - 1 ? i + 1 : i, i - w, i + w])
+                        if (j >= 0 && j < n && far[j] === NO) {
+                            far[j] = r;
+                            then.push(j);
+                            if (r < 9 || seed[j] === NO)
+                                about.push(j);
+                        }
+                now = then;
+            }
+            about.forEach(mix);
+            // what is no mix of anything there is a colour of its own, too thin to have been seen: an outline
+            let odd = about.filter(i => miss[i] > 900);
+            const had = there.length;
+            while (there.length < had + 4 && odd.length) {
+                const by = new Map();
+                for (const i of odd) {
+                    const k = (d[4 * i] >> 5) << 6 | (d[4 * i + 1] >> 5) << 3 | d[4 * i + 2] >> 5;
+                    by.has(k) ? by.get(k).push(i) : by.set(k, [i]);
+                }
+                const most = [...by.values()].reduce((a, b) => b.length > a.length ? b : a);
+                if (most.length < Math.max(12, n * 0.0003))
+                    break;
+                const c = [0, 1, 2].map(j => most.reduce((s, i) => s + d[4 * i + j], 0) / most.length),
+                    from = i => Math.hypot(...c.map((v, j) => v - d[4 * i + j]));
+                for (const i of odd)
+                    if (from(i) < 45)
+                        seed[i] = there.length;
+                there.push(both(c.map(Math.round)));
+                odd = odd.filter(i => from(i) > 70);
+            }
+            if (there.length > had)
+                about.forEach(mix);
+        }
         const good = (c, taken, least) => {
             let v = 1;
             for (const q of taken)
@@ -541,6 +653,21 @@ const pictureSvg = (() => {
                 put(i, G[is[i]].c);
                 continue;
             }
+            if (smeared) {
+                const m = mixed[i];
+                if (!m)
+                    continue;
+                let [A, B, t] = m;
+                if (A > 99)
+                    [A, B, t] = [B, A, 1 - t];
+                const c = [A, B].map(k => k < 100 ? G[k].c : there[k - 100][2]);
+                put(i, c[0].map((v, k) => (1 - t) * v + t * c[1][k]));
+                if (A > 99 || B > 99 && t === 1) // wholly a plain colour, and so no edge of a fade's
+                    continue;
+                one[i] = A;
+                two[i] = B < 100 ? B : NO;
+                continue;
+            }
             const x = i % w,
                 y = (i - x) / w;
             let a = NO;
@@ -552,31 +679,6 @@ const pictureSvg = (() => {
                 continue;
             const g = G[a],
                 p = g.at(along(g, x, y));
-            // (a JPEG smears its edges, the hue more than the light: there a pixel is wholly of what is about it that is likest)
-            if (smeared) {
-                let best = 9e9,
-                    m = a,
-                    c = g.c;
-                for (let v = Math.max(0, y - 4); v <= Math.min(h - 1, y + 4); v++)
-                    for (let u = Math.max(0, x - 4); u <= Math.min(w - 1, x + 4); u++) {
-                        const j = v * w + u,
-                            f = is[j] === NO ? null : G[is[j]];
-                        if (!f && flat[j] !== 2)
-                            continue;
-                        const q = f ? f.at(along(f, x, y)) : [d[4 * j], d[4 * j + 1], d[4 * j + 2]],
-                            o = q.map((c, k) => c - d[4 * i + k]),
-                            e = lit(o) ** 2 + 0.05 * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]) + ((u - x) ** 2 + (v - y) ** 2) * 4;
-                        if (e < best) {
-                            best = e;
-                            c = f ? f.c : q;
-                            m = is[j];
-                        }
-                    }
-                put(i, c);
-                one[i] = a;
-                two[i] = m;
-                continue;
-            }
             // what it is mixed with: of the pixels about it that it could be a mix of, itself among them, the one least like the fade
             let far = Math.hypot(...p.map((c, j) => d[4 * i + j] - c)),
                 b = i,
@@ -605,29 +707,6 @@ const pictureSvg = (() => {
             }
             put(i, t > 0.98 ? g.c : [0, 1, 2].map(j => t * g.c[j] + (1 - t) * now[j]));
         }
-        if (smeared) // which leaves the edge ragged: each pixel there is what most about it are, three times
-            for (let round = 0; round < 3; round++) {
-                const was = out.slice(),
-                    of = j => was[4 * j] << 16 | was[4 * j + 1] << 8 | was[4 * j + 2];
-                for (let i = 0; i < n; i++) {
-                    if (one[i] === NO)
-                        continue;
-                    const x = i % w,
-                        y = (i - x) / w,
-                        by = new Map();
-                    for (let v = Math.max(0, y - 2); v <= Math.min(h - 1, y + 2); v++)
-                        for (let u = Math.max(0, x - 2); u <= Math.min(w - 1, x + 2); u++) {
-                            const j = v * w + u;
-                            by.set(of(j), (by.get(of(j)) || 0) + (j === i ? 1.5 : 1));
-                        }
-                    const [c] = [...by].reduce((a, b) => b[1] > a[1] ? b : a);
-                    if (c === of(i))
-                        continue;
-                    put(i, [c >> 16, c >> 8 & 255, c & 255]);
-                    const k = G.findIndex(g => (g.c[0] << 16 | g.c[1] << 8 | g.c[2]) === c);
-                    two[i] = k < 0 ? NO : k;
-                }
-            }
         // each as SVG has it, in a picture z times as large
         const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
         G.forEach((g, k) => g.svg = z => {
@@ -1069,11 +1148,11 @@ const pictureSvg = (() => {
             for (let round = 0; round < 6; round++) {
                 areas();
                 // too small to be anything, or nowhere the colour it is given (a blend between two others that is by chance like a third)
-                const smear = fade && fade.smeared, // (in a JPEG with fades: or of an edge's pixels only)
-                    seen = A.map(a => !smear && (full || rough) || a.k === NONE);
+                const smear = fade && fade.smeared, // (a JPEG with fades has been cleaned)
+                    seen = A.map(a => full || rough && !smear || a.k === NONE);
                 for (let i = 0; i < n0; i++) {
                     const a = id[((i / w0 | 0) * scale + (scale >> 1)) * w + (i % w0) * scale + (scale >> 1)];
-                    if (smear ? fade.one[i] === NONE : sure[i] === A[a].k || thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
+                    if (sure[i] === A[a].k || thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
                         seen[a] = true;
                 }
                 const small = A.map((a, i) => a.n < least || !seen[i] && a.n < 40 * scale * scale);

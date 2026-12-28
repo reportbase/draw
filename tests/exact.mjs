@@ -974,7 +974,12 @@ T.current = 'a picture as shapes';
     if (F.map(f => f[0]).join() !== 'linear,radial,#203020' || !near(F[0][1], '#1b3a7a', 8) || !near(F[0][2], '#ffd0a0', 8) || !near(F[1][1], '#ffffff', 12)) throw new Error('fades: ' + JSON.stringify(F));
     await open('dusk.jpg', await file(sky, 'image/jpeg'));
     const J = (await fades()).map(f => f[0]);
-    if (!J.includes('linear') || !J.includes('radial') || J.length > 40) throw new Error('fades in a JPEG: ' + J);
+    if (J.length !== 3 || J[0] !== 'linear' || J[1] !== 'radial' || !near(J[2], '#203020', 16)) throw new Error('fades in a JPEG: ' + J);
+    // (the same day, Tom: "yes, work on cleaner JPEG outlines next"): an outline two pixels wide about a fade, and a letter on it with its inside
+    await open('button.jpg', await file(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb7ff"/><stop offset="1" stop-color="#1f5fd0"/></linearGradient></defs>
+      <rect width="300" height="200" fill="#ffffff"/><rect x="40" y="30" width="220" height="140" rx="24" fill="url(#s)" stroke="#123a80" stroke-width="2"/><circle cx="150" cy="100" r="14" fill="none" stroke="#ffffff" stroke-width="4"/></svg>`, 'image/jpeg'));
+    const B = (await fades()).map(f => f[0]);
+    if (B.length > 6 || !B.includes('linear') || !B.some(c => c[0] === '#' && near(c, '#123a80', 24)) || B.filter(c => c[0] === '#' && near(c, '#ffffff', 12)).length !== 2) throw new Error('an outline in a JPEG: ' + B);
     const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
     if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
     const bare = await open('bare.png', await file(art(false), 'image/png'));
