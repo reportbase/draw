@@ -1468,7 +1468,7 @@ A gradient in a traced picture came out as bands. Tom: "work on colour fades nex
 
 A sunset drawn with three fades and a triangle came out as those four shapes, a shaded ball on its shadow as five. Pictures with no fade in them come out as they did.
 
-Not done: a fade that is neither straight nor oval with its axes level (a blur, a soft shadow, a cone) is bands still; one that changes very fast may come out in two or three pieces, each a fade; a hairline between two fades may be lost.
+Not done: a fade that is neither straight nor oval with its axes level (a blur, a cone) is bands still; one that changes very fast may come out in two or three pieces, each a fade; a hairline between two fades may be lost.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
 
@@ -1483,5 +1483,21 @@ Such a picture came out with ragged outlines and scraps along them. Tom: "yes, w
 The sunset came out as 18 shapes and the ball as 25; now 4 and 3. A button with a thin outline and six letters is 9 shapes, as from the clean picture. A photograph is traced as it was.
 
 Not done: at a low quality a small fade may be bands still (the sun, at 40); where two fades are equally light the outline between them wavers a little; a small area is lost where it is nearly the colour of the ground.
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: soft shadows in a picture
+
+A shadow in a traced picture came out as grey bands about the thing. Tom: "yes", to soft shadows next. It comes out as the shape's own shadow now ("Blurs and shadows"), to be moved, softened, coloured or taken off (`shadows` in `picture-trace.js`).
+
+- **What a shadow is.** The thing's own outline, moved and blurred. So the ground is found, which is what hangs together with it and has no edge in it, and for each thing on it the move, the blur and the strength that leave the least over. Where they leave too much over it is no shadow, and is traced as it was.
+- **Several.** Where cards stand near each other their shadows run together. Each is found again with the others' taken off. A card with a shadow may have a button on it with one of its own.
+- **A white card on white** has only its shadow for an edge. The least step parts it from the ground; in a JPEG, whose ripple hides such a step, it is parted by its light, being lighter than the ground where its shadow is darker.
+- **Its colour** is as strong as it must be for one colour to do it: black, where black will do. One darker colour laid more thinly looks the same, and the picture does not say which it was.
+- **Tracing it.** The ground is given one plain colour, as a fade is, and so the shadow is gone from it; the shape that is all of what threw it is given it. A thing of several shapes side by side has no such shape, and its shadow is traced as it was.
+
+A made page of twelve lettered cards under a bar came out with its thirteen shadows. A card with two shadows, as many web pages have, comes out with one that is near both. Pictures with no shadow in them come out as they did, and as quickly, near enough; that page takes about seven seconds.
+
+Not done: a white card on white in a JPEG; a shadow that lies over two grounds, over a fade or over another thing; a shadow inside a thing; a blurred thing with nothing sharp to throw it.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
