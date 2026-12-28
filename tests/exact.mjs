@@ -1096,6 +1096,19 @@ T.current = 'words typed over';
     await type('mid', 3, 'much too long for its box'); const long = await seen(); await type('much too long for its b…', 20, 'mid'); const back = await seen(); await type('longest one', 10, 'short'); const short = await seen();
     for (const [how, b] of [['too long', long], ['short again', back]]) if (!(Math.abs(middle(b['#a00000']) - middle(b['#e0e0ff'])) < 0.02)) throw new Error(`${how}, a label is not in the middle of its box: ${middle(b['#a00000'])} in ${middle(b['#e0e0ff'])}`);
     if (!(long['#a00000'][0] < long['#e0e0ff'][0]) || !(Math.abs(short['#0000a0'][0] - first['#0000a0'][0]) < 0.015) || !(short['#0000a0'][2] < first['#0000a0'][2] - 0.1)) throw new Error('one of a list has moved: ' + [short['#0000a0'], first['#0000a0']].join(' and '));
+    // drawn as an outline and filled in again, by the strip and by the panel, its letters are as they were, and its halo all along (28 Dec 2026)
+    for (const way of ['.add-strip [data-mode="text"] [aria-label="Outline"]', '#textPopOutline']) {
+      await open('#fLoadTvf', 'words.tvf', tvf); const L = await wp.evaluate(i => { const S = window.__lab.state.subpaths; return S.flatMap((s, k) => s.gid === S[i].gid ? [k] : []); }, (await at('Rake', 8)).i), press = () => wp.evaluate(way => document.querySelector(way).click(), way);
+      const paint = () => wp.evaluate(() => window.__lab.state.subpaths.map(s => [s.fill && s.fill.color, s.stroke, s.lineWidth].join())), was = await paint();
+      await pick(L); await press(); const lined = await paint(); await press(); const now = await paint(), off = lined.flatMap((v, k) => v === was[k] ? [] : [k]);
+      if (now.map(v => v.replace(/,[^,]*$/, '')).join() !== was.map(v => v.replace(/,[^,]*$/, '')).join()) throw new Error(`${way}: outlined and filled again, ${L.map(k => now[k])} and not ${L.map(k => was[k])}`);
+      if (off.length !== 4 || off.some(k => !L.includes(k) || !was[k].includes('#a0a000'))) throw new Error(`${way}: outlined, it changed ${off}`);
+    }
+    // a file opened again as leaves says its name again, and no longer that it is being read; and the panes of a window are inside its frame
+    const twice = await wp.evaluate(() => { window.__lab.state.svgExact = false; }).then(async () => { for (let k = 0; k < 2; k++) await open('#fLoad', 'one.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M1 1H8V8H1Z"/></svg>'); await wp.waitForFunction(() => !/^parsing/.test(document.getElementById('status').textContent), null, { timeout: 5000 }).catch(() => 0); return wp.evaluate(() => { window.__lab.state.svgExact = true; return document.getElementById('status').textContent; }); });
+    if (!twice.startsWith('one.svg')) throw new Error('a file opened twice says ' + twice);
+    const panes = await wp.evaluate(() => { const [f, ...p] = window.__lab.PRIMITIVES.find(q => q.key === 'window').loops().map(l => [Math.min(...l.map(q => q.x)), Math.min(...l.map(q => q.y)), Math.max(...l.map(q => q.x)), Math.max(...l.map(q => q.y))]); return p.length === 4 && p.every(b => b.every((v, i) => i < 2 ? v > f[i] : v < f[i])); });
+    if (!panes) throw new Error('the window\'s panes are not in its frame');
     // a letter short, it is letters
     await open('#fLoadTvf', 'words.tvf', tvf); const q = await at('Rake', 8); await pick([q.i + 2]); await wp.keyboard.press('Delete'); await wp.mouse.click(q.x, q.y); if (await box() !== null) throw new Error('a label a letter short is opened to retype');
     await page(link); await next('a link');
