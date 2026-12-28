@@ -45,6 +45,10 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   export writes (`lineGuide`, `lineLeftOut`; The editor's own outline, there). `npm test` fails if `draw.html` grows its own copy. Both importers put the
   file's elements in the page to measure them, so `svgInert` first takes out its scripts, handlers and HTML (25 Dec 2026):
   an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.
+- `picture-trace.js`: **a picture as coloured shapes** (28 Dec 2026, Tom: "yes, start on tracing pictures"; A picture as shapes, in
+  `docs/animation.md`): one global, `pictureSvg`, a picture's pixels in, an SVG out with a path for each area of one colour, which
+  `loadImageFile` hands to `loadSvgExact`. It fits its outlines with `ringsOf` and `fitRing` of `svg-words.js`. The older tracer, one outline
+  by light and dark, is `loadImageOutline`, for the AI panel's Trace & clean up.
 - `svg-words.js`: **the words of an opened SVG** (27 Dec 2026, Tom: "Work on words next"; Words in an opened SVG, in
   `docs/animation.md`): one global, `svgWordsOut`, an SVG's text in, the same SVG out with each label's letters beside it as
   paths, which `parseSvgExact` reads as it does any other; `loadSvgExact` makes a label a group with its words for a name. The browser lays the
@@ -601,7 +605,7 @@ compatibly.
   | `motion` | physical motions, eases, chains, contact, emitters, the scene link written out, explainers in the editor, plots, labels |
   | `gallery` | every gallery page walked, the single-page checks, the copies, the front page, the papers and links into them |
   | `player` | the embedded gallery, the player, the played gallery, interactive scenes, Lottie, the scrolling explainer |
-  | `labs` | the labs, `labs.html`, and the files that stand alone or must be up to date (`tvf-core.js`, `svg-import.js`, `svg-words.js`, `tvf-reader.js`, `parts/`, `npm run sync`) |
+  | `labs` | the labs, `labs.html`, and the files that stand alone or must be up to date (`tvf-core.js`, `svg-import.js`, `svg-words.js`, `picture-trace.js`, `tvf-reader.js`, `parts/`, `npm run sync`) |
 
   A part fails on any uncaught error in a page or a failed check. `tests/harness.mjs` is what they
   share (the server, the browser, `step`, how a run ends). `JOBS=3 npm test` runs three parts at a

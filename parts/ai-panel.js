@@ -1587,7 +1587,7 @@
                 cleanBtn.disabled = true;
                 cleanBtn.textContent = 'tracing…';
                 try {
-                    await loadImageFile(pictureFile); // the editor's own tracer; replaces the page, pushes history
+                    await loadImageOutline(pictureFile); // the editor's own tracer; replaces the page, pushes history
                     const idx = state.subpaths.map((sp, i) => i).filter(i => state.subpaths[i] && state.subpaths[i].source === 'trace').slice(0, TRACE_ASK_MAX);
                     if (!idx.length) {
                         setStatus('the tracer found nothing to keep in this picture', 'err');

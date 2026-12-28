@@ -47,6 +47,7 @@ The gallery's *played* page shows the rest (`TVFPlayer.play`, states, touch, Lot
 | `tvf-core.js` | The curve library (the kernel, leaves, reconstruction, spectral routines). The editor loads it; it also runs under Node. |
 | `svg-import.js` | The SVG importer. The editor loads it. |
 | `svg-words.js` | The words of an opened SVG, as letter shapes. The editor loads it. |
+| `picture-trace.js` | A picture (PNG, JPEG…) as coloured shapes. The editor loads it. |
 | `tvf-reader.js` | The `.tvf` reader. The editor loads it; it also runs under Node. |
 | `parts/` | Thirteen blocks of the editor's own script (the morph engine, the AI panel, the shapes panel, the bucket picker, the scene link, the timeline, …), which the page loads and runs in place. |
 | `labs/` | The labs, one file a group, loaded when a lab is first run. `labs.html` lists them (generated). |

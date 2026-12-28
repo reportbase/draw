@@ -1426,3 +1426,20 @@ Of 389 SVG files from public repositories, 343 have such labels, 6,909 of them, 
 Not done: a drawing program lists the words as objects of their own, and words changed there change nothing that is seen, nor anything here. A label with a letter gone has no words. Words that turn along a path, run down the page or are written from the right have none, as they cannot be typed over either.
 
 Tests: "words over their letters" in `tests/exact.mjs`.
+
+## 28 Dec 2026: a picture as shapes
+
+A PNG, JPEG or other picture opened or dropped came in as one outline, what was darker than the rest. Tom: "yes, start on tracing pictures". It comes in as coloured shapes now, exact ones, each to be moved, pushed and coloured like any other (`pictureSvg` in `picture-trace.js`, `loadImageFile` in `draw.html`).
+
+- **Its colours** are found where the picture is flat, up to 16. The mixed pixels along an edge have no say, and a colour that lies between two others and is only found where they meet is dropped as an edge. A clean picture keeps two colours that are close; one with a JPEG's ripple does not.
+- **A shape is drawn whole**, with what lies on it drawn over it: move an eye and there is face behind it. It has a hole only where the inside is what is outside as well (a ring, an O). Where two areas lie side by side the lower goes on a little under the upper, so the page does not show between them.
+- **An edge** is put where the mix of its pixels says, to a fraction of a pixel, on the picture drawn up to 8 times as large, and fitted with corners and curves as a letter is. In a JPEG it is read from how light the pixels are, since a JPEG keeps the hue for every four.
+- **A line a pixel wide** often lies half in one row and half in the next, so a pixel that stands out from both sides is strengthened first.
+- **More than 16 colours** is taken for a photograph: it comes out as a poster of itself, in a few hundred shapes, and the status line says so.
+- **Undo** brings back what was on the page. A picture is read at 1,100 pixels on its longer side at most, and takes about a second.
+
+Tried on flat drawings, a logo, a 64 pixel icon, seven public SVGs drawn as pictures, a gradient and two photographs. A drawing of nine things came out as nine shapes, about 0.03% of its pixels a different colour, and as ten shapes from a JPEG of it at quality 70. A logo of four shapes came out as four, with 47 points.
+
+Not done: letters under about 12 pixels tall and lines under a pixel come out broken; a gradient comes out as bands; the ground of a picture is a shape like the rest, to be deleted if it is not wanted; the AI panel's Trace & clean up still works from the one outline (`loadImageOutline`).
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
