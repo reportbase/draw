@@ -1014,6 +1014,73 @@ T.current = 'a picture as shapes';
       if (marks !== 1 + 196 * 7 || words !== 196 || five !== 196) throw new Error(`a page of letters: ${marks} marks of 1373, ${words} words of 196, ${five} of them whole`);
       await open('scene.png', png);
     }
+    // THE WORDS OF A TRACED PICTURE (the same day, Tom: "yes", to editable words; picture-words.js). The reader is a stand-in here, which knows
+    // the words and reads one wrong. Nothing is fetched until it is asked for; reading moves nothing; of a line retyped only what was
+    // changed is set again, so the word read wrong stays as it was; white letters that are holes in a button are letters too
+    {
+      const fetched = [], isReader = u => /jsdelivr/.test(u.href);
+      await wp.route(isReader, r => { fetched.push(r.request().url()); return r.abort(); });
+      const W = [['Hello', 30, 60], ['big', 104, 60], ['word', 153, 60], ['Send', 70, 141], ['it', 140, 141]],
+        art = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#ffffff"/><rect x="30" y="110" width="160" height="50" fill="#0f7a52"/><g font-family="Arial, sans-serif" font-size="26">`
+          + W.map(([t, x, y], i) => `<text x="${x}" y="${y}" fill="${i < 3 ? '#222222' : '#ffffff'}">${t}</text>`).join('') + '</g></svg>',
+        pic = await file(art, 'image/png');
+      await open('words.png', pic);
+      const offer = wp.locator('#wordsOffer'), said = () => wp.textContent('#wordsSaid');
+      if (!await offer.isVisible()) throw new Error('its words are not offered: ' + await wp.evaluate(() => window.__lab.state.subpaths.length + ' shapes, ' + document.getElementById('status').textContent));
+      if (fetched.length) throw new Error('the reader was fetched before it was asked for: ' + fetched);
+      const seen = () => wp.evaluate(() => { const S = window.__lab.state.subpaths; return {
+        n: S.length, holes: S.reduce((n, s) => n + (s._lazy.holes || []).length, 0), at: S.map(s => s._lazy.box.map(v => +v.toFixed(5)).join()),
+        lines: S.filter(s => s.typed).map(s => ({ t: s.typed.l[0].r.map(r => r[0]).join(''), kept: !!s.typed.w, all: S.filter(q => q.gid === s.gid).map(q => q._lazy.box.slice()), w: s.typed.w })) }; });
+      const was = await seen();
+      // it cannot be had: that is said, and nothing changes
+      await wp.click('#bReadWords');
+      await wp.waitForFunction(() => /could not be read/.test(document.getElementById('wordsSaid').textContent), null, { timeout: 15000 });
+      if (!fetched.length || !await wp.isVisible('#bReadWords') || JSON.stringify(await seen()) !== JSON.stringify(was)) throw new Error('without its reader: ' + await said());
+      // …it is slow, and is stopped
+      await wp.evaluate(W => {
+        const g = document.createElement('canvas').getContext('2d'); g.font = '26px Arial, sans-serif';
+        const word = ([t, x, y]) => { const m = g.measureText(t); return { text: t === 'word' ? 'ward' : t, confidence: 90, bbox: { x0: 2 * (x - m.actualBoundingBoxLeft), y0: 2 * (y - m.actualBoundingBoxAscent), x1: 2 * (x + m.actualBoundingBoxRight), y1: 2 * (y + m.actualBoundingBoxDescent) } }; };
+        window.__slow = true;
+        window.Tesseract = { createWorker: async () => ({ setParameters: async () => {}, terminate: async () => { window.__ended = (window.__ended || 0) + 1; },
+          recognize: () => window.__slow ? new Promise(() => {}) : Promise.resolve({ data: { blocks: [{ paragraphs: [{ lines: [{ words: W.slice(0, 3).map(word) }, { words: W.slice(3).map(word) }] }] }] } }) }) };
+      }, W);
+      await wp.click('#bReadWords');
+      await wp.waitForFunction(() => /Reading/.test(document.getElementById('tracingName').textContent) && !document.getElementById('tracing').hidden);
+      await wp.waitForTimeout(150);
+      await wp.click('#bTracingStop');
+      await offer.waitFor({ state: 'visible' });
+      if (await wp.evaluate(() => window.__ended) !== 1 || JSON.stringify(await seen()) !== JSON.stringify(was)) throw new Error('stopped, the reader goes on, or something changed');
+      // …it reads
+      await wp.evaluate(() => window.__slow = false);
+      await wp.click('#bReadWords');
+      await wp.waitForFunction(() => /Double-click/.test(document.getElementById('wordsSaid').textContent), null, { timeout: 15000 });
+      const read = await seen(), line = (s, t) => s.lines.find(l => l.t.includes(t));
+      if (read.lines.map(l => l.t).sort().join('|') !== 'Hello big ward|Send it' || !read.lines.every(l => l.kept)) throw new Error('the lines read: ' + JSON.stringify(read.lines.map(l => l.t)));
+      if (!was.at.every(b => read.at.includes(b)) || was.n + was.holes !== read.n + read.holes || read.n - was.n < 5) throw new Error(`reading moved something, or the button's letters are holes still: ${was.n} shapes and ${was.holes} holes, then ${read.n} and ${read.holes}`);
+      const retype = async (name, text) => {
+        const p = await wp.evaluate(name => { const S = window.__lab.state.subpaths, s = S.find(q => q.typed && q.typed.l[0].r.map(r => r[0]).join('') === name), r = document.getElementById('cv').getBoundingClientRect();
+          window.__box.select(S.map((q, i) => q.gid === s.gid ? i : -1).filter(i => i >= 0)); const b = window.__box.handles().box; window.__box.select([]); return { x: r.left + (b.x0 + b.x1) / 2, y: r.top + (b.y0 + b.y1) / 2 }; }, name);
+        await wp.mouse.dblclick(p.x, p.y);
+        if (await wp.inputValue('#textAt textarea') !== name) throw new Error('the box to retype ' + name + ' in does not say it');
+        await wp.fill('#textAt textarea', text); await wp.keyboard.press('Enter'); await wp.waitForTimeout(100);
+        return line(await seen(), text);
+      };
+      const of = (l, k) => l.all.filter((_, i) => l.w[i] === k), A = line(read, 'Hello'), B = await retype('Hello big ward', 'Hello enormous ward'),
+        same = (P, Q) => P.length === Q.length && P.every((p, i) => p.every((v, j) => Math.abs(v - Q[i][j] - (j % 2 ? 0 : P[0][0] - Q[0][0])) < 1e-6));
+      if (!B || !B.kept || !same(of(A, 0), of(B, 0)) || of(A, 0)[0][0] !== of(B, 0)[0][0]) throw new Error('the word before what was changed is not as it was');
+      if (!same(of(A, 2), of(B, 2)) || of(B, 2)[0][0] - of(A, 2)[0][0] < 0.05) throw new Error('the word after it is not as it was, further along');
+      const mid = l => (Math.min(...l.all.map(b => b[0])) + Math.max(...l.all.map(b => b[2]))) / 2, C = line(read, 'Send'), D = await retype('Send it', 'Send it now');
+      if (!D || !D.kept || Math.abs(mid(C) - mid(D)) > 0.01) throw new Error(`a button's words are not in its middle: ${mid(C)}, then ${D && mid(D)}`);
+      // saved, and opened again
+      const [dl2] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(() => document.getElementById('bExportSvg').click())]), n = (await seen()).n;
+      await wp.setInputFiles('#fLoad', { name: 'again.svg', mimeType: 'image/svg+xml', buffer: await readFile(await dl2.path()) });
+      await wp.waitForFunction(() => /^again/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+      const back = await seen();
+      if (back.n !== n || back.lines.map(l => l.t).sort().join('|') !== 'Hello enormous ward|Send it now' || !back.lines.every(l => l.kept)) throw new Error('opened again: ' + back.n + ' shapes of ' + n + ', ' + JSON.stringify(back.lines.map(l => l.t)));
+      await wp.evaluate(() => delete window.Tesseract);
+      await wp.unroute(isReader);
+      await open('scene.png', png);
+    }
     // IN THE BACKGROUND (the same day, Tom: "yes, move tracing to the background next"): a notice says so, the page goes on
     // the while, Stop ends it and leaves the page as it was, and so does opening another; nothing changes under a hand that is down
     {

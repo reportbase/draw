@@ -1525,3 +1525,22 @@ Four pages of the web and two sheets of lettering, as PNGs: words with a tenth o
 Not done: a page taken for a photograph (python.org, or a dense page as a JPEG) loses its small lettering as before. In lettering under about 11 pixels a stem can come out as a grey patch over its letter, or two letters run together.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: words in a picture
+
+A traced picture's lettering could be moved and coloured, and its words not changed. A test came first: a free text reader got about 88 words in 100 right on five pages of the web and four made samples, and the font could be told from the look of a line. Tom: "yes", to building it.
+
+After a picture with lettering in it is traced, a notice offers to read its words. "read the picture's words", under "save .svg" in the menu, does the same. Then a double-click on a line opens it for typing, as with a label of an opened SVG ("Words typed over").
+
+- **The reader** is Tesseract (Apache 2.0). It is fetched from jsDelivr when it is asked for, about 4 MB, and not before; the browser keeps it. It runs on this device, and the picture is sent nowhere. Stop ends it. With no network that is said, and nothing changes.
+- **The letters stay as they were traced** (`picture-words.js` says which are whose, `keepWords` in `draw.html` joins them). A line of them becomes a group that knows what it says. Read from the picture, at twice its size, and not from the shapes, which reads small lettering worse.
+- **Only what is changed is set again** (`retypeSome`). The other words of the line keep the letters they have, and those after it move along. So a word the reader got wrong does no harm until it is the one that is changed, and a font that is only near the picture's is seen only in the new word. In the middle of a box, the line stays in the middle.
+- **The font** is the nearest this device has, found by drawing the line's words in each and comparing: shape, width and weight. A word may be bolder than its line, or lean.
+- **White words on a button on a white page** were holes in the button. They become letters, in the colour that was seen through them.
+- **Where it goes**: a `.tvf` (`w`, `papers/tvf.md` §2.15), a saved SVG, which also has the words as text to be found, a copy, and undo.
+
+On six of the samples the font was named right wherever the device had it, bold and slant were right for 90 to 100 words in 100, and the size within about 2% (within 13% where the font was not to be had). Reading changed no pixel of the drawing but for a few faint ones at the edges of a button's letters.
+
+Not done: the picture is kept only until something else is opened, or the page is closed, so its words are to be read before that. An icon in a line is sometimes read as a letter, which is seen only in the typing box. A line under a word is not made longer with it. Another font from the strip sets the whole line again, as the reader read it. Pages taken for photographs have few letters to join. English only.
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
