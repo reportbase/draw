@@ -540,6 +540,14 @@ T.current = 'the ball';
       return { far: x, off: Math.max(...[c, s, 0, -s, c, 0, 0, 0, 1].map((v, i) => Math.abs(v - a.turn[i]))), n: one.n, same: one.n === four.n && one.path.every((v, i) => v === four.path[i]), walls: Math.max(...one.path.map(Math.abs)) }; });
     if (!(roll.far > 100 && roll.off < 1e-5)) throw new Error('its turn is not the way it went: ' + JSON.stringify(roll));
     if (!roll.same || !(roll.n > 50) || roll.walls > 7.001) throw new Error('four times as large: ' + JSON.stringify(roll));
+    /* TWO (28 Dec 2026, Tom: "Add a second ball"). One rolled full into the other: the other goes off, sliding before it rolls, so it has turned less than it
+       went; the first, stopped, still spins, and rolls on after it. Hit off its middle the two part. They are never in each other, and it is the same at four times the size. */
+    const two = await bp.evaluate(() => { const B = window.__ball, full = B.run(1, 3, 0, [4000, 4000], [8, 0]), wide = B.run(1, 3, 0, [4000, 4000], [6, 1.1]).all.map(b => b.at[1]), part = B.run(1, 3, 0, [40, 24], [6, 1.1]), four = B.run(4, 3, 0, [40, 24], [6, 1.1]); let near = 9;
+      for (const p of [full.path, part.path]) for (let i = 0; i < p.length; i += 22) near = Math.min(near, Math.hypot(p[i] - p[i + 11], p[i + 1] - p[i + 12]));
+      const x = full.all[1].at[0] - 8, t = full.all[1].turn, off = k => Math.hypot(Math.cos(x - k) - t[0], Math.sin(x - k) - t[1]); let slid = 0; for (let k = 0; k < 6.28; k += 0.01) if (off(k) < off(slid)) slid = k;
+     
+      return { first: full.all[0].at, other: full.all[1].at, slid, near, same: part.n === four.n && part.path.every((v, i) => v === four.path[i]), wide }; });
+    if (!(two.first[0] > 8 && two.other[0] > 3 * two.first[0] && two.near > 1.999 && two.same) || !(two.slid > 0.3 && two.slid < 6) || !(two.wide[0] < -1 && two.wide[1] > 2.1)) throw new Error('two balls: ' + JSON.stringify(two));
     const tex = await bp.evaluate(() => { const B = window.__ball, s = B.skinOf(B.SKINS[2]), F = B.readSkin(s.v), K = (u, N) => { const q = Math.sin(Math.PI * u); return Math.abs(q) < 1e-12 ? 1 : Math.sin(N * Math.PI * u) / (N * Math.tan(Math.PI * u)); };
       let worst = 0; for (let n = 0; n < 300; n++) { const i = n * 97 % 512, j = n < 40 ? n % 3 : n * 61 % 256, u = (i + 0.5) / 512, v = (j + 0.5) / 512; let sum = 0;
         for (let r = 0; r < 64; r++) for (let k = 0; k < 64; k++) sum += s.v[(r < 32 ? r : 63 - r) * 64 + (r < 32 ? k : (k + 32) % 64)] * K(u - (k + 0.5) / 64, 64) * K(v - (r + 0.5) / 64, 64);
@@ -562,6 +570,12 @@ T.current = 'the ball';
     const from = await bp.evaluate(() => window.__ball.spot[0]);
     when = Date.now() / 1000; await finger('mousePressed', from); when += 0.016; await finger('mouseMoved', from + 20); await bp.waitForFunction(x => Math.abs(window.__ball.spot[0] - x - 10) < 1, from, { timeout: 10000 }); when += 1; await finger('mouseReleased', from + 20);
     await bp.waitForTimeout(300); const rest = await bp.evaluate(() => [window.__ball.spot[0], window.__ball.ball.vx]); if (Math.abs(rest[0] - from - 10) > 1 || rest[1]) throw new Error('let go when still it went on: ' + JSON.stringify([from, rest]));
+    // the other is touched, dressed and rolled into the first by hand, which goes
+    const [p1, p2] = await bp.evaluate(() => window.__ball.balls.map(b => window.__ball.spotOf(b)));
+    await bp.mouse.click(p2[0], p2[1]); await bp.click('[data-skin=stripe]');
+    if (await bp.evaluate(() => { const B = window.__ball; return B.ball !== B.balls[1] || B.SKINS[B.balls[1].skin].name !== 'stripe' || B.SKINS[B.balls[0].skin].name !== 'wood'; })) throw new Error('the buttons dressed the wrong ball');
+    await bp.focus('#c'); for (let i = 0; i < 4; i++) await bp.keyboard.press(p2[0] > p1[0] ? 'ArrowLeft' : 'ArrowRight');
+    await bp.waitForFunction(([x, y]) => { const [a, b] = window.__ball.spotOf(window.__ball.balls[0]); return Math.hypot(a - x, b - y) > 20; }, p1, { timeout: 15000 });
     if ((await bp.locator('#bar button').count()) !== 6) throw new Error('the buttons');
   } catch (e) { failures.push('[the ball] ' + e.message.split('\n')[0]); }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the ball: its texture goes the way it rolls, at any size, with no sine`);

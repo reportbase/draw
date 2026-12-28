@@ -6,9 +6,9 @@
 <title>ball · a texture that rolls</title>
 <!--
   THE BALL (27 Dec 2026, Tom: "start with the texture fills, then the ball"; of the pool engine, "notice that it uses ratios just like
-  tvf"). One ball on a table with four cushions, seen from above, pushed with a finger, with a TVF texture all over it. Two things meet
-  here: pool-engine.js, wander's engine word for word (change it there, then copy it here; node tests/pool-sync.mjs compares the two), moves the ball and says
-  how fast it spins; tvf-core.js reads the texture. Nothing between the two is an angle, and no sine or tangent is called:
+  tvf"; "Add a second ball", 28 Dec). Two balls on a table with four cushions, seen from above, pushed with a finger, each with a TVF texture all over it. Two things meet
+  here: pool-engine.js, wander's engine word for word (change it there, then copy it here; node tests/pool-sync.mjs compares the two), moves the balls, makes them
+  meet and says how fast each spins; tvf-core.js reads the texture. Nothing between the two is an angle, and no sine or tangent is called:
 
     THE TURN is four numbers, one for no turn and three for the axis, and only how they stand to each other counts. A small turn is
     (1, t), t the half slope of it, and turns are put together by products alone.
@@ -37,8 +37,8 @@
 </style>
 </head>
 <body>
-<canvas id="c" tabindex="0" aria-label="A ball on a table. Drag it to roll it, or use the arrow keys."></canvas>
-<div id="hint">Roll the ball with your finger, and let go</div>
+<canvas id="c" tabindex="0" aria-label="Two balls on a table. Drag one to roll it, or use the arrow keys."></canvas>
+<div id="hint">Roll one ball into the other</div>
 <div id="bar"></div>
 <script src="tvf-core.js"></script>
 <script src="pool-engine.js"></script>
@@ -242,30 +242,42 @@
 
     // ── the table ──────────────────────────────────────────────────────────────────────────────
     const cv = document.getElementById('c'), g = cv.getContext('2d'), RAIL = 18, FOOT = 78; // the wood round the cloth, in pixels, and under it where the buttons are
-    let ball = ballOf(1, 0, 0), q = [1, 0.35, -0.2, 0.1], skin = 0, px = 80, held = null, dpr = 1, wide = 0, high = 0, points = false;
+    // a ball is the engine's, with its turn, q, and which texture it wears
+    const dressed = (n, x, z, q, skin) => Object.assign(ballOf(n, x, z), { q, skin }), TILT = [1, 0.35, -0.2, 0.1];
+    let balls = [dressed(1, 0, 0, TILT, 0), dressed(2, 0, 0, [1, -0.3, 0.15, 0.4], 4)], ball = balls[0]; // `ball`: the one touched last, which the buttons dress
+    let px = 80, held = null, dpr = 1, wide = 0, high = 0, points = false;
     function table(w, h) { // the cloth's sides, in radii of the ball
         LX = w * R; LZ = h * R;
         setTable({ pockets: 'none' });
-        ball.x = Math.max(-LX / 2 + R, Math.min(LX / 2 - R, ball.x));
-        ball.z = Math.max(-LZ / 2 + R, Math.min(LZ / 2 - R, ball.z));
+        for (const b of balls) {
+            b.x = Math.max(-LX / 2 + R, Math.min(LX / 2 - R, b.x));
+            b.z = Math.max(-LZ / 2 + R, Math.min(LZ / 2 - R, b.z));
+        }
+        const [a, b] = balls;
+        if (b && (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < 4 * R * R) { // a table grown small has put one on the other: to the far corner with it
+            b.x = (a.x > 0 ? -1 : 1) * (LX / 2 - R);
+            b.z = (a.z > 0 ? -1 : 1) * (LZ / 2 - R);
+        }
     }
     function fit() {
         dpr = Math.min(2, window.devicePixelRatio || 1);
         wide = innerWidth; high = innerHeight;
         cv.width = Math.round(wide * dpr); cv.height = Math.round(high * dpr);
-        px = Math.max(44, Math.min(120, Math.min(wide, high - FOOT) / 6));
+        px = Math.max(38, Math.min(110, Math.min(wide, high - FOOT) / 7.5));
         table((wide - 2 * RAIL) / px, (high - RAIL - FOOT) / px);
         disc = null;
         draw();
     }
-    // the engine's tick: it moves the ball and minds the cushions, and the ball turns as it says it spins
+    // the engine's tick: it moves the balls, minds the cushions and makes the balls meet, and each turns as it says it spins
     function tick() {
         const h = FRAME / SUB;
         for (let k = 0; k < SUB; k++) {
             if (held)
                 roll(held.vx, held.vz);
-            own([ball], h);
-            q = turned(q, ball.wx, ball.wy, ball.wz, h);
+            own(balls, h);
+            for (const b of balls)
+                b.q = turned(b.q, b.wx, b.wy, b.wz, h);
+            pairs(balls);
         }
     }
     function roll(vx, vz) { // going at (vx, vz) with no slip
@@ -293,7 +305,7 @@
         c.width = c.height = n;
         return { n, cover, dir, lit, c, g: c.getContext('2d'), im: new ImageData(n, n) };
     }
-    function paint() {
+    function paint({ q, skin }) {
         const o = disc || (disc = discOf()), { cube, ramp } = skinOf(SKINS[skin]), M = rowsOf(q), D = o.im.data, F2 = FACE / 2;
         for (let k = 0; k < o.n * o.n; k++) {
             D[4 * k + 3] = o.cover[k];
@@ -315,20 +327,26 @@
         o.g.putImageData(o.im, 0, 0);
         return o;
     }
-    const spot = () => [wide / 2 + ball.x / R * px, (high + RAIL - FOOT) / 2 + ball.z / R * px]; // the ball's middle, on the page
+    const spot = b => [wide / 2 + b.x / R * px, (high + RAIL - FOOT) / 2 + b.z / R * px]; // a ball's middle, on the page
     function draw() {
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.fillStyle = '#4b2e1b'; g.fillRect(0, 0, wide, high);
         g.fillStyle = '#1b5a49'; g.fillRect(RAIL, RAIL, wide - 2 * RAIL, high - RAIL - FOOT);
         g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.strokeRect(RAIL, RAIL, wide - 2 * RAIL, high - RAIL - FOOT);
-        const [x, y] = spot(), s = g.createRadialGradient(x + 0.2 * px, y + 0.24 * px, 0.55 * px, x + 0.2 * px, y + 0.24 * px, 1.25 * px);
-        s.addColorStop(0, 'rgba(0,0,0,.55)'); s.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = s; g.fillRect(x - 2 * px, y - 2 * px, 4 * px, 4 * px);
-        const o = paint();
+        for (const b of balls) { // the shadows first, so that none lies on a ball
+            const [x, y] = spot(b), s = g.createRadialGradient(x + 0.2 * px, y + 0.24 * px, 0.55 * px, x + 0.2 * px, y + 0.24 * px, 1.25 * px);
+            s.addColorStop(0, 'rgba(0,0,0,.55)'); s.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = s; g.fillRect(x - 2 * px, y - 2 * px, 4 * px, 4 * px);
+        }
+        const [cx, cy] = spot(ball);
+        g.strokeStyle = 'rgba(212,160,82,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, px + 3.5, 0, 2 * Math.PI); g.stroke(); // the one the buttons dress
+        balls.forEach(drawBall);
+    }
+    function drawBall(ball) {
+        const [x, y] = spot(ball), o = paint(ball);
         g.drawImage(o.c, x - o.n / 2 / dpr, y - o.n / 2 / dpr, o.n / dpr, o.n / dpr);
         if (points) { // the ones the texture is
-            const M = rowsOf(q);
-            const s = SKINS[skin], w = s.tile ? 1.1 : 1.8;
+            const M = rowsOf(ball.q), s = SKINS[ball.skin], w = s.tile ? 1.1 : 1.8;
             (s.tile ? s.pts || (s.pts = ptsOf(s)) : PTS).forEach(([a, b, c]) => {
                 const up = M[3] * a + M[4] * b + M[5] * c;
                 if (up < 0.05)
@@ -339,7 +357,7 @@
         }
     }
     let last = 0, owed = 0, asked = false;
-    const moving = () => held || ball.vx || ball.vz || ball.wy;
+    const moving = () => held || balls.some(b => b.vx || b.vz || b.wy || slipOf(b).some(v => Math.abs(v) > EPS));
     function frame(now) {
         asked = false;
         owed += Math.min(0.1, last ? (now - last) / 1000 : FRAME);
@@ -363,13 +381,15 @@
     // Its times are the ones its moves were stamped with: on a slow page they are heard late, and a flick is a flick still (28 Dec 2026).
     // What it touches is at p, in radii from the ball's middle, up p.y. On a ball that rolls that place goes 1 + p.y times as fast as the middle
     const TOP_SPEED = 40; // radii a second
-    function under(e) {
-        const [x, y] = spot(), a = (e.clientX - x) / px, b = (e.clientY - y) / px, d = a * a + b * b;
+    function under(e, of = ball) {
+        const [x, y] = spot(of), a = (e.clientX - x) / px, b = (e.clientY - y) / px, d = a * a + b * b;
         return d < 1 ? Math.sqrt(1 - d) : -1;
     }
     cv.addEventListener('pointerdown', e => {
-        if (held || under(e) < 0)
+        const hit = balls.find(b => under(e, b) >= 0);
+        if (held || !hit)
             return;
+        choose(hit);
         cv.setPointerCapture(e.pointerId);
         held = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dz: 0, vx: 0, vz: 0, way: [] }; // way: its last moves, when and how far
         roll(0, 0);
@@ -410,7 +430,12 @@
         wake();
     });
 
-    // ── the buttons: each is the ball in that texture ───────────────────────────────────────────
+    // ── the buttons: each is a ball in that texture ───────────────────────────────────────────
+    function choose(b) {
+        ball = b;
+        [...bar.querySelectorAll('[data-skin]')].forEach((o, i) => o.classList.toggle('on', i === b.skin));
+        draw();
+    }
     const mine = ownFrom(location.hash), bar = document.getElementById('bar');
     window.addEventListener('hashchange', () => location.reload());
     if (mine)
@@ -419,7 +444,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.setAttribute('aria-label', s.name);
-        b.addEventListener('click', () => { skin = i; [...bar.querySelectorAll('[data-skin]')].forEach(o => o.classList.toggle('on', o === b)); draw(); });
+        b.addEventListener('click', () => { ball.skin = i; choose(ball); });
         b.dataset.skin = s.name;
         bar.appendChild(b);
     });
@@ -431,24 +456,26 @@
     bar.appendChild(dots);
     window.addEventListener('resize', fit);
     fit();
-    SKINS.forEach((s, i) => { skin = i; const o = paint(); bar.children[i].style.backgroundImage = `url(${o.c.toDataURL()})`; });
+    balls.forEach((b, i) => { b.x = LX > LZ ? (i - 0.5) * LX / 2 : 0; b.z = LX > LZ ? 0 : (0.5 - i) * LZ / 2; }); // apart, along the longer side
+    SKINS.forEach((s, i) => { const o = paint({ q: TILT, skin: i }); bar.children[i].style.backgroundImage = `url(${o.c.toDataURL()})`; });
     if (mine)
-        q = [1, 0, 0, 0]; // from above, as it was drawn
-    bar.children[0].click();
+        ball.q = [1, 0, 0, 0]; // from above, as it was drawn
+    choose(ball);
     // for the tests: the ball rolled by itself, at any size, and what the texture is somewhere
-    window.__ball = { get ball() { return ball; }, get turn() { return q; }, get spot() { return spot(); }, get px() { return px; }, SKINS, skinOf, PTS, laid, ownFrom, share, shareAt, readSkin, turned, rowsOf,
-        run(k, vx, vz, sides = [16, 9]) { // rolled from the middle of a table of `sides` radii, at vx and vz radii in the engine's unit of time, to rest
-            const was = { R, G, ball, q };
+    window.__ball = { get ball() { return ball; }, get balls() { return balls; }, get turn() { return ball.q; }, get spot() { return spot(ball); }, spotOf: spot, get px() { return px; }, SKINS, skinOf, PTS, laid, ownFrom, share, shareAt, readSkin, turned, rowsOf,
+        run(k, vx, vz, sides = [16, 9], other) { // rolled from the middle of a table of `sides` radii, at vx and vz radii in the engine's unit of time, to rest; another standing at `other`
+            const was = { R, G, ball, balls };
             setTop(k * R, G);
-            ball = ballOf(1, 0, 0); q = [1, 0, 0, 0];
+            balls = [dressed(1, 0, 0, [1, 0, 0, 0], 0), ...(other ? [dressed(2, other[0] * R, other[1] * R, [1, 0, 0, 0], 0)] : [])];
+            ball = balls[0];
             table(...sides);
             const V = Math.sqrt(G * R), out = [];
             roll(vx * V, vz * V);
             let n = 0;
-            for (; n < 1e5 && moving(); n++) { tick(); if (n % 7 === 0) out.push(ball.x / R, ball.z / R, ...rowsOf(q)); }
-            const end = { path: out, n, at: [ball.x / R, ball.z / R], turn: rowsOf(q) };
+            for (; n < 1e5 && moving(); n++) { tick(); if (n % 7 === 0) balls.forEach(b => out.push(b.x / R, b.z / R, ...rowsOf(b.q))); }
+            const end = { path: out, n, at: [ball.x / R, ball.z / R], turn: rowsOf(ball.q), all: balls.map(b => ({ at: [b.x / R, b.z / R], turn: rowsOf(b.q) })) };
             setTop(was.R, was.G);
-            ({ ball, q } = was);
+            ({ ball, balls } = was);
             fit();
             return end;
         } };
