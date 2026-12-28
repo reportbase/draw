@@ -1511,3 +1511,17 @@ The page can be drawn on the while. The picture takes its place when it is done,
 Opened as a file from a disk, where a browser allows no such worker, it is traced as before, with the notice.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: every letter of a page
+
+A page with much text on it lost its thin letters: i, l, t and r. A picture was brought under 600 shapes by letting go of the smallest, and a page of text has thousands of letters. Found while testing whether traced words could be made editable; Tom: "yes, fix the missing letters first".
+
+- **Words.** In a picture of more than 600 shapes, the letters of a word are put together (`lettering` in `picture-trace.js`): small areas of one colour on one ground, side by side, or one a dot over the other. In the editor a word is a group. A picture of fewer keeps every letter by itself.
+- **Dots.** A full stop or the dot of an i covers about two pixels, which was taken for a speck. A speck that is a mark on one ground, and stands out from it, is kept. Not in a JPEG, whose ripple makes such marks.
+- **Landing.** The outlines of such words are not checked for crossing each other, which held the page for seconds and made no difference to be seen.
+
+Four pages of the web and two sheets of lettering, as PNGs: words with a tenth of their width or more missing went from about nine in ten on the denser pages to none. The shapes of the largest hold the page for about half a second when they land.
+
+Not done: a page taken for a photograph (python.org, or a dense page as a JPEG) loses its small lettering as before. In lettering under about 11 pixels a stem can come out as a grey patch over its letter, or two letters run together.
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
