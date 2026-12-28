@@ -67,7 +67,7 @@ const pictureSvg = (() => {
                     h = b.y1 - b.y0 + 1,
                     beside = Math.min(a.y1, b.y1) >= Math.max(a.y0, b.y0) && b.x0 - a.x1 <= 0.3 * Math.max(H, h),
                     [up, low] = a.y0 < b.y0 ? [a, b] : [b, a],
-                    dot = b.x0 <= a.x1 && up.y1 < low.y0 && low.y0 - up.y1 <= 0.35 * (low.y1 - low.y0 + 1) && up.y1 - up.y0 < 0.4 * (low.y1 - low.y0 + 1);
+                    dot = b.x0 <= a.x1 && up.y1 < low.y0 && low.y0 - up.y1 <= 0.42 * (low.y1 - low.y0 + 1) && up.y1 - up.y0 < 0.4 * (low.y1 - low.y0 + 1);
                 if (a.k === b.k && a.in === b.in && (beside || dot))
                     head[of(small[m])] = of(i);
             }
@@ -1873,7 +1873,12 @@ const pictureSvg = (() => {
                             by[b].set(a, (by[b].get(a) || 0) + (small[a] ? 0.01 : 1));
                     }
                 // (a full stop, the dot of an i: small, but a mark on one ground and not a blend between two)
-                const dot = A.map((a, i) => small[i] && seen[i] && !full && !rough && !smear && a.n >= scale * scale && by[i].size === 1 && bold[a.k] && bold[a.k][A[[...by[i].keys()][0]].k] > 3600);
+                const dot = A.map((a, i) => {
+                    if (!small[i] || !seen[i] || full || rough || smear || a.n < scale * scale || !bold[a.k])
+                        return false;
+                    const about = [...by[i].keys()].filter(b => !small[b]); // (crumbs beside it do not count)
+                    return about.length === 1 && bold[a.k][A[about[0]].k] > 3600;
+                });
                 if (small.every((s, i) => !s || dot[i]))
                     return;
                 const goes = A.map((a, i) => {

@@ -1000,8 +1000,8 @@ T.current = 'a picture as shapes';
     {
       let d = '';
       for (let row = 0; row < 14; row++) for (let col = 0; col < 14; col++) for (let k = 0; k < 5; k++) {
-        const x = 8 + col * 42 + k * 5 + 0.3, y = 10 + row * 20;
-        d += k % 2 ? `M${x} ${y + 4}h1.6v8h-1.6zM${x} ${y + 0.2}h1.6v1.6h-1.6z` : `M${x} ${y}h1.6v12h-1.6z`; // an i, or an l
+        const x = 8 + col * 42 + k * 4 + 0.3, y = 10 + row * 20;
+        d += k % 2 ? `M${x} ${y + 4}h1.6v8h-1.6zM${x} ${y + 0.7}h1.6v1.6h-1.6z` : `M${x} ${y}h1.6v12h-1.6z`; // an i, or an l
       }
       const text = await file(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300"><path fill="#fff" d="M0 0H600V300H0Z"/><path fill="#222" d="${d}"/></svg>`, 'image/png', 600, 300);
       await wp.setInputFiles('#fLoad', { name: 'letters.png', mimeType: 'image/png', buffer: Buffer.from(text, 'base64') });
