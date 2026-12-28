@@ -1501,3 +1501,13 @@ A made page of twelve lettered cards under a bar came out with its thirteen shad
 Not done: a white card on white in a JPEG; a shadow that lies over two grounds, over a fade or over another thing; a shadow inside a thing; a blurred thing with nothing sharp to throw it.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: tracing in the background
+
+A full page takes some seconds to trace, and the editor stood still for them, with nothing to say why. Tom: "yes, move tracing to the background next". A picture is traced in a worker now (`tracedAway` in `draw.html`), which loads the same `svg-words.js` and `picture-trace.js`. A notice under the bar says what is being traced and for how long, and Stop ends it. So does opening anything else in its place.
+
+The page can be drawn on the while. The picture takes its place when it is done, as an opened file does, and undo brings back what was there, with what was drawn in the meantime. It waits for a hand that is down, so that no stroke is cut off.
+
+Opened as a file from a disk, where a browser allows no such worker, it is traced as before, with the notice.
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.

@@ -995,6 +995,31 @@ T.current = 'a picture as shapes';
       if (got.length > 3 + by || cards !== 2 || button !== 1 || got[0].length > 2 || !near(got[0][0], '#f4f5f7', 4 * by)) throw new Error('shadows in ' + name + ': ' + JSON.stringify(got));
     }
     if (!/with 3 shadows/.test(await wp.evaluate(() => document.getElementById('status').textContent))) throw new Error('the shadows are not told of');
+    // IN THE BACKGROUND (the same day, Tom: "yes, move tracing to the background next"): a notice says so, the page goes on
+    // the while, Stop ends it and leaves the page as it was, and so does opening another; nothing changes under a hand that is down
+    {
+      const list = () => wp.evaluate(() => window.__lab.state.subpaths.length), was = await list(), slow = await file('', 'image/png'), notice = wp.locator('#tracing');
+      const give = (name, b64) => wp.setInputFiles('#fLoad', { name, mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+      await wp.evaluate(() => { const W = window.Worker; window.__workers = 0; window.Worker = class extends W { constructor(...a) { super(...a); window.__workers++; this.addEventListener('message', () => window.__came = true); } }; });
+      await give('slow.png', slow);
+      await notice.waitFor({ state: 'visible' });
+      if (!/slow\.png/.test(await notice.textContent()) || await wp.evaluate(() => window.__workers) !== 1) throw new Error('it is not traced in a worker, or the notice does not say so');
+      await wp.click('#bTracingStop');
+      await notice.waitFor({ state: 'hidden' });
+      if (await list() !== was || !/stopped/.test(await wp.evaluate(() => document.getElementById('status').textContent))) throw new Error('Stop does not stop it');
+      await give('slow.png', slow);
+      await notice.waitFor({ state: 'visible' });
+      const hand = k => wp.evaluate(k => window.dispatchEvent(new PointerEvent(k)), k);
+      await give('two.png', await file(page, 'image/png'));
+      await wp.waitForFunction(() => /two\.png/.test(document.getElementById('tracing').textContent));
+      await hand('pointerdown');
+      await wp.waitForFunction(() => window.__came, null, { timeout: 20000 });
+      await wp.waitForTimeout(300);
+      if (await list() !== was || await notice.isHidden()) throw new Error('the page changed under a hand');
+      await hand('pointerup');
+      await wp.waitForFunction(() => document.getElementById('status').textContent.startsWith('traced two'), null, { timeout: 20000 });
+      if (await list() !== 4) throw new Error('the picture opened last is not the one on the page: ' + await list());
+    }
     const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
     if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
     const bare = await open('bare.png', await file(art(false), 'image/png'));
