@@ -980,6 +980,21 @@ T.current = 'a picture as shapes';
       <rect width="300" height="200" fill="#ffffff"/><rect x="40" y="30" width="220" height="140" rx="24" fill="url(#s)" stroke="#123a80" stroke-width="2"/><circle cx="150" cy="100" r="14" fill="none" stroke="#ffffff" stroke-width="4"/></svg>`, 'image/jpeg'));
     const B = (await fades()).map(f => f[0]);
     if (B.length > 6 || !B.includes('linear') || !B.some(c => c[0] === '#' && near(c, '#123a80', 24)) || B.filter(c => c[0] === '#' && near(c, '#ffffff', 12)).length !== 2) throw new Error('an outline in a JPEG: ' + B);
+    // SHADOWS (the same day, Tom: "yes", to soft shadows next): two white cards near enough for their shadows to run together, the ground nearly as white,
+    // and a button on one with a shadow of its own, are four shapes, three with a shadow, which is as dark, as far off and as blurred as it was; and in a JPEG too
+    const page = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><defs><filter id="a" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-opacity="0.25"/></filter>
+      <filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="3" dy="3" stdDeviation="2.5" flood-color="#103080" flood-opacity="0.5"/></filter></defs><rect width="300" height="200" fill="#f4f5f7"/>
+      <rect x="30" y="35" width="110" height="120" rx="12" fill="#ffffff" filter="url(#a)"/><rect x="156" y="35" width="110" height="120" rx="12" fill="#ffffff" filter="url(#a)"/><rect x="50" y="95" width="60" height="34" rx="8" fill="#2f80ed" filter="url(#b)"/></svg>`;
+    for (const [name, type, by] of [['page.png', 'image/png', 1], ['page.jpg', 'image/jpeg', 2]]) {
+      await open(name, await file(page, type));
+      // (each shape's colour, and its shadow in the picture's pixels, told by how wide the first card is)
+      const got = await wp.evaluate(() => { const S = window.__lab.state.subpaths, w = s => Math.max(...s.leafX) - Math.min(...s.leafX), one = w(S[0]) / 300;
+        return S.map(s => [s.fill.color, w(s) / one, ...(s.eff && s.eff.cast || []).flatMap(c => [c.x / one, -c.y / one, c.r / one, c.a, c.color])]); });
+      const like = (g, c, w, x, y, r, a, k) => g && near(g[0], c, 8 * by) && Math.abs(g[1] - w) < 2 * by && Math.abs(g[2] - x) < 0.6 * by && Math.abs(g[3] - y) < 0.6 * by && Math.abs(g[4] - r) < 0.8 * by && Math.abs(g[5] - a) < 0.06 * by && near(g[6], k, 30 * by);
+      const cards = got.filter(g => like(g, '#ffffff', 110, 0, 5, 6, 0.25, '#000000')).length, button = got.filter(g => g.length > 2 && near(g[0], '#2f80ed', 8 * by) && Math.abs(g[2] - 3) < 0.6 * by && Math.abs(g[3] - 3) < 0.6 * by).length;
+      if (got.length > 3 + by || cards !== 2 || button !== 1 || got[0].length > 2 || !near(got[0][0], '#f4f5f7', 4 * by)) throw new Error('shadows in ' + name + ': ' + JSON.stringify(got));
+    }
+    if (!/with 3 shadows/.test(await wp.evaluate(() => document.getElementById('status').textContent))) throw new Error('the shadows are not told of');
     const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
     if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
     const bare = await open('bare.png', await file(art(false), 'image/png'));

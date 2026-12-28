@@ -180,18 +180,413 @@ const pictureSvg = (() => {
         return a.map((q, i) => [2 * q[0] - b[i][0], 2 * q[1] - b[i][1]]);
     }
 
+    // ── SHADOWS ──
+    // What lies about a thing and is a little darker, or tinted, the nearer to it: is it the thing's own outline, moved and
+    // blurred? `list` is the ground, what hangs together with it and has no edge in it. For each thing on it the move, the blur
+    // and the strength are found that leave the least over; and then again, the others' shadows taken off, since they run into
+    // each other. Returns the ground's colour, what colour it is at each pixel with the shadows on it, and the shadows; null
+    // where there are none.
+    function shadows(d, w, h, list, not) {
+        const n = w * h,
+            beside = i => [i % w ? i - 1 : i, i % w < w - 1 ? i + 1 : i, i >= w ? i - w : i, i < n - w ? i + w : i],
+            LIT = [0.299, 0.587, 0.114],
+            lit = c => LIT[0] * c[0] + LIT[1] * c[1] + LIT[2] * c[2],
+            sum = i => d[4 * i] + d[4 * i + 1] + d[4 * i + 2];
+        // a JPEG goes up and down where a shadow only goes one way; and it keeps how light a pixel is better than its hue
+        let one = 0,
+            back = 0;
+        for (const i of list)
+            if (i % w && i % w < w - 1) {
+                const a = sum(i) - sum(i - 1),
+                    b = sum(i + 1) - sum(i);
+                if (a && b)
+                    a * b > 0 ? one++ : back++;
+            }
+        const ripple = back > 0.13 * (one + back),
+            nearly = o => Math.hypot(...o) < 20 || ripple && Math.abs(lit(o)) < 14 && Math.hypot(...o) < 50,
+            same = (o, least) => Math.hypot(...o) < least || ripple && Math.abs(lit(o)) < 8 && Math.hypot(...o) < 32;
+        if (one + back < 40)
+            return null;
+        // (a white card on white has only its shadow for an edge, and may be joined to the ground where that is faint: the
+        // least step parts them. What was part of the shadow comes back to it below.)
+        const of = new Uint8Array(n),
+            grounds = [];
+        for (const i of list) {
+            const [l, r, u, v] = beside(i),
+                bend = (a, b) => [0, 1, 2].map(j => Math.abs(d[4 * a + j] + d[4 * b + j] - 2 * d[4 * i + j])),
+                even = ripple ? c => lit(c) < 6 : c => Math.max(...c) < 3;
+            of[i] = even(bend(l, r)) && even(bend(u, v)) ? 1 : 0;
+        }
+        const together = into => { // what of the list hangs together, of those that `of` has a 1 for
+            for (const i0 of list) {
+                if (!of[i0])
+                    continue;
+                const all = [i0];
+                of[i0] = 0;
+                for (let q = 0; q < all.length; q++)
+                    for (const j of beside(all[q]))
+                        if (of[j]) {
+                            of[j] = 0;
+                            all.push(j);
+                        }
+                if (all.length > 0.1 * list.length && all.length >= 400)
+                    into.push(all);
+            }
+            into.sort((a, b) => b.length - a.length);
+        };
+        together(grounds);
+        // (and by the light: a card lighter than the ground is no part of a shadow darker than it, nor the other way about)
+        const sides = [];
+        if (ripple) {
+            const many = new Float32Array(257),
+                light = i => Math.round(lit([d[4 * i], d[4 * i + 1], d[4 * i + 2]]));
+            for (const i of list)
+                many[light(i)]++;
+            const l = many.indexOf(Math.max(...many));
+            for (const way of [1, -1]) {
+                for (const i of list)
+                    of[i] = way * (light(i) - l) < 4 ? 1 : 0;
+                const found = [];
+                together(found);
+                if (found.length && found[0].length < 0.95 * list.length)
+                    sides.push(found[0]);
+            }
+        }
+        let best = null; // (a JPEG's ripple parts things that are one, and a small steep shadow is all steps: it is tried whole too)
+        for (const all of ripple ? [list, ...grounds.slice(0, 1), ...sides] : [...grounds.slice(0, 3), list]) {
+            const S = shadowsOn(all);
+            if (S && (!best || S.found.length > best.found.length || S.found.length === best.found.length && S.over < best.over))
+                best = S;
+            if (best && !ripple)
+                break;
+        }
+        return best;
+
+        function shadowsOn(list) {
+            const said = new Map(),
+                g = [0, 0, 0];
+            for (const i of list) {
+                const k = d[4 * i] >> 1 << 14 | d[4 * i + 1] >> 1 << 7 | d[4 * i + 2] >> 1;
+                said.set(k, (said.get(k) || 0) + 1);
+            }
+            const [most] = [...said].reduce((a, b) => b[1] > a[1] ? b : a);
+            let m0 = 0;
+            for (const i of list)
+                if (Math.abs((d[4 * i] >> 1) - (most >> 14)) < 2 && Math.abs((d[4 * i + 1] >> 1) - (most >> 7 & 127)) < 2 && Math.abs((d[4 * i + 2] >> 1) - (most & 127)) < 2) {
+                    m0++;
+                    for (let j = 0; j < 3; j++)
+                        g[j] += d[4 * i + j];
+                }
+            for (let j = 0; j < 3; j++)
+                g[j] = Math.round(g[j] / m0);
+            const off = i => Math.max(Math.abs(d[4 * i] - g[0]), Math.abs(d[4 * i + 1] - g[1]), Math.abs(d[4 * i + 2] - g[2]));
+            let soft = 0;
+            for (const i of list)
+                soft += off(i) > 3;
+            if (m0 < 0.35 * list.length || soft < 40)
+                return null;
+            // the things on it (not what it is itself on), and to each the ground it is nearest to
+            const whose = new Int32Array(n).fill(-2), // -1 the ground, else which thing
+                near = new Int32Array(n).fill(-1),
+                T = [];
+            const box = [w, h, 0, 0],
+                wider = (b, i) => {
+                    const x = i % w,
+                        y = i / w | 0;
+                    b[0] = Math.min(b[0], x);
+                    b[1] = Math.min(b[1], y);
+                    b[2] = Math.max(b[2], x);
+                    b[3] = Math.max(b[3], y);
+                };
+            for (const i of list) {
+                whose[i] = -1;
+                wider(box, i);
+            }
+            let now = [];
+            for (let i0 = 0; i0 < n; i0++) {
+                if (whose[i0] !== -2)
+                    continue;
+                const all = [i0],
+                    b = [w, h, 0, 0];
+                whose[i0] = T.length;
+                for (let q = 0; q < all.length; q++) {
+                    wider(b, all[q]);
+                    for (const j of beside(all[q]))
+                        if (whose[j] === -2) {
+                            whose[j] = T.length;
+                            all.push(j);
+                        }
+                }
+                if (all.length >= 40 && !(b[0] < box[0] && b[1] < box[1] && b[2] > box[2] && b[3] > box[3])) {
+                    for (const i of all) {
+                        near[i] = T.length;
+                        now.push(i);
+                    }
+                    T.push({ all, it: new Set(all), mine: [] });
+                } else
+                    for (const i of all)
+                        whose[i] = -3;
+            }
+            for (let r = 1; r < 100 && now.length; r++) {
+                const then = [];
+                for (const i of now)
+                    for (const j of beside(i))
+                        if (near[j] < 0 && whose[j] === -1) {
+                            near[j] = near[i];
+                            T[near[i]].mine.push(j);
+                            then.push(j);
+                        }
+                now = then;
+            }
+
+            // the ground with the shadows on it, and a pixel without those that are not of thing `me`
+            const covers = (s, i) => {
+                    const x = i % w - s.box[0],
+                        y = (i / w | 0) - s.box[1];
+                    return x < 0 || y < 0 || x >= s.W || y >= s.H ? 0 : s.much[y * s.W + x];
+                },
+                shaded = i => T.some(t => t.on && covers(t.on, i) > 0.012),
+                at = i => {
+                    let c = g;
+                    for (const { on } of T) {
+                        const a = on ? covers(on, i) : 0;
+                        if (a)
+                            c = c.map((v, j) => v + a * (on.c[j] - v));
+                    }
+                    return c;
+                },
+                without = (me, i) => {
+                    let c = [d[4 * i], d[4 * i + 1], d[4 * i + 2]];
+                    for (const t of T) {
+                        const a = t === me || !t.on ? 0 : covers(t.on, i);
+                        if (a > 0.004 && a < 0.9)
+                            c = c.map((v, j) => (v - a * t.on.c[j]) / (1 - a));
+                    }
+                    return c;
+                };
+
+            // the shadow of one thing: whether there is one
+            const shadowOf = me => {
+                const { it, mine, on: again } = me, // (again: it is nearly right already)
+                    inner = set => [...set].filter(i => beside(i).every(j => set.has(j)));
+                let { best, core, much, V } = me,
+                    last = best ? 1 : 0, // in the last rounds `much` is how much of each pixel at its edge is its
+                    less = 9e9;
+                for (let round = 0; ; round++) {
+                    if (last) {
+                        const deep = inner(new Set(much ? core.filter(i => much.get(i) === 1) : core));
+                        const had = deep.map(i => [i, i]);
+                        much = new Map(deep.map(i => [i, 1]));
+                        for (let q = 0, r = 0, end = had.length; r < 4 && q < had.length; q++) {
+                            const [i, from] = had[q];
+                            for (const j of beside(i)) {
+                                if (much.has(j))
+                                    continue;
+                                const b = best.a * best.at(j % w - best.x, (j / w | 0) - best.y),
+                                    p = without(me, j),
+                                    under = V.map((v, k) => g[k] - v * b),
+                                    u = under.map((v, k) => d[4 * from + k] - v),
+                                    alike = (a, b) => ripple && Math.abs(lit(u)) > 25 ? lit(a) * lit(b) + 0.05 * (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) : a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+                                    t = alike(under.map((v, k) => p[k] - v), u) / (alike(u, u) || 1);
+                                much.set(j, t > 0.93 ? 1 : t < 0.07 ? 0 : t);
+                                had.push([j, from]);
+                            }
+                            if (q === end - 1) {
+                                r++;
+                                end = had.length;
+                            }
+                        }
+                        core = [...much].filter(q => q[1] > 0).map(q => q[0]);
+                    } else // (its outline is a pixel further in: the pixels at an edge are neither's)
+                        core = inner(it);
+                    if (core.length < 25)
+                        return false;
+                    const step = Math.max(1, mine.length / 1800),
+                        some = [];
+                    V = [0, 0, 0];
+                    for (let q = 0; q < mine.length; q += step) {
+                        const i = mine[q | 0],
+                            o = without(me, i).map((v, j) => g[j] - v);
+                        some.push([i % w, i / w | 0, o]);
+                        if (Math.max(...o.map(Math.abs)) > 3)
+                            o.forEach((v, j) => V[j] += v);
+                    }
+                    const long = Math.hypot(...V);
+                    if (!long)
+                        return false;
+                    V = V.map(v => v / long);
+                    const light = ripple && Math.abs(lit(V)) > 0.3 ? LIT.map(v => v / lit(V)) : V; // (what a pixel has of the shadow)
+                    let total = 0;
+                    for (const p of some) {
+                        p[2] = light[0] * p[2][0] + light[1] * p[2][1] + light[2] * p[2][2];
+                        total += p[2] * p[2];
+                    }
+                    // its outline blurred, on a grid as coarse as the blur lets it be; read anywhere
+                    const b = [w, h, 0, 0];
+                    for (const i of core)
+                        wider(b, i);
+                    const blurred = r => {
+                        const f = Math.max(1, Math.floor(r / 2)),
+                            R = Math.ceil(3.2 * r / f),
+                            pad = R + 2,
+                            W = Math.ceil((b[2] - b[0] + 1) / f) + 2 * pad,
+                            H = Math.ceil((b[3] - b[1] + 1) / f) + 2 * pad;
+                        let a = new Float32Array(W * H);
+                        for (const i of core)
+                            a[(((i / w | 0) - b[1]) / f + pad | 0) * W + ((i % w - b[0]) / f + pad | 0)] += (much ? much.get(i) : 1) / (f * f);
+                        const K = Array.from({ length: 2 * R + 1 }, (_, q) => Math.exp(-((q - R) ** 2) / (2 * (r / f) ** 2))),
+                            all = K.reduce((s, v) => s + v, 0);
+                        for (const [one, other, go, turn] of [[H, W, 1, W], [W, H, W, 1]]) {
+                            const b = new Float32Array(W * H);
+                            for (let p = 0; p < one; p++)
+                                for (let q = 0; q < other; q++) {
+                                    let s = 0;
+                                    for (let z = Math.max(-R, -q); z <= Math.min(R, other - 1 - q); z++)
+                                        s += K[z + R] * a[p * turn + (q + z) * go];
+                                    b[p * turn + q * go] = s / all;
+                                }
+                            a = b;
+                        }
+                        return (x, y) => {
+                            const u = (x - b[0] + 0.5) / f + pad - 0.5,
+                                v = (y - b[1] + 0.5) / f + pad - 0.5,
+                                i = Math.floor(u),
+                                j = Math.floor(v);
+                            if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1)
+                                return 0;
+                            const q = j * W + i,
+                                s = u - i,
+                                t = v - j;
+                            return (1 - t) * ((1 - s) * a[q] + s * a[q + 1]) + t * ((1 - s) * a[q + W] + s * a[q + W + 1]);
+                        };
+                    };
+                    const from = best;
+                    best = { e: 9e9, x: from ? from.x : 0, y: from ? from.y : 0 };
+                    const tried = (at, X, Y) => {
+                            let ab = 0,
+                                bb = 0;
+                            for (const [x, y, m] of some) {
+                                const b = at(x - X, y - Y);
+                                ab += b * m;
+                                bb += b * b;
+                            }
+                            return { e: bb && ab > 0 ? total - ab * ab / bb : 9e9, a: bb ? ab / bb : 0, x: X, y: Y };
+                        };
+                    const attempt = r => {
+                        const at = blurred(r),
+                            test = (X, Y) => ({ ...tried(at, X, Y), r, at });
+                        let q = test(best.x, best.y);
+                        for (let go = Math.max(1, 2 ** Math.round(Math.log2(Math.max(1, r)))); go > 0.2; go /= 2)
+                            for (let k = 0; k < 12; k++) {
+                                const p = [[go, 0], [-go, 0], [0, go], [0, -go]].map(([X, Y]) => test(q.x + X, q.y + Y)).reduce((a, b) => b.e < a.e ? b : a);
+                                if (p.e >= q.e)
+                                    break;
+                                q = p;
+                            }
+                        if (q.e < best.e)
+                            best = q;
+                    };
+                    (from ? (again ? [1] : [0.75, 1, 1.3]).map(v => v * from.r) : [1, 1.5, 2.2, 3.3, 5, 7.5, 11, 16, 24, 34]).forEach(attempt);
+                    for (const by of again ? [1.06, 1.03] : last ? [1.1, 1.05, 1.025] : [1.15])
+                        for (const r of [best.r * by, best.r / by])
+                            attempt(r);
+                    if (best.a < 3 || best.e > 0.5 * total || best.r > 60)
+                        return false;
+                    if (last) {
+                        if (last++ < (again ? 2 : 4) && best.e < 0.9 * less) {
+                            less = best.e;
+                            continue;
+                        }
+                        // (a move that makes next to no difference is none)
+                        const { e } = best;
+                        for (const none of [{ x: 0 }, { y: 0 }]) {
+                            const p = tried(best.at, none.x ?? best.x, none.y ?? best.y);
+                            if (p.e < 1.04 * e + 0.02 * some.length)
+                                best = { ...best, ...p };
+                        }
+                        me.good = best.e < 0.08 * total || best.e < some.length;
+                        break;
+                    }
+                    // where a shadow is steep it was taken for part of the thing: what is just as the shadow has it there is the
+                    // ground's, from the outside in, and the rest is tried again
+                    const go = mine.filter(i => beside(i).some(j => it.has(j)));
+                    let more = 0;
+                    while (go.length)
+                        for (const j of beside(go.pop())) {
+                            if (!it.has(j))
+                                continue;
+                            const b = best.a * best.at(j % w - best.x, (j / w | 0) - best.y),
+                                p = without(me, j);
+                            if (b < 3 || !same(V.map((v, k) => g[k] - v * b - p[k]), 14))
+                                continue;
+                            it.delete(j);
+                            mine.push(j);
+                            go.push(j);
+                            more++;
+                        }
+                    if (more < 0.002 * me.all.length + 3 || round > 6)
+                        last = 1;
+                }
+                // as strong as it must be for its colour to be one: black, where that will do
+                const by = V.map(v => v * best.a),
+                    strong = Math.max(...by.map((v, j) => v > 0 ? v / Math.max(1, g[j]) : -v / Math.max(1, 255 - g[j])));
+                if (strong > 1.15)
+                    return false;
+                const wide = 3.2 * best.r + 2,
+                    b = [w, h, 0, 0];
+                for (const i of core)
+                    wider(b, i);
+                const reach = [b[0] + best.x - wide, b[1] + best.y - wide, b[2] + best.x + wide, b[3] + best.y + wide]
+                        .map((v, k) => Math.max(0, Math.min(k % 2 ? h - 1 : w - 1, Math.round(v)))),
+                    W = Math.max(1, reach[2] - reach[0] + 1),
+                    H = Math.max(1, reach[3] - reach[1] + 1),
+                    cover = new Float32Array(W * H);
+                for (let y = 0; y < H; y++)
+                    for (let x = 0; x < W; x++)
+                        cover[y * W + x] = strong * best.at(x + reach[0] - best.x, y + reach[1] - best.y);
+                Object.assign(me, { over: best.e / Math.min(1800, mine.length), best, core, much, V, strong: Math.min(1, strong) });
+                me.on = { box: reach, W, H, much: cover, c: by.map((v, j) => Math.max(0, Math.min(255, g[j] - v / strong))) };
+                return true;
+            };
+            const some = T.filter(t => t.mine.filter(i => off(i) > 3).length >= 40 && !not.includes(t.all[0])).sort((a, b) => b.all.length - a.all.length).slice(0, 40).filter(t => shadowOf(t));
+            const meets = (a, b) => a.box[0] < b.box[0] + b.W && b.box[0] < a.box[0] + a.W && a.box[1] < b.box[1] + b.H && b.box[1] < a.box[1] + a.H;
+            for (let round = 0; round < 3; round++)
+                for (const t of some) {
+                    if (!t.on || t.still || !some.some(o => o !== t && o.on && meets(o.on, t.on)))
+                        continue;
+                    const { x, y, r } = t.best;
+                    if (!shadowOf(t))
+                        t.on = null;
+                    else
+                        t.still = Math.hypot(x - t.best.x, y - t.best.y) < 0.3 && Math.abs(r / t.best.r - 1) < 0.04;
+                }
+            for (const t of some)
+                if (!t.good)
+                    t.on = null;
+            const found = some.filter(t => t.on).map(({ core, much, all, best, strong, on }) => {
+                const N = v => +v.toFixed(2);
+                return {
+                    core: core.filter(i => much.get(i) > 0.5),
+                    all,
+                    css: `drop-shadow(${N(best.x)}px ${N(best.y)}px ${N(best.r)}px rgba(${on.c.map(Math.round).join(',')},${+strong.toFixed(3)}))`
+                };
+            });
+            return found.length ? { g, found, over: T.reduce((s, t) => s + (t.on ? t.over : 0), 0), list, ripple, same, near: nearly, shaded, at } : null;
+        }
+    }
+
     // FADES. An area whose colour changes a little from pixel to pixel is tried as a fade, straight or round: the way it runs is the
     // one along which every place equally far has the same colour. Where one fits, the area is given a single colour that is
     // nowhere else in the picture, its edges are mixed anew with that, and the tracing goes on as if it were plain; the shape
     // is given the fade at the end. Returns the picture so changed and what each such colour stands for.
-    function fades(d, w, h, L, flat) {
+    function fades(d, w, h, L, flat, shade = true, not = []) {
         const n = w * h,
             NO = 255,
             is = new Uint8Array(n).fill(NO), // which fade a pixel is of
             G = [],
             BINS = 48;
         // how far along the fade a place is
-        const along = (g, x, y) => g.round ? Math.hypot(x - g.x, (y - g.y) * g.k) : x * g.x + y * g.y;
+        const along = (g, x, y) => g.plain ? y * w + x : g.round ? Math.hypot(x - g.x, (y - g.y) * g.k) : x * g.x + y * g.y;
         // the colours along it, and how far the pixels are from those (rms, in bytes)
         const run = (g, S) => {
             let a = 9e9,
@@ -424,22 +819,117 @@ const pictureSvg = (() => {
             if (smooth[i])
                 areas.push(piece(i, smooth));
         areas.sort((a, b) => b.list.length - a.list.length);
+        // a ground with shadows on it, and what throws them, where that is nearly the ground's colour and could be taken for it
+        const cast = [],
+            plainly = (c, at, e, list, ripple) => {
+                const k = G.push({ own: c, ripple, plain: '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''), at, e, enough: 4 + 2 * e, svg: () => '' }) - 1;
+                for (const i of list)
+                    is[i] = k;
+            },
+            rms = (list, at) => {
+                let e = 0;
+                for (const i of list) {
+                    const c = at(i);
+                    for (let j = 0; j < 3; j++)
+                        e += (d[4 * i + j] - c[j]) ** 2;
+                }
+                return Math.sqrt(e / list.length);
+            };
+        const todo = shade ? areas.slice(0, 12) : [],
+            cards = []; // (what throws a shadow may have others on it, and is asked too)
+        for (let q = 0; q < todo.length && q < 40; q++) {
+            const { list } = todo[q];
+            if (list.length < Math.max(400, 0.01 * n))
+                continue;
+            const S = shadows(d, w, h, list, not);
+            if (!S)
+                continue;
+            const own = new Uint8Array(n);
+            for (const f of S.found)
+                for (const i of f.core)
+                    own[i] = 1;
+            const miss = i => S.at(i).map((c, j) => c - d[4 * i + j]),
+                mine = S.list.filter(i => !own[i] && Math.hypot(...miss(i)) < 9);
+            if (mine.length < 0.8 * S.list.length)
+                continue;
+            plainly(S.g, S.at, rms(mine, S.at), mine, S.ripple);
+            todo[q].done = true;
+            // (where a shadow is steep, or there is a step in it, the pixels are not in the list: they are the ground's as far as
+            // it explains them)
+            const me = G.length - 1,
+                go = mine.slice();
+            while (go.length) {
+                const i = go.pop();
+                for (const j of [i % w ? i - 1 : i, i % w < w - 1 ? i + 1 : i, i - w, i + w])
+                    if (j >= 0 && j < n && is[j] === NO && !own[j] && S.same(miss(j), 9)) {
+                        is[j] = me;
+                        go.push(j);
+                    }
+            }
+            // what is left of the area: the things, and scraps
+            for (const mark of [1, 0]) {
+                const left = list.filter(i => is[i] === NO && own[i] === mark);
+                for (const i of left)
+                    smooth[i] = 1;
+                for (const i of left)
+                    if (smooth[i]) {
+                        const a = piece(i, smooth);
+                        // (a scrap in a shadow that is nearly as it should be there: two shadows are seldom quite one)
+                        if (!mark && a.list.length < 200 && a.list.every(i => S.shaded(i) && S.near(miss(i)))) {
+                            for (const i of a.list)
+                                is[i] = me;
+                            continue;
+                        }
+                        areas.push(a);
+                        todo.push(a);
+                        if (mark)
+                            cards.push([a, S]);
+                    }
+            }
+            cast.push(...S.found);
+        }
+        // what throws one and is nearly the ground's colour could be taken for the ground
+        for (const [a, S] of cards) {
+            const all = new Set(a.list);
+            if (a.done || a.list.length < 80 || a.list.filter(i => all.has(i - 1) && all.has(i + 1) && all.has(i - w) && all.has(i + w)).length < 0.3 * a.list.length) // (a strip is its edge)
+                continue;
+            const c = [0, 1, 2].map(j => {
+                const all = a.list.filter((_, k) => k % 7 === 0).map(i => d[4 * i + j]).sort((a, b) => a - b);
+                return all[all.length >> 1];
+            });
+            if (Math.hypot(...c.map((v, j) => v - S.g[j])) < 60 && rms(a.list, () => c) < 3) {
+                a.done = true;
+                plainly(c, () => c, rms(a.list, () => c), a.list, S.ripple);
+            }
+        }
         const bits = [];
         for (const area of areas) {
             let { list, box } = area;
+            if (area.done)
+                continue;
             // (a part of one there is already, cut off by what lies over it: the inside of a letter)
-            let k = G.findIndex(g => {
+            const could = G.map((_, k) => k).filter(k => {
+                const g = G[k],
+                    by = !g.own || list.some(i => [-3, 3, -3 * w, 3 * w].some(j => is[i + j] === k)); // (the shadows on a ground are its own only there)
                 let e = 0;
                 const z = Math.max(1, list.length / 200 | 0);
                 let m = 0;
                 for (let q = 0; q < list.length; q += z, m++) {
                     const i = list[q],
-                        c = g.at(along(g, i % w, i / w | 0));
+                        c = !by ? g.own : g.at(along(g, i % w, i / w | 0));
                     for (let j = 0; j < 3; j++)
                         e += (d[4 * i + j] - c[j]) ** 2;
                 }
                 return Math.sqrt(e / m) < g.enough;
             });
+            let k = could.length ? could[0] : -1;
+            if (could.length > 1) { // (two that are alike: the one it lies in)
+                let i = list[0];
+                while (i % w && !could.includes(is[i]))
+                    i--;
+                if (could.includes(is[i]))
+                    k = is[i];
+            }
             if (k < 0 && list.length >= Math.max(150, n * 0.002) && G.length < 60) {
                 const g = fit(list, box);
                 if (g) {
@@ -465,7 +955,7 @@ const pictureSvg = (() => {
         if (!G.length)
             return null;
         // (in a JPEG a bit of one is what its ripple left, and is asked again below, among what lies about it)
-        const smeared = G.some(g => g.e > 1.2),
+        const smeared = G.some(g => g.own ? g.ripple : g.e > 1.2),
             bit = new Uint8Array(n);
         if (smeared)
             for (const list of bits)
@@ -688,13 +1178,14 @@ const pictureSvg = (() => {
                     const j = v * w + u;
                     if (is[j] === a || d[4 * j + 3] < 128)
                         continue;
-                    const q = p.map((c, k) => d[4 * j + k] - c),
+                    const f = is[j] === NO ? null : G[is[j]].at(along(G[is[j]], x, y)), // (another fade as it is here)
+                        q = p.map((c, k) => (f ? f[k] : d[4 * j + k]) - c),
                         l = q[0] * q[0] + q[1] * q[1] + q[2] * q[2],
                         e = is[j] === NO ? Math.sqrt(l) : 1.2 * Math.sqrt(l) + 8; // (another fade before a pixel that is itself at the edge of it)
                     if (e <= far || e < 6)
                         continue;
                     const m = Math.max(0, Math.min(1, q.reduce((s, c, k) => s + c * (d[4 * i + k] - p[k]), 0) / l));
-                    if (Math.hypot(...q.map((c, k) => d[4 * i + k] - p[k] - m * c)) < 8 + 6 * g.e) {
+                    if (Math.hypot(...q.map((c, k) => d[4 * i + k] - p[k] - m * c)) < (f && cast.length ? 26 : 8 + 6 * g.e)) { // (an edge over a shadow may be mixed as light is, not as bytes)
                         far = e;
                         b = j;
                         t = 1 - m;
@@ -709,7 +1200,7 @@ const pictureSvg = (() => {
         }
         // each as SVG has it, in a picture z times as large
         const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
-        G.forEach((g, k) => g.svg = z => {
+        G.forEach((g, k) => g.svg = g.plain ? () => '' : z => {
             const a = g.K[0][0],
                 b = g.K[g.K.length - 1][0],
                 N = v => +(v * z).toFixed(2),
@@ -718,7 +1209,7 @@ const pictureSvg = (() => {
                 ? `<radialGradient id="fade${k}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(${N(b)} 0 0 ${N(b / g.k)} ${N(g.x + 0.5)} ${N(g.y + 0.5)})">${stops(0, b)}</radialGradient>`
                 : `<linearGradient id="fade${k}" gradientUnits="userSpaceOnUse" x1="${N(a * g.x + 0.5)}" y1="${N(a * g.y + 0.5)}" x2="${N(b * g.x + 0.5)}" y2="${N(b * g.y + 0.5)}">${stops(a, b)}</linearGradient>`;
         });
-        return { d: out, G, is, one, two, smeared };
+        return { d: out, G, is, one, two, smeared, cast };
     }
 
     function pictureSvg(d, w, h, o) {
@@ -751,7 +1242,8 @@ const pictureSvg = (() => {
                 }
         };
         look();
-        const fade = fades(d, w, h, L0, flat);
+        const was = d,
+            fade = fades(d, w, h, L0, flat, !(o && o.bare), o && o.not);
         if (fade) {
             d = fade.d;
             look();
@@ -1259,11 +1751,36 @@ const pictureSvg = (() => {
             turn = new Int32Array(A.length).fill(-1);
         order.forEach((a, i) => turn[a] = i);
 
+        // whose the shadows are: of the shapes that are all of what threw one, and little more, the least
+        const lost = [];
+        for (const f of fade ? fade.cast : []) {
+            const by = new Map();
+            for (const i of f.core) {
+                const k = id[((i / w0 | 0) * scale + (scale >> 1)) * w + (i % w0) * scale + (scale >> 1)];
+                by.set(k, (by.get(k) || 0) + 1);
+            }
+            const mine = order.filter(k => {
+                let m = by.get(k) || 0;
+                A[k].has.forEach(b => m += by.get(b) || 0);
+                return A[k].filter == null && m > 0.95 * f.core.length && A[k].whole < 1.3 * f.all.length * scale * scale;
+            });
+            if (!mine.length) {
+                lost.push(f.all[0]);
+                continue;
+            }
+            A[mine.reduce((a, b) => A[b].whole < A[a].whole ? b : a)].filter = f;
+        }
+
+        if (lost.length) { // (a thing of several shapes side by side: its shadow is left as it is seen)
+            const not = [...(o && o.not || []), ...lost];
+            return pictureSvg(was, w0, h0, { ...o, not, bare: lost.length === fade.cast.length || !!(o && o.not) });
+        }
+
         // ── each drawn ──
         const under = Math.ceil(0.75 * scale) + 2,
             hex = k => '#' + rgb[k].map(v => v.toString(16).padStart(2, '0')).join(''),
             fadeOf = any.map(k => k < fades0 ? -1 : k - fades0),
-            ink0 = any.map(k => fadeOf[k] < 0 ? hex(k) : `url(#fade${fadeOf[k]})`),
+            ink0 = any.map(k => fadeOf[k] < 0 ? hex(k) : fade.G[fadeOf[k]].plain || `url(#fade${fadeOf[k]})`),
             used = new Set(),
             mix = (i, a, b) => { // how much of pixel i is colour a, the rest being b
                 if (a === NONE || b === NONE)
@@ -1362,10 +1879,10 @@ const pictureSvg = (() => {
             }
             if (D.length)
                 used.add(fadeOf[a.k]),
-                paths.push(`<path fill="${ink0[a.k]}" fill-rule="evenodd" d="${D.join('')}"/>`);
+                paths.push(`<path${a.filter ? ` style="filter:${a.filter.css}"` : ''} fill="${ink0[a.k]}" fill-rule="evenodd" d="${D.join('')}"/>`);
         }
         const defs = [...used].filter(k => k >= 0).map(k => fade.G[k].svg(1)).join('');
-        return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(w)} ${num(h)}">\n${defs && `<defs>${defs}</defs>\n`}${paths.join('\n')}\n</svg>`, colours: K, shapes: paths.length, points, full, fades: used.size - used.has(-1) };
+        return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(w)} ${num(h)}">\n${defs && `<defs>${defs}</defs>\n`}${paths.join('\n')}\n</svg>`, colours: K, shapes: paths.length, points, full, fades: [...used].filter(k => k >= 0 && !fade.G[k].plain).length, shadows: fade ? fade.cast.length : 0 };
     }
     return pictureSvg;
 })();
