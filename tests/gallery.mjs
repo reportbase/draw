@@ -550,9 +550,18 @@ T.current = 'the ball';
     if (calls) throw new Error(calls + ' sines');
     // rolled under a finger, and let go
     const at = await bp.evaluate(() => window.__ball.spot);
-    await bp.mouse.move(at[0], at[1]); await bp.mouse.down(); for (let i = 1; i <= 6; i++) { await bp.mouse.move(at[0] + 9 * i, at[1]); await bp.waitForTimeout(16); } await bp.mouse.up();
+    const cdp = await bp.context().newCDPSession(bp);
+    // (on a slow page too, where its moves are heard late: each is stamped with when it was made)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    let when = Date.now() / 1000;
+    const finger = (type, x) => cdp.send('Input.dispatchMouseEvent', { type, x, y: at[1], button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, timestamp: when });
+    await finger('mousePressed', at[0]); for (let i = 1; i <= 6; i++) { when += 0.016; await finger('mouseMoved', at[0] + 9 * i); } await finger('mouseReleased', at[0] + 54);
     await bp.waitForFunction(x => window.__ball.spot[0] > x + 60, at[0], { timeout: 10000 });
     await bp.waitForFunction(() => { const b = window.__ball.ball; return !b.vx && !b.vz; }, null, { timeout: 30000 });
+    // held still it stays where the finger took it
+    const from = await bp.evaluate(() => window.__ball.spot[0]);
+    when = Date.now() / 1000; await finger('mousePressed', from); when += 0.016; await finger('mouseMoved', from + 20); await bp.waitForFunction(x => Math.abs(window.__ball.spot[0] - x - 10) < 1, from, { timeout: 10000 }); when += 1; await finger('mouseReleased', from + 20);
+    await bp.waitForTimeout(300); const rest = await bp.evaluate(() => [window.__ball.spot[0], window.__ball.ball.vx]); if (Math.abs(rest[0] - from - 10) > 1 || rest[1]) throw new Error('let go when still it went on: ' + JSON.stringify([from, rest]));
     if ((await bp.locator('#bar button').count()) !== 6) throw new Error('the buttons');
   } catch (e) { failures.push('[the ball] ' + e.message.split('\n')[0]); }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the ball: its texture goes the way it rolls, at any size, with no sine`);

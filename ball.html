@@ -272,8 +272,11 @@
         asked = false;
         owed += Math.min(0.1, last ? (now - last) / 1000 : FRAME);
         last = now;
-        if (held && now - held.at > 60)
-            held.vx = held.vz = 0; // the finger is still
+        const n = Math.floor(owed / FRAME);
+        if (held && n) { // the ball goes as far as the finger has gone since the frame before, however long that took to draw
+            const v = d => Math.max(-TOP_SPEED * R, Math.min(TOP_SPEED * R, d / (n * FRAME)));
+            Object.assign(held, { vx: v(held.dx), vz: v(held.dz), dx: 0, dz: 0 });
+        }
         for (; owed >= FRAME; owed -= FRAME)
             tick();
         draw();
@@ -285,6 +288,7 @@
     function wake() { if (!asked) { asked = true; requestAnimationFrame(frame); } }
 
     // ── the finger ─────────────────────────────────────────────────────────────────────────────
+    // Its times are the ones its moves were stamped with: on a slow page they are heard late, and a flick is a flick still (28 Dec 2026).
     // What it touches is at p, in radii from the ball's middle, up p.y. On a ball that rolls that place goes 1 + p.y times as fast as the middle
     const TOP_SPEED = 40; // radii a second
     function under(e) {
@@ -295,7 +299,8 @@
         if (held || under(e) < 0)
             return;
         cv.setPointerCapture(e.pointerId);
-        held = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), vx: 0, vz: 0 };
+        held = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dz: 0, vx: 0, vz: 0, way: [] }; // way: its last moves, when and how far
+        roll(0, 0);
         cv.classList.add('held');
         document.getElementById('hint').style.opacity = 0;
         wake();
@@ -303,17 +308,20 @@
     cv.addEventListener('pointermove', e => {
         if (!held || e.pointerId !== held.id)
             return;
-        const up = under(e), now = performance.now(), dt = Math.max(0.004, (now - held.at) / 1000);
-        if (up < 0)
-            return drop(); // it has run off the ball
-        const way = 0.6, to = (d, was) => { const v = d / px * R / dt / (1 + up); return was + way * (Math.max(-TOP_SPEED * R, Math.min(TOP_SPEED * R, v)) - was); };
-        Object.assign(held, { vx: to(e.clientX - held.x, held.vx), vz: to(e.clientY - held.y, held.vz), x: e.clientX, y: e.clientY, at: now });
+        const up = Math.max(0, under(e)), by = R / px / (1 + up), dx = (e.clientX - held.x) * by, dz = (e.clientY - held.y) * by;
+        held.dx += dx; held.dz += dz;
+        held.way.push([e.timeStamp, dx, dz]);
+        if (held.way.length > 40)
+            held.way.shift();
+        held.x = e.clientX; held.y = e.clientY;
     });
-    function drop() {
-        if (!held)
+    function drop(e) { // let go as fast as it was going in the tenth of a second before, or still
+        if (!held || e.pointerId !== held.id)
             return;
-        if (performance.now() - held.at > 80)
-            roll(0, 0);
+        const end = e.timeStamp, w = held.way.filter(m => end - m[0] < 100), from = held.way[held.way.length - w.length - 1],
+            t = w.length ? Math.max(16, end - (from ? Math.max(from[0], end - 100) : w[0][0] - 16)) / 1000 : 1,
+            v = k => Math.max(-TOP_SPEED * R, Math.min(TOP_SPEED * R, w.reduce((s, m) => s + m[k], 0) / t));
+        roll(v(1), v(2));
         held = null;
         cv.classList.remove('held');
         wake();
