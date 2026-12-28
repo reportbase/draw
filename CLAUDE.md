@@ -23,7 +23,7 @@ When a change adds something a later session would need to know, put the rule he
 line and the account of it in the `docs/` file, dated, in the voice those have.
 
 ## Files
-- `draw.html`: **the editor and the file to edit.** About 73,700 lines, one page with no
+- `draw.html`: **the editor and the file to edit.** About 71,700 lines, one page with no
   build step. It loads four library files beside it and thirteen of its own blocks from `parts/`,
   and the labs' files in `labs/` only when one is asked for. All are classic scripts loaded by
   `<script src>`, so the page still works opened from disk.
@@ -121,8 +121,9 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
 - `labs/` and `labs.html`: every lab group in the drawer is a file in `labs/`, loaded on the
   first press of its button (`LAB_FILES` in the editor maps a lab's data-code to its file) and
   evaluated inside the editor's closure, so its code reads every editor name. `labs.html` lists
-  them and is **generated**. Code several labs share (`makeRng`, `labComb`) and code copied
-  elsewhere stays in the editor. Moving or adding a lab: `docs/labs.md`.
+  them and is **generated**. Code several labs share (`makeRng`) and code copied
+  elsewhere stays in the editor. Moving, adding or removing a lab: `docs/labs.md`. (28 of the 79 labs were removed on
+  28 Dec 2026, Tom: "let's start removing some of the labs"; what they found is still in `papers/labs.md`.)
 - `player/`: **the TVF player**. `tvf-player.js` plays a `.tvfs` scene on a canvas and is
   **generated**: its engine is the editor's own morph code taken by name, between a shim and
   `player/runtime.js` (the part to edit, with `player/lottie.js`). `player/examples/` and

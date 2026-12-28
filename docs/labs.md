@@ -4,6 +4,18 @@ Moved here from `CLAUDE.md` (12 Nov 2026), unchanged: the dated notes of what wa
 
 ## labs.html and labs/
 
+**Labs removed** (28 Dec 2026, Tom: "look for opportunities to simplify the code, removing low value or overly
+complicated features.", then "let's start removing some of the labs. that the first obvious place to look for
+savings."): 28 labs in 26 files, about 5,900 lines of `labs/` and 2,000 of `draw.html`. A lab went when its section in
+`papers/labs.md` says *Nothing beyond the classical result* (or claims nothing) **and** nothing points to it: wander,
+games, the gallery, the format papers, the tests. Its section stays, with how to run it again (commit `0715529`). Removing
+one: its line in `LAB_FILES`, its group in the drawer, its file, its pointer comment, then whatever in the editor only
+it used, its section's **In the editor** line, `npm run labs`. What only it used is not only what `tools/measure-labs.mjs`
+says: `window.__lab`, the console's list of names, keeps a function counted as in use, so look for the names on that
+list that no lab, test, tool or part says (the keyboard sheet's tracing, the area and angular readers and a few old
+controls were held up that way). Below, what names a removed lab is the record of its day.
+
+
 - `labs.html`: every lab in the drawer, by heading, with what it does and a
 `draw.html?lab=CODE` link that runs it. **Generated** by `npm run labs`
 (`tools/build-labs.mjs` reads the lab buttons off the live editor); after adding, renaming

@@ -5317,25 +5317,6 @@
             </div>
 
             <div class="group">
-                <div class="menu-title">cauchy tests</div>
-                <div class="menu-note sub">
-                    The forced measure meets the floor rule. Each representable primitive is read radially by the base rule (the same census and sweep as the base-rule tests), then both the true and the held radii are mapped through the 
-                    <b>Cauchy lens</b>
-                     — v&nbsp;→&nbsp;2h₀·(2/π)·atan(v/h₀), h₀ the shape's 
-                    <b>median</b>
-                     radius (the order-native unit; the mean is not invited). The lens is Lipschitz in 
-                    <em>log</em>
-                    -radius with constant 2h₀/π, peaked at the corner v&nbsp;=&nbsp;h₀ — so the register's uniform half-step log band must become a 
-                    <b>bounded view-space error ≤ h₀·σ/π</b>
-                    , largest at the corner, vanishing at home and horizon. The prediction under test: every in-band ratio ≤&nbsp;1, the peak sitting near ρ&nbsp;=&nbsp;1 — the base rule and the Cauchy chart are 
-                    <b>conjugate</b>
-                    : equal cells in log are exactly the cells a fisheye spends at its own balance. The far tail rides along: the fraction of each contour beyond the corner, and the subtense discount the lens grants it. The corner here is the same cell that pivots the walker's maze: the lens balances exactly where the recursion turns. A report, not a scene.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bCauchyTests" data-code="cau" class="res-btn" title="sweep every representable primitive with the floor rule, map true and held radii through the Cauchy lens, and test the conjugacy bound h₀σ/π; show per-shape errors, ratios, and the far-tail census as a report. Touches nothing on the page.">run the tests</button>
-                </div>
-            </div>
-            <div class="group">
                 <div class="menu-title">opening the shapes</div>
                 <div class="menu-note sub">
                     The fisheye 
@@ -5637,65 +5618,8 @@
                 </div>
             </div>
 
-            <div class="group">
-                <div class="menu-title">the signature</div>
-                <div class="menu-note sub">
-                    A figure described with nothing but disagreements, laid out on the page. Four points and four cross products give one number — the cross ratio of four rays, which is all the relation has and needs no coordinate, no unit and no frame — and taken along a contour they give a 
-                    <b>curve that identifies the figure</b>
-                    . Every representable primitive is drawn three times in its own row of the page: as the page holds it, then 
-                    <b>restated by a projective account</b>
-                     — a change of view, which moves every distance in it — and then its signature, drawn twice, before and after, one curve over the other. The second is not visible, because it is underneath the first. What the cells report is the pair of numbers that matters: how far the account moved the figure, and how far it moved the description. This one 
-                    <b>replaces the page in a single history frame</b>
-                    , so one undo brings your work back, and everything on it is an ordinary shape — zoom it, export it, keep it.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bSignatureSheet" data-code="sig" class="res-btn" title="lay out every primitive three times — as held, as projectively restated, and its signature drawn before and after — with the drift of each reported under the cell. Replaces the current page in one history frame.">lay out the signatures</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">closure tests</div>
-                <div class="menu-note sub">
-                    The two sheets' claims, run against this library rather than a picture. Every representable primitive is read as a closed sweep from 
-                    <b>two standpoints</b>
-                     — its own centroid, and a point well outside it — and between successive leaves sits one 
-                    <b>disagreement</b>
-                     D. Its two halves are accumulated separately. The radial half must multiply to 
-                    <b>exactly 1</b>
-                     at both standpoints: the reading closes, whatever the standpoint, because ratios of one quantity have nowhere else to go — the anchor's product-1 written around a whole sweep. The angular half must sum to 
-                    <b>2π times an integer</b>
-                    , and to a 
-                    <em>different</em>
-                     integer at the two standpoints — the winding falls by one full turn when the standpoint leaves the contour. And 
-                    <b>Σ D is twice the signed area</b>
-                    , which must not move when the standpoint does. Same D, two accumulations, and only one of them is obliged to come home: that is the facing's independence, measured on every shape here rather than argued. The cycle arithmetic rides along in the status line, on synthetic networks: readings built from a ground close every cycle to 1; a uniform twist of 0.12 leaves exactly 0.12 in any triangle, whatever the ground; and an intransitive ring is explained by no ground at all. A report, not a scene — nothing on the page is touched and there is nothing to undo.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bClosureTests" data-code="clt" class="res-btn" title="read every representable primitive as a closed sweep from two standpoints and test the two accumulations: Π ρ = 1 at both, the winding integer-exact and dropping by one full turn outside, and Σ D standpoint-invariant. The cycle arithmetic is checked alongside. Touches nothing on the page.">run the tests</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">facing tests</div>
-                <div class="menu-note sub">
-                    A refutation attempt, run against this library. The papers claim the 
-                    <b>facing</b>
-                     is a second account and not a summary of the first — that no reading recovers it. If that is wrong, a constituent dies and six becomes five, so the claim is attacked here rather than defended. Two attacks. The first is 
-                    <b>exact</b>
-                    : every primitive is read from its centroid, then mirrored and read again. Mirroring preserves every distance and negates every disagreement, so the radial stream must come back 
-                    <b>bit-identical</b>
-                     while the facing comes back 
-                    <b>negated</b>
-                     — a collision, not a constructed counterexample, and one per shape in the corpus. The second is 
-                    <b>statistical</b>
-                    : from twelve standpoints per shape, scale-free features of the reading stream alone (its spread, its reversals, its spectrum) are used to predict the facing by nearest neighbour, with 
-                    <em>the shape itself excluded</em>
-                     so nothing can be recognised rather than inferred. Direction should sit at chance. Enclosure — whether the sweep went round the standpoint at all — is the honest question: a reading stream does carry some of that, and how much is reported rather than assumed. A report, not a scene — nothing on the page is touched.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bFacingTests" data-code="fac" class="res-btn" title="attack the facing's independence: mirror every primitive and test whether the radial stream is bit-identical while the winding negates, then try to predict the facing from reading-stream features alone with the shape excluded. Touches nothing on the page.">run the tests</button>
-                </div>
-            </div>
 
             <div class="group">
                 <div class="menu-title">record tests</div>
@@ -5725,268 +5649,17 @@
                 </div>
             </div>
 
-            <div class="group">
-                <div class="menu-title">geometry tests</div>
-                <div class="menu-note sub">
-                    What geometry is available from the 
-                    <b>disagreement</b>
-                     and the 
-                    <b>anchor</b>
-                     alone — asked by taking it away. Fourteen points are read off each primitive, and the whole configuration is restated by three different accounts: a 
-                    <b>similarity</b>
-                     (turn, scale, shift), a general 
-                    <b>affine</b>
-                     map, and a 
-                    <b>projective</b>
-                     one. Two things are then compared against the original. The 
-                    <b>chirotope</b>
-                     — the sign of D on every triple, the relation's own data, no magnitude anywhere — and the 
-                    <b>cross ratio</b>
-                     of four rays from a standpoint, which is built from four disagreements and nothing else: no length, no angle, no unit. Against them, distance ratios are carried along as a control. The prediction is sharp: the signs and the cross ratio come through every account unchanged while the distance ratios do not, and the 
-                    <b>harmonic set</b>
-                     — the corner's own configuration — still reads exactly −1 after a map that has moved every distance in the figure. A mirror flips every sign at once, which is the facing again. If this holds, the geometry the pair owns is 
-                    <b>projective</b>
-                    : incidence, order, and the cross ratio are the relation's; length and angle are the ground's. A report, not a scene.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bGeometryTests" data-code="geo" class="res-btn" title="restate every primitive under a similarity, an affine map and a projective map, and test what survives: the sign of D on every triple, the cross ratio built from four disagreements, and the harmonic set — against distance ratios as a control. Touches nothing on the page.">run the tests</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">number tests</div>
-                <div class="menu-note sub">
-                    Where the numbers come from. Everything here is built with 
-                    <b>joins and meets</b>
-                     — draw the line through two points, take the point where two lines cross — and nothing else: no length is measured, no angle is taken, no unit is supplied, and the only decision ever made is the one the disagreement makes for free. Three stations are marked on a line and the 
-                    <b>complete quadrangle</b>
-                     is used to construct the fourth harmonic of any three. That single construction is then run repeatedly. Taking the conjugate of 
-                    <em>n−1</em>
-                     against 
-                    <em>n</em>
-                     and the far station steps the ladder, and its rungs come out as the 
-                    <b>integers</b>
-                    . Taking the conjugate against the near and far stations gives 
-                    <b>negation</b>
-                    . Taking it against the unit and its negative gives the 
-                    <b>reciprocal</b>
-                    . Successor, negation, and inverse are the whole of rational arithmetic, so the field of the line is not assumed and then coordinatised — it is 
-                    <b>generated</b>
-                    , by incidence alone. The last check is the one that matters: the whole figure is restated by a projective account and every construction run again, and the constructed points must be the images of the constructed points. What a pair builds this way it does not owe to any page. A report, not a scene.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bNumberTests" data-code="num" class="res-btn" title="construct the integers, negation and reciprocals on a line using only joins and meets, verify them against the projective coordinate, and check that the whole construction commutes with a projective account. Touches nothing on the page.">run the tests</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">reference tests</div>
-                <div class="menu-note sub">
-                    Where a serial reader gets the equality it marks against. The record paper marked crossings of the sweep's 
-                    <b>median</b>
-                     reading — which requires every arrival to be held at once, and is therefore a parallel reference smuggled into a serial account. Three policies are compared here, from most parallel to most serial: the 
-                    <b>median</b>
-                    , the 
-                    <b>first arrival</b>
-                     kept and never updated (one slot beyond the held value), and the reader's own 
-                    <b>held value</b>
-                     (one slot, nothing extra). Each is asked the two questions that make a mark worth having — does it survive the account rescaling the whole history, and do readers of different grain mark the 
-                    <em>same arrivals</em>
-                    ? The answer separates them sharply, and it prices the mark. The residual fragility is reported too: a mark is a 
-                    <b>crossing</b>
-                    , and where the sweep merely touches the reference without passing through it there is no crossing to find — which is what the symmetric primitives do, at exactly their symmetry points. A report, not a scene.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bReferenceTests" data-code="ref" class="res-btn" title="compare three sources for the reader's equality reference — the median, the first arrival, and the held value — on scale-invariance, grain-invariance and mark count, and diagnose the tangency failures. Touches nothing on the page.">run the tests</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the disagreement, drawn</div>
-                <div class="menu-note sub">
-                    The corpus's seed is V
-                    <sub>A</sub>
-                    ·H
-                    <sub>B</sub>
-                     − V
-                    <sub>B</sub>
-                    ·H
-                    <sub>A</sub>
-                     — and that is 
-                    <b>twice the signed area of the triangle the reader's own standpoint makes with two arrivals</b>
-                    . So the quantity everything here is built on has a picture: 
-                    <b>the room between two arrivals, seen from where the reader stands</b>
-                    . These cells bring the second arrival round towards the first; as the triangle flattens the seed goes to nothing, and a quantity resting on it falls apart. 
-                    <b>That is the whole of the separation rule</b>
-                     — why four readings must be far apart, why shared landmarks must be spread, and why the arithmetic fails on a difference of two nearly equal things. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bDisagreement" data-code="dis" class="res-btn" title="draw the seed as the triangle it is, and flatten it until the grain destroys everything resting on it. Replaces the page in one history frame.">draw it</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the library, as it comes home</div>
-                <div class="menu-note sub">
-                    Eight figures from the library in pairs: 
-                    <b>on the left what was sent, on the right what a reader gathers back</b>
-                    . The reaches sent run from 0.00 to 1.16 — a circle, a clover, a wedge, a spoon, a figure that grazes the reader — and 
-                    <b>every recovery comes home at reach one</b>
-                    . The reader forms a ratio of the two extents and the reach cancels, so the shape is gone before the census ever sees it. What returns is not a poor reconstruction: it is 
-                    <b>the only figure the readings still permit</b>
-                    . The shape was in the reach, and the reach is the coordinate nobody is issued. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bLibraryHome" data-code="lib" class="res-btn" title="send six library figures through a reader and gather them back through the census — and watch every one of them return as the same circle. Replaces the page in one history frame.">send them all</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the figure, by how many read it</div>
-                <div class="menu-note sub">
-                    The reader count walked from 
-                    <b>one to ninety-six in fives</b>
-                    . A chain of 
-                    <i>m</i>
-                     readers makes 
-                    <i>m</i>
-                    −2 triples, each taking one stretch and rebuilding it in its own account, adjacent triples sharing two readers and no arrangement. So 
-                    <b>a larger swarm does not see more — it sees the same figure cut into more pieces</b>
-                    . Below three readers there is no triple at all. Above that the figure comes back, and keeps coming back: the share each reader gets falls from three hundred arrangements to twelve across this page 
-                    <b>without the assembly minding</b>
-                    . 
-                    <b>The swarm scales</b>
-                     — which was not the expected answer. Starvation lies further out, where a stretch falls under the seven arrangements a triple needs to fix its own account. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bByHowMany" data-code="bhm" class="res-btn" title="assemble the same figure with 1, 6, 11 … 96 readers and watch what a larger swarm actually buys. Replaces the page in one history frame.">vary the swarm</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the figure the ratio never carried</div>
-                <div class="menu-note sub">
-                    A reading is a 
-                    <b>ratio</b>
-                     of the arrangement's two extents. Met at turn 
-                    <i>a</i>
-                     with reach 
-                    <i>r</i>
-                    , those extents are r·cos a and r·sin a — 
-                    <b>so the ratio is tan a and the reach cancels</b>
-                    . These six figures could hardly differ more, one swinging elevenfold and one almost touching the reader, and every one sends ratio readings with 
-                    <b>the circle's own shape statistic</b>
-                    . The ratio stream is a fact about the 
-                    <b>sweep</b>
-                    , not about the figure. That is why a heart comes back as a unit circle: not because the recovery is poor, but because 
-                    <b>the ratio coordinate never carried the shape</b>
-                     — the shape is in the reach, and the reach is the coordinate nobody was issued. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bFigureBlind" data-code="fbl" class="res-btn" title="sweep six wildly different figures evenly and compare the shape statistic of their ratio readings against the circle's own. Replaces the page in one history frame.">sweep them</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">where the geometry goes</div>
-                <div class="menu-note sub">
-                    The companion to 
-                    <i>rung by rung</i>
-                    : that page shows the shapes, this one shows what is happening underneath them. Read the 
-                    <b>disagreement</b>
-                     line down the cells — it does not fade as the step coarsens, it holds near a third of the swing and then 
-                    <b>falls off a cliff to nothing</b>
-                    . At the last cell every reading is at rung zero, and rung zero is the ratio 
-                    <b>one</b>
-                    ; readings that are all one disagree about nothing. So the invariant computed on the reader's own corner is worthless long before the figure looks bad. 
-                    <b>The corner does not go fuzzy at a coarse step — it goes everywhere</b>
-                    , and every arrangement at the corner is the same as none anywhere in particular. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bWhereGeometry" data-code="whg" class="res-btn" title="coarsen the register step by step and watch the disagreement between readings collapse, taking the corner and the invariant with it. Replaces the page in one history frame.">coarsen it</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the figure, rung by rung</div>
-                <div class="menu-note sub">
-                    <b>A level of detail is not a setting — it is the register's step.</b>
-                     Every reading is a ratio held to the nearest rung, so at a coarse enough step every reading is rung zero; and rung zero is the ratio 
-                    <b>one</b>
-                    , which is a circle. That is the first cell, and it is not a failure: 
-                    <b>the unit curve is what a coarse enough register says about everything.</b>
-                     Refine the step and the figure separates from the circle one rung at a time. The reader's own step is the second-to-last cell. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bRungByRung" data-code="rbr" class="res-btn" title="draw one figure at a succession of register steps, from a single rung — where it is the unit curve — down to the reader's own. Replaces the page in one history frame.">refine it</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">where the detail turns</div>
-                <div class="menu-note sub">
-                    The level of detail read as a relation: the register's 
-                    <b>step</b>
-                     against the figure's 
-                    <b>swing</b>
-                    , and the reading is the 
-                    <b>rung span</b>
-                    , swing ÷ step. At home the figure fits inside one step and the reader holds its own laid unit all the way round — the unit curve, 
-                    <b>a statement about the reader</b>
-                    . Toward the horizon the step dwindles and the figure arrives, never finishing. Between them is a corner: 
-                    <b>before it the record is in terms of the observer, after it in terms of the shape</b>
-                    , counted in the observer's steps. It sits where 
-                    <b>the figure's largest departure from home equals half a step</b>
-                     — and home is wherever the first look laid the unit, so the corner falls at a rung span of 1/(1+|u|): one when the unit is laid mid-swing, a half at an extreme. 
-                    <i>Cross it</i>
-                     walks one register from home outward; 
-                    <i>move home</i>
-                     holds the step and lays the unit in eleven places; 
-                    <i>ride a lobe</i>
-                     is the registration that failed — a small feature on a larger one is not lost below its own corner, it is spoken in the larger feature's terms. A corner of the step-against-swing relation, not of V:H. Each replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;flex-wrap:wrap;">
-                    <button id="bCornerCross" data-code="crs" class="res-btn" title="one register, its unit laid at its first look, drawn at rung spans from well inside one step out to 32 rungs, with the predicted first word 1/(1+|u|) bracketed. Teal: the cell did what the prediction said — silent below, speaking above. Replaces the page in one history frame.">cross it</button>
-                    <button id="bCornerHome" data-code="hom" class="res-btn" title="one step (rung span 0.75, inside the band where the corner can fall), the unit laid at eleven places from the middle of the swing to an extreme. The ones laid near the middle stay silent; the rest speak — the corner goes where home was laid. Replaces the page in one history frame.">move home</button>
-                    <button id="bCornerRipple" data-code="rip" class="res-btn" title="a ripple alone, and the same ripple riding a lobe five times its size, at six rung spans of the ripple's own. Registered: one corner per feature. Alone it holds; on the lobe it goes red — carried nearly whole in the median below its own corner, only unreliable. Replaces the page in one history frame.">ride a lobe</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the swarm, and the one that lied</div>
-                <div class="menu-note sub">
-                    Five parties, six readers, a figure 
-                    <b>none of them ever holds</b>
-                    . Each reads its own stretch and a set of 
-                    <b>public landmarks every party reads</b>
-                    . The seams are pinned by two shared readers — free, unaffected by the grain, and 
-                    <b>certifying nothing</b>
-                    : the parts fuse without complaint even with a false one among them. What catches it is the landmarks, the only place two parties say something about the same thing. Each computes there a quantity no account can move, in its own account, and compares. 
-                    <b>The liar disagrees with everyone; the honest disagree with no one</b>
-                     — so the swarm does not merely notice, it 
-                    <b>names</b>
-                    . Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bSwarm" data-code="swm" class="res-btn" title="five parties assemble a figure none of them holds, one of them having read something else entirely — and the others work out which. Replaces the page in one history frame.">find the liar</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the shape, assembled</div>
-                <div class="menu-note sub">
-                    A figure cut into four stretches, each read by 
-                    <b>its own triple of readers</b>
-                     and rebuilt in that triple's own account — which is why the parts come out looking nothing like each other and nothing like the figure. Adjacent triples share 
-                    <b>two readers and no arrangement at all</b>
-                    : the stretches do not overlap, and no reader ever sees an arrangement twice. Two shared readers pin two accounts to each other exactly, so the parts fuse, and the quantity every account agrees on comes back to the figure's own value. 
-                    <b>Nobody ever held the whole.</b>
-                     What was shared was not a piece of the shape but a pair of readers. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bAssembled" data-code="asm" class="res-btn" title="cut a figure into four stretches, give each its own triple of readers and its own account, then seam them on shared readers alone — no stretch overlaps any other. Replaces the page in one history frame.">assemble it</button>
-                </div>
-            </div>
 
             <div class="group">
                 <div class="menu-title">the straight edge</div>
@@ -6018,29 +5691,6 @@
                 </div>
             </div>
 
-            <div class="group">
-                <div class="menu-title">the uncharacterised front end</div>
-                <div class="menu-note sub">
-                    What the reader's geometry is 
-                    <b>for</b>
-                    . One figure is read through instruments nobody measured — an unknown gain, a 
-                    <b>ratiometric bridge</b>
-                    , a 
-                    <b>pinhole's view along a line</b>
-                    , an amplifier 
-                    <b>out of headroom</b>
-                     — and the same four-reading quantity is formed from each. The drawn shapes come out wildly different; the quantity does not, so long as the front end is 
-                    <b>linear-fractional</b>
-                    , which a bridge, a feedback amplifier and a perspective all are. An instrument that saturates is not, and it breaks. And the quantity needs the four readings 
-                    <b>far apart in the register</b>
-                    : four readings within a rung of each other cannot carry it through any front end — which the reader can tell from its own symbols alone, so where it cannot answer it 
-                    <b>declines rather than guesses</b>
-                    . Nothing here is calibrated, no reference is supplied, and no unit is issued. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bFrontEnd" data-code="frn" class="res-btn" title="read one figure through five uncalibrated front ends and form the same four-reading quantity from each: it survives the linear-fractional ones, breaks on the saturating one, and is refused where no four readings are far enough apart. Replaces the page in one history frame.">read it</button>
-                </div>
-            </div>
 
             <div class="group">
                 <div class="menu-title">what a hinge hides</div>
@@ -6088,93 +5738,10 @@
                 </div>
             </div>
 
-            <div class="group">
-                <div class="menu-title">what can be recovered</div>
-                <div class="menu-note sub">
-                    The whole question put to each figure at once: 
-                    <b>meet it, screen the arrivals, and draw back whatever they will give.</b>
-                     Each figure appears in four cells. As held. Then 
-                    <b>met evenly in the turn</b>
-                    , where the arrivals pass the screen — they are Cauchy, a frame comes back from them, and what the frame draws is a circle of radius one, the same one from every figure, because the division cancelled the figure before the arrivals were made. Then 
-                    <b>walked at the figure's own pace</b>
-                    , where the arrivals FAIL the screen — and the failure is the point, since the departure is the figure showing through the sampling. From those arrivals the figure's 
-                    <b>arc element</b>
-                     is recovered and drawn, beside the same quantity computed directly from the contour, so the two can be compared by eye. What is recovered is exact and is not the figure: it is √(r²+r′²), and solving back for r leaves one constant, which is where the reader was standing. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bWhatRecovered" data-code="whr" class="res-btn" title="for each figure: as held, met evenly (screen passes, a circle comes back), walked at its own pace (screen fails, the arc element comes back), and the arc element computed directly for comparison. Replaces the page in one history frame.">lay it out</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the outside streams</div>
-                <div class="menu-note sub">
-                    The screen has only ever judged streams the corpus made for it, and this run puts the whole library through it instead — every representable figure, met 
-                    <b>three ways</b>
-                    , through the 
-                    <b>full battery</b>
-                    : four shape ratios, the exchange taken about two centres, and the mean's refusal, with a finer quantile-function screen alongside whose noise floor is measured on honest draws before anything is called a catch. 
-                    <b>Met evenly</b>
-                     every figure should pass, and any that fails is drawn. 
-                    <b>Walked at its own pace</b>
-                     every figure whose radius varies should fail — the departure is the figure showing through the sampling — and any that slips past is drawn, because a varied figure whose own pace mimics evenness is exactly the edge case this run exists to find; the near-round figures pass honestly, a walk on a circle being even. 
-                    <b>On the ramp</b>
-                     — the severely uneven schedule recorded as sitting inside the cheap statistic's pass band — the run measures whether that pass band is real on real figures, whether the rest of the battery catches what the one statistic misses, and how far the quiet walks while the numbers read clean. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bOutsideStreams" data-code="ost" class="res-btn" title="every representable figure through the full applicability battery, met evenly, walked, and on the ramp schedule; the edge cases drawn, the finer screen's floor measured first. Replaces the page in one history frame.">run the streams</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the sweep, read three ways</div>
-                <div class="menu-note sub">
-                    A reader walking its relation meets the arrivals 
-                    <b>in order</b>
-                    , and the sign servo was built for arrivals in no order at all — on an ordered sweep it converges, stably, to the wrong place, because placement is a whole-lap possession and a rule that forgets cannot hold one. This run puts three rules to the same ordered stream. 
-                    <b>Per arrival</b>
-                    , the servo's trace parks off the corner with its manufactured unit inflated. 
-                    <b>Per lap</b>
-                    , the same servo updated once a lap places the corner, because a lap consumed whole is a fair sample however it is ordered. And 
-                    <b>the lap rule</b>
-                     places it in two laps with nothing shuffled anywhere: home and the horizon announce themselves in the register's own alphabet — a sign change among tiny sizes, a sign change at saturation — the rule counts the arrivals between them, and the arrival at half the count is the corner. Disorder was never the price; the price is one lap of counting between two marks the reader already owns. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bSweepThree" data-code="swt" class="res-btn" title="one ordered even stream, three rules: the per-arrival servo's trace, the per-lap servo's staircase, and the lap rule's count-and-hold, with twelve-trial combs of where each ends. Replaces the page in one history frame.">lay it out</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the seed at zero</div>
-                <div class="menu-note sub">
-                    One question behind the ring, the seam, and the world: 
-                    <b>can this set of seeds be driven to zero at once?</b>
-                     Below balance any testimony fits — a tree of readings witnesses anything, and four shared arrangements join any two accounts exactly, which is why four pins a seam and cannot check one. The wall stands at the first surplus statement: one added cycle, or the seam's fifth arrangement, and random testimony fails by fifteen orders while consistent testimony still fits to the arithmetic's floor. 
-                    <b>Testimony begins where seed statements outnumber the moduli they are statements about</b>
-                     — the tree that cannot audit, the four that cannot check, and the quintuple no crowd convicts are one fact in three costumes. And one meter serves every instance: the visible share of a small lie is √(excess/statements), drawn here with each measured tooth beside its predicted one. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bSeedZero" data-code="sdz" class="res-btn" title="the ring's tree, cycle and complete graphs, the seam at four and five shared arrangements, and the width law — random against consistent, one meter throughout. Replaces the page in one history frame.">lay it out</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">the stream bank</div>
-                <div class="menu-note sub">
-                    The evidence base's 
-                    <b>second stimulus family</b>
-                    : streams in the sensor idiom — baselines at rest, transients, quantized channels, drifting walks, figures walked at their own pace, heavy-tailed noise that is not the family's — each drawn as signed rungs and put through the screen with a 
-                    <b>pre-registered expected verdict</b>
-                    , asserted as a regression suite. Two rows carry the record's own findings in permanence: the 
-                    <b>walked oval</b>
-                     is expected to PASS — the blind class, pinned, so that if its cell ever turns red the screen got sharper and the finding needs revisiting — and the 
-                    <b>ramp</b>
-                     is expected to be caught by the exchange while the cheap statistic still reads inside its band. The widest shape ratio's band is floor-aware here, as in the ingestion harness, because a fixed 12% sits below that ratio's own sampling noise at short lengths. Everything on this page is synthetic and says so: the second family grows the evidence base, and the real-instrument gate stays exactly where it was. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bStreamBank" data-code="sbk" class="res-btn" title="thirteen sensor-idiom streams through the screen, each with a pre-registered expected verdict asserted; the blind class and the ramp finding pinned as rows. Replaces the page in one history frame.">run the bank</button>
-                </div>
-            </div>
 
             <div class="group">
                 <div class="menu-title">sampling tests</div>
@@ -6254,135 +5821,9 @@
                 </div>
             </div>
 
-            <div class="group">
-                <div class="menu-title">the ownership rule, shown</div>
-                <div class="menu-note sub">
-                    The rule laid out so it can be read across the page rather than taken on trust. 
-                    <b>One configuration of six arrangements</b>
-                     is drawn three times — as held, restated by an affine account, and restated by a projective one — and three quantities are computed on it, one from each class the rule distinguishes. Every quantity is a ratio of 
-                    <b>disagreements</b>
-                    , and each cell carries its value. Read a row left to right: the 
-                    <b>balanced, degree-zero</b>
-                     quantity reads the same three times, because degree zero cancels the account's determinant and balance cancels its weight at each arrangement. The 
-                    <b>degree-zero but unbalanced</b>
-                     quantity holds for the affine account, where every weight is one, and breaks the moment weights appear. The 
-                    <b>degree-one</b>
-                     quantity breaks at once, since nothing cancels a determinant standing alone. The figures visibly move in all three rows; what differs is whether the number moves with them. Replaces the page in one history frame.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bOwnershipShown" data-code="own" class="res-btn" title="draw one configuration under three accounts, and read three quantities across it — one balanced and degree zero, one degree zero and unbalanced, one of degree one. Replaces the page in one history frame.">lay it out</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">ownership tests</div>
-                <div class="menu-note sub">
-                    A rule for telling, 
-                    <em>in advance</em>
-                    , which quantities belong to the pair and which belong to the page. Every quantity here is a ratio of products of 
-                    <b>disagreements</b>
-                     — some D's above the line, some below — and two things about that ratio are counted before it is ever evaluated: its 
-                    <b>degree</b>
-                    , the number of terms above minus the number below, and whether it is 
-                    <b>balanced</b>
-                    , meaning every point appears exactly as often above as below. The claim under test is that those two counts decide everything. An account restating the figure multiplies every disagreement by its own determinant and divides it by a weight at each point, so 
-                    <b>degree zero cancels the determinant</b>
-                     and 
-                    <b>balance cancels the weights</b>
-                     — from which: balanced and degree zero should survive any account whatever; degree zero alone should survive a similarity and an affine map but not a projective one; and anything of nonzero degree should not even survive a change of scale. Expressions are generated at random in each class, evaluated on a configuration, and evaluated again after the figure is restated three ways. Each cell is a comb of what actually moved, one tooth per expression, from exact on the left to badly wrong on the right. A report, not a scene.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bOwnershipTests" data-code="owt" class="res-btn" title="generate ratios of disagreements in three classes, restate the figure under a similarity, an affine and a projective account, and test whether degree and balance predict exactly which quantities survive. Replaces the page in one history frame.">run the tests</button>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">emoji sheet</div>
-                <div class="menu-note sub">
-                    A font nobody designed for this is the best corpus in the building. The shape sheet is 89 primitives someone wrote generators for; the keyboard sheet is 94 glyphs drawn by a type designer; the emoji font is 
-                    <em>hundreds</em>
-                     of closed contours drawn by people solving a completely unrelated problem — no two by the same rule, full of things a generator would never produce, and every one of them a recognisable object. Traced from the system's own emoji face by 
-                    <b>alpha coverage</b>
-                    , not by colour: a colour font ignores the fill it is handed and paints its own bitmap, so "where is it dark" is the wrong question and "where is it opaque" is the right one. Whatever the font here does not carry is measured and dropped, so you never get a grid of identical tofu boxes. It 
-                    <em>replaces</em>
-                     the page; one undo brings the old one back.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bEmojiSheet" data-code="emj" class="res-btn" title="trace the chosen emoji set from the system font and lay them out on a grid. Replaces the current page in one history frame.">emoji sheet</button>
-                    <select id="selEmojiSet" class="bar-select" style="flex:1 1 0;min-width:0;" title="which emoji to trace. 'everything' is several hundred glyphs and takes a while.">
-                        <option value="all" selected>everything (slow)</option>
-                        <option value="faces">faces</option>
-                        <option value="animals">animals</option>
-                        <option value="plants">plants &amp; produce</option>
-                        <option value="food">food &amp; drink</option>
-                        <option value="sky">sky &amp; weather</option>
-                        <option value="objects">objects</option>
-                        <option value="symbols">symbols</option>
-                    </select>
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <select id="selEmojiDetail" class="bar-select" style="flex:1 1 0;min-width:0;" title="how much of each glyph to keep. SILHOUETTE is the single largest closed contour — one shape, one signal, which is what a reading wants. SOLID keeps every outer boundary and discards the holes, so a two-part glyph stays whole. FULL keeps every loop including the holes, grouped and filled even-odd, the way the keyboard sheet handles the counter of an 'e'. Badge-style emoji — the zodiac signs, the moon phases, anything drawn as a mark on a plate — are all plate in the alpha channel, so silhouette AND full both give you the disc: INK is the one that gets the mark, by segmenting on distance from the glyph's own dominant colour. It gives a face its eyes and mouth too.">
-                        <option value="outer" selected>silhouette — one closed contour</option>
-                        <option value="solid">solid — outers, holes dropped</option>
-                        <option value="full">full contours — holes kept</option>
-                        <option value="ink">ink — silhouette + internal marks</option>
-                    </select>
-                    <label class="toggle" style="display:flex;align-items:center;gap:6px;flex:0 0 auto;" title="Draw each glyph as a 2-wide OUTLINE instead of a white fill. A filled silhouette is the right specimen for reading the shape as an object and the wrong one for reading it as a CONTOUR: filled, you cannot see where the leaves sit, where the curve goes tight, or what the reading is going to struggle with — it is all one white mass. Stroked, the specimen shows its own geometry. This also leaves the global fill switch alone, where the filled sheet turns it on.">
-                        <input type="checkbox" id="tEmojiOutline">
-                         outline
-                    </label>
-                    <select id="selEmojiLW" class="bar-select" style="flex:0 0 auto;" title="In CSS pixels, the same unit every other line width in this file is in. 2 is the specimen weight — it survives a thumbnail and reads across a 400-cell sheet. 1 is the HAIRLINE, and it is the one to reach for when the contour itself is the subject: at 2 a tight curve or a narrow notch is two overlapping strokes and you are looking at the pen rather than the path. Only does anything with outline on.">
-                        <option value="2" selected>2 px</option>
-                        <option value="1">1 px — hairline</option>
-                    </select>
-                </div>
-            </div>
 
-            <div class="group">
-                <div class="menu-title">keyboard sheet</div>
-                <div class="menu-note sub">
-                    Every key on the board as outlines, on one grid, in the font you pick — caps, lower case, the digit row, then the shifted punctuation — 94 in all. It is the shape sheet's argument applied to a better corpus: glyphs drawn by someone else, full of exactly what is hard — the counter inside an 
-                    <em>e</em>
-                    , the join of an 
-                    <em>R</em>
-                    , the spur on a 
-                    <em>j</em>
-                    , two dozen sharp corners on a 
-                    <em>#</em>
-                    . Every glyph is scaled by the SAME factor and sits on a shared baseline, so it reads as type: caps taller than x-height, descenders below the line. Each letter arrives as one group, its contours filled even-odd so counters are holes. It 
-                    <em>replaces</em>
-                     the page; one undo brings the old one back.
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <button id="bKbdSheet" data-code="kbd" class="res-btn" title="trace every keyboard character in the chosen font and lay them out on a grid. Replaces the current page in one history frame.">keyboard sheet</button>
-                    <select id="selKbdFont" class="bar-select" style="flex:1 1 0;min-width:0;" title="the family to trace. Built from the fonts this machine actually has."></select>
-                </div>
-                <div class="group row" style="margin-top:6px;gap:8px;">
-                    <select id="selKbdSet" class="bar-select" style="flex:1 1 0;min-width:0;" title="which keys to lay out.">
-                        <option value="all" selected>all keys (94)</option>
-                        <option value="alpha">letters (52)</option>
-                        <option value="upper">upper case (26)</option>
-                        <option value="lower">lower case (26)</option>
-                        <option value="punct">digits &amp; symbols (42)</option>
-                    </select>
-                    <label class="toggle" style="display:flex;align-items:center;gap:6px;flex:0 0 auto;">
-                        <input type="checkbox" id="tKbdBold">
-                         bold
-                    </label>
-                    <label class="toggle" style="display:flex;align-items:center;gap:6px;flex:0 0 auto;">
-                        <input type="checkbox" id="tKbdItalic">
-                         italic
-                    </label>
-                    <label class="toggle" style="display:flex;align-items:center;gap:6px;flex:0 0 auto;" title="Draw each glyph as a 2-wide OUTLINE instead of a solid fill. Filled is what a letter IS — the black is the letter — and it is the right specimen for reading type as type. Outlined is the right one for reading it as CONTOURS, which is what everything else in this file measures: filled, an 'e' is a mass and you cannot see where its curve goes tight or where the counter's join will give the reading trouble. It also leaves the global fill switch alone, where the filled sheet turns it on.">
-                        <input type="checkbox" id="tKbdOutline">
-                         outline
-                    </label>
-                    <select id="selKbdLW" class="bar-select" style="flex:0 0 auto;" title="In CSS pixels, the same unit every other line width in this file is in. 2 is the specimen weight — it survives a thumbnail and reads across a 400-cell sheet. 1 is the HAIRLINE, and it is the one to reach for when the contour itself is the subject: at 2 a tight curve or a narrow notch is two overlapping strokes and you are looking at the pen rather than the path. Only does anything with outline on.">
-                        <option value="2" selected>2 px</option>
-                        <option value="1">1 px — hairline</option>
-                    </select>
-                </div>
-            </div>
 
             <!-- The sculpting tools that used to line the edit-mode bottom bar. They are for one
                    shape at a time and you reach for them rarely, which is what a menu is for; the
@@ -7121,7 +6562,7 @@
         const TAU = Math.PI * 2;
         const PI = Math.PI;
         const $ = id => document.getElementById(id);
-        // THE LABS' SEEDED STREAM (28 Oct 2026). The labs draw their noise from makeRng and makeRngCentered, and since
+        // THE LABS' SEEDED STREAM (28 Oct 2026). The labs draw their noise from makeRng, and since
         // the curve library moved out to tvf-core.js (9 Oct) those two have lived inside its closure, where this script
         // cannot see them: twenty labs have stopped with "makeRng is not defined" ever since. They are written again
         // here, the same stream exactly (multiplier, increment and mask, the seed used raw on the first step), so every
@@ -7141,10 +6582,6 @@
                 return s / 0x7fffffff;
             };
         }
-        function makeRngCentered(seed) {
-            const r = makeRng(seed);
-            return () => r() - 0.5;
-        }
 
         // THE LABS THAT LIVE IN labs/ (28 Oct 2026, Tom: "all the labs can ultimately be pulled from draw.html. its
         // already to big", then "agreed, proceed"). A lab moved out keeps its code line for line in labs/<name>.js,
@@ -7159,8 +6596,6 @@
         // and run, and the press is given back. LAB_FILES says which codes live where; moving a lab is a line here,
         // its lines cut out to labs/<name>.js, and nothing else.
         const LAB_FILES = {
-            cau: 'cauchy-tests',
-            clt: 'closure-tests',
             wco: 'contact-walker',
             wjr: 'contact-walker',
             wlk: 'contact-walker',
@@ -7178,32 +6613,16 @@
             dwn: 'depth-in-tvf',
             wls: 'depth-in-tvf',
             dpt: 'depth-of-a-shape',
-            dis: 'disagreement-drawn',
-            emj: 'emoji-sheet',
-            fac: 'facing-tests',
-            bhm: 'figure-by-how-many-read-it',
             fig: 'figure-recovered',
-            rbr: 'figure-rung-by-rung',
-            fbl: 'figure-the-ratio-never-carried',
-            geo: 'geometry-tests',
-            kbd: 'keyboard-sheet',
             sit: 'learning-a-shape-from-its-encounters',
-            lib: 'library-as-it-comes-home',
             nfr: 'near-and-far',
             nfe: 'nested-fisheye',
-            num: 'number-tests',
             unc: 'opening-the-shapes',
-            ost: 'outside-streams',
-            own: 'ownership-rule-shown',
-            owt: 'ownership-tests',
             rec: 'record-tests',
             rcc: 'recovered-circle',
             rcv: 'recovery-tests',
-            ref: 'reference-tests',
             smp: 'sampling-tests',
             sca: 'scatter',
-            sdz: 'seed-at-zero',
-            asm: 'shape-assembled',
             oct: 'shape-octave-by-octave',
             sht: 'shape-sheet',
             cls: 'sheets',
@@ -7212,27 +6631,17 @@
             sgl: 'sheets',
             stg: 'sheets',
             tfe: 'sheets',
-            sig: 'signature',
             ste: 'straight-edge',
-            sbk: 'stream-bank',
-            swm: 'swarm-and-the-one-that-lied',
-            swt: 'sweep-read-three-ways',
             tri: 'three-reader-tests',
             two: 'two-reader-tests',
-            frn: 'uncharacterised-front-end',
             udv: 'undoing-the-division',
             wal: 'walls',
             hng: 'what-a-hinge-hides',
             occ: 'what-a-reader-cannot-see',
-            whr: 'what-can-be-recovered',
-            whg: 'where-the-geometry-goes',
             avd: 'averaging-directions',
             jnf: 'joining-the-facings',
             ssl: 'size-sets-the-level',
-            aim: 'aimed-terms',
-            crs: 'where-the-detail-turns',
-            hom: 'where-the-detail-turns',
-            rip: 'where-the-detail-turns'
+            aim: 'aimed-terms'
         };
         const labFileState = {};
         // Code that waited in the page for DOMContentLoaded, by which time the whole script had run, waits in a lab
@@ -10742,80 +10151,6 @@
         // sculpting. pct is fidelity as a percentage of the bounding-box diagonal
         // (100% = indistinguishable from full resolution).
         const FULL_RUNG_N = 2048; // the "full resolution" reference rung
-        function rungFidelity(sp) {
-            if (!sp || !sp.leafX || !sp.leafX.length)
-                return null;
-            const M = 1024; // was 720 — a budget where a lattice index was needed
-            // current rung reconstruction
-            // EXPLICITLY THE FULL BRIDGE, on both sides. This is a MEASUREMENT — how far the
-            // current rung is from full resolution — and a measurement taken through the display's
-            // aperture would be reporting on the window as much as on the rung. The display is
-            // bounded on purpose (see calibrateAutoAperture); the instrument is not.
-            const rx = reconstruct1D(sp.leafX, M, 1.0),
-                ry = reconstruct1D(sp.leafY, M, 1.0);
-            // full-resolution reconstruction of the SAME shape: take the current boundary,
-            // resample to the full rung's leaf count, reconstruct that. If the shape is
-            // already at/above full rung, that's the reference directly.
-            let fx,
-                fy;
-            if (sp.leafX.length >= FULL_RUNG_N) {
-                fx = reconstruct1D(sp.leafX, M, 1.0);
-                fy = reconstruct1D(sp.leafY, M, 1.0);
-            } else {
-                // densely sample the source (sculpted shapes carry their edited leaves into
-                // leafX/Y; the ref is the pre-sculpt source, so prefer leaves when dirty)
-                const baseX = sp.dirty ? reconstruct1D(sp.leafX, FULL_RUNG_N * 2, 1.0) : null;
-                let fullLeavesX,
-                    fullLeavesY;
-                if (sp.dirty) {
-                    // resample the current (sculpted) boundary up to full rung
-                    const dx = reconstruct1D(sp.leafX, FULL_RUNG_N * 2, 1.0),
-                        dy = reconstruct1D(sp.leafY, FULL_RUNG_N * 2, 1.0);
-                    const rs = arcLengthResample(Array.from(dx), Array.from(dy), FULL_RUNG_N);
-                    fullLeavesX = rs.x;
-                    fullLeavesY = rs.y;
-                } else {
-                    const rs = arcLengthResample(Array.from(sp.refX), Array.from(sp.refY), FULL_RUNG_N);
-                    fullLeavesX = rs.x;
-                    fullLeavesY = rs.y;
-                }
-                fx = reconstruct1D(Float64Array.from(fullLeavesX), M, 1.0);
-                fy = reconstruct1D(Float64Array.from(fullLeavesY), M, 1.0);
-            }
-            let minX = 1e9,
-                minY = 1e9,
-                maxX = -1e9,
-                maxY = -1e9;
-            for (let i = 0; i < M; i++) {
-                minX = Math.min(minX, fx[i]);
-                maxX = Math.max(maxX, fx[i]);
-                minY = Math.min(minY, fy[i]);
-                maxY = Math.max(maxY, fy[i]);
-            }
-            const diag = Math.hypot(maxX - minX, maxY - minY) || 1e-9;
-            function rmsAtShift(s) {
-                let sum = 0;
-                for (let i = 0; i < M; i++) {
-                    const j = (i + s) % M;
-                    const dx = rx[i] - fx[j],
-                        dy = ry[i] - fy[j];
-                    sum += dx * dx + dy * dy;
-                }
-                return Math.sqrt(sum / M);
-            }
-            let best = Infinity;
-            for (let s = -6; s <= 6; s++) {
-                const v = rmsAtShift((s + M) % M);
-                if (v < best)
-                    best = v;
-            }
-            const pct = Math.max(0, 100 * (1 - best / diag));
-            return {
-                pct,
-                rms: best,
-                diag
-            };
-        }
 
         // ────────────────────────────────────────────────────────────────────
         // AUTO-RUNG — the smallest rung that actually resolves a shape
@@ -10876,9 +10211,6 @@
         // value and cost 14.4 ms of a 14.8 ms solve; the count is a measurement resolution,
         // not a result, and 2048 measures at least as finely.
         let AUTO_RUNG_M = 2048;
-        function setAutoRungM(v) {
-            AUTO_RUNG_M = v;
-        } // for A/B in the harness
         const AUTO_TOL_RMS = 99.9; // RMS deviation ≤ 0.1% of the shape diagonal
         const AUTO_TOL_PEAK = 99.4; // worst point ≤ 0.6% of the shape diagonal
         const AUTO_TOL_DEFAULT = AUTO_TOL_RMS; // what state.autoRungTol carries
@@ -11082,8 +10414,8 @@
             };
         }
 
-        // Deviation of a CANDIDATE leaf count from that reference, in the same units as
-        // rungFidelity: 100% = indistinguishable from the full rung. Returns BOTH the RMS
+        // Deviation of a CANDIDATE leaf count from that reference, as a
+        // share: 100% = indistinguishable from the full rung. Returns BOTH the RMS
         // and the worst single point, because they fail differently — RMS catches "this is
         // wrong all over", peak catches "this is wrong in one place that matters."
         //
@@ -11149,11 +10481,6 @@
                 rms: bestRms,
                 peak,
             };
-        }
-
-        // Back-compat scalar form: the RMS figure alone.
-        function autoRungFidelityAt(ref, N) {
-            return autoRungDeviationAt(ref, N).pct;
         }
 
         // Worst per-leaf alias indicator a candidate N would leave behind. The fidelity
@@ -14052,50 +13379,6 @@
             return true;
         }
 
-        // ── Long-press range fill ───────────────────────────────────────────────────
-        // Grow the selection from one leaf to the NEAREST already-selected leaf on the same
-        // shape, taking the shorter arc around the loop. Same span rule shift-click uses, but
-        // reachable without a keyboard — which is the point: on a tablet there is no shift
-        // key, so range selection had no touch gesture at all. It is also the selection
-        // straighten wants, since straighten operates on contiguous runs.
-        //
-        // "Nearest", not "next forward": scanning one direction only would mean selecting the
-        // near end first and long-pressing the far end fills the long way round the loop —
-        // the opposite of the intent every time.
-        function selectRunToNearestSelected(spi, k) {
-            const set = editLeaves(spi);
-            if (!set || !set.leafX)
-                return 0;
-            const N = set.leafX.length;
-            let bestK = -1,
-                bestD = Infinity;
-            for (const key of state.selected) {
-                const u = unpackKey(key);
-                if (u.sp !== spi || u.k === k || u.k >= N)
-                    continue;
-                const d = Math.min((u.k - k + N) % N, (k - u.k + N) % N);
-                if (d < bestD) {
-                    bestD = d;
-                    bestK = u.k;
-                }
-            }
-            if (bestK < 0)
-                return 0;
-            const fwd = (bestK - k + N) % N,
-                back = (k - bestK + N) % N;
-            const step = (fwd <= back) ? 1 : -1,
-                span = (fwd <= back) ? fwd : back;
-            let added = 0;
-            for (let d = 0; d <= span; d++) {
-                const key = leafKey(spi, ((k + step * d) % N + N) % N);
-                if (!state.selected.has(key)) {
-                    state.selected.add(key);
-                    added++;
-                }
-            }
-            return added;
-        }
-
         // ── Straighten selected leaves onto their chord ─────────────────────────────
         // Each maximal CONTIGUOUS run of selected leaves (cyclically — a run may wrap the
         // seam) keeps its two end leaves fixed and redistributes the interior evenly along
@@ -16106,9 +15389,6 @@
             else if (_coarseMQ.addListener)
                 _coarseMQ.addListener(onChange);
         }
-        function coarsePointer() {
-            return _coarse;
-        }
         function pick(mouse, touch) {
             return _coarse ? touch : mouse;
         }
@@ -16150,7 +15430,6 @@
             const floor = _coarse ? LEAF_HIT_MOUSE : LEAF_HIT_FLOOR;
             return Math.max(floor, Math.min(ceil, gap * 0.5));
         }
-        const LEAF_HIT = () => pick(LEAF_HIT_MOUSE, LEAF_HIT_TOUCH); // the ceiling, for tests/readouts
         const HANDLE_PX = () => pick(4.5, 6.5); // half-size of a handle square, screen px
         // Asymmetric on purpose. Growing the hit area in every direction would swallow the
         // box INTERIOR, and a press inside the box is how you move the selection — so a fat
@@ -18376,8 +17655,8 @@
             // beside it for why: leaf count is a decision about the READING, not about the object,
             // and it belongs with the rule, the register and the aperture rather than with a
             // shape's own properties. Smoothing stays, because it is the one control here that
-            // reshapes THIS shape and nothing else. rungTrack/rungValueAtX/setSelectionRung are
-            // all still live — the popover's slider drives them.
+            // reshapes THIS shape and nothing else. rungValueAtX/setSelectionRung are
+            // still live — the popover's slider drives them.
             // NO LETTER AND NO BUBBLE. The label and the hover readout were both there to tell
             // seven stacked tracks apart and to name the number each one was holding. There is
             // one track now, directly under the shape it smooths, and it is the only thing on the
@@ -18488,29 +17767,6 @@
                 }
             }
             return out;
-        }
-        function boxButtonAt(px, py) {
-            const rows = sliderRows();
-            if (!rows)
-                return null;
-            for (const b of rows.buttons) {
-                if (Math.abs(px - b.cx) <= (b.hw || b.r) + 2 && Math.abs(py - b.cy) <= b.r + 2)
-                    return b.name;
-            }
-            return null;
-        }
-
-        // Kept as the smooth row's accessor so existing callers and tests read the same way.
-        function smoothTrack() {
-            const r = sliderRows();
-            return r ? r.smooth : null;
-        }
-        // The rung row is no longer one of the panel's tracks, so this now answers null every
-        // time. Kept rather than deleted: it is in the lab export and every caller already
-        // treats "no track" as an ordinary answer (the panel is closed most of the time).
-        function rungTrack() {
-            const r = sliderRows();
-            return (r && r.rung) || null;
         }
 
         function smoothValueAtX(px, track) {
@@ -20436,19 +19692,6 @@
 
 
 
-        }
-        // The glyph-triangle body class and its refit are gone with the taller strip (Tom's
-        // ruling, Aug 29: one header height for every glyph) — the strip is 112px whichever
-        // glyph is up, so switching glyphs no longer changes the room the shape has.
-        // Kept as the ruler-only entry point: the lab's dial sheets and the keyboard still ask
-        // for a graduation without wanting to touch which glyph is up.
-        function setDialMode(m) {
-            if (!DIAL_MODES.includes(m))
-                return;
-            setHeadGlyph('dial:' + m);
-        }
-        function syncDialMode() {
-            syncHeadGlyph();
         }
         // How many INDEPENDENT things are selected — a group counts once, however many shapes
         // are in it. Same question syncArrangeBtns asks of the toolbar button, so the two agree
@@ -29829,470 +29072,7 @@
             state.view.panY = 0;
         }
 
-        // The keyboard sheet's tracing stays here: the emoji sheet (in labs/) traces with it too.
-        // ── THE KEYBOARD SHEET ──────────────────────────────────────────────
-        // Every key on the board, as outlines, on one grid. The shape sheet does this for the
-        // primitive library and it turned out to be the most useful fixture in the app — one
-        // press and every kind of contour the pipeline handles is on screen at the working
-        // rung. A font is a better corpus still: 92 contours drawn by someone else, full of
-        // the things that are hard — a counter inside an 'e', the join of an 'R', the thin
-        // spur on a 'j', two dozen sharp corners on a '#'. Nothing about a circle tells you
-        // what the rung does to those.
-        //
-        // The set is laid out in KEY order rather than alphabetically, because the point is
-        // the keyboard: caps, then lower case, then the digit row, then the punctuation you
-        // reach with shift.
-        const KBD_FONT_PX = 384;
 
-        // One glyph, traced against a FIXED baseline rather than its own bounding box.
-        // textToContours measures each string's actual ascent, which is the right answer for
-        // placing a word and the wrong one here: 'A' would report cap height and 'a' would
-        // report x-height, so every glyph would come back claiming its own top was the top and
-        // the sheet would render as 92 letters of identical size. The font's own ascent and
-        // descent are used instead, shared by every glyph, and the returned coordinates are in
-        // EM UNITS off the baseline — so what comes out is type, with caps taller than
-        // x-height and descenders hanging below the line.
-        function glyphContoursEm(ch, fontPx, fontFamily, sw, asc, desc, o) {
-            o = o || {};
-            const probe = document.createElement('canvas').getContext('2d');
-            probe.font = sw + fontPx + 'px ' + fontFamily;
-            const adv = probe.measureText(ch).width;
-            // Just enough margin for the tracer to walk the outside of the glyph. The text tool
-            // uses 0.18 em because it rasters a whole string and the ends need room; one glyph
-            // needs a few pixels, and the padding is charged twice in each dimension — at 0.22
-            // em it was most of the canvas and most of the time.
-            const pad = Math.ceil(fontPx * 0.06) + 3;
-            const wpx = Math.max(2, Math.ceil(adv) + pad * 2);
-            const hpx = Math.max(2, Math.ceil(asc + desc) + pad * 2);
-            const cv2 = document.createElement('canvas');
-            cv2.width = wpx;
-            cv2.height = hpx;
-            const c = cv2.getContext('2d');
-            // TWO WAYS TO ASK WHAT IS INK, and a colour font forces the second.
-            //
-            // The original: white plate, black text, and a pixel is inside where the RED channel
-            // is dark. Correct for an outline font, which draws in whatever colour it is handed —
-            // and simply wrong for a colour emoji font, which ignores fillStyle entirely and
-            // paints its own bitmap. Measured here: of 2053 inked pixels in one emoji, 2053 were
-            // coloured, so a red-channel threshold traces "the parts of this picture that happen
-            // to be reddish" rather than the glyph.
-            //
-            // Alpha mode: no plate at all, and a pixel is inside where it is OPAQUE. That is the
-            // glyph's own coverage, which is exactly the question, and it is the right answer for
-            // a monochrome face too — it just was not needed until now.
-            const alpha = !!o.alpha;
-            if (!alpha) {
-                c.fillStyle = '#fff';
-                c.fillRect(0, 0, wpx, hpx);
-                c.fillStyle = '#000';
-            }
-            c.font = sw + fontPx + 'px ' + fontFamily;
-            c.textBaseline = 'alphabetic';
-            c.fillText(ch, pad, pad + asc);
-            const data = c.getImageData(0, 0, wpx, hpx).data;
-            // COVERAGE, as a number rather than a yes/no. `inside` still decides the topology;
-            // `level` is the same quantity unthresholded, and it is what lets the tracer put each
-            // boundary point where the edge actually is instead of on a half-pixel grid. Alpha
-            // mode reads opacity directly; the ink mode reads darkness, which is the same field
-            // with the sense flipped, so both hand traceContours a value that RISES into the
-            // glyph and one threshold at 128.
-            const inside = alpha
-            ? (x, y) => (x < 0 || y < 0 || x >= wpx || y >= hpx) ? 0 : (data[(y * wpx + x) * 4 + 3] > 128 ? 1 : 0)
-            : (x, y) => (x < 0 || y < 0 || x >= wpx || y >= hpx) ? 0 : (data[(y * wpx + x) * 4] < 128 ? 1 : 0);
-            const level = alpha
-            ? (x, y) => (x < 0 || y < 0 || x >= wpx || y >= hpx) ? 0 : data[(y * wpx + x) * 4 + 3]
-            : (x, y) => (x < 0 || y < 0 || x >= wpx || y >= hpx) ? 0 : 255 - data[(y * wpx + x) * 4];
-            let loops = traceContours(inside, wpx, hpx, level, 128);
-            // The same clean-up the text tool runs: smooth the raster staircase before
-            // simplifying, or RDP preserves the pixel zig-zag as real corners and every one of
-            // them rings. Then drop specks by AREA — a point count test deletes a full stop.
-            // ── WHY THESE TWO NUMBERS, AND WHAT THEY COST ───────────────────────────────
-            // Exposed as options because that is how the defaults were chosen, and leaving the
-            // knobs in is what lets the measurement be repeated rather than believed. On the moon
-            // emoji, RMS radial error as ‰ of radius / total absolute turning (1.000 = a perfect
-            // convex curve, and the library's own circle scores 0.055 ‰ / 1.000):
-            //
-            //     smooth 2, rdp 0.6   0.998 / 1.000     ← the defaults
-            //     smooth 2, rdp 0.2   0.842 / 1.789
-            //     smooth 2, rdp 0     0.873 / 2.171
-            //     smooth 0, rdp 0     1.041 / 3.169
-            //
-            // Which says something counterintuitive worth writing down: RDP is not just data
-            // reduction here, it is doing real smoothing work, and taking it off makes the contour
-            // measurably rougher even though it makes it very slightly more accurate on average.
-            // Both defaults stay.
-            const _sm = (o.smooth === undefined) ? 2 : o.smooth;
-            const _rdp = (o.rdp === undefined) ? 0.6 : o.rdp;
-            loops = loops.map(l => {
-                const pts = _sm ? smoothDrawPts(l.map(q => ({
-                    x: q[0],
-                    y: q[1]
-                })), _sm, _sm) : l.map(q => ({
-                    x: q[0],
-                    y: q[1]
-                }));
-                return pts.map(q => [q.x, q.y]);
-            }).map(l => _rdp ? rdpSimplify(l, _rdp * (fontPx / 512)) : l);
-            const areaOf = l => {
-                let a2 = 0;
-                for (let i = 0; i < l.length; i++) {
-                    const j = (i + 1) % l.length;
-                    a2 += l[i][0] * l[j][1] - l[j][0] * l[i][1];
-                }
-                return Math.abs(a2) / 2;
-            };
-            const areas = loops.map(areaOf);
-            const maxA = Math.max(1e-9, ...areas);
-            loops = loops.filter((l, i) => l.length >= 4 && areas[i] > maxA * 0.0008);
-            // ── HOW MUCH OF THE GLYPH TO KEEP ───────────────────────────────────────────
-            // Three answers, because they are three different specimens and which one is right
-            // depends on what you are going to do with it.
-            //
-            //   'full'   every loop, holes included — the keyboard sheet's answer, and the one
-            //            that makes the counter of an 'e' a hole rather than a white blob. The
-            //            default, so nothing that already called this changes.
-            //   'solid'  the outer boundaries only, holes discarded. A two-part glyph stays whole
-            //            and every contour is a filled region.
-            //   'outer'  the single largest loop. ONE closed contour, which is what a signal
-            //            wants: one shape, one reading, nothing nested to reason about.
-            //
-            // Outer and hole are told apart by the SIGN of the signed area, not by nesting: the
-            // tracer walks every boundary the same way round, so a hole comes back wound the
-            // opposite way to the blob containing it. The largest loop is an outer by
-            // construction, and its sign is what "outer" means for this glyph.
-            const detail = o.detail || 'full';
-            // ── 'ink': THE MARK INSIDE THE PLATE ────────────────────────────────────────
-            // A colour emoji's alpha is its silhouette and nothing else, and for a whole class of
-            // glyphs the silhouette is all plate: ♈, 🅰, 🔯, 🚫 are a filled disc with a mark
-            // drawn ON it in another colour, so every one of them traces to the same circle. That
-            // is the "they don't draw symbols" complaint, and no amount of work on the alpha
-            // channel can fix it — the information is not in that channel.
-            //
-            // It is in the colour. Measured across the badge set: 5 to 15 distinct colours per
-            // glyph, the commonest covering 52–66% of the opaque pixels. That commonest colour IS
-            // the plate, and everything far from it is the mark. So the ink pass segments on
-            // DISTANCE FROM THE DOMINANT COLOUR, which needs no palette, no per-glyph tuning and
-            // no assumption about light-on-dark or dark-on-light — a yellow face gives up its eyes
-            // and mouth by the same rule that gives up the ram's horns on ♈.
-            //
-            // The distance field is continuous, so the sub-pixel crossing above applies to these
-            // boundaries exactly as it does to the silhouette; the marks come out as smooth as the
-            // outline. They are returned alongside the outer loops and share the glyph's run, so
-            // the even-odd fill reads them as holes punched in the plate.
-            if (alpha && detail === 'ink') {
-                let dom = -1,
-                    domN = 0;
-                const bucket = new Map();
-                for (let i = 0; i < data.length; i += 4) {
-                    if (data[i + 3] < 128)
-                        continue;
-                    const q = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
-                    const n = (bucket.get(q) || 0) + 1;
-                    bucket.set(q, n);
-                    if (n > domN) {
-                        domN = n;
-                        dom = q;
-                    }
-                }
-                if (dom >= 0) {
-                    // The bucket centre, not a sampled pixel: the plate is antialiased and shaded, and
-                    // a single pixel of it would put the origin of the distance field off to one side.
-                    const dr = ((dom >> 8) & 15) * 16 + 8,
-                        dg = ((dom >> 4) & 15) * 16 + 8,
-                        db = (dom & 15) * 16 + 8;
-                    const THR = 56; // in RGB distance — well past antialiasing, well under a hue change
-                    const dist = (x, y) => {
-                        if (x < 0 || y < 0 || x >= wpx || y >= hpx)
-                            return 0;
-                        const o2 = (y * wpx + x) * 4;
-                        if (data[o2 + 3] < 128)
-                            return 0; // outside the glyph: no mark
-                        const er = data[o2] - dr,
-                            eg = data[o2 + 1] - dg,
-                            eb = data[o2 + 2] - db;
-                        return Math.sqrt(er * er + eg * eg + eb * eb);
-                    };
-                    const inkIn = (x, y) => dist(x, y) > THR ? 1 : 0;
-                    let marks = traceContours(inkIn, wpx, hpx, dist, THR);
-                    marks = marks.map(l => {
-                        const pts = smoothDrawPts(l.map(q => ({
-                            x: q[0],
-                            y: q[1]
-                        })), 2, 2);
-                        return pts.map(q => [q.x, q.y]);
-                    }).map(l => rdpSimplify(l, 0.6 * (fontPx / 512)));
-                    // Outer boundaries of the silhouette, then the marks — the plate first so the
-                    // even-odd rule has something for them to be holes in.
-                    const outers = (() => {
-                        if (loops.length <= 1)
-                            return loops;
-                        const signed = loops.map(l => {
-                            let a2 = 0;
-                            for (let i = 0; i < l.length; i++) {
-                                const j = (i + 1) % l.length;
-                                a2 += l[i][0] * l[j][1] - l[j][0] * l[i][1];
-                            }
-                            return a2 / 2;
-                        });
-                        let big = 0;
-                        for (let i = 1; i < signed.length; i++)
-                            if (Math.abs(signed[i]) > Math.abs(signed[big]))
-                                big = i;
-                        const sgn = Math.sign(signed[big]) || 1;
-                        return loops.filter((l, i) => Math.sign(signed[i]) === sgn);
-                    })();
-                    const all = outers.concat(marks);
-                    const areas2 = all.map(areaOf);
-                    const maxA2 = Math.max(1e-9, ...areas2);
-                    loops = all.filter((l, i) => l.length >= 4 && areas2[i] > maxA2 * 0.0015);
-                    return {
-                        adv: adv / fontPx,
-                        loops: loops.map(l => l.map(q => [(q[0] - pad) / fontPx, (q[1] - (pad + asc)) / fontPx])),
-                    };
-                }
-            }
-            if (detail !== 'full' && loops.length > 1) {
-                const signed = loops.map(l => {
-                    let a2 = 0;
-                    for (let i = 0; i < l.length; i++) {
-                        const j = (i + 1) % l.length;
-                        a2 += l[i][0] * l[j][1] - l[j][0] * l[i][1];
-                    }
-                    return a2 / 2;
-                });
-                let big = 0;
-                for (let i = 1; i < signed.length; i++)
-                    if (Math.abs(signed[i]) > Math.abs(signed[big]))
-                        big = i;
-                if (detail === 'outer')
-                    loops = [loops[big]];
-                else {
-                    const sgn = Math.sign(signed[big]) || 1;
-                    loops = loops.filter((l, i) => Math.sign(signed[i]) === sgn);
-                }
-            }
-            // → em units off the baseline, y still pointing down (flipped at placement).
-            return {
-                adv: adv / fontPx,
-                loops: loops.map(l => l.map(q => [(q[0] - pad) / fontPx, (q[1] - (pad + asc)) / fontPx])),
-            };
-        }
-
-        function keyboardSheet(opts) {
-            const o = opts || {};
-            // `o.chars` is an explicit list, for a corpus that is not the keyboard — the emoji
-            // sheet passes one. It comes pre-split because an emoji is not a code point: a
-            // variation selector, a skin tone or a ZWJ sequence is several, and [...str] would
-            // hand the tracer half a glyph. The keyboard's own sets are still split here, where
-            // one character IS one code point and always will be.
-            const chars = o.chars ? o.chars.slice() : [...keySetFor(o.set || 'all')];
-            if (!chars.length)
-                return 0;
-            const t0 = (typeof performance !== 'undefined') ? performance.now() : 0;
-            const family = o.family || textStyle().family || 'system-ui';
-            const fontFamily = o.fontFamily || ('"' + String(family).replace(/"/g, '') + '", sans-serif');
-            const sw = (o.italic ? 'italic ' : '') + (o.bold ? '700 ' : '');
-            // Raster fineness, not placed size. 512 (what the text tool uses for a word) traces
-            // 94 glyphs in ~12 s; the cost is area, so dropping to 384 is a bit over half that,
-            // and the staircase it leaves is smoothed and RDP'd away regardless. The tolerance
-            // moves with it so the simplification stays the same fraction of an em.
-            // Overridable, and the reason is a finding rather than a feature. Traced accuracy
-            // against a 2048px-raster reference, in ‰ of the glyph's own size:
-            //
-            //     raster        384    768   1536
-            //     font 'O'     1.54   1.37   0.84     ← keeps improving: RASTER-limited
-            //     emoji 🌕     1.45   1.06   1.70     ← bottoms out: SOURCE-limited
-            //
-            // An outline font has more detail than 384px can hold, so a finer raster buys real
-            // accuracy — at 4× the pixels per doubling, which is why 384 is still the default.
-            // A colour emoji font does not: its glyphs ARE bitmaps, around 136px, and past ~768
-            // the extra samples are interpolating a picture that has no more information in it —
-            // the error turns around and rises. That is the floor under the emoji sheet, and no
-            // amount of work in this function moves it.
-            const fontPx = o.fontPx || KBD_FONT_PX;
-            const probe = document.createElement('canvas').getContext('2d');
-            probe.font = sw + fontPx + 'px ' + fontFamily;
-            const m0 = probe.measureText('Hxdgp');
-            const asc = m0.fontBoundingBoxAscent || m0.actualBoundingBoxAscent || fontPx * 0.8;
-            const desc = m0.fontBoundingBoxDescent || m0.actualBoundingBoxDescent || fontPx * 0.25;
-            const emH = (asc + desc) / fontPx; // the full line, in em
-
-            const traced = [];
-            for (const ch of chars) {
-                let g;
-                try {
-                    g = glyphContoursEm(ch, fontPx, fontFamily, sw, asc, desc,
-                    {
-                        alpha: !!o.alpha,
-                        detail: o.detail,
-                        smooth: o.smooth,
-                        rdp: o.rdp
-                    });
-                } catch (_) {
-                    continue;
-                }
-                if (g && g.loops.length)
-                    traced.push({
-                        ch,
-                        g
-                    });
-            }
-            if (!traced.length)
-                return 0;
-
-            // Grid shaped like the window — ladderLayout's, the same one the shape sheet and the
-            // lab ladders use. This carried its own copy of that arithmetic until it did not.
-            const G = ladderLayout(traced.length);
-            const hR = state.hRun || 1;
-            // ONE scale for every glyph — that is what makes it a specimen rather than 92
-            // separate drawings. The em box is fitted to the cell; individual glyphs then come
-            // out at whatever size the typeface says they are.
-            const widest = Math.max(emH, ...traced.map(t => Math.max(t.g.adv, 1e-6)));
-            const s = (G.cell * SHEET_FILL) / widest;
-            const N = Math.max(state.N, NEW_SHAPE_MIN_N);
-
-            if (state.editMode)
-                exitEditMode();
-            state.selected.clear();
-            state.activeSet = new Set();
-            state.activeSp = -1;
-            state.subpaths = [];
-
-            let made = 0,
-                contours = 0;
-            traced.forEach((t, i) => {
-                const at = G.at(i);
-                const ux = at.x,
-                    uy = at.y;
-                // Centred on its advance width, sitting on a baseline shared by the whole row —
-                // so the row reads as a line of type and the descenders drop below it.
-                const gx = ux - (t.g.adv * s) / 2;
-                const gy = uy + ((asc + desc) / 2 - desc) / fontPx * s;
-                const idx = [];
-                for (const l of t.g.loops) {
-                    const pts = l.map(q => ({
-                        x: (gx + q[0] * s) * hR,
-                        y: (gy - q[1] * s) * hR
-                    })); // flip y: raster down → world up
-                    const sp = subpathFromLoop(pts, N);
-                    if (!sp)
-                        continue;
-                    // FILLED, or drawn as a line. A glyph sheet is filled by default because that is
-                    // what a glyph IS — the letter is the black, and an unfilled 'e' with its counter
-                    // as a second ring reads as two circles rather than as a letter.
-                    //
-                    // An OUTLINE sheet is a different specimen and a better one for some questions:
-                    // the contour is the thing this whole file measures, and a filled silhouette hides
-                    // it — you cannot see where the leaves are, where the curve is tight, or what the
-                    // reading is going to have trouble with, because it is all one white mass. Stroked,
-                    // the specimen shows its own geometry.
-                    if (o.outline) {
-                        sp.fill = null;
-                        sp.stroke = o.strokeColor || '#ffffff';
-                        sp.lineWidth = (o.lineWidth == null) ? 2 : o.lineWidth;
-                    } else {
-                        sp.fill = {
-                            color: '#ffffff',
-                            opacity: 1
-                        };
-                        sp.stroke = null;
-                        sp.lineWidth = 0;
-                    }
-                    sp.source = 'text';
-                    state.subpaths.push(sp);
-                    idx.push(state.subpaths.length - 1);
-                }
-                if (!idx.length)
-                    return;
-                // A glyph's contours are ONE run and ONE group: the run is what lets the fill pass
-                // union them even-odd, which is the only way the counter of an 'e' is a hole
-                // rather than a white blob; the group is what makes the letter one object.
-                const runId = (state.nextTextRun = (state.nextTextRun || 0) + 1);
-                const gid = state.nextGid++;
-                for (const j of idx) {
-                    const q = state.subpaths[j];
-                    q.textRun = runId;
-                    q.gid = gid;
-                    q.groupLead = false;
-                    q.textMeta = {
-                        text: t.ch,
-                        family,
-                        bold: !!o.bold,
-                        italic: !!o.italic,
-                        size: 0.3,
-                        unitScale: s,
-                        angle: 0
-                    };
-                }
-                state.subpaths[idx[0]].groupLead = true;
-                made++;
-                contours += idx.length;
-            });
-            if (!made)
-                return 0;
-
-            // The fill switch is only forced for a FILLED sheet. Turning it on for an outline
-            // sheet would be a global display change made for no reason — and it would surprise
-            // the next scene you loaded, which is exactly the kind of quiet side effect a fixture
-            // should not leave behind.
-            if (!o.outline && !state.showFills) {
-                state.showFills = true;
-                const t = $('tFills');
-                if (t)
-                    t.checked = true;
-            }
-            state.svgName = o.label || ('keyboard · ' + family + (o.bold ? ' bold' : '') + (o.italic ? ' italic' : '')
-            + (o.outline ? ' · outline ' + (o.lineWidth || 2) + 'px' : ''));
-            state.lastLoadInfo = {
-                totalElements: state.subpaths.length,
-                multiSubpath: true,
-                subpathCount: state.subpaths.length
-            };
-            rebuildSignalSelect();
-            closeMenu();
-            applyShapeSelection(new Set());
-            // `vFrac` is where a caller buys headroom. 0.82 rather than the 0.88 this used to
-            // hard-code: at eight rows the sheet's own arithmetic fitted exactly, and "exactly"
-            // is not enough — the toolbar floats over the top ~50px and the shape browser over the
-            // bottom ~90px, neither of which is in the canvas box the fit is computed against, so
-            // the first row lost its caps. The emoji sheet asks for less again, because its faces
-            // overshoot the em ascent that this margin is measured from.
-            ladderCamera(G, o.vFrac || 0.82);
-            drawAll();
-            pushHistory();
-            scheduleSave();
-            let leaves = 0;
-            for (const sp of state.subpaths)
-                leaves += sp.leafX ? sp.leafX.length : 0;
-            flashStatus((o.label || ('keyboard sheet · ' + family)) + ' — ' + made + ' glyphs, ' + contours + ' contours, '
-            + leaves.toLocaleString() + ' leaves'
-            + (o.skipped ? ' · ' + o.skipped + ' not in the font' : '')
-            + (t0 ? ' (' + Math.round(performance.now() - t0) + ' ms)' : ''));
-            return made;
-        }
-
-        // ── KEYBOARD SHEET: in labs/keyboard-sheet.js, see THE LABS THAT LIVE IN labs/
-        const KEY_SETS = {
-            upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-            lower: 'abcdefghijklmnopqrstuvwxyz',
-            digits: '0123456789',
-            symbols: '`~!@#$%^&*()-_=+[]{}\\|;:\'",.<>/?',
-        };
-        function keySetFor(which) {
-            if (which === 'upper')
-                return KEY_SETS.upper;
-            if (which === 'lower')
-                return KEY_SETS.lower;
-            if (which === 'alpha')
-                return KEY_SETS.upper + KEY_SETS.lower;
-            if (which === 'punct')
-                return KEY_SETS.digits + KEY_SETS.symbols;
-            return KEY_SETS.upper + KEY_SETS.lower + KEY_SETS.digits + KEY_SETS.symbols;
-        }
-
-        // ── KEYBOARD SHEET: in labs/keyboard-sheet.js, see THE LABS THAT LIVE IN labs/
-
-        // ── EMOJI SHEET: in labs/emoji-sheet.js, see THE LABS THAT LIVE IN labs/
 
         // Convert text to subpaths and append them, centered in the current view.
         // The authoring defaults the text popover writes and addTextShapes reads. Kept on
@@ -37718,25 +36498,6 @@
                 && Math.abs(after.panY - before.panY) < span * 0.02;
         }
 
-        // The inverse of a fit: put the camera back exactly where it was. Everything a fit
-        // does to the view is these three numbers, so restoring them is the whole of it —
-        // and it goes through the same stop-the-glide / re-solve-the-rung pair, because a
-        // camera that arrives by a different door still has to arrive in the same state.
-        function restoreView(v) {
-            if (!v)
-                return;
-            if (typeof stopPanMomentum === 'function')
-                stopPanMomentum();
-            state.view.zoom = v.zoom;
-            state.view.panX = v.panX;
-            state.view.panY = v.panY;
-            if (typeof scheduleAutoRungResolve === 'function')
-                setTimeout(() => scheduleAutoRungResolve(), 0);
-            if (typeof syncNReadout === 'function')
-                syncNReadout();
-            drawAll();
-        }
-
         function fitToView(indexSet, opts) {
             if (typeof stopPanMomentum === 'function')
                 stopPanMomentum();
@@ -40093,23 +38854,6 @@
         // no observation here.
         const FOUNDING_RGB = 'hsl(0 0% 52%)';
 
-        // The retired ramp — green/red by direction, darkness by magnitude, grey at the
-        // centre. No paint mode uses it now (the two checksum readings moved to
-        // checksumColor's ternary above); it stays because the harness exports it and
-        // because its floor-the-darkness reasoning is worth keeping if a magnitude
-        // reading ever returns: the canvas is #0a0a0d, and a ramp run to black sinks
-        // exactly the leaves worth seeing.
-        function symbolColor(i, centre, states) {
-            const d = i - centre;
-            if (d === 0)
-                return 'hsl(0 0% 62%)'; // quiet: no direction to report
-            const span = Math.max(1, (states - 1) / 2);
-            const t = Math.min(1, Math.abs(d) / span); // 0 = one step, 1 = railed
-            const L = 76 - 34 * t; // 76% → 42%, floored well clear of #0a0a0d
-            const S = 48 + 26 * t; // deeper colours also get more saturated
-            return `hsl(${d > 0 ? 142 : 358} ${S.toFixed(0)}% ${L.toFixed(0)}%)`;
-        }
-
         // The colour a leaf dot takes, given the current reading. Returns null for the
         // default so the caller keeps its existing slope-rung palette rather than this
         // function having to know about it.
@@ -40171,208 +38915,6 @@
             // two readings can be flipped between without relearning anything. The stretch
             // that never comes back to gold is the stretch the defect is owed to.
             return checksumColor(e.run[k]);
-        }
-
-        // ── THE ANGULAR READER (§21.1): the second observer, on its ring ────────────
-        // It holds a DIRECTION. Tangent-direction changes are quantised on a 64-cell
-        // ring WITH FEEDBACK — the reference is the reconstructed direction, and
-        // without that feedback the reading dies (turning.py T1-T5: 18 of 56 close
-        // against 56 of 56). The winding number then arrives as an INTEGER, not a
-        // measurement: cells are counts, and a ring-shaped register has no way to
-        // say a fractional turn. It rides the HEADER now, at the dial's left hand —
-        // the two circular instruments together: the dial folding one leaf's tangent
-        // against the unit, the ring counting every tangent's turn around the sweep.
-        // The angular sweep, computed once and shared: the ring drawing (header) and
-        // the dual-economies rate line (foot) must read the SAME stream. Returns the
-        // per-look cell counts, both closure facts, and the register's rate — the
-        // entropy of the cell stream, which The Two-Atom Observer §5 prices: the
-        // circle's H(C/L) is the CEILING among convex worlds (distributed turning is
-        // dear, concentrated turning cheap), and concave features pay beyond it for
-        // their reversals while the winding never notices.
-        function angularRead(spi, pt, C) {
-            const sA = editLeaves(spi);
-            if (!sA || !sA.leafX || sA.leafX.length < 3)
-                return null;
-            const nA = sA.leafX.length;
-            const CELLS = C || 64,
-                STEPA = 2 * Math.PI / CELLS;
-            // Two aims, per The Three-Atom Observer §2: with no point given the ring
-            // reads the CHORD (tangent direction — Hopf, total turning, blind to the
-            // holes); given a puncture point it reads the RAY, the bearing of z − p,
-            // whose integral is the winding about p and nothing else. Rays read
-            // residues; chords read Hopf.
-            //
-            // AND THE RAY'S OWN HYPOTHESIS, named in the paper's second edition (§2.1):
-            // the ring misreads by a whole turn when one look carries the bearing past
-            // τ* = π(1 − 1/C), which on a ray is not a limit on the curve but on the
-            // GEOMETRY BETWEEN the curve and the mark — the chord's subtended angle at the
-            // mark. It exceeds τ* only inside δ* = (s/2)·tan(π/2C), a near-miss radius
-            // (1.5e-4 at C = 64, L = 512, in the paper's units; the corpus clears it ~250×).
-            // A chord subtends less than π at every point off it, so the only excluded
-            // configuration is the sweep passing exactly through the mark — where the winding
-            // is undefined anyway. Nothing below tests the margin; a mark dropped on the
-            // contour is how you would break this reading without being told.
-            const dirAt = pt
-            ? k => Math.atan2(sA.leafY[k] - pt.y, sA.leafX[k] - pt.x)
-            : k => {
-                const a = (k - 1 + nA) % nA,
-                    b = (k + 1) % nA;
-                return Math.atan2(sA.leafY[b] - sA.leafY[a], sA.leafX[b] - sA.leafX[a]);
-            };
-            const startA = dirAt(0);
-            let hA = startA,
-                sum = 0,
-                maxCell = 0,
-                ticks = 0;
-            const steps = new Int32Array(nA);
-            for (let k = 1; k <= nA; k++) {
-                const th = dirAt(k % nA);
-                let d = th - hA;
-                while (d > Math.PI)
-                    d -= 2 * Math.PI;
-                while (d < -Math.PI)
-                    d += 2 * Math.PI;
-                const step = Math.round(d / STEPA); // the cell count: the ring's symbol
-                steps[k - 1] = step;
-                sum += step;
-                ticks += step < 0 ? -step : step; // total cells SPOKEN — dead silence is ticks 0, not sum 0
-                // h becomes the value just read — the FLOOR RULE, in the other coordinate, and
-                // load-bearing rather than incidental: on a 2-tap reference this ring reads (0,0)
-                // on every class, the loss being the telescoped drift, which on a ray ring is the
-                // residue itself (Three-Atom §4.1, T9). The homology claim is made of this line.
-                hA += step * STEPA;
-                if (Math.abs(step) > maxCell)
-                    maxCell = Math.abs(step);
-            }
-            let bits = 0;
-            {
-                const hist = new Map();
-                for (let k = 0; k < nA; k++)
-                    hist.set(steps[k], (hist.get(steps[k]) || 0) + 1);
-                for (const c of hist.values()) {
-                    const p = c / nA;
-                    bits -= p * Math.log2(p);
-                }
-            }
-            // The convex ceiling at THIS sweep length: a circle in nA looks dithers at
-            // duty C/nA, so its toll is the binary entropy of that duty (§5, T1/T4).
-            const duty = Math.min(1, CELLS / nA);
-            const ceil = (duty <= 0 || duty >= 1) ? 0 : -(duty * Math.log2(duty) + (1 - duty) * Math.log2(1 - duty));
-            return {
-                nA,
-                CELLS,
-                STEPA,
-                startA,
-                steps,
-                sum,
-                ticks,
-                closes: ((sum % CELLS) + CELLS) % CELLS === 0,
-                turns: Math.round(sum / CELLS),
-                bits,
-                maxCell,
-                ceil
-            };
-        }
-
-        // The letter-maker (The Acquisitive Observer §4): one accumulator per mark
-        // ring; each time an accumulator crosses ±C it emits that mark's letter with
-        // that sign and gives the C back. At C = 2 the streams are already the word,
-        // coarsely spelled — a mark's ring receives cells only during its own loops —
-        // so segmentation is bookkeeping, dissolved by coarseness rather than solved.
-        // Letters are a, b, c … in mark order; inverses are the capitals (aBa style).
-        function spellWord(spi, marks, C) {
-            const CC = C || 2;
-            const rings = marks.map(mk => angularRead(spi, mk, CC));
-            if (rings.some(r => !r))
-                return null;
-            const n = rings[0].nA;
-            const acc = new Array(rings.length).fill(0);
-            const out = [];
-            for (let t = 0; t < n; t++) {
-                for (let j = 0; j < rings.length; j++) {
-                    acc[j] += rings[j].steps[t];
-                    while (acc[j] >= CC) {
-                        out.push(String.fromCharCode(97 + j));
-                        acc[j] -= CC;
-                    }
-                    while (acc[j] <= -CC) {
-                        out.push(String.fromCharCode(65 + j));
-                        acc[j] += CC;
-                    }
-                }
-            }
-            return {
-                word: out.join(''),
-                letters: out.length,
-                leftover: acc.some(a => a !== 0)
-            }; // a nonzero leftover: the sweep ended mid-letter
-        }
-
-        // ── The area reader (The Fourth Atom §2) ──────────────────────────────────────
-        // A register that reads a register: ring A's RUNNING winding Q₁ is held, and
-        // each time ring B advances a cell the held count is deposited once —
-        // Z ← Z + Q₁·q₂, pre-update (Chen's ordering), then Q₁ ← Q₁ + q₁. Two held
-        // scalars; the closed-sweep total is the discrete iterated integral ∮w₁dθ₂,
-        // the first Magnus coordinate — and it separates around-A-then-B from
-        // around-B-then-A, which the windings alone can never do. Both directions are
-        // run at once (S₁₂ and S₂₁) because their sum is the instrument's own audit:
-        // the DISCRETE shuffle identity  S₁₂ + S₂₁ + Σq₁q₂ = w₁w₂  is exact in cell²
-        // units — the diagonal term is the simultaneity the continuum never has.
-        //
-        // WHAT THAT AUDIT IS WORTH, corrected against the paper's second edition
-        // (The Fourth Atom §2.1, August 2026). This comment used to call it "the
-        // checksum on the checksum", which over-states it, and the paper now says so in
-        // those words: the identity is algebraic in WHATEVER STREAMS the reader is handed.
-        // It passes a 2-tap reading that has lost the class entirely, and it passed six
-        // of seven injected aliasing faults while the register certified a WRONG Magnus
-        // integer — residual exactly zero every time. So: it audits the register's
-        // ARITHMETIC, never the register's READING. A green shuffle line here means the
-        // bookkeeping is sound, not that the world was read correctly, and nothing that
-        // consumes only these streams can tell the difference.
-        //
-        // TWO CONDITIONS RIDE UNDER THIS READING, both inherited from the rings and both
-        // stated in the papers' second editions:
-        //   · the FLOOR RULE (Three-Atom §4.1, Fourth §2.1) — angularRead below uses it
-        //     ("h becomes the value just read"). On a 2-tap reference every ray ring reads
-        //     (0,0) and the area reader collapses with it: ab against ba separates by
-        //     0.0000. The class, and this whole tower, are made of that one rule.
-        //   · the NEAR-MISS RADIUS δ* = (s/2)·tan(π/2C) (Three-Atom §2.1) — a sweep passing
-        //     nearer a mark than δ* can misread a whole turn. At level 1 that costs one
-        //     turn; at level 2 it costs the winding accumulated so far, which no instrument
-        //     constant bounds. Each floor amplifies the floor below by its own reading.
-        // Neither is checked here. Placing a mark on or beside the contour is the way to
-        // violate the second, and nothing in this file will say so.
-        function areaAtomRead(spi, pA, pB, C) {
-            const rA = angularRead(spi, pA, C),
-                rB = angularRead(spi, pB, C);
-            if (!rA || !rB || rA.nA !== rB.nA)
-                return null;
-            const n = rA.nA,
-                CC = rA.CELLS;
-            const q1 = rA.steps,
-                q2 = rB.steps;
-            let Q1 = 0,
-                Q2 = 0,
-                Z12 = 0,
-                Z21 = 0,
-                D = 0;
-            for (let t = 0; t < n; t++) {
-                Z12 += Q1 * q2[t]; // the held read against the arriving — [1]'s one shape, applied to counts
-                Z21 += Q2 * q1[t];
-                D += q1[t] * q2[t]; // the both-rings-step diagonal
-                Q1 += q1[t];
-                Q2 += q2[t];
-            }
-            return {
-                S12: Z12 / (CC * CC),
-                S21: Z21 / (CC * CC),
-                D,
-                w1: rA.turns,
-                w2: rB.turns,
-                closes: rA.closes && rB.closes,
-                shuffleExact: (Z12 + Z21 + D) === (rA.sum * rB.sum),
-                C: CC,
-            };
         }
 
         function drawEditHead() {
@@ -40517,9 +39059,7 @@
         // the two numbers the line is made of.
         // The tangent ring and the ray rings came off this header: the edit view now
         // shows the number line, its dial, V and H either side of it, the shape and
-        // the footer, and nothing else. spellWord is still
-        // defined and still reachable from the lab tab — it is only this strip that
-        // stopped calling it.
+        // the footer, and nothing else.
         //
         // ── AUDIT NOTE, August 2026: THE PAPERS CITE A GAUGE THIS STRIP NO LONGER DRAWS.
         // The Fourth Atom §8 and its `lab` appendix row credit this application with
@@ -40529,17 +39069,13 @@
         // where no correction is owed and the raw read IS the class") and the reported
         // numbers κ = 0.0022, 8 of 8 at the Magnus integer, worst 0.001.
         //
-        // As the file stands, areaAtomRead is defined, exported on window.__lab, and
-        // called by NOTHING in the draw path: the class line and the ray-ring pair went
-        // when this strip was stripped, and the area line went with them. The three-reader
-        // LAB RUN is intact and still supports the papers' other library claims (49 of
-        // 49, ring 1 at H(64/512) on every shape, ring 2 median 0.2319, the one-bit
-        // column). The per-frame gauge is what is missing, and the citation was ahead of
-        // the code. RESOLVED IN THE PAPER, not here: the fourth paper's third edition
-        // retires the present-tense claim and keeps the measurement as what it was — an
-        // executed realization of A1–A2, run in this application, whose instrument was
-        // afterwards taken off the panel. The reader (areaAtomRead) stays, exported and
-        // callable from the lab; what does not exist is a frame that draws it.
+        // RESOLVED IN THE PAPER, not here: the fourth paper's third edition retires the
+        // present-tense claim and keeps the measurement as what it was, an executed
+        // realization of A1–A2, run in this application. The three-reader LAB RUN is intact
+        // and still supports the papers' other library claims (49 of 49, ring 1 at H(64/512)
+        // on every shape, ring 2 median 0.2319, the one-bit column). The reader itself
+        // (areaAtomRead), which nothing called, was removed on 28 Dec 2026; it is last in
+        // commit 0715529.
 
         // ── The triangle strip, at the foot of the page — REMOVED ──────────────────────
         // The strip carried the triangle readout sentence, the register ladder, the defect
@@ -47035,8 +45571,7 @@
         }
         function toggleChrome() {
             const off = document.body.classList.toggle('chrome-off');
-            // The bottom bars are in flow, so the canvas is a different size now — same reason
-            // toggleShapeBrowser's edit branch re-measures before it redraws.
+            // The bottom bars are in flow, so the canvas is a different size now.
             if (typeof resizeCanvas === 'function')
                 resizeCanvas();
             drawAll();
@@ -47049,29 +45584,6 @@
             }
         }
 
-        function toggleShapeBrowser() {
-            // ⚠ The canvas long-press no longer lands here — it calls toggleChrome() above,
-            // which supersedes this function's edit branch (the hold was that branch's only way
-            // in). This remains the bBrowser button's action in the scene view, and the harness
-            // still reaches it by name.
-            if (state.editMode) {
-                state.showEditBar = !state.showEditBar;
-                document.body.classList.toggle('no-edit-bar', !state.showEditBar);
-                flashStatus(state.showEditBar ? 'edit toolbar shown — long-press the canvas to hide it'
-                : 'edit toolbar hidden — long-press again to bring it back · the shape has the window to itself');
-                // The canvas is a different size now, and the instruments are laid out against it —
-                // the resize path is what re-measures them, and a plain redraw would leave the strip
-                // and the panels sized for the window they had a moment ago.
-                if (typeof resizeCanvas === 'function')
-                    resizeCanvas();
-                drawAll();
-                return;
-            }
-            state.showBrowser = !state.showBrowser;
-            document.body.classList.toggle('no-browser', !state.showBrowser);
-            flashStatus(state.showBrowser ? 'shape browser shown — long-press to hide it'
-            : 'shape browser hidden — long-press to bring it back');
-        }
         // ── HOLD A LEAF = CTRL-CLICK A LEAF ─────────────────────────────────────────
         // The old leaf long-press filled the selection out to the nearest selected leaf, and was
         // retired because it fired while you were doing something else — the selection followed
@@ -49792,22 +48304,17 @@
         // and centers the view.
         // ──────────────────────────────────────────────────────────────
 
-        // The stops are far enough out that you meet them by asking for something absurd,
-        // not by looking closely at a detail or standing back from a big scene. 30x in and a
-        // floor that stopped the moment the artwork fitted were both reached in ordinary use
-        // — the wheel simply went dead, with nothing on screen saying why.
-        const ZOOM_MIN = 1.0; // the DEFAULT framing, not a limit (see zoomOutFloor)
         const ZOOM_MAX = 2000.0;
         const ZOOM_FLOOR = 0.002; // the absolute stop, so a stray value cannot vanish the scene
 
-        // How far out the wheel and the pinch are allowed to go. ZOOM_MIN — the default
-        // framing — used to be the hard stop, which meant that once a shape had been scaled up
+        // How far out the wheel and the pinch are allowed to go. The default
+        // framing used to be the hard stop, which meant that once a shape had been scaled up
         // or dragged out past that frame there was no gesture that could bring it back into
         // view: you could see that something was off screen and had no way to look at it.
         //
         // The floor is now whatever it takes to have ALL the artwork on screen about the
         // CURRENT pan, so zooming out completely does what it says. It never rises above
-        // ZOOM_MIN, so the ordinary case is unchanged.
+        // that framing, so the ordinary case is unchanged.
         // Zooming out stops at the absolute floor and nowhere else. It used to stop as soon
         // as the artwork fitted the window, which is a reasonable-sounding rule that fights
         // you constantly: you cannot back off to leave room to draw into, cannot pull away
@@ -51119,7 +49626,7 @@
         function syncRung() {
             renderResolution(resolutionView());
             // The leaf-count slider lives in the reading popover now. EVERYTHING that moves the
-            // resolution comes through this function — the ± keys, stepRung, setN, the auto-rung
+            // resolution comes through this function — the ± keys, setN, the auto-rung
             // solver, the checksum panel's own stepper, undo — so this is the one place that has
             // to tell it, and an open popover can never sit there showing the count from before.
             if (typeof window.syncReadPop === 'function')
@@ -51206,76 +49713,13 @@
         // repaint a resolution widget if one ever comes back.
         function renderResolution(v) {}
 
-        // Step the ladder by ±1 rung. Going UP reuses the interleaved-lattice refinement
-        // (exact for band content) rather than an arc-length resample; going DOWN drops
-        // to the coarser nested band. Either way this is a deliberate manual act, so it
-        // releases auto — otherwise the next solve would silently undo it.
-        function stepRung(delta) {
-            const clamp = r => Math.max(AUTO_RUNG_MIN, Math.min(AUTO_RUNG_MAX, r));
-            const v = resolutionView();
-            state.autoRung = false; // manual step releases auto (set directly: setAutoRung(false) would re-render mid-step)
-
-            // When the shapes already sit on different rungs — the normal state under auto —
-            // step them RELATIVE to where each one is. "One more rung of detail" should mean
-            // that everywhere, not "flatten everything onto one number I happened to reach."
-            if (v.spanning) {
-                let moved = false;
-                for (let i = 0; i < state.subpaths.length; i++) {
-                    const sp = state.subpaths[i];
-                    // a held shape has no rung to step from; it converts at state.N
-                    if (!sp || sp._lazy || !sp.leafX)
-                        continue;
-                    const r = Math.round(Math.log2(sp.leafX.length));
-                    if (setShapeN(i, 1 << clamp(r + delta)))
-                        moved = true;
-                }
-                if (moved) {
-                    _autoApKey = '';
-                    syncNReadout();
-                    updateStatus();
-                    drawAll();
-                    pushHistory();
-                }
-                else
-                    syncRung();
-                return;
-            }
-            const r = (v.rung == null) ? Math.round(Math.log2(v.n)) : v.rung;
-            const target = clamp(r + delta);
-            if (target === r && v.rung != null) {
-                syncRung();
-                return;
-            }
-            setN(1 << target);
-        }
-
-        // Turn auto on/off. Turning it ON immediately solves, so the button always
-        // reports a state that is actually true of the document.
-        function setAutoRung(on, opts) {
-            state.autoRung = !!on;
-            if (state.autoRung) {
-                applyAutoRung();
-                syncNReadout();
-                updateStatus();
-                drawAll();
-                if (!(opts && opts.silent))
-                    pushHistory();
-            }
-            syncRung();
-        }
-
-        // The fidelity readout is gone from the toolbar. rungFidelity() itself stays — it is
-        // the measurement the auto solve is built on and is exposed on window.__lab — but
-        // nothing paints it any more, so there is no per-sync cost: it used to reconstruct
-        // the active shape at the top rung on every syncRung() call just to print a number.
         // ── Merged resolution control ──────────────────────────────────────────────
         // The leaf count is now a pure readout: every resolution change goes through the
         // ladder (auto, full, or a stepper click), so N is always a power of two and the
         // off-ladder badge can only appear for a .tvf that was authored off-ladder.
         // The rung control left the bar for the selection box: it is a per-shape property
-        // and the bar could not say which shape it meant. stepRung / setAutoRung survive as
-        // model operations (auto still runs on load and on new text, where a shape has no
-        // resolution yet), they just have no widgets on the bar any more.
+        // and the bar could not say which shape it meant. Auto still runs on
+        // load and on new text, where a shape has no resolution yet.
 
         // --- run h (common mode) --------------------------------------------------
         // No UI. state.hRun stays at its identity value of 1 for the whole session. Every
@@ -51790,23 +50234,6 @@
             if (typeof syncPropsBtn === 'function')
                 syncPropsBtn();
         }
-
-        // Which sub-mode is live. Edit mode is not one state but three nested ones, and
-        // until now only the outermost had any standing indication.
-        function editSubMode() {
-            if (state.editLeafMotion)
-                return 'leaf';
-            if (state.editMotion)
-                return 'position';
-            return 'shape';
-        }
-
-        // Nothing on screen reports the sub-mode any more: the header is gone, and so is the
-        // chip that named "position circle" / "leaf circle" on the edit bar. A tap on the empty
-        // canvas closes an open circle, as it always did. editSubMode() is still the truth for
-        // anything that needs to branch on it internally; this is kept as the one entry point
-        // callers already have, so the mode-change plumbing does not have to be unpicked.
-        function syncEditHeader() {}
 
         // Keep the edit toolbar's own widgets showing the truth when it appears. Its
         // controls live outside the main bar's sync paths, and edit mode can be entered
@@ -54902,7 +53329,6 @@
         function hrtLens(v, h0) {
             return 2 * h0 * (2 / Math.PI) * Math.atan(v / h0);
         }
-        // ── CAUCHY TESTS: in labs/cauchy-tests.js, see THE LABS THAT LIVE IN labs/
 
         // ── OPENING THE SHAPES: in labs/opening-the-shapes.js, see THE LABS THAT LIVE IN labs/
         function _uncResample(P, M) {
@@ -56119,51 +54545,15 @@
             g.fillText('departure ' + res.size.toFixed(3), x1 - 2, top + 6);
         }
 
-        // ── CLOSURE TESTS: in labs/closure-tests.js, see THE LABS THAT LIVE IN labs/
 
-        // ── FACING TESTS: in labs/facing-tests.js, see THE LABS THAT LIVE IN labs/
 
         // ── RECORD TESTS: in labs/record-tests.js, see THE LABS THAT LIVE IN labs/
 
-        // ── GEOMETRY TESTS: in labs/geometry-tests.js, see THE LABS THAT LIVE IN labs/
-        ;
-        // a comb: a closed loop with a tooth standing at each marked position, so a set
-        // of numbers can be LOOKED AT on the page instead of reported into a status line
-        function labComb(marks, lo, hi) {
-            const pts = [],
-                n = 240;
-            for (let i = 0; i <= n; i++) {
-                const x = lo + (hi - lo) * i / n;
-                let h = 0;
-                for (const m of marks) {
-                    const d = Math.abs(x - m) / ((hi - lo) / 90);
-                    if (d < 3)
-                        h = Math.max(h, Math.exp(-d * d));
-                }
-                pts.push({
-                    x: -1 + 2 * (i / n),
-                    y: -0.30 + 0.62 * h
-                });
-            }
-            for (let i = n; i >= 0; i--)
-                pts.push({
-                    x: -1 + 2 * (i / n),
-                    y: -0.34
-                });
-            return pts;
-        }
-        // ── GEOMETRY TESTS: in labs/geometry-tests.js, see THE LABS THAT LIVE IN labs/
-        // ── NUMBER TESTS: in labs/number-tests.js, see THE LABS THAT LIVE IN labs/
-
         // ── DECODER TEST VECTORS: in labs/decoder-test-vectors.js, see THE LABS THAT LIVE IN labs/
 
-        // ── REFERENCE TESTS: in labs/reference-tests.js, see THE LABS THAT LIVE IN labs/
 
-        // ── THE SIGNATURE: in labs/signature.js, see THE LABS THAT LIVE IN labs/
 
-        // ── OWNERSHIP TESTS: in labs/ownership-tests.js, see THE LABS THAT LIVE IN labs/
 
-        // ── THE OWNERSHIP RULE, SHOWN: in labs/ownership-rule-shown.js, see THE LABS THAT LIVE IN labs/
 
         // ── THE RECOVERED CIRCLE: in labs/recovered-circle.js, see THE LABS THAT LIVE IN labs/
 
@@ -56220,7 +54610,6 @@
         }
         // ── SAMPLING TESTS: in labs/sampling-tests.js, see THE LABS THAT LIVE IN labs/
 
-        // ── WHAT CAN BE RECOVERED: in labs/what-can-be-recovered.js, see THE LABS THAT LIVE IN labs/
 
         // ── THE FIGURE, RECOVERED ────────────────────────────────────────────────────
         // Solving r^2 + r'^2 = f^2 back for the figure. The basis matters: on a grid
@@ -56368,214 +54757,6 @@
             }
             return pts;
         }
-        // ── THE DISAGREEMENT, DRAWN: in labs/disagreement-drawn.js, see THE LABS THAT LIVE IN labs/
-        // ── THE LIBRARY, AS IT COMES HOME: in labs/library-as-it-comes-home.js, see THE LABS THAT LIVE IN labs/
-        // ── THE FIGURE, BY HOW MANY READ IT: in labs/figure-by-how-many-read-it.js, see THE LABS THAT LIVE IN labs/
-        // ── THE FIGURE THE RATIO NEVER CARRIED: in labs/figure-the-ratio-never-carried.js, see THE LABS THAT LIVE IN labs/
-        // ── WHERE THE GEOMETRY GOES: in labs/where-the-geometry-goes.js, see THE LABS THAT LIVE IN labs/
-        // ── the figure, rung by rung ────────────────────────────────────────
-        // A level of detail is not a setting. It is the register's step. Every reading is a ratio
-        // held to the nearest rung, so at a coarse enough step every reading is rung zero, and
-        // rung zero is the ratio one — THE UNIT CURVE. Nothing else can be said there. Refine the
-        // step and the figure separates from the circle one rung at a time.
-        function lodProfile(P, N) {
-            // the figure as a reader meets it: a reach at each turn, taken from its own standpoint
-            let cx = 0,
-                cy = 0;
-            for (const q of P) {
-                cx += q.x;
-                cy += q.y;
-            }
-            cx /= P.length;
-            cy /= P.length;
-            const out = [];
-            for (let k = 0; k < N; k++) {
-                const a = 2 * Math.PI * k / N,
-                    ca = Math.cos(a),
-                    sa = Math.sin(a);
-                let best = null;
-                for (let i = 0; i < P.length; i++) {
-                    const p = P[i],
-                        q = P[(i + 1) % P.length];
-                    const px = p.x - cx,
-                        py = p.y - cy,
-                        qx = q.x - cx,
-                        qy = q.y - cy;
-                    const d = (px * sa - py * ca),
-                        e = (qx * sa - qy * ca);
-                    if ((d > 0) === (e > 0))
-                        continue;
-                    const t = d / (d - e);
-                    const rx = px + (qx - px) * t,
-                        ry = py + (qy - py) * t;
-                    const r = rx * ca + ry * sa;
-                    if (r > 0 && (best === null || r > best))
-                        best = r;
-                }
-                out.push(best);
-            }
-            // scale so the reader's own unit — its rung zero — sits at the figure's median reach
-            const good = out.filter(v => v && isFinite(v)).slice().sort((a, b) => a - b);
-            const unit = good.length ? good[Math.floor(good.length / 2)] : 1;
-            return out.map(v => (v && isFinite(v)) ? v / unit : 1);
-        }
-        // ── THE FIGURE, RUNG BY RUNG: in labs/figure-rung-by-rung.js, see THE LABS THAT LIVE IN labs/
-        function lodDraw(prof) {
-            const N = prof.length,
-                out = [];
-            for (let k = 0; k < N; k++) {
-                const a = 2 * Math.PI * k / N;
-                out.push({
-                    x: Math.cos(a) * prof[k],
-                    y: Math.sin(a) * prof[k]
-                });
-            }
-            return out;
-        }
-        // ── THE FIGURE, RUNG BY RUNG: in labs/figure-rung-by-rung.js, see THE LABS THAT LIVE IN labs/
-        // ── WHERE THE DETAIL TURNS: in labs/where-the-detail-turns.js, see THE LABS THAT LIVE IN labs/
-        // ── THE SWARM, AND THE ONE THAT LIED: in labs/swarm-and-the-one-that-lied.js, see THE LABS THAT LIVE IN labs/
-        // ── the shape, assembled ────────────────────────────────────────────
-        // A figure is cut into stretches. Each stretch is read by its own triple of readers and
-        // rebuilt in THAT TRIPLE'S OWN ACCOUNT — so the parts come out looking nothing like each
-        // other and nothing like the figure. Adjacent triples share TWO READERS and no arrangement
-        // whatever: the stretches do not overlap, and no reader ever sees an arrangement twice.
-        // Two shared readers pin two accounts to each other exactly, so the parts fuse.
-        function asmResample(P, M) {
-            const n = P.length,
-                cum = [0];
-            for (let i = 0; i < n; i++) {
-                const a = P[i],
-                    b = P[(i + 1) % n];
-                cum.push(cum[i] + Math.hypot(b.x - a.x, b.y - a.y));
-            }
-            const L = cum[n],
-                out = [];
-            let j = 0;
-            for (let k = 0; k < M; k++) {
-                const s = L * k / M;
-                while (j < n - 1 && cum[j + 1] < s)
-                    j++;
-                const t = (s - cum[j]) / Math.max(cum[j + 1] - cum[j], 1e-15),
-                    a = P[j],
-                    b = P[(j + 1) % n];
-                out.push({
-                    x: a.x + (b.x - a.x) * t,
-                    y: a.y + (b.y - a.y) * t
-                });
-            }
-            return out;
-        }
-        function asmMul(A, B) {
-            return A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
-        }
-        function asmInv3(M) {
-            const [a, b, c] = M[0],
-                [d, e, f] = M[1],
-                [g, h, i] = M[2];
-            const A = e * i - f * h,
-                B = -(d * i - f * g),
-                C = d * h - e * g,
-                det = a * A + b * B + c * C;
-            return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
-            [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
-            [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
-        }
-        function asmApply(H, P) {
-            return P.map(p => {
-                const w = [0, 1, 2].map(r => H[r][0] * p.x + H[r][1] * p.y + H[r][2]);
-                return {
-                    x: w[0] / w[2],
-                    y: w[1] / w[2]
-                };
-            });
-        }
-        function asmNull(A, n) {
-            // smallest eigenvector of A'A by cyclic Jacobi — small and robust, no library
-            const N = Array.from({
-                length: n
-            }, (_, i) => Array.from({
-                length: n
-            }, (_, j) => A.reduce((s, r) => s + r[i] * r[j], 0)));
-            let V = Array.from({
-                length: n
-            }, (_, i) => Array.from({
-                length: n
-            }, (_, j) => i === j ? 1 : 0));
-            for (let sweep = 0; sweep < 60; sweep++) {
-                let off = 0;
-                for (let i = 0; i < n; i++)
-                    for (let j = i + 1; j < n; j++)
-                        off += N[i][j] * N[i][j];
-                if (off < 1e-26)
-                    break;
-                for (let p = 0; p < n; p++)
-                    for (let q = p + 1; q < n; q++) {
-                        if (Math.abs(N[p][q]) < 1e-30)
-                            continue;
-                        const th = (N[q][q] - N[p][p]) / (2 * N[p][q]);
-                        const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1));
-                        const c = 1 / Math.sqrt(t * t + 1),
-                            s2 = t * c;
-                        for (let k = 0; k < n; k++) {
-                            const x = N[k][p],
-                                y = N[k][q];
-                            N[k][p] = c * x - s2 * y;
-                            N[k][q] = s2 * x + c * y;
-                        }
-                        for (let k = 0; k < n; k++) {
-                            const x = N[p][k],
-                                y = N[q][k];
-                            N[p][k] = c * x - s2 * y;
-                            N[q][k] = s2 * x + c * y;
-                        }
-                        for (let k = 0; k < n; k++) {
-                            const x = V[k][p],
-                                y = V[k][q];
-                            V[k][p] = c * x - s2 * y;
-                            V[k][q] = s2 * x + c * y;
-                        }
-                    }
-            }
-            let best = 0;
-            for (let i = 1; i < n; i++)
-                if (N[i][i] < N[best][best])
-                    best = i;
-            return V.map(r => r[best]);
-        }
-        function asmSeam(MB, MA) {
-            const rows = [],
-                n = MA.length;
-            for (let j = 0; j < n; j++)
-                for (let r = 0; r < 2; r++)
-                    for (let c = 0; c < 3; c++) {
-                        const row = new Array(9 + n).fill(0);
-                        for (let q = 0; q < 3; q++)
-                            row[3 * q + c] = MA[j][r][q];
-                        row[9 + j] = -MB[j][r][c];
-                        rows.push(row);
-                    }
-            const v = asmNull(rows, 9 + n);
-            return [[v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8]]];
-        }
-        function asmFit(P) {
-            let cx = 0,
-                cy = 0;
-            for (const q of P) {
-                cx += q.x;
-                cy += q.y;
-            }
-            cx /= P.length;
-            cy /= P.length;
-            let big = 0;
-            for (const q of P)
-                big = Math.max(big, Math.hypot(q.x - cx, q.y - cy));
-            return P.map(q => ({
-                x: (q.x - cx) / (big || 1),
-                y: (q.y - cy) / (big || 1)
-            }));
-        }
-        // ── THE SHAPE, ASSEMBLED: in labs/shape-assembled.js, see THE LABS THAT LIVE IN labs/
         // ── the uncharacterised front end ───────────────────────────────────────
         // A quantity of four readings survives any LINEAR-FRACTIONAL front end — an unknown
         // gain, an offset, a ratiometric bridge, a pinhole's view along a line — because
@@ -56621,7 +54802,6 @@
         function cfSnap(x, sig) {
             return Math.sign(x) * Math.exp(Math.round(Math.log(Math.abs(x)) / sig) * sig);
         }
-        // ── THE UNCHARACTERISED FRONT END: in labs/uncharacterised-front-end.js, see THE LABS THAT LIVE IN labs/
         // ── the straight edge ───────────────────────────────────────────────────
         // The front-end result run as an instrument. The reference is a CONSTRUCTION,
         // not a unit: an arrangement stepped by the same ratio three times carries a
@@ -56718,117 +54898,10 @@
         // ── WHAT A HINGE HIDES: in labs/what-a-hinge-hides.js, see THE LABS THAT LIVE IN labs/
         // ── THE FIGURE, RECOVERED: in labs/figure-recovered.js, see THE LABS THAT LIVE IN labs/
 
-        // ── THE OUTSIDE STREAMS ──────────────────────────────────────────────────────
-        // The applicability screen has only ever judged streams the corpus made for it.
-        // Here it judges the library: every representable primitive, met three ways —
-        // evenly, walked at its own pace, and on the recorded ramp schedule — through
-        // the FULL battery (four shape ratios, the exchange about two centres, the
-        // mean's refusal), with a finer quantile-function screen alongside and its
-        // noise floor measured before anything is called a catch.
-        function osQ(sorted, p) {
-            return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))];
-        }
-        function osCauchyRatio(a, b, c, d) {
-            const q = p => Math.tan(Math.PI * (p - 0.5));
-            return (q(a) - q(b)) / (q(c) - q(d));
-        }
         const OS_RATIOS = [[0.90, 0.10, 0.75, 0.25], [0.95, 0.05, 0.75, 0.25],
         [0.99, 0.01, 0.75, 0.25], [0.80, 0.20, 0.75, 0.25]];
-        function osScreen(vals) {
-            const v = vals.filter(Number.isFinite).sort((a, b) => a - b);
-            let worstOff = 0,
-                shapeOk = true,
-                cheap = NaN;
-            OS_RATIOS.forEach(([a, b, c, d], i) => {
-                const den = osQ(v, c) - osQ(v, d);
-                const got = den ? (osQ(v, a) - osQ(v, b)) / den : NaN;
-                const off = Math.abs(got - osCauchyRatio(a, b, c, d)) / osCauchyRatio(a, b, c, d);
-                if (i === 0)
-                    cheap = off;
-                worstOff = Math.max(worstOff, off);
-                // the widest ratio's band is FLOOR-AWARE: its tail quantiles are noisy
-                // (honest |off| p99 ~25% at n=5000, shrinking ~1/sqrt n), so a fixed 12%
-                // band false-alarms on true Cauchy at short lengths
-                const band = a < 0.99 ? 0.12 : Math.max(0.12, 0.30 * Math.sqrt(5000 / v.length));
-                if (!(off < band))
-                    shapeOk = false;
-            });
-            const loc = osQ(v, 0.5),
-                scale = (osQ(v, 0.75) - osQ(v, 0.25)) / 2;
-            const zs = v.map(x => (x - loc) / scale);
-            const inv = zs.filter(x => Math.abs(x) > 1e-12).map(x => 1 / x).sort((a, b) => a - b);
-            const gap = (A, B) => {
-                let w = 0;
-                for (const p of [0.1, 0.25, 0.4, 0.6, 0.75, 0.9]) {
-                    const x = osQ(A, p),
-                        y = osQ(B, p);
-                    w = Math.max(w, Math.abs(x - y) / Math.max(Math.abs(x), 1));
-                }
-                return w;
-            };
-            const exch = gap(zs, inv);
-            let s = 0;
-            const run = [];
-            const n = vals.length;
-            for (let i = 0; i < n; i++) {
-                const x = vals[i];
-                if (!Number.isFinite(x))
-                    continue;
-                s += x;
-                if (i && i % Math.max(1, Math.floor(n / 8)) === 0)
-                    run.push(s / (i + 1));
-            }
-            let swing = 0;
-            if (run.length > 2) {
-                const mean = run.reduce((a, b) => a + b, 0) / run.length;
-                swing = (Math.max.apply(null, run) - Math.min.apply(null, run)) / Math.max(1e-9, Math.abs(mean));
-            }
-            const exOk = exch < 0.15,
-                meanOk = swing > 0.25;
-            const med = loc;
-            return {
-                cheap,
-                worstOff,
-                shapeOk,
-                exch,
-                exOk,
-                swing,
-                meanOk,
-                pass: shapeOk && exOk && meanOk,
-                med
-            };
-        }
-        // ── THE OUTSIDE STREAMS: in labs/outside-streams.js, see THE LABS THAT LIVE IN labs/
 
-        // ── THE SWEEP, READ THREE WAYS ───────────────────────────────────────────────
-        // Ordered arrivals from an even sweep, and three rules put to the same stream:
-        // the per-arrival servo (tracks, never places), the per-lap servo (places by
-        // aggregation), and the lap rule (places by counting between the two free
-        // marks). The lap-rule paper's tables, drawn.
-        const OS_SIGMA = Math.log(100) / 128,
-            OS_SAT = 64;
-        // ── THE SWEEP, READ THREE WAYS: in labs/sweep-read-three-ways.js, see THE LABS THAT LIVE IN labs/
-        function osRibbon(ys, lo, hi) {
-            const n = ys.length,
-                pts = [];
-            const y = v => -0.6 + 1.2 * (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo);
-            for (let i = 0; i < n; i++)
-                pts.push({
-                    x: -1 + 2 * i / (n - 1),
-                    y: y(ys[i])
-                });
-            for (let i = n - 1; i >= 0; i--)
-                pts.push({
-                    x: -1 + 2 * i / (n - 1),
-                    y: y(ys[i]) - 0.03
-                });
-            return pts;
-        }
-        // ── THE SWEEP, READ THREE WAYS: in labs/sweep-read-three-ways.js, see THE LABS THAT LIVE IN labs/
 
-        // ── THE SEED AT ZERO: in labs/seed-at-zero.js, see THE LABS THAT LIVE IN labs/
-
-        // ── THE STREAM BANK: in labs/stream-bank.js, see THE LABS THAT LIVE IN labs/
 
         {
             {
@@ -57160,55 +55233,9 @@
         // ── DEPTH OF A SHAPE: in labs/depth-of-a-shape.js, see THE LABS THAT LIVE IN labs/
         // ── THE NESTED FISHEYE: in labs/nested-fisheye.js, see THE LABS THAT LIVE IN labs/
         // ── WALLS: in labs/walls.js, see THE LABS THAT LIVE IN labs/
-        // ── CAUCHY TESTS: in labs/cauchy-tests.js, see THE LABS THAT LIVE IN labs/
         // ── TWO-READER TESTS: in labs/two-reader-tests.js, see THE LABS THAT LIVE IN labs/
         // ── RECOVERY TESTS: in labs/recovery-tests.js, see THE LABS THAT LIVE IN labs/
 
-        // ── EMOJI SHEET: in labs/emoji-sheet.js, see THE LABS THAT LIVE IN labs/
-
-        // The keyboard sheet. The family list is built from what the machine actually has,
-        // the same probe the text popover uses, and it is rebuilt on open because webfonts can
-        // land after the page does.
-        // The list is the drawer's (it shows before the keyboard sheet's code is loaded), so it is the editor's own:
-        // kbdFontList fills it, here and whenever the settings open; the sheet's press, in labs/, asks it again.
-        let kbdFontsFor = null;
-        function kbdFontList() {
-            const selF = $('selKbdFont');
-            if (!selF)
-                return;
-            const list0 = availableFonts();
-            const sig = JSON.stringify(list0);
-            if (kbdFontsFor === sig)
-                return;
-            kbdFontsFor = sig;
-            const keep = selF.value;
-            selF.innerHTML = '';
-            for (const [group, list] of list0) {
-                const og = document.createElement('optgroup');
-                og.label = group;
-                for (const f of list) {
-                    const o = document.createElement('option');
-                    o.value = f;
-                    o.textContent = f;
-                    o.style.fontFamily = '"' + f + '", sans-serif'; // the list shows you the face
-                    og.appendChild(o);
-                }
-                selF.appendChild(og);
-            }
-            const want = keep || textStyle().family;
-            if ([...selF.options].some(o => o.value === want))
-                selF.value = want;
-        }
-        {
-            kbdFontList();
-            const gear = $('gearBtn');
-            if (gear)
-                gear.addEventListener('click', kbdFontList);
-            const tab = $('tabLab');
-            if (tab)
-                tab.addEventListener('click', kbdFontList);
-        }
-        // ── KEYBOARD SHEET: in labs/keyboard-sheet.js, see THE LABS THAT LIVE IN labs/
 
         // Arrange to grid. The two numbers are authoring settings — what the NEXT arrange
         // will use — so they ride the autosave like the text tool's font choice, and are read
@@ -71696,25 +69723,6 @@
             sceneRestored();
         syncRung();
 
-        // EDIT-MODE REFIT ON WINDOW CHANGE — DISABLED.
-        //
-        // The idea was that edit mode is one shape framed in the window, so the frame should
-        // follow the window: rotate a phone, drag a corner, open a devtools panel, and the
-        // shape stays the thing you are looking at. In practice it is a second opinion about a
-        // frame that resizeCanvas has already settled, and every version of it — fit per frame,
-        // fit after a debounce, fit only in a big scene — has been visible as wrongness during
-        // the drag. So a resize now does exactly one thing: the canvas takes its new size and
-        // the scene redraws. No re-framing, in any mode, at any shape count.
-        //
-        // Kept as a live no-op rather than deleted. refitEditModeSoon is called from the mode's
-        // own entry path as well as from here, so the name has to keep resolving; and when this
-        // comes back, it comes back by putting a body in this function and re-registering the
-        // two listeners below, with nothing else in the file needing to change.
-        function refitEditModeSoon() {}
-        // window.addEventListener('resize', refitEditModeSoon);
-        // window.addEventListener('orientationchange', refitEditModeSoon);
-        // window.addEventListener('load', () => requestAnimationFrame(refitEditModeSoon));
-
         // Every committed change is a save point. pushHistory is already the one place the
         // app agrees something happened, so autosave rides it rather than inventing a second
         // notion of "changed" that could drift from undo.
@@ -72607,9 +70615,6 @@
             get walker() {
                 return _walk;
             },
-            angularRead,
-            areaAtomRead,
-            spellWord,
             hrtLens,
             hrtSampleRadial,
             hrtSweep,
@@ -72624,7 +70629,6 @@
             drawAll,
             loadSvg,
             resampleAtNewN,
-            restoreView,
             fitToView,
             scaleActive,
             rotateActive,
@@ -72634,22 +70638,16 @@
             leafPositions,
             solveAutoRung,
             applyAutoRung,
-            setAutoRung,
-            stepRung,
             setShapeN,
             autoRungReference,
-            autoRungFidelityAt,
             autoRungDeviationAt,
             autoRungAliasAt,
-            rungFidelity,
             setN,
             getActiveN,
             enterEditMode,
             exitEditMode,
             openPositionCircle,
             closePositionCircle,
-            editSubMode,
-            syncEditHeader,
             applyShapeSelection,
             moveZ,
             drawEditHead,
@@ -72729,7 +70727,6 @@
             setEditPanel,
             startLeafLongPress,
             cancelLeafLongPress,
-            toggleShapeBrowser,
             morphWrite,
             morphWriteRun,
             morphWeights,
@@ -72743,11 +70740,8 @@
             morphSpectra,
             morphBlendSpectral,
             MORPH_LAG_MAX,
-            glyphContoursEm,
-            keyboardSheet,
             traceContours,
             bandwidthRung,
-            keySetFor,
             SHAPE_CATS,
             subpathFromLoop,
             globeLoops,
@@ -72769,7 +70763,6 @@
                 _fftReconOn = !!v;
             },
             getFftRecon: () => _fftReconOn,
-            setAutoRungM,
             autoRungReconstruct,
             reconstructFejer,
             fejerUsable,
@@ -72856,10 +70849,7 @@
             leafPositionQuadrant,
             leafBearingQuadrant,
             leafPaintColor,
-            symbolColor,
             QUAD_RGB,
-            setDialMode,
-            syncDialMode,
             DIAL_MODES,
             HEAD_GLYPHS,
             drawHeadDial,
@@ -72876,7 +70866,6 @@
             straightenSelectedLeaves,
             contiguousLeafRuns,
             leafKey,
-            selectRunToNearestSelected,
             fitToView,
             selectedIndices,
             openLeafCircleAt,
@@ -72930,11 +70919,9 @@
             smoothingOf,
             selectionSmoothing,
             setSelectionSmoothing,
-            smoothTrack,
             smoothValueAtX,
             drawSmoothSlider,
             sliderRows,
-            rungTrack,
             rungValueAtX,
             selectionRung,
             setSelectionRung,
@@ -72964,7 +70951,6 @@
             strokeOpacityOf,
             BOX_BUTTONS,
             visibleBoxButtons,
-            boxButtonAt,
             runBoxButton,
             runStraighten,
             runSmooth,
@@ -72979,7 +70965,6 @@
             clampSelectionDelta,
             startBrowserLongPress,
             cancelBrowserLongPress,
-            toggleShapeBrowser,
             LONG_PRESS_MS,
             groupHullAt,
             groupHullRects,
@@ -73008,18 +70993,14 @@
             viewHasArtwork,
             propsMenuAt,
             zoomOutFloor,
-            ZOOM_MIN,
             ZOOM_MAX,
             centerCameraOn,
             propsPanelHeight,
             fitReserve,
-            refitEditModeSoon,
             DOUBLE_TAP_MS,
             DOUBLE_TAP_SLOP,
             askConfirm,
             resampleFromReference,
-            coarsePointer,
-            LEAF_HIT,
             leafHitRadius,
             minNeighborPx,
             HANDLE_HIT_OUT,
@@ -73189,7 +71170,7 @@
         // code is in the URL.
         //
         // THE CODE IS DERIVED, NOT ASSIGNED. It is the button's own id with the leading `b`
-        // dropped and the camel humps turned into hyphens: `bStreamBank` → `stream-bank`,
+        // dropped and the camel humps turned into hyphens: `bNestReaders` → `nest-readers`,
         // `bWalkerRound` → `walker-round`. Nothing to keep in step, nothing to forget to add
         // when a lab is written, and no second list to fall out of date with the first. Ids are
         // unique in a document by construction, so the codes are unique for free.

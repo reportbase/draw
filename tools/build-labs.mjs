@@ -116,7 +116,7 @@ export function render(labs) {
 </main>
 <footer>
   Generated from <b>draw.html</b> by <code>tools/build-labs.mjs</code>. A lab's code is its button's
-  <code>data-code</code>; the longer code derived from its id (<code>bStreamBank</code> → <code>stream-bank</code>)
+  <code>data-code</code>; the longer code derived from its id (<code>bNestReaders</code> → <code>nest-readers</code>)
   works in <code>?lab=</code> too.
 </footer>
 <script>

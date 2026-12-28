@@ -12,25 +12,25 @@ import { begin, ROOT, QUICK, readFile, join } from './harness.mjs';
 const T = await begin('labs');
 const { base, browser, failures, step } = T;
 
-/* THE LABS THAT LIVE IN labs/. A moved lab is not in draw.html and loads only when asked: ?lab=num presses its
-   button, the press is held while labs/number-tests.js loads and is evaluated in the editor's closure, and the lab
-   then runs as it did in the page (its sheet of five, its status line). Every file LAB_FILES names is there. */
+/* THE LABS THAT LIVE IN labs/. A moved lab is not in draw.html and loads only when asked: ?lab=smp presses its
+   button, the press is held while labs/sampling-tests.js loads and is evaluated in the editor's closure, and the lab
+   then runs as it did in the page (its sheet of twelve, its status line). Every file LAB_FILES names is there. */
 await step('a lab that lives in labs/', async () => {
   const src = await readFile(join(ROOT, 'draw.html'), 'utf8');
-  if (/function runNumberTests\b/.test(src)) throw new Error('the number tests are back in draw.html');
+  if (/function runSamplingTests\b/.test(src)) throw new Error('the sampling tests are back in draw.html');
   const pp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   pp.on('pageerror', e => failures.push(`[labs/] ${e.message}`));
   await pp.route(/fonts\.g/, r => r.abort());
   try {
-    await pp.goto(new URL('draw.html?lab=num', base).href, { waitUntil: 'load' });
+    await pp.goto(new URL('draw.html?lab=smp', base).href, { waitUntil: 'load' });
     const files = await pp.evaluate(() => Object.values(window.__labFiles.files));
     for (const f of new Set(files)) await readFile(join(ROOT, 'labs', f + '.js'), 'utf8');
-    await pp.waitForFunction(() => window.__labFiles.state['number-tests'] === 'run' && window.__lastLadder
-      && window.__lastLadder.name === 'number tests', null, { timeout: 30000 });
+    await pp.waitForFunction(() => window.__labFiles.state['sampling-tests'] === 'run' && window.__lastLadder
+      && window.__lastLadder.name === 'sampling tests', null, { timeout: 30000 });
     const r = await pp.evaluate(() => ({ rows: window.__lastLadder.rows.length,
-      flash: (window.__flashLog || []).filter(f => /^number tests/.test(f)).pop() || '' }));
-    if (r.rows !== 5) throw new Error(`the number tests laid ${r.rows} cells, not 5`);
-    if (!/integers on 11\/11/.test(r.flash)) throw new Error('the number tests said: ' + r.flash.slice(0, 160));
+      flash: (window.__flashLog || []).filter(f => /^sampling tests/.test(f)).pop() || '' }));
+    if (r.rows !== 12) throw new Error(`the sampling tests laid ${r.rows} cells, not 12`);
+    if (!/Cauchy on 6\/6/.test(r.flash)) throw new Error('the sampling tests said: ' + r.flash.slice(0, 160));
     // every other file hands its code over and evaluates without a throw (its buttons wired, nothing run)
     const loaded = await pp.evaluate(async () => {
       const out = [];
