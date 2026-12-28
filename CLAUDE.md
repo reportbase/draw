@@ -100,7 +100,7 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   start: it takes the sign-in redirect's token from the address (`captureRedirect`) and sets the hooks the scene
   link reads (`__animOutline`, `__sceneBoxOf`); it costs 2 to 4 ms there, so it is not worth deferring.
 - `ball.html`: **two textured balls that roll** (27 Dec 2026, Tom: "start with the texture fills, then the ball"; 28 Dec, "Add a second ball"): seen from above on a
-  table, rolled with a finger and into each other; the buttons dress the one touched last, which has a gold ring. `pool-engine.js` moves them, wander's file word for word (wander's is the source; `node tests/pool-sync.mjs`
+  table, rolled with a finger and into each other; the buttons dress the one touched last, which has a gold ring, and the last button is slow motion. `pool-engine.js` moves them, wander's file word for word (wander's is the source; `node tests/pool-sync.mjs`
   compares the two files), and `tvf-core.js` reads the textures in slopes. A turn is four numbers, the texture 64 by 32 points whose rows and
   columns are both loops, so the poles are no edge. Everything is a ratio of the ball's radius and nothing calls a sine; the comment at its top says how.
   A texture made in draw comes in the address ("Roll it on a ball", `ballLink` in `draw.html`; `docs/animation.md`, Textures).
