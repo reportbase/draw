@@ -68798,7 +68798,7 @@
             if (typeof scheduleSave === 'function')
                 scheduleSave();
             const say = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-            flashStatus('traced ' + nm + ': ' + say(out.shapes, 'shape') + ' in ' + say(out.colours, 'colour')
+            flashStatus('traced ' + nm + ': ' + say(out.shapes, 'shape') + ' in ' + say(out.colours, 'colour') + (out.fades ? ', ' + say(out.fades, 'fade') + ' among them' : '')
             + (out.full ? '. A photograph comes out as a poster of itself: a drawing with a few flat colours traces best' : ''));
         }
 
