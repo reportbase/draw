@@ -33219,7 +33219,8 @@
                     const parted = rings.filter(r => r.run && line && line.w > 0 && openShows(r.run, line)),
                         filled = { stroke: null, lineGrad: null, line: null, bare: true },
                         runs = [];
-                    const plain = fill && (!stroke || parted.length) && cutter.untangled(rings, dense, getComputedStyle(el).fillRule, fill.opacity < 1 ? null : { depth });
+                    const plain = fill && (!stroke || parted.length) && !el.hasAttribute('data-tvf-letters') && cutter.untangled( // (LETTERS PUT TOGETHER, in picture-trace.js: hundreds of tiny outlines, and a crossing in one is not seen)
+                        rings, dense, getComputedStyle(el).fillRule, fill.opacity < 1 ? null : { depth });
                     if (plain) {
                         for (const o of plain)
                             put(Object.assign(o, { open: false }, style, parted.length ? filled : null));
@@ -33430,7 +33431,7 @@
                 const gid = state.nextGid++;
                 L.forEach((sp, i) => Object.assign(sp, { gid, groupLead: !i }));
             }
-            if (paged)
+            if (paged || ex.shapes.some(sh => sh.within.length)) // (a traced picture's words too)
                 groupsSet(newSubs, groupsFrom(svgGroupsSaid(ex.shapes.map(sh => sh.within)))); // …AND IN A SAVED SVG
             if (doAppend) {
                 state.subpaths = state.subpaths.concat(newSubs);

@@ -911,8 +911,8 @@ T.current = 'a picture as shapes';
     const art = ground => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">${ground ? '<rect width="300" height="200" fill="#9ad1d4"/><path d="M0 150Q80 110 160 150T300 140V200H0Z" fill="#3d7a5f"/>' : ''}
       <circle cx="80" cy="70" r="46" fill="#f2c79b"/><circle cx="64" cy="62" r="9" fill="#222244"/><circle cx="96" cy="62" r="9" fill="#222244"/>
       <path fill-rule="evenodd" d="M160 30H280V110H160ZM168 38V102H272V38Z" fill="#b3363e"/><path d="M190 50H250V62H226V92H214V62H190Z" fill="#b3363e"/><path d="M20 180H280" stroke="#f3b61f" stroke-width="2"/></svg>`;
-    const file = (svg, type) => wp.evaluate(async ([svg, type]) => {
-      const im = new Image(), c = Object.assign(document.createElement('canvas'), { width: 300, height: 200 }), g = c.getContext('2d');
+    const file = (svg, type, w = 300, h = 200) => wp.evaluate(async ([svg, type, w, h]) => {
+      const im = new Image(), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d');
       if (svg) {
         im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
         await im.decode();
@@ -923,7 +923,7 @@ T.current = 'a picture as shapes';
         g.putImageData(d, 0, 0);
       }
       return c.toDataURL(type, 0.8).split(',')[1];
-    }, [svg, type]);
+    }, [svg, type, w, h]);
     const open = async (name, b64) => {
       await wp.setInputFiles('#fLoad', { name, mimeType: name.endsWith('.png') ? 'image/png' : 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
       await wp.waitForFunction(n => document.getElementById('status').textContent.startsWith('traced ' + n), name.replace(/\..*/, ''), { timeout: 20000 });
@@ -995,6 +995,25 @@ T.current = 'a picture as shapes';
       if (got.length > 3 + by || cards !== 2 || button !== 1 || got[0].length > 2 || !near(got[0][0], '#f4f5f7', 4 * by)) throw new Error('shadows in ' + name + ': ' + JSON.stringify(got));
     }
     if (!/with 3 shadows/.test(await wp.evaluate(() => document.getElementById('status').textContent))) throw new Error('the shadows are not told of');
+    // LETTERS PUT TOGETHER (the same day, Tom: "yes, fix the missing letters first"): a page of 196 words, 980 letters, keeps the
+    // thin ones and the dots of its i's, and each word is one group
+    {
+      let d = '';
+      for (let row = 0; row < 14; row++) for (let col = 0; col < 14; col++) for (let k = 0; k < 5; k++) {
+        const x = 8 + col * 42 + k * 5 + 0.3, y = 10 + row * 20;
+        d += k % 2 ? `M${x} ${y + 4}h1.6v8h-1.6zM${x} ${y + 0.2}h1.6v1.6h-1.6z` : `M${x} ${y}h1.6v12h-1.6z`; // an i, or an l
+      }
+      const text = await file(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300"><path fill="#fff" d="M0 0H600V300H0Z"/><path fill="#222" d="${d}"/></svg>`, 'image/png', 600, 300);
+      await wp.setInputFiles('#fLoad', { name: 'letters.png', mimeType: 'image/png', buffer: Buffer.from(text, 'base64') });
+      await wp.waitForFunction(() => document.getElementById('status').textContent.startsWith('traced letters'), null, { timeout: 30000 });
+      const [marks, words, five] = await wp.evaluate(() => {
+        const g = new Map(), s = window.__lab.state.subpaths;
+        for (const x of s) if (x.gid != null) g.set(x.gid, (g.get(x.gid) || 0) + 1);
+        return [s.length, g.size, [...g.values()].filter(n => n === 7).length];
+      });
+      if (marks !== 1 + 196 * 7 || words !== 196 || five !== 196) throw new Error(`a page of letters: ${marks} marks of 1373, ${words} words of 196, ${five} of them whole`);
+      await open('scene.png', png);
+    }
     // IN THE BACKGROUND (the same day, Tom: "yes, move tracing to the background next"): a notice says so, the page goes on
     // the while, Stop ends it and leaves the page as it was, and so does opening another; nothing changes under a hand that is down
     {

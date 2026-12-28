@@ -38,7 +38,45 @@ const pictureSvg = (() => {
             out[i + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
         };
     })();
-    const NONE = 255; // the colour of what is clear
+    const NONE = 255, // the colour of what is clear
+        MANY = 600; // the shapes a picture may come out as before its letters are put together, and then what is small is let go
+
+    // LETTERS PUT TOGETHER (28 Dec 2026, Tom: "yes, fix the missing letters first"). A page of text is thousands of areas, and
+    // to come under MANY what was small went, the i, l, t and r of every word first. In a picture of so many, the letters of a word
+    // are one shape: small areas of one colour on one ground with nothing in them, side by side or one a dot over the other.
+    // A picture of fewer keeps every letter a shape of its own.
+    // `order` as drawn in, the areas of it in groups out, as many as there are shapes, in the order they are drawn.
+    function lettering(A, order, scale) {
+        const small = order.filter(i => {
+            const a = A[i],
+                W = a.x1 - a.x0 + 1,
+                H = a.y1 - a.y0 + 1;
+            return a.in != null && !a.filter && H <= 60 * scale && W <= 160 * scale && ![...a.has].some(b => !A[b].hole) && !(H <= 3 * scale && W > 12 * scale); // (that is a rule)
+        }).sort((a, b) => A[a].x0 - A[b].x0);
+        const head = Int32Array.from({ length: A.length }, (_, i) => i),
+            of = i => {
+                while (head[i] !== i)
+                    i = head[i] = head[head[i]];
+                return i;
+            };
+        small.forEach((i, n) => {
+            const a = A[i],
+                H = a.y1 - a.y0 + 1;
+            for (let m = n + 1; m < small.length && A[small[m]].x0 <= a.x1 + 18 * scale; m++) {
+                const b = A[small[m]],
+                    h = b.y1 - b.y0 + 1,
+                    beside = Math.min(a.y1, b.y1) >= Math.max(a.y0, b.y0) && b.x0 - a.x1 <= 0.3 * Math.max(H, h),
+                    [up, low] = a.y0 < b.y0 ? [a, b] : [b, a],
+                    dot = b.x0 <= a.x1 && up.y1 < low.y0 && low.y0 - up.y1 <= 0.35 * (low.y1 - low.y0 + 1) && up.y1 - up.y0 < 0.4 * (low.y1 - low.y0 + 1);
+                if (a.k === b.k && a.in === b.in && (beside || dot))
+                    head[of(small[m])] = of(i);
+            }
+        });
+        const by = new Map();
+        for (const i of order) // (a word is drawn where the largest of it was)
+            by.has(of(i)) ? by.get(of(i)).push(i) : by.set(of(i), [i]);
+        return [...by.values()];
+    }
 
     // The colours, and whether the picture ran out of them (a photograph has no few of its own). `flat` says of a pixel 2
     // where it is like all its neighbours, 1 where it only does not lie between two of them (a thin line), 0 at an edge
@@ -1834,8 +1872,12 @@ const pictureSvg = (() => {
                         if (small[b])
                             by[b].set(a, (by[b].get(a) || 0) + (small[a] ? 0.01 : 1));
                     }
+                // (a full stop, the dot of an i: small, but a mark on one ground and not a blend between two)
+                const dot = A.map((a, i) => small[i] && seen[i] && !full && !rough && !smear && a.n >= scale * scale && by[i].size === 1 && bold[a.k] && bold[a.k][A[[...by[i].keys()][0]].k] > 3600);
+                if (small.every((s, i) => !s || dot[i]))
+                    return;
                 const goes = A.map((a, i) => {
-                    if (!small[i] || !by[i].size)
+                    if (!small[i] || !by[i].size || dot[i])
                         return a.k;
                     const [b] = [...by[i]].reduce((p, q) => q[1] > p[1] ? q : p);
                     return small[b] && A[b].n < a.n ? a.k : A[b].k;
@@ -1862,7 +1904,7 @@ const pictureSvg = (() => {
         };
         let least = Math.max(full ? 24 : 6, (full ? 6 : 2.5) * scale * scale, n * (full ? 1e-4 : 4e-6));
         tidy(least);
-        while (A.length > 600) // (more than can be worked with)
+        while (A.length > (full ? MANY : 12 * MANY)) // (more than can be worked with; lettering is put together below)
             tidy(least *= 1.6);
 
         // ── which is inside which ──
@@ -1919,8 +1961,15 @@ const pictureSvg = (() => {
             const p = a.in == null ? null : A[a.in];
             a.hole = a.k === NONE || !!p && !p.hole && p.in != null && A[p.in].k === a.k;
         });
-        const order = A.map((_, i) => i).filter(i => !A[i].hole).sort((a, b) => A[a].deep - A[b].deep || A[b].whole - A[a].whole),
-            turn = new Int32Array(A.length).fill(-1);
+        let order = A.map((_, i) => i).filter(i => !A[i].hole).sort((a, b) => A[a].deep - A[b].deep || A[b].whole - A[a].whole),
+            word = null; // of an area, the first drawn of those it is one shape with
+        if (order.length > MANY) {
+            const words = lettering(A, order, scale);
+            order = words.flat();
+            word = new Int32Array(A.length);
+            words.forEach(g => g.forEach(a => word[a] = g[0]));
+        }
+        const turn = new Int32Array(A.length).fill(-1);
         order.forEach((a, i) => turn[a] = i);
 
         // whose the shadows are: of the shapes that are all of what threw one, and little more, the least
@@ -1963,6 +2012,8 @@ const pictureSvg = (() => {
             },
             num = v => +(v / scale).toFixed(3),
             paths = [];
+        let D = [], // the outlines of the shape in hand
+            groups = 0;
         // (as large as any of them is, and used for each)
         const room = (w + 2 * under + 4) * (h + 2 * under + 4),
             within = new Uint8Array(room),
@@ -2037,8 +2088,7 @@ const pictureSvg = (() => {
                 far[q] = 9e9;
             }
             let round = 0; // how thick it is, in the picture's own pixels: the two sides of a line must not be let cross
-            const D = [],
-                rings = ringsOf(ink.subarray(0, 4 * W * H), W, H);
+            const rings = ringsOf(ink.subarray(0, 4 * W * H), W, H);
             for (const ring of rings)
                 round += ring.length / 1.27;
             const thick = 2 * a.n / round / scale;
@@ -2060,9 +2110,15 @@ const pictureSvg = (() => {
                 D.push(s + 'Z');
                 points += m;
             }
+            const next = order[turn[me] + 1];
+            if (word && next != null && word[next] === word[me]) // (the rest of its word is still to come)
+                continue;
             if (D.length)
                 used.add(fadeOf[a.k]),
-                paths.push(`<path${a.filter ? ` style="filter:${a.filter.css}"` : ''} fill="${ink0[a.k]}" fill-rule="evenodd" d="${D.join('')}"/>`);
+                paths.push(word && word[me] !== me ? // (a group, so that a word is picked up whole)
+                    `<g data-tvf-group="${++groups}"><path data-tvf-letters="" fill="${ink0[a.k]}" fill-rule="evenodd" d="${D.join('')}"/></g>` :
+                    `<path${a.filter ? ` style="filter:${a.filter.css}"` : ''} fill="${ink0[a.k]}" fill-rule="evenodd" d="${D.join('')}"/>`);
+            D = [];
         }
         const defs = [...used].filter(k => k >= 0).map(k => fade.G[k].svg(1)).join('');
         return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(w)} ${num(h)}">\n${defs && `<defs>${defs}</defs>\n`}${paths.join('\n')}\n</svg>`, colours: K, shapes: paths.length, points, full, fades: [...used].filter(k => k >= 0 && !fade.G[k].plain).length, shadows: fade ? fade.cast.length : 0 };
