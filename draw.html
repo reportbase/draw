@@ -1896,6 +1896,25 @@
                   text-align: right;
                   pointer-events: none;
                 }
+                /* a picture being traced, and a way to stop it (TRACING IN THE BACKGROUND) */
+                .tracing {
+                  position: absolute; z-index: 5;
+                  top: calc(var(--bar-h) + 12px); left: 50%; transform: translateX(-50%); /* (under the bar) */
+                  display: flex; align-items: center; gap: 10px;
+                  width: max-content; max-width: calc(100% - 32px); padding: 4px 4px 4px 14px; border-radius: 999px;
+                  background: var(--chip-bg); color: var(--chip-fg);
+                  border: 1px solid var(--chip-line); box-shadow: var(--chip-shadow);
+                  font-size: 13px;
+                }
+                .tracing[hidden] { display: none; }
+                body.strip-top .tracing { top: calc(var(--bar-h) + 100px); } /* (and under a tool's strip) */
+                .tracing span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .tracing b, .tracing button { flex: none; white-space: nowrap; }
+                .tracing b { font-weight: 400; font-variant-numeric: tabular-nums; opacity: 0.7; }
+                .tracing button {
+                  min-height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+                  background: var(--chip-bg-hover); color: var(--chip-fg-hover); border: 0; font: inherit;
+                }
                 .status .name { color: var(--fg); }
                 .status .stat { color: var(--gold); }
 
@@ -6840,6 +6859,7 @@
         <canvas id="bucketPanel" aria-hidden="true">
         </canvas>
         <div class="status" id="status" hidden></div>
+        <div class="tracing" id="tracing" role="status" hidden><span id="tracingName"></span><b id="tracingTime" aria-hidden="true"></b><button id="bTracingStop" type="button">Stop</button></div>
         <div class="dropzone" id="dropzone">
             <div class="msg" aria-label="drop one or more SVG files to load (tiled on a grid)">
                 <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -33470,6 +33490,8 @@
         // for a file the user opened, unless said otherwise.
         function loadSvg(svgText, name, append, asExact, lines) {
             closeMenu();
+            if (!append)
+                stopTracing();
             const paged = lines === undefined;
             if (paged)
                 lines = !!asExact;
@@ -67672,6 +67694,7 @@
         // Loading any file starts from a clean slate: leave edit mode (its frozen
         // index set would go stale against the new scene) and clear every selection.
         function clearSelectionsForLoad() {
+            stopTracing(); // what is opened last is what is wanted
             if (state.editMode) {
                 state._editPrevView = null;
                 exitEditMode();
@@ -68059,6 +68082,8 @@
 
         function loadTvfFiles(files, append) {
             closeMenu();
+            if (!append)
+                stopTracing();
             console.log('[TVF LOAD] files:', files.map(f => f.name), append ? '(append)' : '');
             const subpaths = [];
             const sources = [];
@@ -68761,7 +68786,97 @@
         // (28 Dec 2026, Tom: "yes, start on tracing pictures".) A picture the user opens or drops: its colours found, an area
         // of one colour a shape, exact ones with corners and curves (pictureSvg, picture-trace.js). It takes the page's
         // place, and undo brings back what was there.
+        // TRACING IN THE BACKGROUND (the same day, Tom: "yes, move tracing to the background next"). A full page takes some
+        // seconds, and the editor stood still for them. It is traced in a worker now, a notice says so and for how long, and
+        // Stop, or opening something else, ends it. Where there can be no worker (the page opened as a file) it is traced here.
         const PICTURE_MAX = 1100; // the longer side it is read at
+        let _tracing = null; // the picture in hand: { end(out) }, out null if it is stopped
+        function stopTracing() {
+            if (_tracing)
+                _tracing.end(null);
+        }
+        $('bTracingStop').addEventListener('click', () => {
+            stopTracing();
+            flashStatus('tracing stopped');
+        });
+        // what pictureSvg makes of the pixels, or null if it was stopped
+        function tracedAway(name, px) {
+            return new Promise((done, fail) => {
+                const box = $('tracing'),
+                    t0 = performance.now(),
+                    tell = () => {
+                        const s = Math.floor((performance.now() - t0) / 1000);
+                        $('tracingTime').textContent = s ? s + ' s' : '';
+                    },
+                    me = {};
+                let w = null,
+                    url = null,
+                    held = 0, // fingers down: the page is not changed under a hand that is drawing
+                    ready = null;
+                const hand = e => {
+                    if (e.type === 'pointermove') {
+                        if (!held || e.buttons)
+                            return;
+                        held = 0; // (it was let go outside the window)
+                    } else
+                        held = Math.max(0, held + (e.type === 'pointerdown' ? 1 : -1));
+                    if (!held && ready)
+                        setTimeout(() => !held && ready && me.end(ready), 0); // (what the hand did is finished first)
+                };
+                const HANDS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+                HANDS.forEach(k => window.addEventListener(k, hand, true));
+                const clock = setInterval(tell, 250);
+                const tidy = () => {
+                    if (w)
+                        w.terminate();
+                    if (url)
+                        URL.revokeObjectURL(url);
+                    w = url = null;
+                };
+                me.end = (out, err) => {
+                    if (_tracing !== me)
+                        return;
+                    _tracing = null;
+                    clearInterval(clock);
+                    HANDS.forEach(k => window.removeEventListener(k, hand, true));
+                    box.hidden = true;
+                    tidy();
+                    err ? fail(err) : done(out);
+                };
+                const have = out => held ? ready = out : me.end(out);
+                const here = () => { // (a moment for the notice to be seen)
+                    tidy();
+                    setTimeout(() => {
+                        if (_tracing !== me)
+                            return;
+                        try {
+                            have(pictureSvg(px.data, px.width, px.height));
+                        } catch (e) {
+                            me.end(null, e);
+                        }
+                    }, 30);
+                };
+                _tracing = me;
+                $('tracingName').textContent = 'Tracing ' + name;
+                tell();
+                box.hidden = false;
+                try {
+                    const from = f => JSON.stringify(new URL(f, location.href).href);
+                    url = URL.createObjectURL(new Blob(['importScripts(' + from('svg-words.js') + ', ' + from('picture-trace.js') + ');\n'
+                        + 'onmessage = e => postMessage(pictureSvg(e.data.data, e.data.width, e.data.height));'], { type: 'text/javascript' }));
+                    w = new Worker(url);
+                    w.onmessage = e => have(e.data);
+                    w.onerror = e => {
+                        e.preventDefault();
+                        if (w)
+                            here();
+                    };
+                    w.postMessage(px);
+                } catch (_) {
+                    here();
+                }
+            });
+        }
         async function loadImageFile(file) {
             closeMenu();
             clearSelectionsForLoad();
@@ -68782,10 +68897,19 @@
             g.drawImage(bmp, 0, 0, c.width, c.height);
             if (bmp.close)
                 bmp.close();
-            await new Promise(r => setTimeout(r, 30)); // (so that the line above is seen: it can take a second)
-            const out = pictureSvg(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height),
-                nm = file.name.replace(/\.[^.]+$/, '') || 'picture',
-                past = history.stack.slice(0, history.index + 1);
+            const nm = file.name.replace(/\.[^.]+$/, '') || 'picture';
+            let out;
+            try {
+                out = await tracedAway(file.name, g.getImageData(0, 0, c.width, c.height));
+            } catch (e) {
+                console.error(e);
+                flashStatus('could not trace ' + file.name);
+                return;
+            }
+            if (!out)
+                return;
+            clearSelectionsForLoad(); // (what was picked or being edited while it was traced)
+            const past = history.stack.slice(0, history.index + 1);
             if (!out.shapes || !loadSvgExact(out.svg, nm, false, true)) {
                 flashStatus(file.name + ': nothing to trace');
                 return;
