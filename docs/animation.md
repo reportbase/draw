@@ -541,6 +541,11 @@ just like tvf"), as fine as the canvas shows it, up to 1,024 pixels a tile. The 
 **In an SVG** it is a `<pattern>` of a picture with its line of text beside it (`texSvg`), so a saved SVG opens with its texture. Such a file is heavier: about 27,000 characters
 a texture, against 2,100 in a `.tvf`.
 
+**On the ball** (28 Dec 2026, Tom: "Put textures on the ball"). "Roll it on a ball", under the tile, opens `ball.html` with the texture in the address (`ballLink`), so the
+address can be sent. Seen from above, about its middle, the ball is the shape as it is drawn. A flat tile cannot lie on a ball without a pinch or a seam somewhere: wound round like a globe's map it
+pinched at the poles, a tile to each side of a cube showed the cube's edges, and two halves mirrored showed the mirror. It is laid on from three sides and mixed where they meet
+(triplanar mapping, a known way): no seam and no pinch, but dots and weave are blurred a little in the mixing. Tiles smaller than a quarter of the ball's radius are shown at that size.
+
 **What it does not do.** A pattern of an SVG this page did not write is still not read. An animated SVG has the texture's middle colour. A texture has one row
 of colours, dark to light, so it is no photograph. Two different textures in a morph go through their middle colour.
 

@@ -2900,6 +2900,7 @@
                     #spTexture.on { display: block; margin-top: 11px; }
                     #spTexPush { display: block; width: 100%; aspect-ratio: 1; margin-top: 7px; border-radius: 6px; border: 1px solid var(--chip-line); touch-action: none; cursor: grab; }
                     #spTexPush:active { cursor: grabbing; }
+                    #spTexBall { display: block; width: 100%; margin-top: 8px; }
                     /* THE SELECTION'S OPTIONS: its buttons as the strip's tiles, each glyph the panel's own, drawn into the
                        tile's canvas (the track is under the box) */
                     .add-strip > .controls > .sel-btn canvas { width: 64px; height: 64px; }
@@ -4289,6 +4290,7 @@
             <div class="pop-slider"><input type="range" id="spTexTurn" min="-1" max="1" step="0.01" value="0" title="how the texture is turned"></div>
             <div class="pop-title">push the texture</div>
             <canvas id="spTexPush" width="190" height="190" aria-label="Drag to push the texture"></canvas>
+            <button type="button" class="ghost" id="spTexBall">Roll it on a ball</button>
         </div>
     </div>
 
@@ -18140,6 +18142,23 @@
                 if (t)
                     t.checked = true;
             }
+        }
+        // the first selected texture on the ball of ball.html, which reads this address: the tile, where on it each place about the shape's middle
+        // is (the shape's longer half being the ball's radius, x right and z down the page), and the colours
+        function ballLink() {
+            const i = selectedIndices().find(i => selectionTextures()[0] === state.subpaths[i]);
+            if (i == null)
+                return null;
+            const { fill } = state.subpaths[i],
+                { tex, m, stops } = fill.grad,
+                b = boxOfIndices([i]),
+                r = Math.max(b.maxx - b.minx, b.maxy - b.miny) / 2,
+                k = gradBack(m),
+                [x, y] = [(b.minx + b.maxx) / 2, (b.miny + b.maxy) / 2],
+                map = [k[0] * r, k[1] * r, -k[2] * r, -k[3] * r, k[0] * x + k[2] * y + k[4], k[1] * x + k[3] * y + k[5]];
+            map[4] -= Math.floor(map[4]);
+            map[5] -= Math.floor(map[5]);
+            return new URL('ball.html', location.href).href.replace(/[?#].*$/, '') + `#t=${tex.w}x${tex.h}.${texHex(tex)}.${map.map(v => +v.toFixed(5)).join(',')}..${stops.map(s => `${+s[0].toFixed(5)}:${s[1].slice(1)}:${+s[2].toFixed(3)}`).join(',')}`;
         }
         // each selected texture's map changed about the middle of its shape: made `by` times as large, and turned by the pair [c, s]
         function changeSelectionTexture(by, [c, s]) {
@@ -72738,7 +72757,7 @@
             disp: sp => motionDisplacement(sp)
         };
         window.__lab = {
-            gradPour, gradMoved, texHex, texMade, texField, texPushed, // TEXTURES
+            gradPour, gradMoved, texHex, texMade, texField, texPushed, boxOfIndices, // TEXTURES
             baseRuleRead,
             baseRuleContour,
             lebesgueConstant,

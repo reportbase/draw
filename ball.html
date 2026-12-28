@@ -15,6 +15,9 @@
     THE TEXTURE is 64 points round by 32 from pole to pole, each a share from dark to light. A row round the ball is a loop. A column
     is one too: down one side, through the pole and up the other, so no pole is an edge. (This is the double Fourier sphere, an old idea.)
     The curve library's kernel in its slope form says what is between the points, once, onto the six faces of a cube.
+    A TEXTURE OF ONE'S OWN (28 Dec 2026, Tom: "Put textures on the ball") comes from draw in the page's address: a flat tile that repeats both
+    ways. No flat tile lies on a ball without a pinch or a seam somewhere, so it is laid on three times, from above, from the side and from the
+    front, and where two of them meet they are mixed (triplanar mapping, a known way). From above it is the shape it filled, as it was drawn.
     A PIXEL is a direction. Turned back by the four numbers, its largest part says which face, and the other two divided by it say where.
     THE FINGER: the ball rolls under it, so its top goes with the finger and its middle at about half that.
     THE SIZE: every place is a ratio of the ball's radius, so the same push on a ball four times as large is the same roll.
@@ -98,14 +101,14 @@
         return (1 - b) * ((1 - a) * at(i, j) + a * at(i + 1, j)) + b * ((1 - a) * at(i, j + 1) + a * at(i + 1, j + 1));
     }
     // face 2k + (its part is less than 0), k the largest part, and the other two after it over that
-    function cubeOf(F) {
+    function cubeOf(at) { // `at`: the share in a direction, from anything as long as you like along it
         const out = new Uint8Array(6 * FACE * FACE);
         for (let f = 0, n = 0; f < 6; f++)
             for (let j = 0; j < FACE; j++)
                 for (let i = 0; i < FACE; i++, n++) {
                     const k = f >> 1, g = f & 1 ? -1 : 1, p = [0, 0, 0];
                     p[k] = g; p[(k + 1) % 3] = g * ((2 * i + 1) / FACE - 1); p[(k + 2) % 3] = g * ((2 * j + 1) / FACE - 1);
-                    out[n] = Math.round(255 * shareAt(F, p[0], p[1], p[2]));
+                    out[n] = Math.round(255 * at(p[0], p[1], p[2]));
                 }
         return out;
     }
@@ -141,13 +144,81 @@
         { name: 'stripe', stops: ['#c0392b', '#e8b9a0', '#f7f2e6'], at: p => 1 - step(0.42 - Math.abs(p[1]), -0.07, 0.07) },
         { name: 'dots', stops: ['#f4efe2', '#d99a6a', '#23407a'], at: p => { let m = -1; const g = 1.618034, n = Math.sqrt(1 + g * g); for (const a of [-1, 1]) for (const b of [-g, g]) m = Math.max(m, (a * p[1] + b * p[2]) / n, (a * p[2] + b * p[0]) / n, (a * p[0] + b * p[1]) / n); return step(m, 0.9, 0.97); } }
     ];
+    // ── one's own ──────────────────────────────────────────────────────────────────────────────
+    // #t=WxH.HEX.a,b,c,d,e,f.stops, as ballLink in draw.html writes it: the tile's points, two hexadecimal digits each; where on the tile the
+    // place x right and z down from the ball's middle is, (ax + cz + e, bx + dz + f), in radii and shares of the tile; and the
+    // colours, each `how far along:rrggbb:opacity`. Null when it is not one
+    function ownFrom(hash) {
+        const [, W0, H0, hex, map, stops] = /^#t=(\d+)x(\d+)\.([0-9a-f]+)\.([-0-9.,e]+)\.\.([0-9a-f:.,]+)$/.exec(hash) || [], w = +W0, h = +H0, side = n => n >= 2 && n <= 64 && (n & (n - 1)) === 0;
+        if (!side(w) || !side(h) || hex.length !== 2 * w * h)
+            return null;
+        const m = map.split(',').map(Number), L = stops.split(',').map(s => s.split(':'));
+        if (m.length !== 6 || !m.every(Number.isFinite) || L.length > 64 || !L.every(([at, c, o], i) => +at >= (i ? +L[i - 1][0] : 0) && +at <= 1 && /^[0-9a-f]{6}$/.test(c) && +o >= 0 && +o <= 1))
+            return null;
+        const most = Math.sqrt(Math.max(m[0] * m[0] + m[1] * m[1], m[2] * m[2] + m[3] * m[3])), k = most > 4 ? 4 / most : most < 0.1 ? 0.1 / (most || 1) : 1; // tiles to a radius
+        return { name: 'yours', tile: { w, h, v: Float64Array.from({ length: w * h }, (_, i) => parseInt(hex.substr(2 * i, 2), 16) / 255) }, m: m.map((v, i) => i < 4 ? v * k : v),
+            stops: L.map(([at, c, o]) => [+at, rgb('#' + c).map(v => 255 + o * (v - 255))]) }; // (what shows through is white)
+    }
+    // the three ways it is laid on: which two of the ball's parts go right and down, and where its tile starts
+    const LAYS = [[2, 1, 0.37, 0.19], [0, 2, 0, 0], [0, 1, 0.61, 0.43]];
+    function laid({ tile, m }) {
+        const n = 256, { w, h, v } = tile, across = new Float64Array(n * h), F = new Float32Array(n * n), Kw = weights(w, n), Kh = weights(h, n), col = new Float64Array(h);
+        for (let r = 0; r < h; r++)
+            loop(v.subarray(r * w, (r + 1) * w), n, Kw, (i, q) => across[r * n + i] = q);
+        for (let i = 0; i < n; i++) {
+            for (let r = 0; r < h; r++)
+                col[r] = across[r * n + i];
+            loop(col, n, Kh, (j, q) => F[j * n + i] = Math.max(0, Math.min(1, q)));
+        }
+        const read = (u, v) => {
+            u = u * n - 0.5; v = v * n - 0.5;
+            const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, at = (p, q) => F[((q % n + n) % n) * n + (p % n + n) % n];
+            return (1 - b) * ((1 - a) * at(i, j) + a * at(i + 1, j)) + b * ((1 - a) * at(i, j + 1) + a * at(i + 1, j + 1));
+        };
+        return (x, y, z) => {
+            const l = Math.sqrt(x * x + y * y + z * z), p = [x / l, y / l, z / l];
+            let sum = 0, all = 0;
+            for (let k = 0; k < 3; k++) {
+                const q = p[k] * p[k], g = q * q * q * q, [s, t, e, f] = LAYS[k]; // (p to the eighth: one of the three nearly everywhere)
+                all += g;
+                if (g > 1e-4)
+                    sum += g * read(m[0] * p[s] + m[2] * p[t] + m[4] + e, m[1] * p[s] + m[3] * p[t] + m[5] + f);
+            }
+            return sum / all;
+        };
+    }
+    // the tile's points where they lie on the ball, each by the way that counts most there
+    function ptsOf({ tile: { w, h }, m }) {
+        const P = [], det = m[0] * m[3] - m[1] * m[2], r = Math.ceil(Math.abs(m[0]) + Math.abs(m[2])) + 1, d = Math.ceil(Math.abs(m[1]) + Math.abs(m[3])) + 1;
+        LAYS.forEach(([s, t, e, f], k) => {
+            const [u0, v0] = [m[4] + e, m[5] + f];
+            for (let j = Math.floor((v0 - d) * h); j <= (v0 + d) * h; j++)
+                for (let i = Math.floor((u0 - r) * w); i <= (u0 + r) * w; i++) {
+                    const u = (i + 0.5) / w - u0, v = (j + 0.5) / h - v0, a = (m[3] * u - m[2] * v) / det, b = (m[0] * v - m[1] * u) / det, c = 1 - a * a - b * b;
+                    if (c >= a * a && c >= b * b)
+                        for (const q of [Math.sqrt(c), -Math.sqrt(c)]) { const p = [0, 0, 0]; p[s] = a; p[t] = b; p[k] = q; P.push(p); }
+                }
+        });
+        return P;
+    }
     const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
     const skinOf = s => {
         if (!s.cube) {
-            s.v = Float64Array.from(PTS, p => s.at(p));
-            s.cube = cubeOf(readSkin(s.v));
-            const [a, b, c] = s.stops.map(rgb);
-            s.ramp = Array.from({ length: 256 }, (_, i) => { const u = i / 127.5; return a.map((v, k) => u < 1 ? v + u * (b[k] - v) : b[k] + (u - 1) * (c[k] - b[k])); });
+            if (s.tile)
+                s.cube = cubeOf(laid(s));
+            else {
+                s.v = Float64Array.from(PTS, p => s.at(p));
+                const F = readSkin(s.v);
+                s.cube = cubeOf((x, y, z) => shareAt(F, x, y, z));
+            }
+            const S = s.stops.map((c, i) => Array.isArray(c) ? c : [i / (s.stops.length - 1), rgb(c)]); // how far along each is, and its colour
+            s.ramp = Array.from({ length: 256 }, (_, i) => {
+                const u = i / 255, k = S.findIndex(c => c[0] >= u);
+                if (k < 1)
+                    return k ? S[S.length - 1][1] : S[0][1];
+                const [[a, p], [b, q]] = [S[k - 1], S[k]];
+                return p.map((v, j) => v + (u - a) / (b - a) * (q[j] - v));
+            });
         }
         return s;
     };
@@ -255,14 +326,15 @@
         g.fillStyle = s; g.fillRect(x - 2 * px, y - 2 * px, 4 * px, 4 * px);
         const o = paint();
         g.drawImage(o.c, x - o.n / 2 / dpr, y - o.n / 2 / dpr, o.n / dpr, o.n / dpr);
-        if (points) { // the 2,048 the texture is
+        if (points) { // the ones the texture is
             const M = rowsOf(q);
-            PTS.forEach(([a, b, c]) => {
+            const s = SKINS[skin], w = s.tile ? 1.1 : 1.8;
+            (s.tile ? s.pts || (s.pts = ptsOf(s)) : PTS).forEach(([a, b, c]) => {
                 const up = M[3] * a + M[4] * b + M[5] * c;
                 if (up < 0.05)
                     return;
                 g.fillStyle = `rgba(255,255,255,${0.25 + 0.6 * up})`;
-                g.beginPath(); g.rect(x + px * (M[0] * a + M[1] * b + M[2] * c) - 0.9, y + px * (M[6] * a + M[7] * b + M[8] * c) - 0.9, 1.8, 1.8); g.fill();
+                g.beginPath(); g.rect(x + px * (M[0] * a + M[1] * b + M[2] * c) - w / 2, y + px * (M[6] * a + M[7] * b + M[8] * c) - w / 2, w, w); g.fill();
             });
         }
     }
@@ -339,7 +411,10 @@
     });
 
     // ── the buttons: each is the ball in that texture ───────────────────────────────────────────
-    const bar = document.getElementById('bar');
+    const mine = ownFrom(location.hash), bar = document.getElementById('bar');
+    window.addEventListener('hashchange', () => location.reload());
+    if (mine)
+        SKINS.unshift(mine);
     SKINS.forEach((s, i) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -357,9 +432,11 @@
     window.addEventListener('resize', fit);
     fit();
     SKINS.forEach((s, i) => { skin = i; const o = paint(); bar.children[i].style.backgroundImage = `url(${o.c.toDataURL()})`; });
+    if (mine)
+        q = [1, 0, 0, 0]; // from above, as it was drawn
     bar.children[0].click();
     // for the tests: the ball rolled by itself, at any size, and what the texture is somewhere
-    window.__ball = { get ball() { return ball; }, get turn() { return q; }, get spot() { return spot(); }, get px() { return px; }, SKINS, skinOf, PTS, share, shareAt, readSkin, turned, rowsOf,
+    window.__ball = { get ball() { return ball; }, get turn() { return q; }, get spot() { return spot(); }, get px() { return px; }, SKINS, skinOf, PTS, laid, ownFrom, share, shareAt, readSkin, turned, rowsOf,
         run(k, vx, vz, sides = [16, 9]) { // rolled from the middle of a table of `sides` radii, at vx and vz radii in the engine's unit of time, to rest
             const was = { R, G, ball, q };
             setTop(k * R, G);

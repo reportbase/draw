@@ -130,6 +130,11 @@
                     Object.assign(push, { from: push.was, x: e.clientX, y: e.clientY });
                 live();
             });
+            $('spTexBall').addEventListener('click', () => {
+                const to = ballLink();
+                if (to)
+                    window.open(to, '_blank', 'noopener');
+            });
             for (const k of ['pointerup', 'pointercancel'])
                 texTile.addEventListener(k, () => {
                     if (push)
