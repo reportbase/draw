@@ -33,6 +33,17 @@
 //   P5  With working: ratios with a pair need at most 0.85 of the tokens units with an angle do, by both models.
 //   "Easier for a model" is held only if ratios with a pair are ahead of units with an angle by both models, with zero outside the 95%
 //   interval, at a glance; or, with working, take fewer tokens by both models, with 1 outside it, and are not behind in right answers.
+//
+// WHAT HAPPENED IN RUN 1. "Easier for a model" was not held, by either measure. P1 failed: ratios with a pair were ahead of units with an
+// angle by 0.5 points with B (95%: -10.0 to 10.5) and 3.5 with C (-3.0 to 9.5). P2 failed: a pair was ahead of an angle by 0.6 with each.
+// P3 failed: ratios of size were ahead of units by 0.0 with B and 3.8 with C. P4 held: B was right every time in every form, and
+// A 97 to 99%. P5 failed: ratios with a pair took 0.97 of the tokens with A (0.82 to 1.05) and 1.09 with B (1.07 to 1.12), so more.
+//   The glance was not clean for B: 44 of its 160 answers came with thinking even at the twelfth asking, and all of those were right in every
+// form. Its lead for ratios of size on the first ball and the mark (13.1, 1.9 to 23.8) leans on them: over the 13 tables with no
+// thinking in any form it was behind by 3.8 on all five questions (-14.6 to 6.2). C thought in 3 of 160. Over its 37 clean tables ratios of size were ahead by 4.9
+// (0.3 to 9.5), looked at only after the run and one of many comparisons: something to ask again, not a finding.
+//   What made the difference was working. At a glance B and C were 57 to 69% right, where guessing gets 40; with working the smaller
+// models A and B were 97 to 100%, in any form. Rejected answers and all, the run took about three times the calls planned.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -173,6 +184,12 @@ for (const [q, models, title] of [['glance', GLANCE, 'AT A GLANCE'], ['worked', 
     for (const [name, Q] of TALK) {
         const d = f => { const [v, l, h] = spread(ix.map(i => 100 * f(a => tot(A[a][i], Q))), mean); return `${v.toFixed(1)} (${l.toFixed(1)} to ${h.toFixed(1)})`; };
         say(`    ${name}, points (95%): ratios pair less units angle ${d(s => s('ratios pair') - s('units angle'))}; ratios less units ${d(s => (s('ratios pair') + s('ratios angle') - s('units pair') - s('units angle')) / 2)}; pair less angle ${d(s => (s('ratios pair') + s('units pair') - s('ratios angle') - s('units angle')) / 2)}`);
+    }
+    if (q === 'glance' && g.some(x => x.thought)) {       // (added after run 1) by form, how many thought after all, and the rest alone
+        const thought = (i, a) => g.find(x => x.i === i && x.arm === a).thought > 0, still = ix.filter(i => !ARMS.some(a => thought(i, a)));
+        say(`    thought after all: ${ARMS.map(a => `${a} ${ix.filter(i => thought(i, a)).length}${ix.some(i => thought(i, a)) ? `, ${pct(mean(ix.filter(i => thought(i, a)).map(i => tot(A[a][i], ASKED))), 0)} right` : ''} (${pct(mean(ix.filter(i => !thought(i, a)).map(i => tot(A[a][i], ASKED))), 0)} of the rest)`).join('; ')}`);
+        const [v, l, h] = spread(still.map(i => 100 * (tot(A['ratios pair'][i], ASKED) - tot(A['units angle'][i], ASKED))), mean), [w, k, j] = spread(still.map(i => 50 * (tot(A['ratios pair'][i], ASKED) + tot(A['ratios angle'][i], ASKED) - tot(A['units pair'][i], ASKED) - tot(A['units angle'][i], ASKED))), mean);
+        say(`    the ${still.length} tables with no thinking in any form: ratios pair less units angle ${v.toFixed(1)} (${l.toFixed(1)} to ${h.toFixed(1)}); ratios less units ${w.toFixed(1)} (${k.toFixed(1)} to ${j.toFixed(1)})`);
     }
     if (q === 'worked') { const d = (a, b) => { const [w, l, h] = spread(ix.map(i => A[a][i].out / A[b][i].out), mid); return `${w.toFixed(2)} x (${l.toFixed(2)} to ${h.toFixed(2)})`; }; say(`    tokens: ratios pair over units angle ${d('ratios pair', 'units angle')}; ratios over units, both by angle ${d('ratios angle', 'units angle')}; pair over angle, both in units ${d('units pair', 'units angle')}`); }
 }

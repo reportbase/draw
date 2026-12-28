@@ -104,6 +104,10 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   compares them), and `tvf-core.js` reads its texture in slopes. The turn is four numbers, the texture 64 by 32 points whose rows and
   columns are both loops, so the poles are no edge. Everything is a ratio of the ball's radius and nothing calls a sine; the comment at its top says how.
   Tested in `tests/gallery.mjs`.
+- `tools/measure-ratios.mjs`, output in `tools/measure-ratios.txt`: **ratios against angles** (28 Dec 2026, Tom: "yes, start the AI test"):
+  what a language model says happens next on a pool table, written in units or ratios and by an angle or a pair, marked by
+  `pool-engine.js`. Ratios were not shown to be easier for a model; working it out was what helped. A run costs tokens, about three
+  times its planned calls.
 - `index.html`: forwards `/draw/` to `draw.html`, keeping `?lab=` and `?bucket=`.
 - `labs/` and `labs.html`: every lab group in the drawer is a file in `labs/`, loaded on the
   first press of its button (`LAB_FILES` in the editor maps a lab's data-code to its file) and
