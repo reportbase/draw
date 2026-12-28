@@ -94,7 +94,9 @@ const svgWordsOut = (() => {
     // A traced ring as corners and edges within tol of it: { x, y, c }, c[k] the two handles of the edge leaving
     // corner k, or null where it is straight. Corners are put where the outline turns hard, moved out to where its
     // two sides would meet, since the pixels round them off; between corners it is fitted with as few cubics as do.
-    function fitRing(L, tol) {
+    // `soft`: a stretch that is straight to within tol is a line only if it is left and come into along it, so that an
+    // arc running into a side has no kink there.
+    function fitRing(L, tol, soft) {
         const n = L.length,
             sub = (a, b) => [a[0] - b[0], a[1] - b[1]],
             dot = (a, b) => a[0] * b[0] + a[1] * b[1],
@@ -172,7 +174,7 @@ const svgWordsOut = (() => {
             let far = 0;
             for (const q of Q)
                 far = Math.max(far, Math.abs(chord[0] * (q[1] - a[1]) - chord[1] * (q[0] - a[0])) / (L0 || 1));
-            if (m < 3 || (L0 > 0 && far < tol))
+            if (m < 3 || (L0 > 0 && far < tol && !(soft && m > 4 && Math.min(dot(u, chord), -dot(v, chord)) < 0.995 * L0)))
                 return put(a, null);
             let t = [0];
             for (let i = 1; i < m; i++)
@@ -873,5 +875,5 @@ const svgWordsOut = (() => {
             frame.remove();
         }
     }
-    return Object.assign(svgWordsOut, { again: svgWordsAgain, over: svgWordsOver, saidBy });
+    return Object.assign(svgWordsOut, { again: svgWordsAgain, over: svgWordsOver, saidBy, ringsOf, fitRing }); // (the last two for picture-trace.js)
 })();

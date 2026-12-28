@@ -131,6 +131,7 @@ await step('svg-import.js stands alone', async () => {
   const html = await readFile(join(ROOT, 'draw.html'), 'utf8');
   if (!html.includes('<script src="svg-import.js"></script>')) throw new Error('draw.html does not load svg-import.js');
   if (!html.includes('<script src="svg-words.js"></script>')) throw new Error('draw.html does not load svg-words.js');
+  if (!html.includes('<script src="picture-trace.js"></script>')) throw new Error('draw.html does not load picture-trace.js');
   for (const own of ['const NON_RENDERING_CONTAINERS', 'function parseSvgToPolyline(', 'function smoothDrawPts(', 'const REF_SAMPLES'])
     if (html.includes(own)) throw new Error('draw.html carries its own ' + own + ' again');
 });

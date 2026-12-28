@@ -895,6 +895,81 @@ T.current = 'words in an opened file';
   await wp.close();
 }
 
+/* A PICTURE AS COLOURED SHAPES (28 Dec 2026, Tom: "yes, start on tracing pictures"; picture-trace.js). A small drawing, made into a PNG by the
+   browser and opened: a shape for each thing in it, in its own colours, one drawn over another whole and not cut out, a ring with its hole,
+   a line two pixels wide and a word in a frame. Drawn again it must be the picture but for its edges, with no gap between two colours. The same as a JPEG
+   has no more colours; one with a clear ground keeps it clear; undo brings back the page; noise is said to be no drawing. */
+T.current = 'a picture as shapes';
+{
+  const wp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  wp.on('pageerror', e => failures.push(`[a picture as shapes] ${e.message}`));
+  await wp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await wp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await wp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const art = ground => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">${ground ? '<rect width="300" height="200" fill="#9ad1d4"/><path d="M0 150Q80 110 160 150T300 140V200H0Z" fill="#3d7a5f"/>' : ''}
+      <circle cx="80" cy="70" r="46" fill="#f2c79b"/><circle cx="64" cy="62" r="9" fill="#222244"/><circle cx="96" cy="62" r="9" fill="#222244"/>
+      <path fill-rule="evenodd" d="M160 30H280V110H160ZM168 38V102H272V38Z" fill="#b3363e"/><path d="M190 50H250V62H226V92H214V62H190Z" fill="#b3363e"/><path d="M20 180H280" stroke="#f3b61f" stroke-width="2"/></svg>`;
+    const file = (svg, type) => wp.evaluate(async ([svg, type]) => {
+      const im = new Image(), c = Object.assign(document.createElement('canvas'), { width: 300, height: 200 }), g = c.getContext('2d');
+      if (svg) {
+        im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        await im.decode();
+        g.drawImage(im, 0, 0);
+      } else { // noise, always the same
+        const d = g.createImageData(300, 200);
+        for (let i = 0, r = 7; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (r = r * 48271 % 2147483647) & 255;
+        g.putImageData(d, 0, 0);
+      }
+      return c.toDataURL(type, 0.8).split(',')[1];
+    }, [svg, type]);
+    const open = async (name, b64) => {
+      await wp.setInputFiles('#fLoad', { name, mimeType: name.endsWith('.png') ? 'image/png' : 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+      await wp.waitForFunction(n => document.getElementById('status').textContent.startsWith('traced ' + n), name.replace(/\..*/, ''), { timeout: 20000 });
+      return wp.evaluate(() => window.__lab.state.subpaths.map(s => s.fill && s.fill.color).join(' '));
+    };
+    const n0 = await wp.evaluate(() => window.__lab.state.subpaths.length);
+    const png = await file(art(true), 'image/png'), got = await open('scene.png', png);
+    const want = '#9ad1d4 #3d7a5f #f2c79b #222244 #222244 #b3363e #b3363e #f3b61f';
+    if (got.split(' ').sort().join() !== want.split(' ').sort().join()) throw new Error('its shapes: ' + got);
+    // as it saves it, against the picture
+    const [dl] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(() => document.getElementById('bExportSvg').click())]);
+    const off = await wp.evaluate(async ([svg, png]) => {
+      const px = async src => { const im = new Image(), c = Object.assign(document.createElement('canvas'), { width: 300, height: 200 }), g = c.getContext('2d'); im.src = src; await im.decode(); g.fillStyle = '#ff00ff'; g.fillRect(0, 0, 300, 200); g.drawImage(im, 0, 0, 300, 200); return g.getImageData(0, 0, 300, 200).data; };
+      const box = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+      document.body.append(box); // the page has a margin about the drawing: that is taken off
+      const B = [...box.querySelectorAll('path')].map(p => { const b = p.getBBox(), M = box.getScreenCTM().inverse().multiply(p.getScreenCTM()), [q, r] = [[b.x, b.y], [b.x + b.width, b.y + b.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(M)); return { x: Math.min(q.x, r.x), y: Math.min(q.y, r.y), width: Math.abs(r.x - q.x), height: Math.abs(r.y - q.y) }; }).reduce((a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }; });
+      box.remove();
+      box.setAttribute('viewBox', [B.x, B.y, B.width, B.height].join(' '));
+      box.setAttribute('width', 300);
+      box.setAttribute('height', 200);
+      box.setAttribute('preserveAspectRatio', 'none');
+      const a = await px('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(box))), b = await px('data:image/png;base64,' + png);
+      let n = 0, gap = 0;
+      for (let y = 2; y < 198; y++) for (let x = 2; x < 298; x++) {
+        const i = 4 * (y * 300 + x);
+        n += Math.max(...[0, 1, 2].map(j => Math.abs(a[i + j] - b[i + j]))) > 60;
+        gap += a[i] - a[i + 1] > 90 && a[i + 2] - a[i + 1] > 90; // the magenta behind it
+      }
+      return [n, gap];
+    }, [await readFile(await dl.path(), 'utf8'), png]);
+    if (off[0] > 120 || off[1]) throw new Error(`${off[0]} of its 60,000 pixels are another colour, and ${off[1]} show what is behind`);
+    await wp.evaluate(() => document.getElementById('bUndo').click());
+    if (await wp.evaluate(() => window.__lab.state.subpaths.length) !== n0) throw new Error('undo does not bring back the page');
+    const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
+    if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
+    const bare = await open('bare.png', await file(art(false), 'image/png'));
+    if (bare.split(' ').length !== 6 || bare.includes('#9ad1d4')) throw new Error('on a clear ground: ' + bare);
+    await open('noise.png', await file('', 'image/png'));
+    if (!/poster/.test(await wp.evaluate(() => document.getElementById('status').textContent))) throw new Error('noise was taken for a drawing');
+  } catch (e) {
+    failures.push(`[a picture as shapes] ${e.message}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a picture opens as a shape for each thing in it, in its colours, with no gaps`);
+  await wp.close();
+}
+
 /* GROUPS THAT ARE SAVED (27 Dec 2026, Tom: "yes, work on groups next"). Two words and a square, a group a word with its name.
    They are so again from a .tvf, from two of them end to end or opened at once, from a link, and from a copy,
    on the page or as text. A paste is one group, of those: saved, reloaded and undone it is still, and taken apart it gives them
