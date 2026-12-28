@@ -1440,7 +1440,7 @@ A PNG, JPEG or other picture opened or dropped came in as one outline, what was 
 
 Tried on flat drawings, a logo, a 64 pixel icon, seven public SVGs drawn as pictures, a gradient and two photographs. A drawing of nine things came out as nine shapes, about 0.03% of its pixels a different colour, and as ten shapes from a JPEG of it at quality 70. A logo of four shapes came out as four, with 49 points.
 
-Not done: a gradient comes out as bands; the ground of a picture is a shape like the rest, to be deleted if it is not wanted; the AI panel's Trace & clean up still works from the one outline (`loadImageOutline`).
+Not done: the ground of a picture is a shape like the rest, to be deleted if it is not wanted; the AI panel's Trace & clean up still works from the one outline (`loadImageOutline`).
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
 
@@ -1455,5 +1455,19 @@ Lettering under about 12 pixels tall and lines under a pixel wide came out broke
 - **The fit** is closer for a thin shape, so its two sides do not cross.
 
 Not done: in lettering under about 9 pixels tall a full stop or the dot of an i can be lost, and bold letters can run together, and a bar can stop short of its stem; a thin line can be a little uneven in width; a JPEG's fine marks are as they were, their crests being lost in its ripple.
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: fades in a picture
+
+A gradient in a traced picture came out as bands. Tom: "work on colour fades next". It comes out as the gradient now, straight, round or oval, on one shape, to be changed like any other (`fades` in `picture-trace.js`).
+
+- **Finding one.** An area whose colour changes a little from pixel to pixel is tried as a fade: the way it runs is the one along which every place equally far has the same colour. It must be within a few levels of 255 all over, its colours must be spread well beyond what they are off by, and the change must not be all in one place, which is two plain areas run together. Where something else has run into the area, what is least like the fade is put aside and it is tried again. It gets the stops it needs and no more.
+- **Tracing one.** The area is given one plain colour, and the pixels along its edge are mixed anew with that, so the rest goes on as for a plain drawing. What each edge pixel lies between is handed on and not guessed again from its colour. The inside of a letter on a fade is the fade again.
+- **A JPEG** smears its edges, so with a fade each pixel there is given wholly to one side, and then to what most about it are.
+
+A sunset drawn with three fades and a triangle came out as those four shapes, a shaded ball on its shadow as five; as JPEGs, 18 and 25. Pictures with no fade in them come out as they did.
+
+Not done: a fade that is neither straight nor oval with its axes level (a blur, a soft shadow, a cone) is bands still; one that changes very fast may come out in two or three pieces, each a fade; an outline in a JPEG with fades is ragged; a hairline between two fades may be lost.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.

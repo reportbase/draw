@@ -964,6 +964,17 @@ T.current = 'a picture as shapes';
     const marks = (await open('fine.png', fine)).split(' ').sort().join(' ');
     const orange = marks.match(/^#000000(?: #000000){5} (#\w{6}) #eeeeee #ffffff$/); // (as near as a line under a pixel wide can tell)
     if (!orange || [0xe0, 0x8a, 0x1e].some((v, k) => Math.abs(v - parseInt(orange[1].slice(1 + 2 * k, 3 + 2 * k), 16)) > 20)) throw new Error('fine marks: ' + marks);
+    // FADES (the same day, Tom: "work on colour fades next"): a ground that fades from top to bottom and a ball that fades from a point off its middle are
+    // two shapes with those fades, and not bands; a plain shape on them is plain; as a JPEG they are fades still
+    const sky = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b3a7a"/><stop offset="1" stop-color="#ffd0a0"/></linearGradient>
+      <radialGradient id="b" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#a01020"/></radialGradient></defs><rect width="300" height="200" fill="url(#s)"/><circle cx="90" cy="90" r="60" fill="url(#b)"/><path d="M190 160L230 60L270 160Z" fill="#203020"/></svg>`;
+    const fades = () => wp.evaluate(() => window.__lab.state.subpaths.map(s => s.fill.grad ? [s.fill.grad.type, ...[0, 1].map(k => s.fill.grad.stops.at(-k)[1])] : [s.fill.color]));
+    await open('sky.png', await file(sky, 'image/png'));
+    const F = await fades(), near = (a, b, by) => [1, 3, 5].every(k => Math.abs(parseInt(a.slice(k, k + 2), 16) - parseInt(b.slice(k, k + 2), 16)) <= by);
+    if (F.map(f => f[0]).join() !== 'linear,radial,#203020' || !near(F[0][1], '#1b3a7a', 8) || !near(F[0][2], '#ffd0a0', 8) || !near(F[1][1], '#ffffff', 12)) throw new Error('fades: ' + JSON.stringify(F));
+    await open('dusk.jpg', await file(sky, 'image/jpeg'));
+    const J = (await fades()).map(f => f[0]);
+    if (!J.includes('linear') || !J.includes('radial') || J.length > 40) throw new Error('fades in a JPEG: ' + J);
     const jpg = await open('photo.jpg', await file(art(true), 'image/jpeg'));
     if (jpg.split(' ').length > 14 || new Set(jpg.split(' ')).size > 7) throw new Error('as a JPEG: ' + jpg);
     const bare = await open('bare.png', await file(art(false), 'image/png'));

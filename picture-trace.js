@@ -180,16 +180,476 @@ const pictureSvg = (() => {
         return a.map((q, i) => [2 * q[0] - b[i][0], 2 * q[1] - b[i][1]]);
     }
 
+    // FADES. An area whose colour changes a little from pixel to pixel is tried as a fade, straight or round: the way it runs is the
+    // one along which every place equally far has the same colour. Where one fits, the area is given a single colour that is
+    // nowhere else in the picture, its edges are mixed anew with that, and the tracing goes on as if it were plain; the shape
+    // is given the fade at the end. Returns the picture so changed and what each such colour stands for.
+    function fades(d, w, h, L, flat) {
+        const n = w * h,
+            NO = 255,
+            is = new Uint8Array(n).fill(NO), // which fade a pixel is of
+            seen = new Uint8Array(n),
+            G = [],
+            BINS = 48;
+        // how far along the fade a place is
+        const along = (g, x, y) => g.round ? Math.hypot(x - g.x, (y - g.y) * g.k) : x * g.x + y * g.y;
+        // the colours along it, and how far the pixels are from those (rms, in bytes)
+        const run = (g, S) => {
+            let a = 9e9,
+                b = -9e9;
+            const T = new Float32Array(S.length);
+            S.forEach((i, m) => {
+                const t = T[m] = along(g, i % w, i / w | 0);
+                a = Math.min(a, t);
+                b = Math.max(b, t);
+            });
+            const z = (b - a) / BINS || 1,
+                sum = Array.from({ length: BINS }, () => [0, 0, 0, 0, 0]);
+            S.forEach((i, m) => {
+                const q = sum[Math.min(BINS - 1, (T[m] - a) / z | 0)];
+                for (let j = 0; j < 3; j++)
+                    q[j] += d[4 * i + j];
+                q[3]++;
+                q[4] += T[m];
+            });
+            const K = sum.filter(q => q[3]).map(q => [q[4] / q[3], q[0] / q[3], q[1] / q[3], q[2] / q[3]]);
+            let e = 0,
+                k = 0;
+            const at = colourAt(K);
+            S.forEach((i, m) => {
+                const c = at(T[m]);
+                for (let j = 0; j < 3; j++)
+                    e += (d[4 * i + j] - c[j]) ** 2;
+            });
+            return { K, e: Math.sqrt(e / S.length), a, b };
+        };
+        const colourAt = K => t => {
+            let k = 1;
+            while (k < K.length - 1 && K[k][0] < t)
+                k++;
+            const p = K[k - 1],
+                q = K[k] || p,
+                f = q === p ? 0 : (t - p[0]) / (q[0] - p[0] || 1);
+            return [1, 2, 3].map(j => Math.max(0, Math.min(255, p[j] + (q[j] - p[j]) * Math.max(-1, Math.min(2, f)))));
+        };
+        const better = (g, S, steps, least) => { // each of its numbers a step either way, while that helps
+            let best = run(g, S).e;
+            while (steps.some(([k, v]) => v > least[k])) {
+                let moved = false;
+                for (const s of steps)
+                    for (const f of [1, -1]) {
+                        const was = { ...g };
+                        if (s[0] === 'turn') {
+                            const c = Math.cos(f * s[1]),
+                                q = Math.sin(f * s[1]);
+                            g.x = was.x * c - was.y * q;
+                            g.y = was.x * q + was.y * c;
+                        } else if (s[0] === 'k')
+                            g.k *= Math.exp(f * s[1]);
+                        else
+                            g[s[0]] += f * s[1];
+                        const e = run(g, S).e;
+                        if (e < best - 1e-4) {
+                            best = e;
+                            moved = true;
+                            break;
+                        }
+                        Object.assign(g, was);
+                    }
+                if (!moved)
+                    steps.forEach(s => s[1] /= 2);
+            }
+            return best;
+        };
+        const fit = (list, box) => {
+            const some = (m, list) => list.length <= m ? list : Array.from({ length: m }, (_, k) => list[Math.floor((k + 0.5) * list.length / m)]);
+            let lo = [255, 255, 255],
+                hi = [0, 0, 0];
+            for (const i of some(2500, list))
+                for (let j = 0; j < 3; j++) {
+                    lo[j] = Math.min(lo[j], d[4 * i + j]);
+                    hi[j] = Math.max(hi[j], d[4 * i + j]);
+                }
+            const range = Math.max(...hi.map((v, j) => v - lo[j]));
+            if (range < 10)
+                return null;
+            const enough = Math.min(4, 1.2 + 0.02 * range),
+                [x0, y0, x1, y1] = box,
+                size = Math.max(x1 - x0, y1 - y0);
+            let g = null,
+                e = 9e9,
+                S = some(500, list),
+                M = some(2500, list);
+            const go = () => {
+                g = null;
+                e = 9e9;
+                for (let k = 0; k < 12; k++) {
+                    const q = { x: Math.cos(k * Math.PI / 12), y: Math.sin(k * Math.PI / 12) },
+                        v = run(q, S).e;
+                    if (v < e) {
+                        e = v;
+                        g = q;
+                    }
+                }
+                better(g, S, [['turn', 0.13]], { turn: 0.004 });
+                e = better(g, M, [['turn', 0.01]], { turn: 0.001 });
+                if (e > 0.35 * enough) {
+                    let r = null,
+                        f = 9e9;
+                    for (let u = -1; u <= 5; u++)
+                        for (let v = -1; v <= 5; v++) {
+                            const q = { round: true, x: x0 + (x1 - x0) * u / 4, y: y0 + (y1 - y0) * v / 4, k: 1 },
+                                m = run(q, S).e;
+                            if (m < f) {
+                                f = m;
+                                r = q;
+                            }
+                        }
+                    better(r, S, [['x', size / 8], ['y', size / 8], ['k', 0.2]], { x: 0.5, y: 0.5, k: 0.01 });
+                    f = better(r, M, [['x', 1], ['y', 1], ['k', 0.02]], { x: 0.15, y: 0.15, k: 0.003 });
+                    if (f < 0.7 * e) {
+                        g = r;
+                        e = f;
+                    }
+                }
+            };
+            go();
+            for (let round = 0; round < 4 && e > enough; round++) { // something else runs into it: without what is least like it
+                const off = i => {
+                        const c = at(along(g, i % w, i / w | 0));
+                        return Math.hypot(...c.map((c, j) => d[4 * i + j] - c));
+                    },
+                    at = colourAt(run(g, M).K),
+                    E = M.map(off),
+                    most = Math.max(2 * enough, 2 * E.slice().sort((a, b) => a - b)[E.length >> 1]),
+                    good = M.filter((_, k) => E[k] < most);
+                if (good.length < 0.6 * M.length || good.length === M.length)
+                    break;
+                M = good;
+                S = some(500, M);
+                go();
+            }
+            if (e > enough)
+                return null;
+            const near = colourAt(run(g, M).K);
+            g.list = list.filter(i => {
+                const c = near(along(g, i % w, i / w | 0));
+                return Math.hypot(...c.map((c, j) => d[4 * i + j] - c)) < 4 * enough;
+            });
+            const all = run(g, some(60000, g.list));
+            // (a plain area with a smear at its edge is no fade: a fade's colours are spread, and far more than they are off)
+            const mean = [0, 0, 0],
+                T = some(2500, g.list);
+            for (const i of T)
+                for (let j = 0; j < 3; j++)
+                    mean[j] += d[4 * i + j] / T.length;
+            const spread = Math.sqrt(T.reduce((s, i) => s + (d[4 * i] - mean[0]) ** 2 + (d[4 * i + 1] - mean[1]) ** 2 + (d[4 * i + 2] - mean[2]) ** 2, 0) / T.length);
+            if (spread < Math.max(3, 3 * all.e) || g.list.length < Math.max(150, n * 0.002))
+                return null;
+            // (nor are two plain areas that run into each other, all of whose change is in one place)
+            const by = all.K.slice(1).map((q, k) => Math.hypot(...[1, 2, 3].map(j => q[j] - all.K[k][j]))),
+                total = by.reduce((s, v) => s + v, 0);
+            if (by.some((_, k) => by[k] + (by[k + 1] || 0) + (by[k + 2] || 0) + (by[k + 3] || 0) > 0.5 * total))
+                return null;
+            // only the stops it needs: the ends, and where it turns
+            const K = all.K,
+                ends = colourAt(K),
+                keep = new Set([0, K.length - 1]);
+            K[0] = [all.a, ...ends(all.a)];
+            K[K.length - 1] = [all.b, ...ends(all.b)];
+            for (;;) {
+                const at = colourAt([...keep].sort((a, b) => a - b).map(k => K[k]));
+                let worst = 2,
+                    m = -1;
+                K.forEach((q, k) => {
+                    const c = at(q[0]),
+                        v = Math.hypot(...c.map((c, j) => c - q[j + 1]));
+                    if (v > worst && !keep.has(k)) {
+                        worst = v;
+                        m = k;
+                    }
+                });
+                if (m < 0 || keep.size > 12)
+                    break;
+                keep.add(m);
+            }
+            g.K = [...keep].sort((a, b) => a - b).map(k => K[k]);
+            g.at = colourAt(g.K);
+            g.enough = enough;
+            g.e = all.e;
+            return g;
+        };
+        // the areas, the largest first: of pixels like those about them, or in even steps from one side to the other
+        const smooth = flat.map(v => v === 2 ? 1 : 0),
+            even = (i, a, b) => {
+                let e = 0,
+                    f = 0;
+                for (let j = 0; j < 3; j++) {
+                    e += (L[3 * a + j] + L[3 * b + j] - 2 * L[3 * i + j]) ** 2;
+                    f += (L[3 * a + j] - L[3 * b + j]) ** 2;
+                }
+                return e < 0.012 ** 2 && f < 0.12 ** 2;
+            };
+        for (let y = 1; y < h - 1; y++)
+            for (let x = 1; x < w - 1; x++) {
+                const i = y * w + x;
+                if (!smooth[i] && d[4 * i + 3] > 250 && even(i, i - 1, i + 1) && even(i, i - w, i + w))
+                    smooth[i] = 1;
+            }
+        const areas = [],
+            stack = new Int32Array(n);
+        for (let i0 = 0; i0 < n; i0++) {
+            if (seen[i0] || !smooth[i0])
+                continue;
+            const list = [],
+                box = [w, h, 0, 0];
+            let top = 0;
+            stack[top++] = i0;
+            seen[i0] = 1;
+            while (top) {
+                const i = stack[--top],
+                    x = i % w,
+                    y = (i - x) / w;
+                list.push(i);
+                box[0] = Math.min(box[0], x);
+                box[1] = Math.min(box[1], y);
+                box[2] = Math.max(box[2], x);
+                box[3] = Math.max(box[3], y);
+                for (const j of [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i])
+                    if (!seen[j] && smooth[j]) {
+                        seen[j] = 1;
+                        stack[top++] = j;
+                    }
+            }
+            areas.push({ list, box });
+        }
+        areas.sort((a, b) => b.list.length - a.list.length);
+        for (const area of areas) {
+            let { list, box } = area;
+            // (a part of one there is already, cut off by what lies over it: the inside of a letter)
+            let k = G.findIndex(g => {
+                let e = 0;
+                const z = Math.max(1, list.length / 200 | 0);
+                let m = 0;
+                for (let q = 0; q < list.length; q += z, m++) {
+                    const i = list[q],
+                        c = g.at(along(g, i % w, i / w | 0));
+                    for (let j = 0; j < 3; j++)
+                        e += (d[4 * i + j] - c[j]) ** 2;
+                }
+                return Math.sqrt(e / m) < g.enough;
+            });
+            if (k < 0 && list.length >= Math.max(150, n * 0.002) && G.length < 60) {
+                const g = fit(list, box);
+                if (g) {
+                    k = G.push(g) - 1;
+                    if (g.list.length < list.length - 150) { // what is not of it is tried by itself
+                        const mine = new Set(g.list),
+                            rest = list.filter(i => !mine.has(i));
+                        let x0 = w, y0 = h, x1 = 0, y1 = 0;
+                        for (const i of rest) {
+                            const x = i % w,
+                                y = i / w | 0;
+                            x0 = Math.min(x0, x);
+                            y0 = Math.min(y0, y);
+                            x1 = Math.max(x1, x);
+                            y1 = Math.max(y1, y);
+                        }
+                        areas.push({ list: rest, box: [x0, y0, x1, y1] });
+                    }
+                    list = g.list;
+                }
+            }
+            if (k >= 0)
+                for (const i of list)
+                    is[i] = k;
+        }
+        if (!G.length)
+            return null;
+        // A colour for each that no other colour of the picture is near, and no edge between two others can pass for: far from
+        // all, and from what any two mix to, both in bytes, which is how an edge mixes, and as the eye has it, which is how the
+        // colours are told apart below.
+        const bins = new Map(),
+            lit = c => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2],
+            both = c => {
+                const o = [];
+                lab(c[0], c[1], c[2], o, 0);
+                return [c.map(v => v / 255), o, c];
+            },
+            off = (c, a, b) => Math.min(...[0, 1].map(m => {
+                const x = b[m][0] - a[m][0],
+                    y = b[m][1] - a[m][1],
+                    z = b[m][2] - a[m][2],
+                    u = c[m][0] - a[m][0],
+                    v = c[m][1] - a[m][1],
+                    q = c[m][2] - a[m][2],
+                    t = Math.max(0, Math.min(1, (u * x + v * y + q * z) / (x * x + y * y + z * z || 1)));
+                return Math.hypot(u - t * x, v - t * y, q - t * z);
+            })),
+            smeared = G.some(g => g.e > 1.2); // a JPEG, where how light a colour is counts for most
+        for (let i = 0; i < n; i++)
+            if (is[i] === NO && flat[i]) {
+                const k = (d[4 * i] >> 4) << 8 | (d[4 * i + 1] >> 4) << 4 | d[4 * i + 2] >> 4;
+                bins.set(k, (bins.get(k) || 0) + 1);
+            }
+        const there = [...bins].filter(q => q[1] > n * 0.0005).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => both([(k >> 8) * 17, (k >> 4 & 15) * 17, (k & 15) * 17])),
+            could = [];
+        for (let k = 0; k < 64; k++)
+            could.push(both([(k >> 4) * 85, (k >> 2 & 3) * 85, (k & 3) * 85]));
+        const good = (c, taken, least) => {
+            let v = 1;
+            for (const q of taken)
+                v = Math.min(v, off(c, q, q), smeared ? 1.5 * Math.abs(lit(q[2]) - lit(c[2])) / 255 : 1);
+            for (let i = 0; i < taken.length && v > least; i++)
+                for (let j = 0; j < i; j++)
+                    v = Math.min(v, 2 * off(c, taken[i], taken[j]), 2 * off(taken[j], c, taken[i]), 2 * off(taken[i], c, taken[j]));
+            return v;
+        };
+        let best = -1;
+        for (let first = 0; first < could.length; first += G.length < 5 ? 1 : 13) {
+            const taken = there.slice();
+            let all = 1;
+            for (let k = 0; k < G.length && all > best; k++) {
+                let v = k ? -1 : good(could[first], taken, best),
+                    c = could[first];
+                if (k)
+                    for (const q of could) {
+                        const e = good(q, taken, v);
+                        if (e > v) {
+                            v = e;
+                            c = q;
+                        }
+                    }
+                all = Math.min(all, v);
+                taken.push(c);
+            }
+            if (all > best && taken.length === there.length + G.length) {
+                best = all;
+                G.forEach((g, k) => g.c = taken[there.length + k][2]);
+            }
+        }
+        const one = new Uint8Array(n).fill(NO), // at an edge: the fade, and the other one where it is a fade too
+            two = new Uint8Array(n).fill(NO);
+        // each pixel of one is its colour; one at the edge is as much of it as it was of the fade
+        const out = d.slice(),
+            put = (i, c) => {
+                for (let j = 0; j < 3; j++)
+                    out[4 * i + j] = Math.round(c[j]);
+            };
+        for (let i = 0; i < n; i++) {
+            if (is[i] !== NO) {
+                put(i, G[is[i]].c);
+                continue;
+            }
+            const x = i % w,
+                y = (i - x) / w;
+            let a = NO;
+            for (let r = 1; r <= 3 && a === NO; r++)
+                for (let v = Math.max(0, y - r); v <= Math.min(h - 1, y + r) && a === NO; v++)
+                    for (let u = Math.max(0, x - r); u <= Math.min(w - 1, x + r) && a === NO; u++)
+                        a = is[v * w + u];
+            if (a === NO)
+                continue;
+            const g = G[a],
+                p = g.at(along(g, x, y));
+            // (a JPEG smears its edges, the hue more than the light: there a pixel is wholly of what is about it that is likest)
+            if (smeared) {
+                let best = 9e9,
+                    m = a,
+                    c = g.c;
+                for (let v = Math.max(0, y - 4); v <= Math.min(h - 1, y + 4); v++)
+                    for (let u = Math.max(0, x - 4); u <= Math.min(w - 1, x + 4); u++) {
+                        const j = v * w + u,
+                            f = is[j] === NO ? null : G[is[j]];
+                        if (!f && flat[j] !== 2)
+                            continue;
+                        const q = f ? f.at(along(f, x, y)) : [d[4 * j], d[4 * j + 1], d[4 * j + 2]],
+                            o = q.map((c, k) => c - d[4 * i + k]),
+                            e = lit(o) ** 2 + 0.05 * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]) + ((u - x) ** 2 + (v - y) ** 2) * 4;
+                        if (e < best) {
+                            best = e;
+                            c = f ? f.c : q;
+                            m = is[j];
+                        }
+                    }
+                put(i, c);
+                one[i] = a;
+                two[i] = m;
+                continue;
+            }
+            // what it is mixed with: of the pixels about it that it could be a mix of, itself among them, the one least like the fade
+            let far = Math.hypot(...p.map((c, j) => d[4 * i + j] - c)),
+                b = i,
+                t = far < Math.max(3, 2 * g.enough) ? 1 : 0;
+            for (let v = Math.max(0, y - 2); v <= Math.min(h - 1, y + 2); v++)
+                for (let u = Math.max(0, x - 2); u <= Math.min(w - 1, x + 2); u++) {
+                    const j = v * w + u;
+                    if (is[j] === a || d[4 * j + 3] < 128)
+                        continue;
+                    const q = p.map((c, k) => d[4 * j + k] - c),
+                        l = q[0] * q[0] + q[1] * q[1] + q[2] * q[2],
+                        e = is[j] === NO ? Math.sqrt(l) : 1.2 * Math.sqrt(l) + 8; // (another fade before a pixel that is itself at the edge of it)
+                    if (e <= far || e < 6)
+                        continue;
+                    const m = Math.max(0, Math.min(1, q.reduce((s, c, k) => s + c * (d[4 * i + k] - p[k]), 0) / l));
+                    if (Math.hypot(...q.map((c, k) => d[4 * i + k] - p[k] - m * c)) < 8 + 6 * g.e) {
+                        far = e;
+                        b = j;
+                        t = 1 - m;
+                    }
+                }
+            const now = is[b] === NO ? [d[4 * b], d[4 * b + 1], d[4 * b + 2]] : G[is[b]].c;
+            if (b !== i || t) {
+                one[i] = a;
+                two[i] = is[b];
+            }
+            put(i, t > 0.98 ? g.c : [0, 1, 2].map(j => t * g.c[j] + (1 - t) * now[j]));
+        }
+        if (smeared) // which leaves the edge ragged: each pixel there is what most about it are, three times
+            for (let round = 0; round < 3; round++) {
+                const was = out.slice(),
+                    of = j => was[4 * j] << 16 | was[4 * j + 1] << 8 | was[4 * j + 2];
+                for (let i = 0; i < n; i++) {
+                    if (one[i] === NO)
+                        continue;
+                    const x = i % w,
+                        y = (i - x) / w,
+                        by = new Map();
+                    for (let v = Math.max(0, y - 2); v <= Math.min(h - 1, y + 2); v++)
+                        for (let u = Math.max(0, x - 2); u <= Math.min(w - 1, x + 2); u++) {
+                            const j = v * w + u;
+                            by.set(of(j), (by.get(of(j)) || 0) + (j === i ? 1.5 : 1));
+                        }
+                    const [c] = [...by].reduce((a, b) => b[1] > a[1] ? b : a);
+                    if (c === of(i))
+                        continue;
+                    put(i, [c >> 16, c >> 8 & 255, c & 255]);
+                    const k = G.findIndex(g => (g.c[0] << 16 | g.c[1] << 8 | g.c[2]) === c);
+                    two[i] = k < 0 ? NO : k;
+                }
+            }
+        // each as SVG has it, in a picture z times as large
+        const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+        G.forEach((g, k) => g.svg = z => {
+            const a = g.K[0][0],
+                b = g.K[g.K.length - 1][0],
+                N = v => +(v * z).toFixed(2),
+                stops = (from, to) => g.K.map(q => `<stop offset="${+((q[0] - from) / (to - from)).toFixed(4)}" stop-color="${hex(q.slice(1))}"/>`).join('');
+            return g.round
+                ? `<radialGradient id="fade${k}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(${N(b)} 0 0 ${N(b / g.k)} ${N(g.x + 0.5)} ${N(g.y + 0.5)})">${stops(0, b)}</radialGradient>`
+                : `<linearGradient id="fade${k}" gradientUnits="userSpaceOnUse" x1="${N(a * g.x + 0.5)}" y1="${N(a * g.y + 0.5)}" x2="${N(b * g.x + 0.5)}" y2="${N(b * g.y + 0.5)}">${stops(a, b)}</linearGradient>`;
+        });
+        return { d: out, G, is, one, two, smeared };
+    }
+
     function pictureSvg(d, w, h, o) {
         const { ringsOf, fitRing } = svgWordsOut,
-            { most = 16 } = o || {},
             w0 = w,
             h0 = h,
             n0 = w * h,
             L0 = new Float32Array(3 * n0),
             flat = new Uint8Array(n0);
-        for (let i = 0; i < n0; i++)
-            lab(d[4 * i], d[4 * i + 1], d[4 * i + 2], L0, 3 * i);
+        let { most = 16 } = o || {};
         const step = 0.02 ** 2,
             apart = (i, j) => (L0[3 * i] - L0[3 * j]) ** 2 + (L0[3 * i + 1] - L0[3 * j + 1]) ** 2 + (L0[3 * i + 2] - L0[3 * j + 2]) ** 2,
             between = (i, a, b) => { // the pixel i is a step on the way from a to b
@@ -197,16 +657,29 @@ const pictureSvg = (() => {
                     q = apart(i, b);
                 return p > step && q > step && apart(a, b) > Math.max(p, q);
             };
-        for (let y = 0; y < h; y++)
-            for (let x = 0; x < w; x++) {
-                const i = y * w + x,
-                    l = x ? i - 1 : i,
-                    r = x < w - 1 ? i + 1 : i,
-                    u = y ? i - w : i,
-                    v = y < h - 1 ? i + w : i;
-                if (d[4 * i + 3] > 250)
-                    flat[i] = [l, r, u, v].every(j => apart(i, j) <= step && d[4 * j + 3] > 250) ? 2 : between(i, l, r) || between(i, u, v) ? 0 : 1;
-            }
+        const look = () => { // each pixel's colour, and whether that is a colour of its own
+            for (let i = 0; i < n0; i++)
+                lab(d[4 * i], d[4 * i + 1], d[4 * i + 2], L0, 3 * i);
+            for (let y = 0; y < h; y++)
+                for (let x = 0; x < w; x++) {
+                    const i = y * w + x,
+                        l = x ? i - 1 : i,
+                        r = x < w - 1 ? i + 1 : i,
+                        u = y ? i - w : i,
+                        v = y < h - 1 ? i + w : i;
+                    if (d[4 * i + 3] > 250)
+                        flat[i] = [l, r, u, v].every(j => apart(i, j) <= step && d[4 * j + 3] > 250) ? 2 : between(i, l, r) || between(i, u, v) ? 0 : 1;
+                }
+        };
+        look();
+        const fade = fades(d, w, h, L0, flat);
+        if (fade) {
+            d = fade.d;
+            look();
+        }
+        // (a fade's pixels, and those at its edge, have no say in the colours: what they are is known)
+        const known = i => fade && (fade.is[i] !== NONE || fade.one[i] !== NONE),
+            free = fade ? flat.map((v, i) => known(i) ? 0 : v) : flat;
         // a JPEG has a ripple about its edges; a drawing kept as it was has none
         let ripple = 0,
             edge = 0;
@@ -217,10 +690,10 @@ const pictureSvg = (() => {
             }
         const rough = ripple > edge;
         // colours that are close count as two only where the picture is clean and has few
-        let { P, full } = coloursOf(d, L0, flat, n0, Math.min(most, 200), rough ? 0.07 : 0.025);
+        let { P, full } = coloursOf(d, L0, free, n0, Math.min(most, 200), rough ? 0.07 : 0.025);
         if (full && !rough)
-            ({ P, full } = coloursOf(d, L0, flat, n0, Math.min(most, 200), 0.06));
-        if (!P.length)
+            ({ P, full } = coloursOf(d, L0, free, n0, Math.min(most, 200), 0.06));
+        if (!P.length && !fade)
             return { svg: null, colours: 0, shapes: 0 };
         // A colour between two others, and found where those two meet, is the edge between them and no colour of the picture's
         // (a JPEG's edges are wide enough to have some); one between two and found elsewhere is its own (a nose).
@@ -241,6 +714,10 @@ const pictureSvg = (() => {
                     continue;
                 for (let i = 0; i < n0; i++) {
                     let best = 9;
+                    if (known(i)) {
+                        of[i] = NONE;
+                        continue;
+                    }
                     P.forEach((q, m) => {
                         const e = (L0[3 * i] - q[0]) ** 2 + (L0[3 * i + 1] - q[1]) ** 2 + (L0[3 * i + 2] - q[2]) ** 2;
                         if (e < best) {
@@ -272,7 +749,7 @@ const pictureSvg = (() => {
                 far = P.map(() => 9e9),
                 byte = P.map(() => [0, 0, 0]);
             for (let i = 0; i < n0; i++) {
-                if (!flat[i])
+                if (!free[i])
                     continue;
                 let k = 0,
                     e = 9e9;
@@ -301,17 +778,36 @@ const pictureSvg = (() => {
                 if (gone[k])
                     P.splice(k, 1);
         }
+        const plain = P.map((_, k) => k), // those that are colours, and after them the fades
+            fades0 = plain.length;
+        if (fade)
+            for (const g of fade.G) {
+                const c = [];
+                lab(g.c[0], g.c[1], g.c[2], c, 0);
+                P.push(c);
+            }
         const K = P.length,
             off = (L, i, k) => (L[3 * i] - P[k][0]) ** 2 + (L[3 * i + 1] - P[k][1]) ** 2 + (L[3 * i + 2] - P[k][2]) ** 2,
             nearest = (L, i, among) => among.reduce((k, q) => off(L, i, q) < off(L, i, k) ? q : k),
             any = P.map((_, k) => k),
             sure = new Uint8Array(n0).fill(NONE); // whose a pixel is that is all of one colour
         for (let i = 0; i < n0; i++) {
-            const k = flat[i] ? nearest(L0, i, any) : NONE;
+            if (known(i)) { // (at an edge, where it is all of one of them)
+                const m = fade.is[i] !== NONE ? fade.is[i] : [fade.one[i], fade.two[i]].find(m => m !== NONE && fade.G[m].c.every((v, j) => v === d[4 * i + j]));
+                if (m != null) {
+                    sure[i] = fades0 + m;
+                    continue;
+                }
+            }
+            if (!plain.length)
+                continue;
+            const k = flat[i] ? nearest(L0, i, plain) : NONE;
             sure[i] = flat[i] === 2 || flat[i] && off(L0, i, k) < 0.0009 ? k : NONE;
         }
 
         const rgb = P.map((c, k) => { // the picture's own byte for it, where it has one
+            if (k >= fades0)
+                return fade.G[k - fades0].c;
             const said = new Map();
             const sum = [0, 0, 0];
             let m = 0;
@@ -332,7 +828,7 @@ const pictureSvg = (() => {
         // How far two colours are apart is asked in bytes here, since it is those an edge mixes; and in a JPEG mostly in how light
         // they are, which it keeps for every pixel, where it keeps the hue for every four.
         const light = rough ? 1 : 0,
-            hue = rough ? 0.02 : 1,
+            hue = rough ? fade ? 0.3 : 0.02 : 1,
             along = (u, v) => hue * (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) + light * (0.299 * u[0] + 0.587 * u[1] + 0.114 * u[2]) * (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]);
 
         // A LINE NO WIDER THAN A PIXEL is seldom all of its colour anywhere: it lies across two rows, half in each, and half is
@@ -343,7 +839,7 @@ const pictureSvg = (() => {
         if (!full && !rough && K > 1) {
             const share = new Float32Array(n0);
             for (let i = 0; i < n0; i++) {
-                if (sure[i] !== NONE)
+                if (sure[i] !== NONE || fade && fade.two[i] !== NONE)
                     continue;
                 const x = i % w0,
                     y = (i - x) / w0,
@@ -425,6 +921,15 @@ const pictureSvg = (() => {
                             for (const k of [sure[v * w0 + u], thin[v * w0 + u]])
                                 if (k !== NONE)
                                     has.add(k);
+                    if (known(y * w0 + x) && fade.one[y * w0 + x] !== NONE) { // (what it is between is known)
+                        const i = y * w0 + x;
+                        has.add(fades0 + fade.one[i]);
+                        if (fade.two[i] !== NONE)
+                            has.add(fades0 + fade.two[i]);
+                        for (const k of [...has])
+                            if (k >= fades0 && k !== fades0 + fade.one[i] && k !== fades0 + fade.two[i] || fade.two[i] !== NONE && k < fades0)
+                                has.delete(k);
+                    }
                     if (has.size)
                         among = [...has];
                 }
@@ -564,10 +1069,11 @@ const pictureSvg = (() => {
             for (let round = 0; round < 6; round++) {
                 areas();
                 // too small to be anything, or nowhere the colour it is given (a blend between two others that is by chance like a third)
-                const seen = A.map(a => full || rough || a.k === NONE);
+                const smear = fade && fade.smeared, // (in a JPEG with fades: or of an edge's pixels only)
+                    seen = A.map(a => !smear && (full || rough) || a.k === NONE);
                 for (let i = 0; i < n0; i++) {
                     const a = id[((i / w0 | 0) * scale + (scale >> 1)) * w + (i % w0) * scale + (scale >> 1)];
-                    if (sure[i] === A[a].k || thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
+                    if (smear ? fade.one[i] === NONE : sure[i] === A[a].k || thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
                         seen[a] = true;
                 }
                 const small = A.map((a, i) => a.n < least || !seen[i] && a.n < 40 * scale * scale);
@@ -677,6 +1183,9 @@ const pictureSvg = (() => {
         // ── each drawn ──
         const under = Math.ceil(0.75 * scale) + 2,
             hex = k => '#' + rgb[k].map(v => v.toString(16).padStart(2, '0')).join(''),
+            fadeOf = any.map(k => k < fades0 ? -1 : k - fades0),
+            ink0 = any.map(k => fadeOf[k] < 0 ? hex(k) : `url(#fade${fadeOf[k]})`),
+            used = new Set(),
             mix = (i, a, b) => { // how much of pixel i is colour a, the rest being b
                 if (a === NONE || b === NONE)
                     return a === NONE ? 1 - d[4 * i + 3] / 255 : d[4 * i + 3] / 255;
@@ -773,9 +1282,11 @@ const pictureSvg = (() => {
                 points += m;
             }
             if (D.length)
-                paths.push(`<path fill="${hex(a.k)}" fill-rule="evenodd" d="${D.join('')}"/>`);
+                used.add(fadeOf[a.k]),
+                paths.push(`<path fill="${ink0[a.k]}" fill-rule="evenodd" d="${D.join('')}"/>`);
         }
-        return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(w)} ${num(h)}">\n${paths.join('\n')}\n</svg>`, colours: K, shapes: paths.length, points, full };
+        const defs = [...used].filter(k => k >= 0).map(k => fade.G[k].svg(1)).join('');
+        return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(w)} ${num(h)}">\n${defs && `<defs>${defs}</defs>\n`}${paths.join('\n')}\n</svg>`, colours: K, shapes: paths.length, points, full, fades: used.size - used.has(-1) };
     }
     return pictureSvg;
 })();
