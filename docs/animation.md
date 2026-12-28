@@ -1464,10 +1464,24 @@ A gradient in a traced picture came out as bands. Tom: "work on colour fades nex
 
 - **Finding one.** An area whose colour changes a little from pixel to pixel is tried as a fade: the way it runs is the one along which every place equally far has the same colour. It must be within a few levels of 255 all over, its colours must be spread well beyond what they are off by, and the change must not be all in one place, which is two plain areas run together. Where something else has run into the area, what is least like the fade is put aside and it is tried again. It gets the stops it needs and no more.
 - **Tracing one.** The area is given one plain colour, and the pixels along its edge are mixed anew with that, so the rest goes on as for a plain drawing. What each edge pixel lies between is handed on and not guessed again from its colour. The inside of a letter on a fade is the fade again.
-- **A JPEG** smears its edges, so with a fade each pixel there is given wholly to one side, and then to what most about it are.
+- **A JPEG** smears its edges: see the next section.
 
-A sunset drawn with three fades and a triangle came out as those four shapes, a shaded ball on its shadow as five; as JPEGs, 18 and 25. Pictures with no fade in them come out as they did.
+A sunset drawn with three fades and a triangle came out as those four shapes, a shaded ball on its shadow as five. Pictures with no fade in them come out as they did.
 
-Not done: a fade that is neither straight nor oval with its axes level (a blur, a soft shadow, a cone) is bands still; one that changes very fast may come out in two or three pieces, each a fade; an outline in a JPEG with fades is ragged; a hairline between two fades may be lost.
+Not done: a fade that is neither straight nor oval with its axes level (a blur, a soft shadow, a cone) is bands still; one that changes very fast may come out in two or three pieces, each a fade; a hairline between two fades may be lost.
+
+Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 28 Dec 2026: the outlines of a JPEG with fades
+
+Such a picture came out with ragged outlines and scraps along them. Tom: "yes, work on cleaner JPEG outlines next". They are clean now (`mixed` in `picture-trace.js`).
+
+- **By the light.** A JPEG keeps how light each pixel is, and the hue only for every four, so along an edge the hue is wrong for several pixels and the light is right to one. What lies on both sides is known, a fade carried on to that pixel or a plain colour; how light the pixel is says how much of each it is.
+- **The ripple.** What a JPEG leaves beside an edge looks like small bits of other colours. A small bit that is near what a fade is there is taken for ripple and not for a colour.
+- **An outline too thin to have a pixel like its neighbours** is found by what is left: pixels that are no mix of what lies about them have a colour of their own.
+
+The sunset came out as 18 shapes and the ball as 25; now 4 and 3. A button with a thin outline and six letters is 9 shapes, as from the clean picture. A photograph is traced as it was.
+
+Not done: at a low quality a small fade may be bands still (the sun, at 40); where two fades are equally light the outline between them wavers a little; a small area is lost where it is nearly the colour of the ground.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
