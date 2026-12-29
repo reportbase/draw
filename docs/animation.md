@@ -666,12 +666,19 @@ a change made a moment before the reload, going live among them.
 A page on its way out cannot wait for it, so that lost a large drawing in two places:
 - **As the page went.** The database was asked for at the first save. A morph made live and reloaded at once, with it still opening, came
   back without its morph. It is opened as the page starts now. If it is still not open when the page goes, and the drawing fits nowhere
-  else, the browser asks first whether to leave (`askBeforeLost`, listening only until it is open).
+  else, the browser asks first whether to leave (`askBeforeLost`, listening only until it was open; always, since 29 Dec 2026, below).
 - **At load.** After 8 s the page went on with the drawing from before, and the next click saved that one over the large one. Now it asks,
   every 8 s, whether to wait; the drawing opens as soon as it is there (`largeAwaited`). Told not to wait, it goes on as it did.
 
 Not done: a database that says it cannot open, where it did before, is still gone on without at once. A phone may close a page without
 the browser asking.
+
+**Leaving before it is written** (29 Dec 2026, Tom, asked whether to fix it next: "yes"). The database takes some 20 ms to write a large drawing, and
+the browser drops the write if the page has gone by then, though it was asked for. On an overloaded machine that lost a morph made live a
+moment before a reload in 8 tries of 35, and the drawing came back without it. Nothing on a page can wait for the database as it goes, so
+`askBeforeLost` now listens for good: leaving saves at once, and while the drawing is not written yet the browser asks whether to leave.
+By the time that is answered it is written: 30 tries of 30. It asks only of a drawing too large for `localStorage`, left within a
+second or so of its last change, or that the page has already said it cannot keep.
 
 ## Shapes that touch
 

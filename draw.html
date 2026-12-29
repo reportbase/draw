@@ -58855,7 +58855,8 @@
         // SAVE_LARGE in localStorage says what it holds: [the save it was given last, the one before that it is known to have].
         // While that is there the drawing is the database's; a save small enough for localStorage takes it away.
         // It opens in some 15 ms, but on a busy disk in more than a second (27 Dec 2026, Tom: "Fix the autosave next"), and a page
-        // on its way out cannot wait: it is opened as the page starts (see _sceneWaits, at the end), and leaving before it is open is asked about.
+        // on its way out cannot wait: it is opened as the page starts (see _sceneWaits, at the end). The browser drops a write the page
+        // did not stay for, so leaving before the drawing is written is asked about.
         const SAVE_LARGE = 'tangent.scene.large',
             SAVE_PIECE = 30000; // it is written in pieces this long: Chrome fetches a value of more than 64 KB from the page after
         // the write is asked for, and a page on its way out is gone by then
@@ -58988,7 +58989,8 @@
                     return null;
             }
         }
-        // the page is going and the database is not open yet: a drawing only it has room for would be lost, so the browser asks first
+        // the page is going: what is not saved yet is saved now, and a drawing the database has not written yet (some 20 ms) would be
+        // lost, so the browser asks first. Until 29 Dec 2026 it asked only before the database was open.
         function askBeforeLost(e) {
             if (_saveTimer) {
                 clearTimeout(_saveTimer);
@@ -60244,7 +60246,7 @@
         } catch (_) {}
         if (!EMBED) {
             window.addEventListener('beforeunload', askBeforeLost);
-            saveDb().then(() => window.removeEventListener('beforeunload', askBeforeLost));
+            saveDb();
         }
         const _restored = EMBED || _sceneWaits ? false : restoreSceneSafely(), // THE EMBED never reads the saved scene
             _sceneBack = !_sceneWaits ? Promise.resolve() : largeAwaited().then(large => {
