@@ -1599,7 +1599,7 @@ A box that was moved left its words where they had been, and its arrows ended on
 
 In 83 diagrams from public repositories, up to five boxes a file were moved: 352 boxes. Everything drawn inside them went along, and all of the 1,163 ends of lines that were on them still were. The slowest took a twentieth of a second to begin.
 
-Not done: an arrow does not find a new way, so one whose box is moved far can cross the box or its neighbours. Resizing or turning a box does not take the rest with it. (Copying and deleting: the next account.) A shape that only looks like a box is taken for one.
+Not done: an arrow does not find a new way, so one whose box is moved far can cross the box or its neighbours. (Copying and deleting, and resizing and turning: the next two accounts.) A shape that only looks like a box is taken for one.
 
 Tests: "a box carries its words" in `tests/exact.mjs`.
 
@@ -1616,6 +1616,24 @@ A box that was copied came out empty, and one that was deleted left its words be
 
 In 83 diagrams from public repositories, up to four boxes a file were copied, pasted and deleted, 300 boxes: no label was taken in part, every pasted label is one that can be retyped, and one undo each time put back what there was.
 
-Not done: the array tool copies what is selected and no more. Resizing or turning a box does not take the rest with it.
+Not done: the array tool copies what is selected and no more. (Resizing and turning: the next account.)
+
+Tests: "a box carries its words" in `tests/exact.mjs`.
+
+## 29 Dec 2026: a box resized or turned takes what is on it
+
+A box that was made larger, or turned, left its words where they had been and its arrows ending on nothing. Tom: "Do resize and turn next".
+
+- **Turned**, a box takes round with it what a move takes, and the ends of its arrows; their other ends stay.
+- **Resized, its words stay as large as they were** (`placeOfWords`). They go where their place on the box goes: along the line by the side, or the middle, that they share with most of the box's other words, so a list stays in line; words that are alone by the middle of the box, if they stand there, and else by the nearer side.
+- **What else is drawn on it is stretched with it**: a line across it, a picture. The ends of its arrows go where their place on its edge goes, and an arrowhead that is a shape of its own keeps its size.
+- **A frame only gets more room.** What stands free on a box that other boxes with words stand on, clear of its sides, stays where it is; its title goes, by the side that it is near.
+- **A page is resized by itself**, as it is copied by itself.
+- **By any way there is**: the handles, the wheel or a pinch, the keys. There and back is where it was, and one undo puts all of it back.
+- **One way to take a shape along** (`mapIndices`). Moving, resizing and turning each went over the shapes with a loop of their own, and are now one map of the page.
+
+In 83 diagrams from public repositories, up to five boxes a file were made half as large again, wider, taller, a fifth smaller, and turned, 352 boxes each time: all of the 608 ends of arrows on them still were, no word changed its size or was taken in part, made larger no word left its box or came to lie on another, and going back put everything where it was. The slowest took a tenth of a second to begin.
+
+Not done: a box made smaller than its words does not shrink them, so they stick out. A box and its words selected together, or a group, are resized as one, words and all, as before. Flipping a box does not take the rest with it, nor does pulling one of its corners or sides, which changes its shape; on a plain rectangle the handles lie under the corners, and are had just outside them.
 
 Tests: "a box carries its words" in `tests/exact.mjs`.

@@ -1598,7 +1598,9 @@ T.current = 'a box fitted to its words';
    and one undo does the same. Pressed on its words the box goes; words tapped first go by themselves; with the switch off only the box
    does. The arrow keys and the align buttons carry too. A shape with no words has the arrows that come to it, and no other line. Two boxes
    moved together take the arrow between them whole, and the word on it. Then (Tom, the same day: "yes, do copy and delete next") a box copied,
-   cut or deleted takes what is on it and not the arrow that comes to it; a page only itself; and words picked are deleted at one press. */
+   cut or deleted takes what is on it and not the arrow that comes to it; a page only itself; and words picked are deleted at one press.
+   Then ("Do resize and turn next") a box resized by a handle or a key, or turned: what is on it goes by the same map as the box, its words by a shift
+   alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1669,11 +1671,34 @@ T.current = 'a box carries its words';
     await undo(); check('the delete undone', was, await seen(), []); await pick('#e0e0ff'); await clip('Control+x', 'cut 1 shape and what was on it'); than('a box cut', await many(), -1, inBox); await clip('Control+v', 'pasted 7 shapes'); than('a box cut and pasted', await many(), 0, []);
     await fresh(); await pick('#a00000'); await press('Delete'); than('words deleted', await many(), -1, ['#a00000']);
     await fresh(); await pick('#ffffff'); await press('Delete'); than('a page deleted', await many(), -1, ['#ffffff']);
-    await fresh(); await bp.evaluate(() => document.getElementById('tBoxCarry').click()); await pick('#e0e0ff'); await press('Delete'); than('deleted with the switch off', await many(), -1, ['#e0e0ff']);
+    await fresh(); await bp.evaluate(() => document.getElementById('tBoxCarry').click()); await pick('#e0e0ff'); await press('Delete'); than('deleted with the switch off', await many(), -1, ['#e0e0ff']); await bp.evaluate(() => document.getElementById('tBoxCarry').click());
+    // resized and turned: every corner of every colour, and the map that took the box's first three to where they are
+    const pts = () => bp.evaluate(() => { const S = window.__lab.state.subpaths, G = {}, W = S.find(s => s.fill && s.fill.color === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]); for (const s of S) { const q = s.fill && s.fill.color || (s.lineStyle && s.lineStyle.color) || s.stroke; (G[q] = G[q] || []).push(...Array.from(s._lazy.x, (x, i) => [(x - W[0]) * k, (W[3] - s._lazy.y[i]) * k])); } return G; });
+    const mapOf = (A, B) => { const [p, q, r] = A, [P, Q, R] = B, u = [q[0] - p[0], q[1] - p[1]], v = [r[0] - q[0], r[1] - q[1]], D = u[0] * v[1] - u[1] * v[0]; return ([x, y]) => { const a = ((x - p[0]) * v[1] - (y - p[1]) * v[0]) / D, b = (u[0] * (y - p[1]) - u[1] * (x - p[0])) / D; return [0, 1].map(i => P[i] + a * (Q[i] - P[i]) + b * (R[i] - Q[i])); }; };
+    const mid = L => [0, 1].map(i => (Math.min(...L.map(p => p[i])) + Math.max(...L.map(p => p[i]))) / 2), same = (how, k, A, to, B, eps) => A.forEach((p, i) => { if (!near(to(p), B[i], eps)) throw new Error(`${how}: a corner of ${k} went from ${f1(p)} to ${f1(B[i])}, and not to ${f1(to(p))}`); });
+    const went = (how, A, B, box, { by = [], words = {}, turned, free = [] }) => { // by: as the box; words: colour → the place that they go with
+      const M = mapOf(A[box], B[box]); if (A[box].every((p, i) => near(p, B[box][i], 4))) throw new Error(how + ': the box is as it was');
+      for (const k in A) if (!free.includes(k)) { const p = words[k], d = p && B[k][0].map((v, i) => v - A[k][0][i]), e = p && !turned && M(p).map((v, i) => v - p[i] - d[i]); if (e && !(Math.abs(e[0]) < 0.6 && Math.abs(e[1]) < 1.5)) throw new Error(`${how}: the words in ${k} are off their place by ${f1(e)}`); same(how, k, A[k], k === box || by.includes(k) || p && turned ? M : p ? q => [q[0] + d[0], q[1] + d[1]] : q => q, B[k]); }
+      return M;
+    };
+    const grip = async (name, out, dx, dy) => { const q = await bp.evaluate(n => { const r = document.getElementById('cv').getBoundingClientRect(), p = window.__box.handles().pts[n]; return [r.left + p[0], r.top + p[1]]; }, name); await bp.mouse.move(q[0] + out[0], q[1] + out[1]); await bp.mouse.down(); await bp.mouse.move(q[0] + out[0] + dx, q[1] + out[1] + dy, { steps: 6 }); await bp.mouse.up(); await bp.waitForTimeout(60); };
+    await fresh(); const P0 = await pts(), M0 = mid(P0['#a00000']), on = { by: ['#123456', '#654321'], free: ['#0000a0', '#a0a000'] }, arrow = (how, M, L) => { if (!near(L[0], M([130, 120])) || !near(L.at(-1), [280, 60])) throw new Error(`${how}: the arrow goes ${f1(L.flat())}`); };
+    if (Math.abs(M0[0] - 85) > 1) throw new Error('the words are not in the middle of the box'); M0[0] = 85;
+    for (const [how, act, turned] of [['the corner pulled out', () => grip('se', [7, 7], 60, 45)], ['the corner pushed in', () => grip('nw', [-7, -7], 12, 10)], ['turned by its grip', () => grip('rot', [0, 0], 50, 30), true]]) {
+      await pick('#e0e0ff'); await act(); const now = await pts(), M = went(how, P0, now, '#e0e0ff', { ...on, words: { '#a00000': M0 }, turned }); arrow(how, M, now['#0000a0']);
+      if (!turned && !near([now['#0000a0'][0][1], now['#0000a0'][1][0]], [now['#0000a0'][1][1], now['#0000a0'][2][0]])) throw new Error(`${how}: the arrow is not square, ${f1(now['#0000a0'].flat())}`);
+      await undo(); check(how + ', undone', was, await seen(), []);
+    }
+    // a frame with a box in it, and a list on the box
+    await opened(bp, '#fLoad', 'b.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 14px sans-serif }</style><path d="M0 0H400V300H0Z" fill="#ffffff"/><rect x="60" y="50" width="240" height="190" fill="#f0f0f0"/><text x="70" y="70" fill="#306000">HiH</text>
+      <rect x="110" y="100" width="130" height="100" fill="#e0e0ff"/><text x="118" y="122" fill="#a00000">HHH</text><text x="118" y="152" fill="#a0a000">HHHHHHH</text><path d="M110 165H240" stroke="#123456"/><text x="118" y="187" fill="#00a000">HHHHH</text></svg>`);
+    const F0 = await pts(), left0 = k => [Math.min(...F0[k].map(p => p[0])), mid(F0[k])[1]];
+    await pick('#e0e0ff'); await grip('se', [7, 7], 70, 40); went('a list on a box', F0, await pts(), '#e0e0ff', { by: ['#123456'], words: Object.fromEntries(['#a00000', '#a0a000', '#00a000'].map(k => [k, left0(k)])) }); await undo();
+    await pick('#f0f0f0'); await grip('se', [7, 7], 80, 40); went('a frame', F0, await pts(), '#f0f0f0', { words: { '#306000': left0('#306000') } });
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box that is moved takes its words and the ends of its arrows with it, and copied or deleted its words`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box that is moved takes its words and the ends of its arrows with it, copied or deleted its words, and resized or turned both`);
   await bp.context().close();
 }
 
