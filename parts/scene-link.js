@@ -1082,8 +1082,7 @@
             // follow and face); the bar's settings and the clock's place beside them. Opened, it plays as
             // it played here. Not carried: corners turned by hand (the opened morph pairs its keys
             // itself), and where a parent was picked up from (it is measured from where it is drawn).
-            function sceneOutlineOf(sp) {
-                const lz = sp && wholeRecord(sp, 3e-4); // PUSHED LEAVES
+            function sceneOutlineOf(sp, lz = sp && wholeRecord(sp, 3e-4)) { // PUSHED LEAVES
                 if (lz) {
                     if (lz.exact)
                         return exactDense(lz.x, lz.y, lzRoundBaked(lz), lz.open, lz.smooth, lzCtrlBaked(lz));
@@ -1103,12 +1102,17 @@
                     });
                     keysOf.set(run, ids);
                 };
-                for (const sp of wholeShapes()) {
+                // a word goes letter by letter, as in a .tvf (tvfSaid). It went as one path, which opens as a shape a letter, so whatever
+                // was named by its number after it, a group's shapes or a morph's keys, was some other shape (29 Dec 2026)
+                const whole = tvfSaid(state.subpaths, true),
+                    typed = wordsTyped(state.subpaths, whole.map(([sp]) => sp)); // A WORD OF THE TEXT TOOL'S, SAVED
+                for (const [sp, rings] of whole) {
                     const run = runs.find(r => r.sp === sp);
                     if (run)
                         putKeys(run);
-                    else if (sp && (sp._lazy || (sp.leafX && sp.leafX.length >= 2)))
-                        items.push({ sp });
+                    else if (sp._lazy || sp.leafX.length >= 2)
+                        items.push({ sp, lz: rings ? lazyRecord(rings[0].x, rings[0].y, 0, null, Object.assign({ exact: true }, holedKind(rings)))
+                            : sp._lazy || sp.ring || sp.textRun == null ? wholeRecord(sp, 3e-4) : pushedRecord(sp, 3e-4) });
                 }
                 for (const run of runs)
                     if (!keysOf.has(run))
@@ -1127,7 +1131,7 @@
                 // each item's outline, in the page's units, for the box and for anything not exact
                 const outline = it => {
                     if (it.sp)
-                        return sceneOutlineOf(it.sp);
+                        return sceneOutlineOf(it.sp, it.lz);
                     if (it.K)
                         return it.exact ? exactDenseOf(it.K) : { x: reconstruct1D(it.K.x, 256), y: reconstruct1D(it.K.y, 256) };
                     const S = it.P.member ? sceneOutlineOf(it.P.member) : null;
@@ -1191,10 +1195,10 @@
                 };
                 const els = items.map((it, i) => {
                     if (it.sp) {
-                        const lz = wholeRecord(it.sp, 3e-4),
+                        const lz = it.lz !== undefined ? it.lz : wholeRecord(it.sp, 3e-4),
                             open = !!(lz && lz.open);
                         const d = lz && lz.exact ? exactD(lz, !!lineStyleOf(it.sp).dash) : open ? polyD(outs[i], true) : fitD(outs[i]);
-                        return '<path d="' + d + '" ' + styleOf(it.sp, it.sp.fill, open) + typedSvg(it.sp, M) + ' fill-rule="evenodd"/>';
+                        return '<path d="' + d + '" ' + styleOf(it.sp, it.sp.fill, open) + typedSvg(it.sp, M, typed.get(it.sp)) + ' fill-rule="evenodd"' + holedSvg(it.sp, d) + '/>';
                     }
                     if (it.K) {
                         const run = it.run,
@@ -1256,7 +1260,7 @@
                         o.motion = Object.assign({}, run.motion); // PHYSICAL MOTIONS
                     const L = run.ontoLink; // CONTACT THAT FOLLOWS: the targets by their numbers in this link
                     if (L) {
-                        const at = L.targets.map(sp => items.findIndex(it => it.sp === sp || (it.run && it.run.sp === sp && it.k === 0)));
+                        const at = L.targets.map(sp => items.findIndex(it => it.sp === sp || it.sp && !sp._lazy && !it.sp._lazy && it.sp.leafX === sp.leafX || (it.run && it.run.sp === sp && it.k === 0))); // (a word's letter is a copy)
                         if (at.every(i => i >= 0)) {
                             const raw = JSON.parse(JSON.stringify(L.raw)),
                                 put = q => {

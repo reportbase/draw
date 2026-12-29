@@ -505,7 +505,7 @@ the scene link, the `.tvfs` and the player.
 **What it is** (GRADIENTS in `draw.html`, by `selectionFillColor`). `sp.fill` is a colour and an opacity as ever, with
 `grad` beside them: linear or radial, the map that lays it on the page, and its stops. The colour is the gradient's middle one, so
 whatever knows only colours still has one, and a colour chosen by hand makes the fill plain. `grad` is never changed in place;
-a fill is copied with `fillCopy(fill, map)`, never by hand, or the gradient is lost. `lazyXform` and `xformMotionStructs`, which
+a fill is copied with `fillCopy(fill, map)`, never by hand, or the gradient is lost. `lazyXform` and `carryWithShape`, which
 every move goes through, move it. As text it is one line (`gradText`, `gradFrom`; `papers/tvf.md` §2.12).
 
 **What is read** (`svgGradOf`): its box or its page, percentages, `gradientTransform`, stops taken from another gradient, styles, a focus,
@@ -733,7 +733,7 @@ the leaves that moved (`papers/tvf.md` §2.9, "Leaves pushed"), 806 bytes for th
 and curves, never written to, and replaced when the shape is moved. Nothing keeps a list of pushes, so no tool has to know of them. `pushOf(sp)` finds them, by holding each leaf against its
 place on the base (`basePlaces`). A leaf counts as moved when it is off by half the last decimal its file would have.
 
-- **Whoever writes `sp.leafX` anew has to say what becomes of the base.** Moved, turned or sized: carry it along (`xformMotionStructs` does). As many leaves
+- **Whoever writes `sp.leafX` anew has to say what becomes of the base.** Moved, turned or sized: carry it along (`carryWithShape` does). As many leaves
   as before or fewer or more: `leavesAtCount(sp, n)`. A new outline altogether: `sp.base = null`. A copy takes it as it is. A base left behind makes every leaf look pushed, which is no harm but a long file.
 - **How it is drawn** (`leafOutline`, `pushedLine`). Between two leaves that were not moved, the shape itself; elsewhere a smooth curve through the leaves. So a corner is
   sharp until it is pushed, and one that was pushed is as sharp as its leaves are close.
@@ -771,7 +771,7 @@ a click that did it anyway filled the holes in. Now each hole has leaves of its 
   behind their outline at the next `pushHistory` (`ringsTidy`). A tool that goes on to replace the shapes it was given has to ask first and tidy, as `mergeSilhouette` does.
 - **Exact again** (`ringsToHoles`) it is one shape with holes, each ring by its own corners where they were not pushed. A morph, a copy the AI panel makes and a path do that first
   (`ringsJoined`).
-- **What writes a drawing shape by shape** goes through `wholeShapes()` and `wholeRecord(sp)`: the animated SVG, a scene, a scene link. That gives a word's letters and a donut their
+- **What writes a drawing shape by shape** goes through `wholeShapes()` and `wholeRecord(sp)`: the animated SVG, a scene. (A scene link says a word by its letters, as a `.tvf` does, `tvfSaid`, since 29 Dec: Typed words, saved.) That gives a word's letters and a donut their
   holes there as well, which came out filled in.
 - **In a `.tvf`** it is one shape, with `push` for its outline and `holepush` for its holes.
 
@@ -1392,11 +1392,11 @@ With the text tool on, a tap on a label of an opened SVG opened it, and a tap on
 
 - **A tap opens the word** (`labelAt`, with `any`), on its letters or between them, by mouse or by finger. The box it is found by lies as the words do, for labels too, so a tap beside the end of a turned one is not on it.
 - **Entered as it was, it is not touched**, and undo has no step for it. Before, it was set again.
-- **It keeps its size, its stretch and its colour** (A WORD SET AGAIN in `draw.html`). A word retyped went back to the size it was first typed at, and to white. `textMeta.m` is now what its letters have been through since they were set, without the shift; `xformMotionStructs` keeps it, as it does a label's. A word saved before this has its turn alone, and is set at its first size.
+- **It keeps its size, its stretch and its colour** (A WORD SET AGAIN in `draw.html`). A word retyped went back to the size it was first typed at, and to white. `textMeta.m` is now what its letters have been through since they were set, without the shift; `carryWithShape` keeps it, as it does a label's. A word saved before this has its turn alone, and is set at its first size.
 - **It keeps its place**: its middle, though it is turned; its place among the shapes, where it went to the front; and its group. A word grouped with a box could not be retyped, because the group was selected and not the word alone (`wordsPlaced`, which labels use too).
 - **A font or a style chosen while a word is open** is that word's, and what was typed is not lost. Chosen for a new word, it no longer changes the one set before it.
 
-Not done: words are held by their middle and not by their line, so a word that gains a letter with a tail moves up a little. A word saved in a `.tvf` or an SVG comes back as shapes, and cannot be retyped, as a label can.
+Not done: words are held by their middle and not by their line, so a word that gains a letter with a tail moves up a little. (A word saved in a `.tvf` or an SVG came back as shapes, and could not be retyped as a label can, until 29 Dec: Typed words, saved.)
 
 Tests: "a word set again" in `tests/editor.mjs`.
 
@@ -1414,7 +1414,7 @@ A `.tvf` of a drawing with words was some eight times as long as the SVG it was 
 
 In 389 SVG files from public repositories, a `.tvf` of one with words went from 7.8 times the SVG to 1.6 (the middle one of 343), and all of them together from 69.7 MB to 12.3. Compressed they are a sixth of what they were. Written out again, every shape has the same tags and corners. No letter is off by more than 2 thousandths of its em. 98 of them were opened again: 2,136 labels of 2,136 were whole.
 
-Not done: the copies of the reader in 3d and games are from before, and refuse such a file until they are brought up to date. The text tool's own words are traced each time they are set, so only some of their letters are alike. The page's own save (autosave) says every letter in full, and so do links and the files the gallery's pages write.
+Not done: the text tool's own words are traced each time they are set, so only some of their letters are alike. The page's own save (autosave) says every letter in full, and so do links and the files the gallery's pages write.
 
 Tests: "letters said once" in `tests/exact.mjs`, and "a shape said once is drawn as its copies" in `tests/unit.mjs`.
 
@@ -1551,3 +1551,23 @@ On six of the samples the font was named right wherever the device had it, bold 
 Not done: the picture is kept only until something else is opened, or the page is closed, so its words are to be read before that. An icon in a line is sometimes read as a letter, which is seen only in the typing box. A line under a word is not made longer with it. Another font from the strip sets the whole line again, as the reader read it. Pages taken for photographs have few letters to join. English only.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
+
+## 29 Dec 2026: typed words, saved
+
+A word set with the text tool came back from a `.tvf`, an SVG or a link as shapes, and could not be retyped. The words of an opened SVG could be, after a save too. Tom: "work on retyping words next".
+
+- **What is written** (A WORD OF THE TEXT TOOL'S, SAVED in `draw.html`; `wordTyped`, `wordsTyped`): what a label writes, `#meta words` in a `.tvf` and `data-tvf-typed` in an SVG and a link. So it comes back as a label of an opened SVG does, and everything that is done with one is done with it. The format is as it was.
+- **What it says** comes from what the tool keeps, its words and its font. Its size is the one it was set at, and its place is that of its letters, since the letters as traced are about a hundredth smaller than the font has them. It is held by its middle.
+- **Letters said once**: a typed word's letters are, as a label's are, so its `.tvf` is shorter: "Bo" by a quarter.
+- **When it is a word**: while its letters are all there and in one group. A letter deleted, or the group undone, it is letters. How many outlines it was set with is kept (`textMeta.outlines`), since a word can lose a letter from its middle and be as wide as it was.
+- **A copy of a word** is a word too. Pasted, it was letters, on the page as well.
+- **In an SVG** the word is one path still. The record on it is for all its letters, however many shapes it opens as (`loadSvgExact`).
+- **In a link** a word goes letter by letter, as in a `.tvf`. It went as one path, which was counted as one shape and opened as several, so what came after it was off by that many: a group of two squares behind "Hello" came back as a group of its "e" and one "l".
+- **Outlines with holes**: a path with no fill opens as an outline a ring, so an O drawn as an outline came back as two shapes from an SVG and a link. It says that its rings are one shape now (`data-tvf-holes`, `holedSvg`).
+- **A letter painted by itself** keeps its colour in a saved SVG. The whole word was written in the first letter's.
+
+Twenty-one words were saved, opened and retyped each way: turned, stretched, mirrored, bold, italic, outlined, with holes and without, in a group with a box. Their letters are within 0.4% of the size they have when they are retyped before the save.
+
+Not done: a word whose letters were ungrouped is letters in a file, though the page it was typed in can still retype it. "make exact" still turns a word into shapes that cannot be retyped. The words of an animated SVG cannot be either.
+
+Tests: "typed words saved" in `tests/exact.mjs`.
