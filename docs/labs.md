@@ -4,6 +4,19 @@ Moved here from `CLAUDE.md` (12 Nov 2026), unchanged: the dated notes of what wa
 
 ## labs.html and labs/
 
+**The edit view's instruments removed** (29 Dec 2026, Tom: "Remove instruments next", after the labs below): about
+8,800 lines of `draw.html` and 720 of `parts/` (`instruments.js`, `bucket-panel.js`, `checksum-panel.js`). They showed
+one leaf's reading many ways over and none of them drew anything into a drawing. Gone: the number line and its six
+dials, the strip of instruments under them (histogram, tape, barcode, spectrum, rod, sweep, depth and the rest), the
+serial bar, the cascade dial, the bucket, the checksum panel, the four quarters, the seen shape, the tangent
+construction, the Cauchy view and its readers, the seam, the walk that ran by itself (space), and three controls with
+nothing left behind them (the bounded rule's two, the lab drawer's one-bit rings). All are last in commit `e4d3e5f`.
+What stays: opening a shape (`?lab=1`, double-click), pushing a leaf, hovering or dragging along the outline to walk
+the leaf being read, the arrow keys, undo and redo, the reading settings (leaf count, the base rule's squares, the
+observer's contour) and the five leaf colours, which labs use too. No lab needed any of it: the contact walker's
+journey opens with its tags drawn by its own overlay. Below, and in `docs/animation.md`, what names an instrument is
+the record of its day.
+
 **Labs removed** (28 Dec 2026, Tom: "look for opportunities to simplify the code, removing low value or overly
 complicated features.", then "let's start removing some of the labs. that the first obvious place to look for
 savings."): 28 labs in 26 files, about 5,900 lines of `labs/` and 2,000 of `draw.html`. A lab went when its section in
