@@ -1568,6 +1568,19 @@ A word set with the text tool came back from a `.tvf`, an SVG or a link as shape
 
 Twenty-one words were saved, opened and retyped each way: turned, stretched, mirrored, bold, italic, outlined, with holes and without, in a group with a box. Their letters are within 0.4% of the size they have when they are retyped before the save.
 
-Not done: a word whose letters were ungrouped is letters in a file, though the page it was typed in can still retype it. "make exact" still turns a word into shapes that cannot be retyped. The words of an animated SVG cannot be either.
+Not done: a word whose letters were ungrouped is letters in a file, though the page it was typed in can still retype it. The words of an animated SVG cannot be retyped.
+
+Tests: "typed words saved" in `tests/exact.mjs`.
+
+## 29 Dec 2026: a word made exact
+
+"make exact" on a word of the text tool gave a shape a letter, and its text went. Tom: "yes, work on make exact next".
+
+- **It is still a word** (`textRunToExact` in `draw.html`): its first letter keeps what it says, as `wordTyped` has it for a file, so it is a label from then on ("Words typed over", above). A double-click or a tap of the text tool opens it, and it goes into a file, a link and a copy as one.
+- **To work on one letter**, ungroup it first; its corners show when it is picked. A double-click on a letter opened that letter until now. The notice after "make exact" says both.
+- **It stays in its group** (`wordsGrouped`, from `wordsPlaced`). A word grouped with a box left the box's group when it was made exact.
+- **Words are set again in the page** (`own` in `svg-words.js`). They were laid out in the sealed frame that an opened file's words are, which has the fonts of the machine and not the page's own, so a word in DM Serif Display or DM Mono was retyped in a plain font. That was so of a saved word and of a label too. What is set again is written by draw, with nothing in it to run or to fetch. In the other fonts the letters are the same, in 1,008 cases of 1,008, and come in about a third of the time. An opened file's words are read in the frame as before.
+
+Not done: a word a letter short is letters when it is made exact, as in a file.
 
 Tests: "typed words saved" in `tests/exact.mjs`.
