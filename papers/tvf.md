@@ -4,7 +4,7 @@
 
 *Revised 27 December 2026, an eleventh time: a shape may be filled with a texture, a small tile that repeats (§2.12, `gradient:texture`). It is optional, the shape's colour stands for it in a reader that does not know it, and a file without it means what it did.*
 
-*Revised 5 October 2026: TVF holds depth as well as breadth, with no new syntax (§2.8). Measured in the drawing tool's editor; see `wander/tvf-depth-test.md`.*
+*Revised 5 October 2026: TVF holds depth as well as breadth, with no new syntax (§2.8). Measured in the drawing tool's editor (§2.8).*
 
 *Revised 6 October 2026: the three canonical decoder test vectors of §8 are built and run against the drawing tool's decoder (§8, §9). Later the same day, the exact reference decoder too: in ℤ[ζ], ζ = e^{iπ/2N}, the vectors, R2 and the partition of unity are equalities of integers (§8). And a depth reader outside the drawing tool: the gallery's inspector reads depth files (§2.8). And entering octaves only where needed: at a tolerance of 10⁻⁶ of the departure, a quarter of the sweeps (§2.8). Revised 7 October 2026: the drawing tool's saved depth files now enter octaves only where needed, at τ = 10⁻⁶; and what the recursion found, stated (§2.8). Later the same day, the walls: scored over the whole range rather than only where level 3 is reached, every depth file so far missed by up to 15% in bands at the walls between octaves. The cause is that a sweep is flat at its walls. A writer whose rows leave flat residuals at their children's walls holds the whole range to 10⁻⁵, and the saved files now use it (§2.8). And the one result the statement of the recursion quoted from an earlier run, the nested reader against one sweep at a distance, re-measured: it holds (§2.8). And depth against breadth, re-scored over the whole range: depth still wins on the library, 24 of 24, but on a smooth formula with its detail away from the reader one sweep wins. The gallery's *Depth* page shows both (§2.8). Revised 9 October 2026: "what the recursion found" reworded as the levels, after the ruling of 8 October that recursion is rejected for level of detail; and the library circle's sweeps traced to the reader's standpoint (§2.8).*
 
@@ -494,7 +494,8 @@ engine), a depth file holds a shape read from a standpoint on its outline:
   τ = 10⁻⁶ of the departure, with each row flat at its children's walls
   (below, "The walls").
 
-**Measured** (5 October 2026, `wander/tvf-depth-test.md`; 24 library shapes):
+**Measured** (5 October 2026, in the drawing tool's editor; 24 library shapes; the
+separate record once cited here, `wander/tvf-depth-test.md`, is in neither repository):
 - **The round trip** through text changes the reading by at most 2.3×10⁻⁷ of
   the departure (8 significant digits).
 - **Depth against breadth alone, at the same number of values:**

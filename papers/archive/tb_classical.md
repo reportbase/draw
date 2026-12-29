@@ -2,6 +2,8 @@
 
 ### *Discrete readings, given back continuously on the reader's unit circle*
 
+> **Archived 29 December 2026.** `papers/tb_algebra.md`, *The Tangent Bridge Theorem, algebraic form*, is the current presentation. It has every section of this one under the same numbers and more besides, and the one result that stood only here (§15.2's cost of a whole-sphere reconstruction) has been carried into it. The text below is as it was and is no longer revised. Its §2.4 says the halving by two is forced, which is wrong as written; the current paper's §2.4 has the correction.
+
 *Revised 28 October 2026: the vocabulary brought up to date. What earlier drafts called atoms are the **leaves** (the places the content is read) or, for the primitive itself, the interval of ratios $[0,\infty]$, the **sweep**; the bounded observer is the **reader** and the spectator (or surveyor) the **writer**; rungs and octaves are **levels**; the gate and working horizon at $\pi/4$ are the **corner** and the terminal horizon at $\pi/2$ the **horizon**; the virtual circle is the reader's **unit circle**; the presentation (the reverse map) is the **reconstruction**; inside and outside are the reader's and the writer's. Nothing in the mathematics changed; section numbers are as they were, and other papers are cited by their own titles.*
 
 *Revised 28 October 2026, again: §5.3 said the leaves nest when the depth doubles. They do not (the lattices are disjoint); the spaces do. The paragraph after Proposition 5.2 now says so, and §13 already did.*

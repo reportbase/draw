@@ -26,7 +26,7 @@ the editor's beats panel left in localStorage, `tvf-explainer-preview`) it is th
 a beat for each stretch between its stops, titled and worded by the scene's `beats`.
 `?x=<id>` opens one of its `EXPLAINERS` (a scene in `player/examples/`, its beats the scene's own, with a lede, a
 title and its paper), and a switcher under the lede goes between them: `?x=bridge` is THE TANGENT BRIDGE (28 Oct
-2026, Tom: "lets create a polished explainer"), the theorem of `papers/tb_classical.md` in six beats, the animated
+2026, Tom: "lets create a polished explainer"), the theorem of `papers/tb_algebra.md` in six beats, the animated
 gallery's `bridge` tile, every curve computed there from the paper's formulas (the readings at the odd multiples of
 π/N, the kernel in its product form, their sum): a curve F, eight leaves, one kernel turned to each, the sum through
 every leaf, the camera in on the widest gap, then sixteen and thirty-two leaves (each lattice the last one slid half

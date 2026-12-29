@@ -8,7 +8,7 @@
 //
 // The browser parts check that the editor and the gallery work; they say little about which number went wrong
 // when the library does. These are the library's own properties, each one a statement of the papers'
-// (papers/tb_classical.md: the kernel is a partition of unity and interpolates at the leaves; papers/tb_spectral.md
+// (papers/tb_algebra.md: the kernel is a partition of unity and interpolates at the leaves; papers/tb_spectral.md
 // §21: the transform route is the same reconstruction; §22: the Fejér reconstruction stays inside the leaves'
 // range) or of the format (papers/tvf.md: what a .tvf file is), checked on the files as 3d and games copy them.
 // Added 12 Nov 2026 ("fast unit tests for the library files").

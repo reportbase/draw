@@ -230,8 +230,7 @@ them. The editor says a scene's quiet fallbacks aloud (`window.__sceneWarnings`)
 
 ## The papers
 - `papers/`: the owner's papers as Markdown, the source of the theory: `tvf.md` (the format
-  specification), `tb_classical.md` and `tb_algebra.md` (the Tangent Bridge theorem, classical
-  and algebraic presentations), `tb_spectral.md` (the spectral companion, §§17–22) and
+  specification), `tb_algebra.md` (the Tangent Bridge theorem), `tb_spectral.md` (its spectral companion, §§17–22) and
   `tb_spectral_notes.md` (§23, preliminary), and `labs.md` (28 Oct 2026: every lab run again and read back, what
   it found, its classical names, what looks new, the faults the run found; regenerate its numbers with
   `tools/run-labs.mjs` when a lab changes). `tvf.md`'s figures on photographs come from
@@ -247,7 +246,14 @@ them. The editor says a scene's quiet fallbacks aloud (`window.__sceneWarnings`)
   2026, Tom: "yes, run the blending test against SVG"; its header names the packages it needs, and the judge costs tokens). Replace a file when the owner sends a new revision.
   Claude may edit them too, in their voice: when a change here builds or measures something a
   paper lists as open, say so in the paper (its status section and a dated revision line).
-  Their vocabulary is the current one (28 Oct 2026, Tom: "it uses terms like atom that have been long abandoned"):
+  `papers/archive/` holds what has been replaced, as it was, a note at its top saying by what, and is not revised:
+  `tb_classical.md`, the theorem's earlier presentation (29 Dec 2026, Tom: "yes, archive tb_classical and fix the other
+  papers"); `papers.html` opens an old link to it at `tb_algebra.md`, whose sections have the same numbers.
+  **The words** are those of 28 Oct 2026 (Tom: "it uses terms like atom that have been long abandoned"), older than wander's
+  *Reads and Writes*, whose rulings leave "sweep" and "corner" standing in these papers. `tb_algebra.md`'s section "How the
+  words read now" sets the two side by side (29 Dec 2026): in new text here do not say that a read holds, counts or computes
+  anything, that the relation space lies on a circle, or that the halving by two is forced (it follows from cutting at the
+  corner, §2.4). The words of October:
   **leaves** for the places read (never atoms), the **sweep** for the interval of ratios, the **reader** and the
   **writer** (not the bounded observer, the spectator or the surveyor), **levels** (not rungs or octaves), the
   **corner** (π/4) and the **horizon** (π/2), the reader's **unit circle** (not the virtual circle), the
@@ -257,8 +263,9 @@ them. The editor says a scene's quiet fallbacks aloud (`window.__sceneWarnings`)
   has no facing (19 Nov 2026, Tom; `flows/sweep.mjs`, `docs/tvf-notes.md`). "Inscribed" and "central" are the writer's
   names for the pair ("not wrong, just that they are dhv"): keep them where a writer speaks, and of a reader say the
   sweep and its faces, with no angle and no trig.
-  Since 29 Oct 2026 (Tom: "update the tb paper with new wander framing") both Tangent Bridge presentations follow
-  wander's *Observation from Somewhere* where they touch it: the Cauchy is the one **rotation-invariant** law, the
+  Since 29 Oct 2026 (Tom: "update the tb paper with new wander framing") the Tangent Bridge paper follows
+  wander's *Observation from Somewhere* where it touches it (since archived there; what §15.2 takes from it is now in
+  *Reads and Writes* §10): the Cauchy is the one **rotation-invariant** law, the
   Möbius maps carrying its family into itself (never "the unique Möbius-invariant distribution": no probability law
   is); the leaf positions are **addresses** and $F$'s values there the **payload**; and §15.2's pan × tilt torus is a
   parametrization whose even grid is not the uniform measure on directions (on an octant $v \le h$ 0.34258 against
