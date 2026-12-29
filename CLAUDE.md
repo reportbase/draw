@@ -68,8 +68,9 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   A box is fitted to the words on it only when asked (the same day, Tom: "yes, add the fit button"; A box fitted to its words, there):
   `fitBoxToWords`, from "Fit box" in the selection's strip and the text tool's. No box is resized by itself.
   A box that is moved does take its words, what is drawn on it and the ends of its arrows with it (29 Dec 2026, Tom: "yes, make boxes
-  carry their words and arrows"; A box carries its words and arrows, there): `carryPlan`, from `nudgeActive`; the switch is `state.boxCarry`.
+  carry their words and arrows"; A box carries its words and arrows, there): `carryPlan`, from `mapActive`; the switch is `state.boxCarry`.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.
+  Resized or turned it takes the rest along too, its words as large as they were (the same day, Tom: "Do resize and turn next"): `placeOfWords`.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows

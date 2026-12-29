@@ -4211,7 +4211,7 @@
              snap corners &amp; pen points
         </label>
         <div class="pop-title" style="margin-top:11px;">moving</div>
-        <label class="toggle" style="display:flex;align-items:center;gap:6px;" title="a box that is moved takes with it the words on it, whatever else is drawn on it, and the ends of the lines that come to it. Copied, cut or deleted it takes what is on it, and no arrows. Words picked first move by themselves. Off: only what is selected.">
+        <label class="toggle" style="display:flex;align-items:center;gap:6px;" title="a box that is moved, resized or turned takes with it the words on it, whatever else is drawn on it, and the ends of the lines that come to it; resized, its words stay as large as they were. Copied, cut or deleted it takes what is on it, and no arrows. Words picked first move by themselves. Off: only what is selected.">
             <input type="checkbox" id="tBoxCarry" checked>
              boxes carry their words &amp; arrows
         </label>
@@ -4266,9 +4266,10 @@
             lowest). Holes come out as holes.</li>
             <li><b>Corners</b>: round them all by a radius, or make them all sharp or all smooth.</li>
             <li><b>Align and distribute</b> (toolbar) go by the outline as drawn.</li>
-            <li><b>A box that is moved</b> takes its words with it, what else is drawn on it, and the ends of its
-            arrows. Copied or deleted, it takes what is on it. Tap the words first to move them by themselves. The switch is <b>boxes carry their words &amp;
-            arrows</b>, beside the snapping ones.</li>
+            <li><b>A box that is moved, resized or turned</b> takes its words with it, what else is drawn on it, and the
+            ends of its arrows; resized, its words stay as large as they were. Copied or deleted, it takes what is on it.
+            Tap the words first to move them by themselves. The switch is <b>boxes carry their words &amp; arrows</b>, beside
+            the snapping ones.</li>
         </ul>
         <h4>Files</h4>
         <ul>
@@ -9311,29 +9312,32 @@
         // on top of each other. That distinction is the whole reason this is not a four-line
         // function over selectedIndices().
         function nudgeIndices(idx, dx, dy) {
-            if (!dx && !dy)
-                return;
+            if (dx || dy)
+                mapIndices(idx, [1, 0, 0, 1, dx, dy]);
+        }
+        // Shapes moved, resized, stretched or turned by a map of the page, with what goes with each: its paint, its words, its line's width.
+        function mapIndices(idx, m) {
+            const by = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             for (const i of idx) {
                 const sp = state.subpaths[i];
-                // A held shape (CONVERT ON TOUCH) moves as its outline, in new arrays (undo
+                // A held shape (CONVERT ON TOUCH) goes as its outline, in new arrays (undo
                 // snapshots share the old ones): moving a crowded selection is no reason to
                 // convert it. It has no leaves or motion to carry.
                 if (sp && sp._lazy) {
-                    lazyXform(sp, [1, 0, 0, 1, dx, dy]);
+                    lazyXform(sp, m);
                     continue;
                 }
                 if (!sp || !sp.leafX)
                     continue;
-                for (let k = 0; k < sp.leafX.length; k++) {
-                    sp.leafX[k] += dx;
-                    sp.leafY[k] += dy;
-                }
-                if (sp.refX)
-                    for (let k = 0; k < sp.refX.length; k++) {
-                        sp.refX[k] += dx;
-                        sp.refY[k] += dy;
+                for (const [X, Y] of [[sp.leafX, sp.leafY], [sp.refX, sp.refY]])
+                    for (let k = 0; X && k < X.length; k++) {
+                        const x = X[k],
+                            y = Y[k];
+                        X[k] = m[0] * x + m[2] * y + m[4];
+                        Y[k] = m[1] * x + m[3] * y + m[5];
                     }
-                carryWithShape(sp, (x, y) => [x + dx, y + dy]);
+                carryWithShape(sp, (x, y) => onMap(m, x, y));
+                lineStyleScale(sp, by);
                 sp.dirty = true;
             }
         }
@@ -9342,29 +9346,8 @@
         // for the SELECTION about the selection's pivot; arrange needs it per unit, about
         // each unit's own centre, with no selection involved.
         function scaleIndices(idx, s, cx, cy) {
-            if (!(s > 0) || Math.abs(s - 1) < 1e-12)
-                return;
-            for (const i of idx) {
-                const sp = state.subpaths[i];
-                if (sp && sp._lazy) { // held: scaled as its outline, as nudgeIndices
-                    lazyXform(sp, [s, 0, 0, s, cx - cx * s, cy - cy * s]);
-                    continue;
-                }
-                if (!sp || !sp.leafX)
-                    continue;
-                for (let k = 0; k < sp.leafX.length; k++) {
-                    sp.leafX[k] = cx + (sp.leafX[k] - cx) * s;
-                    sp.leafY[k] = cy + (sp.leafY[k] - cy) * s;
-                }
-                if (sp.refX)
-                    for (let k = 0; k < sp.refX.length; k++) {
-                        sp.refX[k] = cx + (sp.refX[k] - cx) * s;
-                        sp.refY[k] = cy + (sp.refY[k] - cy) * s;
-                    }
-                carryWithShape(sp, (x, y) => [cx + (x - cx) * s, cy + (y - cy) * s]);
-                lineStyleScale(sp, s);
-                sp.dirty = true;
-            }
+            if (s > 0 && Math.abs(s - 1) >= 1e-12)
+                mapIndices(idx, [s, 0, 0, s, cx - cx * s, cy - cy * s]);
         }
 
         function boxOfIndices(idx) {
@@ -9915,7 +9898,7 @@
             const along = dx || dy ? carryPlan(u.idx, units.flatMap(q => q.idx)) : null;
             nudgeIndices(u.idx, dx, dy);
             if (along)
-                carryBy(along, dx, dy);
+                carryBy(along, [1, 0, 0, 1, dx, dy]);
         }
 
         // mode: left | centerX | right | top | middleY | bottom
@@ -10290,32 +10273,14 @@
             const sel = selectedIndices();
             if (!sel.length)
                 return false;
-            const along = carryOf(sel); // (A BOX CARRIES ITS WORDS AND ITS ARROWS: found before anything moves)
-            for (const i of sel) {
-                const sp = state.subpaths[i];
-                // held: moved as its outline, as nudgeIndices does (a drag of a crowded
-                // selection is no reason to convert it)
-                if (sp._lazy) {
-                    if (dx || dy)
-                        lazyXform(sp, [1, 0, 0, 1, dx, dy]);
-                    continue;
-                }
-                if (!sp.leafX)
-                    continue;
-                for (let k = 0; k < sp.leafX.length; k++) {
-                    sp.leafX[k] += dx;
-                    sp.leafY[k] += dy;
-                }
-                if (sp.refX)
-                    for (let k = 0; k < sp.refX.length; k++) {
-                        sp.refX[k] += dx;
-                        sp.refY[k] += dy;
-                    }
-                carryWithShape(sp, (x, y) => [x + dx, y + dy]);
-                sp.dirty = true;
-            }
-            carryBy(along, dx, dy);
+            mapActive(sel, [1, 0, 0, 1, dx, dy]);
             return true;
+        }
+        // What is selected, and what goes along with it (A BOX CARRIES ITS WORDS AND ITS ARROWS: found before anything moves).
+        function mapActive(sel, m, how) {
+            const along = carryOf(sel, how);
+            mapIndices(sel, m);
+            carryBy(along, m);
         }
 
         // Per-leaf register nudge: writes exactly the selected leaves' registers.
@@ -11427,31 +11392,8 @@
             const sel = selectedIndices();
             if (!sel.length)
                 return false;
-            const [pcx, pcy] = pivot || selectionPivot(sel);
-            for (const i of sel) {
-                const sp = state.subpaths[i];
-                // a held shape is resized as its map, without converting (THE HELD RECORD)
-                if (sp._lazy) {
-                    lazyXform(sp, [fx, 0, 0, fy, pcx - pcx * fx, pcy - pcy * fy]);
-                    continue;
-                }
-                if (!sp.leafX)
-                    continue;
-                const cx = pcx,
-                    cy = pcy;
-                for (let k = 0; k < sp.leafX.length; k++) {
-                    sp.leafX[k] = cx + (sp.leafX[k] - cx) * fx;
-                    sp.leafY[k] = cy + (sp.leafY[k] - cy) * fy;
-                }
-                if (sp.refX)
-                    for (let k = 0; k < sp.refX.length; k++) {
-                        sp.refX[k] = cx + (sp.refX[k] - cx) * fx;
-                        sp.refY[k] = cy + (sp.refY[k] - cy) * fy;
-                    }
-                carryWithShape(sp, (x, y) => [cx + (x - cx) * fx, cy + (y - cy) * fy]);
-                lineStyleScale(sp, Math.sqrt(Math.abs(fx * fy)));
-                sp.dirty = true;
-            }
+            const [x, y] = pivot || selectionPivot(sel);
+            mapActive(sel, [fx, 0, 0, fy, x - x * fx, y - y * fy], 'size');
             return true;
         }
 
@@ -11462,34 +11404,8 @@
                 return false;
             const ca = Math.cos(ang),
                 sa = Math.sin(ang);
-            const [pcx, pcy] = pivot || selectionPivot(sel); // one pivot for the selection — see selectionPivot
-            for (const i of sel) {
-                const sp = state.subpaths[i];
-                // a held shape is turned as its map, without converting (THE HELD RECORD)
-                if (sp._lazy) {
-                    lazyXform(sp, [ca, sa, -sa, ca, pcx - pcx * ca + pcy * sa, pcy - pcx * sa - pcy * ca]);
-                    continue;
-                }
-                if (!sp.leafX)
-                    continue;
-                const cx = pcx,
-                    cy = pcy;
-                for (let k = 0; k < sp.leafX.length; k++) {
-                    const x = sp.leafX[k] - cx,
-                        y = sp.leafY[k] - cy;
-                    sp.leafX[k] = cx + x * ca - y * sa;
-                    sp.leafY[k] = cy + x * sa + y * ca;
-                }
-                if (sp.refX)
-                    for (let k = 0; k < sp.refX.length; k++) {
-                        const x = sp.refX[k] - cx,
-                            y = sp.refY[k] - cy;
-                        sp.refX[k] = cx + x * ca - y * sa;
-                        sp.refY[k] = cy + x * sa + y * ca;
-                    }
-                carryWithShape(sp, (x, y) => [cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca]);
-                sp.dirty = true;
-            }
+            const [x, y] = pivot || selectionPivot(sel); // one pivot for the selection — see selectionPivot
+            mapActive(sel, [ca, sa, -sa, ca, x - x * ca + y * sa, y - x * sa - y * ca]);
             return true;
         }
 
@@ -11550,8 +11466,8 @@
             return out;
         }
 
-        function buildSnapCtx(along) { // (along: what moves with the selection, and is nothing to snap to)
-            const sel = new Set([...selectedIndices(), ...along || []]);
+        function buildSnapCtx(plan) { // (what goes along with the selection is nothing to snap to: carryPlan)
+            const sel = new Set([...selectedIndices(), ...plan ? [...plan.ride, ...plan.lines.map(l => state.subpaths.indexOf(l.sp)), ...plan.words.flatMap(w => w.idx)] : []]);
             const boxes = shapeBoxes(sel);
             const xs = [],
                 ys = [];
@@ -19905,7 +19821,7 @@
             const p0 = pxToWorld(mx, my, r.width, r.height);
             const dx0 = p0.x - pivot[0],
                 dy0 = p0.y - pivot[1];
-            buildSnapCtx();
+            buildSnapCtx(name === 'rot' ? null : carryOf(selectedIndices(), 'size'));
             state._editHintSp = null;
             handleDrag = {
                 name,
@@ -25053,7 +24969,7 @@
             }
             sp.lineStyle = L;
         }
-        // A line with its ends moved, by a and b on the page. One that runs square to the words (m) stays so, its corners sliding along;
+        // A line with its ends moved, by a and b on the page. One that runs square to the words (m), or to the page, stays so, its corners sliding along;
         // any other goes with its ends, a place half way along it half as far.
         function lineEndsMoved(sp, a, b, m) {
             const lz = sp._lazy,
@@ -25071,10 +24987,10 @@
                 at.push(at[i] + long[i]);
             }
             const all = at[n - 1] || 1,
-                ways = [[m[0], m[1]], [m[2], m[3]]].map(v => [v[0] / Math.hypot(...v), v[1] / Math.hypot(...v)]),
+                ways = [m, [1, 0, 0, 1, 0, 0]].map(m => [[m[0], m[1]], [m[2], m[3]]].map(v => [v[0] / Math.hypot(...v), v[1] / Math.hypot(...v)])),
                 straight = i => !(C && C[i]) && !(lz && lz.smooth && (lz.smooth[i] || lz.smooth[i + 1])),
                 way = long.map((l, i) => straight(i) && l > 0 ? [(O.x[i + 1] - O.x[i]) / l, (O.y[i + 1] - O.y[i]) / l] : null),
-                square = !!lz && way.every(u => !u || ways.some(v => Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.01)) && way.reduce((s, u, i) => s + (u ? long[i] : 0), 0) > 0.6 * all,
+                square = !!lz && ways.some(W => way.every(u => !u || W.some(v => Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.01))) && way.reduce((s, u, i) => s + (u ? long[i] : 0), 0) > 0.6 * all,
                 // how far each corner goes for one end's part, that end first: less what a straight stretch takes up
                 run = (v, W) => {
                     const S = [v];
@@ -25139,13 +25055,24 @@
         //   · words on such a line go as the place on the line does that they are nearest to.
         // A line is made from what it was before the move each time (carryBy), so there and back again is where it was. What is
         // selected itself moves as it always did. The switch is with the snapping ones, state.boxCarry.
-        // `idx` moves; `keep`, where given, stays where it is told to be by somebody else (alignActive).
+        // A box that is turned takes the same things round with it, the ends of its arrows too. One that is resized (the same day,
+        // Tom: "Do resize and turn next"):
+        //   · what is drawn on it is stretched with it, words apart: they stay as large as they were, and go where their place on it
+        //     goes (placeOfWords);
+        //   · on a frame, a box that others with words stand free on, what stands free stays where it is: there is more room, or
+        //     less, and only what is at its edge goes, a title or a line across it;
+        //   · nothing goes with a page (pagesIn).
+        // `idx` moves; `keep`, where given, stays where it is told to be by somebody else (alignActive); `how` is 'size' for a
+        // resize, 'take' for a copy or a delete (selectedAndOnIt), or nothing for a move or a turn.
         let _carry = null; // of the move under way
-        function carryPlan(idx, keep) {
+        function carryPlan(idx, keep, how) {
             const S = state.subpaths,
-                plan = { own: idx.map(i => S[i]), at: history.stack[history.index], x: 0, y: 0, ride: [], lines: [], heads: new Set(), words: [] };
+                size = how === 'size',
+                // map: where the page has gone so far; ride: what goes whole; set: those of it that go as a place does, as large and as
+                // upright as they were; lines: whose ends go; heads: of those lines, with their place; words: on those lines
+                plan = { own: idx.map(i => S[i]), how, at: history.stack[history.index], map: [1, 0, 0, 1, 0, 0], ride: [], set: [], lines: [], heads: new Map(), words: [] };
             if (!state.boxCarry || state.editMode || idx.length === S.length)
-                return plan;
+                return Object.assign(plan, { rest: [] });
             const own = new Set(plan.own),
                 gone = new Set([...own, ...(keep || []).map(i => S[i])]), // all that is seen to
                 nth = new Map(S.map((sp, i) => [sp, i])),
@@ -25154,6 +25081,7 @@
                 hit = (b, q, d) => b.minx < q.maxx + d && b.maxx > q.minx - d && b.miny < q.maxy + d && b.maxy > q.miny - d,
                 inside = (b, q, d) => b.minx > q.minx - d && b.maxx < q.maxx + d && b.miny > q.miny - d && b.maxy < q.maxy + d,
                 long = b => Math.max(b.maxx - b.minx, b.maxy - b.miny),
+                hasHead = sp => !!(sp.lineStyle && sp.lineStyle.arrows > 0),
                 goes = sp => {
                     if (sp && !gone.has(sp)) {
                         gone.add(sp);
@@ -25167,27 +25095,33 @@
                 said = new Map(),
                 wordsAt = sp => (said.has(sp) || said.set(sp, wordsOf(sp)), said.get(sp)),
                 sizeOn = W => W.size * sizeOfMap(W.m),
-                mine = plan.own.filter(sp => sp && isShape(sp)),
+                pages = how ? pagesIn(idx) : [],
+                mine = plan.own.filter((sp, i) => sp && isShape(sp) && !pages.includes(idx[i])),
+                stands = new Map(), // the first letter of words: the shape that they stand on
                 boxes = new Map(), // those of them that words stand on: the words
                 on = new Map(); // what moves and a line may end on: { near: how close is on it, all: any line, or an arrow only }
             for (const sp of leads) {
                 const W = mine.some(q => hit(boxOf(sp), boxOf(q), 0)) ? wordsAt(sp) : null,
                     box = W && boxUnder(W);
-                if (box && own.has(box) && !W.own.includes(box))
+                if (box && !W.own.includes(box))
+                    stands.set(sp, box);
+                if (mine.includes(box) && !W.own.includes(box))
                     boxes.set(box, [...boxes.get(box) || [], W]);
             }
             let m = [1, 0, 0, 1, 0, 0];
             for (const [box, L] of boxes) {
                 const b = boxOf(box),
                     P = outlinePts(box),
-                    near = FIT_NEAR * Math.max(...L.map(sizeOn));
+                    near = FIT_NEAR * Math.max(...L.map(sizeOn)),
+                    free = (q, d) => inside(q, b, -d), // clear of all its sides
+                    frame = size && [...stands.values()].some(sp => sp !== box && free(boxOf(sp), near / 4));
                 m = L[0].m;
                 on.set(box, { near, all: true });
-                L.forEach(W => W.all.forEach(goes));
+                L.forEach(W => frame && free(boxOnPage(W), 1.5 * sizeOn(W)) || W.all.forEach(goes));
                 const past = new Set(S.filter((sp, i) => sp && sp.gid != null && B[i] && !inside(B[i], b, near)).map(sp => sp.gid)); // groups that reach past it: not torn
                 S.forEach((sp, i) => {
                     const q = B[i];
-                    if (!q || sp === box || sp.gid != null && past.has(sp.gid) || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
+                    if (!q || sp === box || frame && (free(q, near / 4) || letters.has(sp) || hasHead(sp)) || sp.gid != null && past.has(sp.gid) || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
                         return;
                     goes(sp);
                     if (isShape(sp))
@@ -25202,8 +25136,10 @@
                 }
             // Is the end of a line on something that moves? One that runs along its side does not end there, an arrow apart: it may leave at a slant.
             const ends = O => [0, O.x.length - 1],
+                rootOf = sp => (k => k.end ? rootOf(k.end) : sp)(on.get(sp)), // what a head stands at
+                headsTo = sp => (k => k.end ? [sp, ...headsTo(k.end)] : [])(on.get(sp)), // …and it and those between
+                touch = (L, x, y) => L.map(([sp]) => ringNear(outlinePts(rootOf(sp)), x, y)).reduce((a, b) => b.far < a.far ? b : a).at,
                 lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)),
-                hasHead = sp => !!(sp.lineStyle && sp.lineStyle.arrows > 0),
                 isOn = (O, i, arrow) => [...on].filter(([sp, k]) => {
                     const b = boxOf(sp),
                         [x, y] = [O.x[i], O.y[i]];
@@ -25228,7 +25164,7 @@
                         near = k[1].near;
                     if (still.some(l => l !== sp && !gone.has(l) && long(boxOf(l)) > long(q) && hit(q, boxOf(l), near)
                         && (O => ends(O).some(i => insideRing(P, O.x[i], O.y[i]) || ringNear(P, O.x[i], O.y[i]).far <= near / 2))(lineOf(l))))
-                        next.push([sp, { near, all: true, end: true }]);
+                        next.push([sp, { near, all: true, end: k[0] }]);
                 });
                 for (const [sp, k] of next) {
                     goes(sp);
@@ -25242,9 +25178,8 @@
                     continue;
                 const O = lineOf(sp),
                     at = ends(O).map(i => isOn(O, i, hasHead(sp))),
-                    [a, b] = at.map(L => L.length > 0);
-                if (a || b)
-                    at.flat().forEach(([q, k]) => k.end && plan.heads[a && b ? 'delete' : 'add'](nth.get(q)));
+                    [a, b] = at.map((L, i) => L.length ? touch(L, O.x[ends(O)[i]], O.y[ends(O)[i]]) : null); // the place on the box that each end is at
+                at.forEach((L, i) => L.forEach(([q]) => headsTo(q).forEach(q => a && b ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]))));
                 if (a && b) {
                     goes(sp);
                     whole.push({ sp, O });
@@ -25285,20 +25220,51 @@
                 all.forEach(q => gone.add(q));
                 plan.words.push({ idx: all.map(q => nth.get(q)), line: best.l, t: best.t, was: linePlace(best.l.O, best.t), by: [0, 0] });
             }
+            for (const [i, at] of plan.heads)
+                plan.set.push({ idx: [i], at, by: [0, 0] });
+            const rides = new Set(plan.ride.map(i => S[i])),
+                L = !size ? [] : leads.filter(sp => rides.has(sp)).map(sp => {
+                    const W = wordsAt(sp),
+                        box = stands.get(sp);
+                    return { W, box: own.has(box) || rides.has(box) ? box : null, r: wordsRect(W, [1, 0, 0, 1, 0, 0]) };
+                });
+            for (const q of L)
+                plan.set.push({ idx: q.W.all.filter(sp => rides.has(sp)).map(sp => nth.get(sp)), at: placeOfWords(q, L), by: [0, 0] });
+            const set = new Set(plan.set.flatMap(q => q.idx));
+            plan.rest = plan.ride.filter(i => !set.has(i));
             return plan;
         }
+        const boxOnPage = W => (r => ({ minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }))(wordsRect(W, [1, 0, 0, 1, 0, 0]));
+        // The place that words go with when the box they stand on is resized (one of L: { W, box, r: their rectangle }). Along the line it is
+        // the side, or the middle, that they share with most of the box's words, so a list stays in line; of words that are alone the
+        // middle, if they stand in the middle of the box, and else the nearer side. Across it, it is their middle.
+        function placeOfWords({ W, box, r }, L) {
+            const k = Math.abs(W.m[0]) < Math.abs(W.m[1]) ? 1 : 0, // (the way they run)
+                z = W.size * sizeOfMap(W.m) / 4,
+                lines = r => [r[k], (r[k] + r[k + 2]) / 2, r[k + 2]],
+                b = box ? rectIn([box], [1, 0, 0, 1, 0, 0]) : r,
+                [before, after] = [r[k] - b[k], b[k + 2] - r[k + 2]],
+                share = lines(r).map((v, i) => L.filter(q => q.box === box && Math.abs(lines(q.r)[i] - v) < z).length),
+                at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+            at[k] = lines(r)[share.every(n => n === share[0]) ? Math.abs(before - after) < 3 * z ? 1 : before < after ? 0 : 2 : [0, 2, 1].reduce((a, i) => share[i] > share[a] ? i : a)];
+            return at;
+        }
         // …of the move that these are under way with, until it is put down in the history
-        function carryOf(sel) {
-            if (!_carry || _carry.at !== history.stack[history.index] || _carry.own.length !== sel.length || sel.some((i, k) => state.subpaths[i] !== _carry.own[k]))
-                _carry = carryPlan(sel);
+        function carryOf(sel, how) {
+            if (!_carry || _carry.how !== how || _carry.at !== history.stack[history.index] || _carry.own.length !== sel.length || sel.some((i, k) => state.subpaths[i] !== _carry.own[k]))
+                _carry = carryPlan(sel, null, how);
             return _carry;
         }
-        // Everything that goes along, moved so much further.
-        function carryBy(plan, dx, dy) {
-            plan.x += dx;
-            plan.y += dy;
-            nudgeIndices(plan.ride, dx, dy);
-            const by = [plan.x, plan.y];
+        // Everything that goes along, taken further by a map of the page.
+        function carryBy(plan, m) {
+            const map = plan.map = gradAfter(m, plan.map),
+                gone = p => p ? onMap(map, ...p).map((v, k) => v - p[k]) : [0, 0],
+                slide = (q, to) => {
+                    nudgeIndices(q.idx, to[0] - q.by[0], to[1] - q.by[1]);
+                    q.by = to;
+                };
+            mapIndices(plan.rest, m);
+            plan.set.forEach(q => slide(q, gone(q.at)));
             for (const { sp, a, b, m, lz, X, Y } of plan.lines) {
                 if (lz)
                     sp._lazy = lz;
@@ -25306,13 +25272,11 @@
                     sp.leafX.set(X);
                     sp.leafY.set(Y);
                 }
-                lineEndsMoved(sp, a ? by : [0, 0], b ? by : [0, 0], m);
+                lineEndsMoved(sp, gone(a), gone(b), m);
             }
             for (const w of plan.words) {
-                const [x, y] = linePlace(outlinePts(w.line.sp), w.t),
-                    to = [x - w.was[0], y - w.was[1]];
-                nudgeIndices(w.idx, to[0] - w.by[0], to[1] - w.by[1]);
-                w.by = to;
+                const [x, y] = linePlace(outlinePts(w.line.sp), w.t);
+                slide(w, [x - w.was[0], y - w.was[1]]);
             }
         }
         // Those of these shapes that are a page: as large as the whole drawing, with more on them than words.
@@ -25330,12 +25294,9 @@
         // what is on it. An arrow that comes to it stays, and so do the words on that arrow: its other end is somewhere else. What is
         // on a page stays too, or the whole drawing would go with its background.
         function selectedAndOnIt() {
-            const sel = selectedIndices();
-            if (!state.boxCarry || state.editMode || sel.length === state.subpaths.length)
-                return sel;
-            const pages = pagesIn(sel),
-                plan = carryPlan(sel.filter(i => !pages.includes(i))),
-                more = plan.ride.filter(i => !plan.heads.has(i) && !pages.includes(i));
+            const sel = selectedIndices(),
+                plan = carryPlan(sel, null, 'take'),
+                more = plan.ride.filter(i => !plan.heads.has(i));
             return more.length ? [...sel, ...more].sort((a, b) => a - b) : sel;
         }
         // The box that is picked up by the words on it, by its place in the drawing: a press in the middle of a box is on its words more
@@ -35151,8 +35112,7 @@
                             box = byWords != null ? boxByWords(byWords) : -1;
                         if (first || box >= 0 && !selectedIndices().includes(box))
                             applyShapeSelection(new Set(first || [box]), first ? first[0] : box);
-                        const { ride, lines, words } = carryOf(selectedIndices());
-                        buildSnapCtx([...ride, ...lines.map(l => state.subpaths.indexOf(l.sp)), ...words.flatMap(w => w.idx)]);
+                        buildSnapCtx(carryOf(selectedIndices()));
                     }
                     const dx = wld.x - state.shapeMove.lastWX;
                     const dy = wld.y - state.shapeMove.lastWY;
