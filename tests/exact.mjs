@@ -1536,7 +1536,8 @@ T.current = 'opening a file saves it';
    morph by their leaves are more than it takes: the morph was not saved, and nothing after it was. Now a reload brings the
    morph back as it was, its keys, its pose and the view; so does one a moment after a change, or after going live; a link waits for it, and
    asks. Undone, the drawing is small and is kept where it was before. With no database the page says so, keeps the last drawing that
-   fitted, and saves the next one that does. With one slow to open (27 Dec 2026) it asks before it leaves, and at load waits as long as it is told to. */
+   fitted, and saves the next one that does. With one slow to open (27 Dec 2026) it asks before it leaves, and at load waits as long as it is told to.
+   Leaving before the drawing is written it asks too (29 Dec 2026): the browser drops such a write with the page, and one in five was lost on a busy machine. */
 T.current = 'a large drawing is saved';
 {
   const before = failures.length, file = (n, c) => ({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480">${Array.from({ length: n }, (_, i) => {
@@ -1565,16 +1566,24 @@ T.current = 'a large drawing is saved';
     p = await open();
     await p.setInputFiles('#fLoad', file(240, '#cc0000'));
     await until(p, 'the drawing', { small: '240,0', large: null });
+    const asks = [], touch = () => p.mouse.click(500, 740); // (a browser asks only on a page somebody has touched; the answer takes a person half a second)
+    p.on('dialog', async d => { asks.push(d.type()); await new Promise(done => setTimeout(done, 500)); await d.accept(); });
+    await touch();
     await live(p);
     await p.reload({ waitUntil: 'load' }); await up(p);
+    if (asks.join() !== 'beforeunload') throw new Error('leaving a moment after a large drawing went live was not asked about');
     if ((await look(p)).K !== 240) throw new Error('made live a moment before a reload, the drawing came back without its morph');
-    await p.evaluate(() => { window.__box.seek(0.25); window.dispatchEvent(new MouseEvent('mouseup')); });
+    await touch();
+    const last = await p.evaluate(() => { window.__box.seek(0.25); window.dispatchEvent(new MouseEvent('mouseup')); return localStorage.getItem('tangent.scene.large'); });
+    await p.waitForFunction(at => localStorage.getItem('tangent.scene.large') !== at, last, { timeout: 15000 });
     await until(p, 'the morph', { small: '240,0', large: '1,240' });
     let was = await look(p);
     await p.reload({ waitUntil: 'load' }); await up(p);
+    if (asks.length > 1) throw new Error('it asks with the large drawing saved');
     let now = await look(p);
     if (JSON.stringify(now) !== JSON.stringify(was)) throw new Error(`the morph came back as ${JSON.stringify(now).slice(0, 160)}, not ${JSON.stringify(was).slice(0, 160)}`);
     // the last thing done a moment before the page goes
+    await touch();
     await p.evaluate(() => { window.__box.seek(0.75); window.dispatchEvent(new MouseEvent('mouseup')); });
     await p.reload({ waitUntil: 'load' }); await up(p);
     now = await look(p);
