@@ -24195,8 +24195,12 @@
             }
         }
         // …and written in one, by the shape that keeps it, while its label is whole; and as an attribute of an SVG that the map t takes the page to
-        const typedSaid = (sp, t) => sp && sp.typed && labelOf(sp) ? JSON.stringify(t ? typedMoved(sp.typed, t) : sp.typed) : '',
-            typedSvg = (sp, t) => (said => said && ` data-tvf-typed='${said.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;')}'`)(typedSaid(sp, t));
+        // (`word`: what a word of the text tool's says, by wordTyped)
+        const typedSaid = (sp, t, word) => (as => as ? JSON.stringify(t ? typedMoved(as, t) : as) : '')(sp && sp.typed && labelOf(sp) ? sp.typed : word),
+            typedSvg = (sp, t, word) => (said => said && ` data-tvf-typed='${said.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;')}'`)(typedSaid(sp, t, word));
+        // A path with nothing inside it is as many outlines as it has rings, whoever made it. One that is a shape and its holes here, or a word, says
+        // so in a file and a link (29 Dec 2026): an O drawn as an outline came back as two shapes, and its word with too many to be one.
+        const holedSvg = (sp, d) => sp.fill && sp.fill.color || d.indexOf('M', 1) < 0 ? '' : ' data-tvf-holes=""';
         // the label a shape is a letter of, if it is of one that is whole: the shape that keeps the words, all of them in their
         // order, and the holes of any that are leaves by now
         function labelOf(sp) {
@@ -24550,25 +24554,56 @@
                     done.add(sp.textRun);
                 if (!W)
                     continue;
-                const lab = labelOf(sp);
-                let as = lab && lab.lead.typed,
-                    m = W.m,
-                    ink = W.b;
-                if (!as) { // the text tool's says its font and no more: its size and its line are those that put its letters where they are
-                    const q = sp.textMeta,
-                        pen = document.createElement('canvas').getContext('2d'),
-                        family = '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '", sans-serif';
-                    pen.font = `${q.italic ? 'italic ' : ''}${q.bold ? 700 : 400} 100px ${family}`;
-                    const M = pen.measureText(q.text),
-                        wide = (W.b[2] - W.b[0]) / (M.actualBoundingBoxRight + M.actualBoundingBoxLeft),
-                        tall = (W.b[3] - W.b[1]) / (M.actualBoundingBoxAscent + M.actualBoundingBoxDescent);
-                    if (!(tall > 0.7 * wide && wide > 0.7 * tall && isFinite(tall))) // (it has lost some of its letters)
-                        continue;
-                    const z = Math.sqrt(wide * tall);
-                    m = [W.m[0], W.m[1], -W.m[2], -W.m[3], W.m[4], W.m[5]]; // (its own units have y up)
-                    as = { f: [{ f: family, z: 100 * z, ...(q.bold ? { w: '700' } : {}), ...(q.italic ? { i: 1 } : {}) }], l: [{ x: W.b[0] + z * M.actualBoundingBoxLeft, y: -W.b[3] + z * M.actualBoundingBoxAscent, r: [[q.text, 0]] }] };
-                }
-                out.set(Math.max(...W.all.map(q => state.subpaths.indexOf(q))), svgWordsOut.over(as, gradAfter(t, m), [ink[0], ink[2]]));
+                const lab = labelOf(sp),
+                    as = lab ? lab.lead.typed : wordTyped(sp);
+                if (!as)
+                    continue;
+                const ink = lab ? W.b : rectIn(W.all, gradBack(as.m));
+                out.set(Math.max(...W.all.map(q => state.subpaths.indexOf(q))), svgWordsOut.over(as, gradAfter(t, as.m), [ink[0], ink[2]]));
+            }
+            return out;
+        }
+        // A WORD OF THE TEXT TOOL'S, SAVED (29 Dec 2026, Tom: "work on retyping words next"). In a file it is letters, as a label is, and
+        // came back as shapes and no more. It is said as a label is now (typedSaid), so it comes back as one and is retyped as one. What
+        // is known of it is its text and its font: its size and its line are those that put its letters where they are, by an em of a
+        // hundred units, and it is held by its middle, as it is on the page (replaceTextRun). It is a word while all of it is there and
+        // in one group, or is one shape; null when it is not. n: how many shapes the file has of it.
+        function wordTyped(sp, n = 1) {
+            const q = sp.textMeta,
+                W = q && !labelOf(sp) ? wordsOf(sp) : null;
+            if (!W)
+                return null;
+            const pen = document.createElement('canvas').getContext('2d'),
+                family = '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '", sans-serif';
+            pen.font = `${q.italic ? 'italic ' : ''}${q.bold ? 700 : 400} 1000px ${family}`; // (large: a browser may say these to a pixel)
+            const M = pen.measureText(q.text),
+                [left, up, w, h, mid] = [M.actualBoundingBoxLeft, M.actualBoundingBoxAscent, M.actualBoundingBoxLeft + M.actualBoundingBoxRight, M.actualBoundingBoxAscent + M.actualBoundingBoxDescent, M.width / 2].map(v => v / 10),
+                wide = (W.b[2] - W.b[0]) / w,
+                tall = (W.b[3] - W.b[1]) / h,
+                size = (wide * w * w + tall * h * h) / (w * w + h * h),
+                set = 5.12 * q.unitScale, // (as addTextShapes set it, 512 pixels to the em; one saved before textMeta.m may have been resized since)
+                z = Math.abs(set / size - 1) < 0.05 ? set : size;
+            if (!(tall > 0.7 * wide && wide > 0.7 * tall && isFinite(tall))) // (it has lost some of its letters)
+                return null;
+            return typedMoved({
+                f: [{ f: family, z: 100, ...(q.bold ? { w: '700' } : {}), ...(q.italic ? { i: 1 } : {}) }],
+                l: [{ x: 0, y: 0, a: 1, r: [[q.text, 0]] }],
+                of: Array(n).fill(0),
+                m: [z, 0, 0, -z, (W.b[0] + W.b[2]) / 2 + z * (left + mid - w / 2), (W.b[1] + W.b[3]) / 2 + z * (h / 2 - up)]
+            }, W.m);
+        }
+        // …of the shapes a file is made of (`said`, for those of the drawing in `sps`), what the first of each such word says
+        function wordsTyped(sps, said) {
+            const out = new Map(),
+                of = new Map();
+            for (const sp of said)
+                if (sp && sp.textRun != null && sp.textMeta)
+                    of.set(sp.textRun, [...of.get(sp.textRun) || [], sp]);
+            for (const [run, L] of of) {
+                const R = textRunOf(run).members.map(i => state.subpaths[i]),
+                    as = R.every(q => sps.includes(q)) && (L.length < 2 || R.every(q => q.gid != null)) && wordTyped(R[0], L.length);
+                if (as)
+                    out.set(L[0], as);
             }
             return out;
         }
@@ -26565,7 +26600,7 @@
                         parent = rings.map(() => -1);
                     for (let i = 0; i < rings.length; i++)
                         for (let j = 0; j < rings.length; j++)
-                            if (i !== j && painted && area[j] > area[i] && ringContains(dense[i][0].x, dense[i][0].y, dense[j])) {
+                            if (i !== j && (painted || el.hasAttribute('data-tvf-holes')) && area[j] > area[i] && ringContains(dense[i][0].x, dense[i][0].y, dense[j])) {
                                 depth[i]++;
                                 if (parent[i] < 0 || area[j] < area[parent[i]])
                                     parent[i] = j;
@@ -26801,6 +26836,10 @@
                 const gid = state.nextGid++;
                 L.forEach((sp, i) => Object.assign(sp, { gid, groupLead: !i }));
             }
+            const pieces = new Map(); // A WORD OF THE TEXT TOOL'S, SAVED: one path, and as many shapes as its letters are
+            ex.shapes.forEach((sh, i) => sh.typed && pieces.set(sh.typed, [...pieces.get(sh.typed) || [], newSubs[i]]));
+            for (const [as, L] of pieces)
+                L.forEach((sp, i) => sp.typed = i ? null : as.of.length > 1 ? sp.typed : Object.assign({}, sp.typed, { of: L.map(() => as.of[0]) }));
             if (paged || ex.shapes.some(sh => sh.within.length)) // (a traced picture's words too)
                 groupsSet(newSubs, groupsFrom(svgGroupsSaid(ex.shapes.map(sh => sh.within)))); // …AND IN A SAVED SVG
             if (doAppend) {
@@ -43353,7 +43392,6 @@
             // make it a hole. The run's subpaths are emitted with the FIRST member and skipped
             // afterwards, so the file has one <path> per word rather than one per contour.
             const runDone = new Set();
-            const runMembers = run => state.subpaths.filter(s => s && s.textRun === run && s.leafX && s.leafX.length >= 2);
             // HOW CLOSE THE FIT HAS TO BE, in viewBox units. The box is 1000 across, so a third
             // of a unit is a third of a thousandth of the drawing — well under a pixel at any
             // sane display size, and two orders finer than the 2-decimal coordinates the old
@@ -43453,7 +43491,7 @@
                 { names, within } = svgGroups(state.subpaths, ids);
             const metaWrap = (sp2, body, at) => {
                 const { attr, inside } = svgNamed(ids, names[at], sp2.note),
-                    out = body.replace(/<path/, () => '<path' + attr + typedAttr(sp2));
+                    out = body.replace(/<path/, () => '<path' + attr + typedAttr(sp2)).replace(/ d="([^"]*)".*(?=\/>$)/, (all, d) => all + holedSvg(sp2, d));
                 return inside ? out.replace(/\/>$/, () => `>${inside}</path>`) : out;
             };
             // A LINE AND WHAT IS ON ITS ENDS are one thing here and several paths in a file, the line's own cut short under its
@@ -43467,7 +43505,8 @@
             const toFile = [scale, 0, 0, -scale, half - ox * scale, half + oy * scale],
                 // (the letters of a traced picture are kept one to a shape, though their outlines cross: the mark picture-trace.js gives them)
                 traced = new Set(state.subpaths.filter(sp => sp && sp.typed && sp.typed.w).flatMap(sp => (labelOf(sp) || { all: [] }).all)),
-                typedAttr = sp2 => (traced.has(sp2) ? ' data-tvf-letters=""' : '') + typedSvg(sp2, toFile); // WORDS TYPED OVER
+                typedAttr = sp2 => (traced.has(sp2) ? ' data-tvf-letters=""' : '') + typedSvg(sp2, toFile, typed.get(sp2)), // WORDS TYPED OVER
+                typed = state.leafColorBlend ? new Map() : wordsTyped(state.subpaths, wholeShapes()); // (a word is one path)
             const said = []; // what each shape is written as
             state.subpaths.forEach((sp, at) => {
                 const paths = [];
@@ -43480,7 +43519,7 @@
                 if (sp.textRun != null && !state.leafColorBlend) {
                     if (runDone.has(sp.textRun))
                         return;
-                    const mem = runMembers(sp.textRun);
+                    const mem = runOf(sp); // (its letters painted one by one, each is its own path)
                     if (mem.length > 1) {
                         runDone.add(sp.textRun);
                         d = mem.map(contourD).join(' ');
@@ -45405,8 +45444,8 @@
         // the word is said as its letters, each an outline with its holes, by curves through the leaves; where two cross, as
         // the shapes that are seen, cut apart. A word with neither is said by its leaves, as it was, and so is one whose letters
         // are painted one by one, holes and all.
-        // [[a shape to say, its outline and its holes, or null for one said as it is], …]
-        function tvfSaid(sps) {
+        // [[a shape to say, its outline and its holes, or null for one said as it is], …], plain: with no pushes beside them, for a link
+        function tvfSaid(sps, plain) {
             const here = new Set(sps),
                 words = new Map(), // of each run, what is said at each of its rings' places; null when it is said ring by ring
                 said = [];
@@ -45418,13 +45457,13 @@
                     continue;
                 }
                 if (!words.has(sp.textRun))
-                    words.set(sp.textRun, wordSaid(runOf(sp).filter(q => here.has(q))));
+                    words.set(sp.textRun, wordSaid(runOf(sp).filter(q => here.has(q)), plain));
                 const W = words.get(sp.textRun);
                 said.push(...W ? W.get(sp) : [[sp, null]]);
             }
             return said;
         }
-        function wordSaid(R) {
+        function wordSaid(R, plain) {
             const P = R.map(q => Array.from(q.leafX, (x, k) => ({ x, y: q.leafY[k] }))),
                 of = ringsNested(P),
                 b = ringsBox(P),
@@ -45434,7 +45473,7 @@
                 return null;
             const cut = new Set(of.crossed.flat()),
                 outs = R.map((q, i) => {
-                    const S = ringSaid(q);
+                    const S = plain ? ringShape(q, 3e-4) : ringSaid(q);
                     return S.push && cut.has(i) ? ringShape(q, 2e-4) : S;
                 });
             for (const rings of outlinesNested(outs, of, Math.max(b[2] - b[0], b[3] - b[1]) / 2000)) {
@@ -45448,8 +45487,10 @@
         // the blocks that say these shapes, in their order, and how many shapes they are (`shapes`)
         const tvfBlocks = sps => {
             const all = tvfSaid(sps),
-                groups = groupsSaid(all.map(([sp]) => sp)),
-                ems = lettersEm(all.map(([sp]) => sp));
+                shapes = all.map(([sp]) => sp),
+                groups = groupsSaid(shapes),
+                typed = wordsTyped(sps, shapes),
+                ems = lettersEm(all, typed);
             return tvfOnce(all.map(([sp, rings], n) => {
                 const S = tvfSubject(sp, rings);
                 return {
@@ -45457,7 +45498,7 @@
                         svgName: n ? null : state.svgName,
                         before: n ? all[n - 1][0] : null,
                         group: groups[n],
-                        typed: typedSaid(sp),
+                        typed: typedSaid(sp, null, typed.get(sp)),
                         sculpted: !!sp.dirty
                     }),
                     shape: S.leafX ? null : S._exactOut,
@@ -45484,18 +45525,18 @@
         const isShapeTag = line => /^#meta (exact|corners|radii|smooth|curves|holes|holesmooth|holecurves):/.test(line);
         // of each letter among these shapes, a thousandth of its em on the page, along its line and up (a + bi), and how far up
         // its line stands in those units
-        function lettersEm(sps) {
+        function lettersEm(said, typed) {
             const em = new Map();
-            for (const sp of sps) {
-                const lab = sp.typed ? labelOf(sp) : null;
-                if (!lab)
+            for (const [sp] of said) {
+                const lab = sp.typed ? labelOf(sp) : null,
+                    as = lab ? lab.lead.typed : typed.get(sp);
+                if (!as)
                     continue;
-                const as = lab.lead.typed,
+                const letters = lab ? lab.all.map(q => [q, q._lazy]) : said.flatMap(([q, R]) => q.textRun === sp.textRun ? [[q, R ? R[0] : q._lazy]] : []),
                     [a, b, c, d, e, f] = as.m || [1, 0, 0, 1, 0, 0],
                     lines = as.l.flatMap(L => L.r.map(r => L.y + (r[2] || 0)));
-                lab.all.forEach((q, i) => {
-                    const part = as.of[i],
-                        E = q._lazy;
+                letters.forEach(([q, E], i) => {
+                    const part = as.of[i];
                     if (part < 0 || part % 4 > 1 || !E)
                         return;
                     const z = as.f[part >> 2].z / 1000,

@@ -1470,7 +1470,7 @@ It is JSON on one line. Lengths are in units of the words' own, with y down.
   and moves those after them along; one that does not sets the line again whole. One line only. Since 28 December 2026.
 - **It says what was typed, not what is drawn.** The shapes are the drawing, and a reader that does not know `words` shows
   all of it.
-- **It holds while the group has as many shapes as `of`.** After that they are letters and no more.
+- **It holds while the group has as many shapes as `of`.** After that they are letters and no more. A letter by itself needs no group.
 - **A tool that moves the shapes** changes `m` with them, or leaves the line out.
 
 **Measured.** 6,818 labels of 336 SVG files from public repositories came back from a `.tvf` with their words. The lines were 2.2%
@@ -2201,8 +2201,8 @@ inner wall).
   - groups (§2.14, 27 December) come back from a file and from two joined end to end;
   - letters can be typed over (§2.15, 27 December) after a save;
   - a shape said once is drawn at each of its copies (§2.16, 27 December), and saved again it is the same text.
-- **Not done:** a reader outside this repository that opens a document of structure alone (3d reads structure, and
-  games leaves; each carries a copy of the drawing tool's reader, to be brought up to date).
+- **Not done:** a reader outside these repositories (3d and games each carry a copy of the drawing tool's; 3d opens structure,
+  games leaves, and both read a shape said once).
 
 **Scenes (§2.10), 28 Oct 2026:**
 - **Built:** the drawing tool writes `.tvfs` scenes, and its player reads them.

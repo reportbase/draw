@@ -1343,6 +1343,85 @@ T.current = 'words typed over';
   await wp.context().close();
 }
 
+/* A WORD OF THE TEXT TOOL'S, SAVED (29 Dec 2026, Tom: "work on retyping words next"). A word typed in draw comes back from a .tvf, an SVG and a
+   link as a word: a tap of the text tool opens what it says, and retyped it stands as it would have had it been retyped before the save, as
+   large, as turned, and in its colours. One that is turned, one drawn as an outline, one with a letter painted another colour (which an SVG
+   had in the first one's) and one letter with a hole. Two squares behind it are the group they were: in a link a word was counted as one
+   shape and opened as five, so the group went to two of its letters. A letter short, or one of them copied by itself, it is letters. */
+T.current = 'typed words saved';
+{
+  const before = failures.length, home = new URL('draw.html', base).href;
+  let wp;
+  const page = async href => {
+    if (wp) await wp.context().close();
+    wp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
+    wp.on('pageerror', e => failures.push(`[typed words saved] ${e.message}`));
+    await wp.route(/fonts\.g/, r => r.abort()); await wp.goto(href, { waitUntil: 'load' });
+    await wp.waitForFunction(() => window.__lab && window.__box && window.__strip && !/scene=/.test(location.hash), null, { timeout: 60000 }); await wp.waitForTimeout(500);
+    if (/#/.test(href)) await wp.waitForFunction(() => window.__lab.state.subpaths.some(s => s.fill && s.fill.color === '#eeeeee'), null, { timeout: 15000 });
+  };
+  const save = async id => { const [dl] = await Promise.all([wp.waitForEvent('download', { timeout: 30000 }), wp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
+  // the word against the page it lies on: its box in parts of that, its middle on the screen, its colours, and whether the squares, and they alone, are a group
+  const seen = () => wp.evaluate(() => {
+    const L = window.__lab, S = L.state.subpaths, r = document.getElementById('cv').getBoundingClientRect(), is = c => S.filter(s => s.fill && s.fill.color === c),
+      box = W => { const P = W.map(s => s._lazy ? s._lazy.box : [[Math.min, s.leafX], [Math.min, s.leafY], [Math.max, s.leafX], [Math.max, s.leafY]].map(([f, v]) => f(...v))); return [0, 1, 2, 3].map(i => (i < 2 ? Math.min : Math.max)(...P.map(b => b[i]))); },
+      back = is('#eeeeee'), two = is('#00aa00'), W = S.filter(s => !back.includes(s) && !two.includes(s)), B = box(back), b = box(W), m = L.worldToPx((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, r.width, r.height);
+    return { b: b.map((v, i) => (v - B[i % 2]) / (B[2] - B[0])), at: [r.left + m.x, r.top + m.y], ink: [...new Set(W.map(s => s.fill ? s.fill.color : 'line ' + s.stroke))].sort().join(), n: W.length,
+      two: two.length === 2 && two[0].gid != null && S.filter(s => s.gid === two[0].gid).map(s => two.includes(s)).join() === 'true,true' };
+  });
+  const type = async (what, text) => {
+    await wp.evaluate(() => { if (window.__strip.mode !== 'text') document.getElementById('bText').click(); });
+    await wp.mouse.click(...(await seen()).at);
+    const was = await wp.evaluate(() => { const i = document.querySelector('#textAt input, #textAt textarea'); return i && i.value; });
+    if (was !== what) throw new Error(`the box says ${JSON.stringify(was)} and not ${what}`);
+    if (text) { await wp.keyboard.press('Control+A'); await wp.keyboard.type(text); await wp.keyboard.press('Enter'); await wp.waitForTimeout(100); }
+    else await wp.keyboard.press('Escape');
+  };
+  const near = (how, a, b, by) => { const off = Math.max(...a.b.map((v, i) => Math.abs(v - b.b[i]))); if (off > by || a.ink !== b.ink || !a.two) throw new Error(`${how}: ${JSON.stringify([a, b])}`); };
+  const setUp = (text, how) => wp.evaluate(([text, how]) => {
+    const L = window.__lab, S = L.state;
+    S.subpaths = []; L.loadSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160"><rect width="200" height="160" fill="#eeeeee"/><path d="M4 4H14V14H4Z" fill="#00aa00"/><path d="M186 4H196V14H186Z" fill="#00aa00"/></svg>', 'page', false, true);
+    L.addTextShapes(text, { size: 0.15, outline: how === 'outline' });
+    const I = S.subpaths.flatMap((s, i) => s.textMeta ? [i] : []);
+    if (how === 'turned') { L.applyShapeSelection(new Set(I)); L.scaleActiveXY(0.8, 1.2); L.rotateActive(0.4); L.setSelectionFillColor('#cc2200'); }
+    if (how === 'painted') S.subpaths[I[1]].fill = { color: '#cc2200', opacity: 1 };
+    if (how === 'short') S.subpaths.splice(I[0], 1);
+    S.subpaths.push(...S.subpaths.splice(1, 2)); // (the squares after the word)
+    const n = S.subpaths.length; L.applyShapeSelection(new Set([n - 2, n - 1])); L.groupActive(); L.pushHistory(); L.drawAll();
+  }, [text, how]);
+  try {
+    await page(home);
+    const links = [];
+    for (const [text, how, next] of [['Hello', '', 'Hollow'], ['Hello', 'turned', 'Hollow'], ['O', 'outline', 'OX'], ['HOE', 'painted', 'HO']]) {
+      const name = `${text}${how && ', ' + how}`;
+      await setUp(text, how);
+      const first = await seen(), tvf = await save('bSaveTvf'), svg = await save('bExportSvg');
+      if (!first.two) throw new Error('the squares are not a group: ' + JSON.stringify(first));
+      const link = await wp.evaluate(() => window.__sceneShare().then(r => r.link));
+      await type(text, next); const want = await seen();
+      links.push({ name, text, next, first, want, link });
+      for (const [id, file, data] of [['#fLoadTvf', 'w.tvf', tvf], ['#fLoad', 'w.svg', svg]]) {
+        await opened(wp, id, file, data); near(`${name} in ${file}`, await seen(), first, 0.003);
+        const again = await save(id === '#fLoad' ? 'bExportSvg' : 'bSaveTvf');
+        await type(text, next); near(`${name} in ${file}, retyped`, await seen(), want, 0.012);
+        await opened(wp, id, file, again); await type(text);
+      }
+    }
+    await setUp('Hello', 'short'); const short = await save('bSaveTvf'); await opened(wp, '#fLoadTvf', 'short.tvf', short); await type('');
+    if (/#meta words:/.test(short)) throw new Error('a word a letter short is said as a word');
+    await setUp('HOE', ''); const half = await wp.evaluate(async () => { let said = ''; navigator.clipboard.writeText = async t => { said = t; }; const L = window.__lab, S = L.state.subpaths, I = S.flatMap((s, i) => s.textMeta ? [i] : []); L.applyShapeSelection(new Set(I)); L.ungroupActive(); L.applyShapeSelection(new Set([I[0]]));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true })); for (let i = 0; i < 50 && !said; i++) await new Promise(r => setTimeout(r, 50)); return said; });
+    if ((half.match(/^TVF /mg) || []).length !== 1 || /#meta words:/.test(half)) throw new Error('one letter of a word, copied: ' + half.slice(0, 200));
+    for (const { name, text, next, first, want, link } of links) {
+      await page(link); near(`${name} in a link`, await seen(), first, 0.003); await type(text, next); near(`${name} in a link, retyped`, await seen(), want, 0.012);
+    }
+  } catch (e) {
+    failures.push(`[typed words saved] ${e.message.split('\n')[0]} (${await where(wp, e)})`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a word typed in draw is retyped after a .tvf, an SVG and a link, where it stood and in its colours`);
+  await wp.context().close();
+}
+
 /* WORDS OVER THEIR LETTERS (27 Dec 2026, Tom: "yes, merge 235 and add the invisible text"). A saved SVG draws a label's letters as
    shapes, and has its words over them as text nobody sees. In a page of its own it looks as it does without them, and all of it
    selected is the words. Painted in their letters' colours in place of those, the words take up the room the letters did: two fonts and
@@ -1378,12 +1457,12 @@ T.current = 'words over their letters';
     // opened again
     const names = () => wp.evaluate(() => { const S = window.__lab.state.subpaths; return S.length + ' ' + S.map(s => s.gname).filter(Boolean).join(' | '); });
     await opened(wp, '#fLoad', 'bare.svg', bare); const was = await names(); await opened(wp, '#fLoad', 'again.svg', svg); if (await names() !== was) fail(`opened again it is ${await names()}, and not ${was}`);
-    const once = says.split(' | ').slice(0, 6).join(' | '), again = await reads(await save(true)); if (again !== once) fail('saved again, it reads ' + again); // (the text tool's is a shape by then)
+    const again = await reads(await save(true)); if (again !== says) fail('saved again, it reads ' + again); // (the text tool's too, a word still since 29 Dec 2026)
     // retyped, and a letter short
     const at = await wp.evaluate(() => { const S = window.__lab.state.subpaths, i = S.findIndex(s => s.gname === 'wide'), r = document.getElementById('cv').getBoundingClientRect(); window.__box.select(S.flatMap((s, k) => s.gid === S[i].gid ? [k] : [])); const b = window.__box.handles().box; return [r.left + (b.x0 + b.x1) / 2, r.top + (b.y0 + b.y1) / 2]; });
     await wp.mouse.dblclick(...at); await wp.waitForSelector('#textAt textarea'); await wp.keyboard.type('new'); await wp.keyboard.press('Enter'); await wp.waitForFunction(() => window.__lab.state.subpaths.some(s => s.gname === 'new'));
     await wp.evaluate(() => { const S = window.__lab.state.subpaths; S.splice(S.findIndex(s => s.gname === 'One two3') + 1, 1); });
-    const now = await reads(await save(true)); if (now !== once.replace('wide', 'new').replace('One two3 | ', '')) fail('retyped, and another a letter short, it reads ' + now);
+    const now = await reads(await save(true)); if (now !== says.replace('wide', 'new').replace('One two3 | ', '')) fail('retyped, and another a letter short, it reads ' + now);
   } catch (e) {
     failures.push(`[words over their letters] ${e.message.split('\n')[0]}`);
   }
