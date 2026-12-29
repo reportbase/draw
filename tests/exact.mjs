@@ -1402,7 +1402,7 @@ T.current = 'a box fitted to its words';
   fp.on('pageerror', e => failures.push(`[a box fitted to its words] ${e.message}`));
   await fp.route(/fonts\.g/, r => r.abort());
   const up = async () => { await fp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await fp.waitForTimeout(400); };
-  const open = async (id, name, text) => { await fp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await fp.waitForTimeout(500); };
+  const open = (id, name, text) => opened(fp, id, name, text);
   const save = async id => { const [dl] = await Promise.all([fp.waitForEvent('download', { timeout: 30000 }), fp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
   // by colour, in the units of the file: the rectangle a shape is in (turned back by t degrees), and a line's corners
   const seen = (t = 0) => fp.evaluate(t => {
@@ -1485,7 +1485,7 @@ T.current = 'a box fitted to its words';
     await fp.click('#bText'); await fp.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2); await fp.keyboard.type('Hi all H'); await fp.keyboard.press('Enter'); await fp.waitForTimeout(100); await fit(); const [b, w, n] = await own(), g = gaps(b, w), z = w[3] - w[1];
     if (n < 8 || !(Math.min(...g) > 0.1 * z && Math.max(...g) < 3.5 * z) || !near([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(w[0] + w[2]) / 2, (w[1] + w[3]) / 2], 0.02 * (b[2] - b[0]))) throw new Error(`a square under ${n} letters is ${b.map(v => v.toFixed(2))} round ${w.map(v => v.toFixed(2))}`);
   } catch (e) {
-    failures.push(`[a box fitted to its words] ${e.message.split('\n')[0]}`);
+    failures.push(`[a box fitted to its words] ${e.message.split('\n')[0]} at ${await where(fp, e)}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box is fitted to the words on it, and the lines that end on it follow`);
   await fp.context().close();
