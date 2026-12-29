@@ -11400,7 +11400,6 @@
                     source: sp.source,
                     fromTvf: sp.fromTvf,
                     dirty: true,
-                    wav: sp.wav || null,
                     fill: fillCopy(sp.fill, mapOfPoints(xform)),
                     eff: effCopy(sp.eff, mapOfPoints(xform)), // EFFECTS
                     typed: typedMoved(sp.typed, mapOfPoints(xform)), // WORDS TYPED OVER
@@ -12808,7 +12807,6 @@
                 source: sp.source,
                 fromTvf: sp.fromTvf,
                 dirty: sp.dirty,
-                wav: sp.wav || null,
                 fill: fillCopy(sp.fill),
                 eff: sp.eff || null, // EFFECTS
                 typed: sp.typed || null, // WORDS TYPED OVER
@@ -12912,7 +12910,6 @@
                     fromTvf: c.fromTvf,
                     dirty: c.dirty,
                     base: baseMoved(c.base, [1, 0, 0, 1, off, off]), // PUSHED LEAVES
-                    wav: c.wav || null,
                     fill: fillCopy(c.fill, [1, 0, 0, 1, off, off]),
                     eff: effCopy(c.eff, [1, 0, 0, 1, off, off]), // EFFECTS
                     typed: typedMoved(c.typed, [1, 0, 0, 1, off, off]), // WORDS TYPED OVER
@@ -32652,7 +32649,6 @@
                     source: sp.source,
                     fromTvf: sp.fromTvf,
                     dirty: sp.dirty,
-                    wav: sp.wav || null,
                     fill: fillCopy(sp.fill),
                     eff: sp.eff || null, // EFFECTS
                     stroke: sp.stroke || null,
@@ -32715,7 +32711,6 @@
                 source: sp.source,
                 fromTvf: sp.fromTvf,
                 dirty: sp.dirty,
-                wav: sp.wav || null,
                 fill: fillCopy(sp.fill),
                 eff: sp.eff || null, // EFFECTS
                 stroke: sp.stroke || null,
@@ -58103,82 +58098,6 @@
             e.target.value = '';
         });
 
-        // ────────────────────────────────────────────────────────────────────
-        // WAV IN, WAV OUT — sound as one row of leaves on the same circle
-        // ────────────────────────────────────────────────────────────────────
-        // The wav is a magnitude list (TB §2.1's first content type: values at the leaf
-        // positions, forward map the identity). This editor draws closed curves, so the list
-        // is wrapped: leaf k of the sound becomes the radius r_k = WAV_R0 + WAV_A·v_k at the
-        // leaf angle θ_k, with v the samples normalised to peak 1. A quiet stretch is a circular
-        // arc; a waveform is a hairy circle. Every tool then applies, because the tools never
-        // knew what a row meant. Coming back, the radius about the centre is read at each leaf
-        // index (the index is the time, whatever angle the leaf has drifted to under sculpting)
-        // and unwrapped. Import metadata rides on the subpath as `wav`; operations that rebuild
-        // subpath objects drop it, and a shape without it is exported as a waveform in its own
-        // right — one turn per cycle — which is the "play any shape" case.
-        const WAV_R0 = 0.85,
-            WAV_A = 0.40;
-        let _wavCtx = null;
-        function wavCtx() {
-            if (!_wavCtx) {
-                const C = window.AudioContext || window.webkitAudioContext;
-                _wavCtx = new C();
-            }
-            return _wavCtx;
-        }
-        function wavStatus(html) {
-            $('status').innerHTML = html;
-        }
-
-        // Close the circle the way wav_tvf.html does: pad to a power of two (≥ 50 ms spare)
-        // with a raised-cosine ramp from the last sample back to the first.
-        function padWavClosed(mono, sr) {
-            const len = mono.length;
-            const Mp = TVF_CORE.ceilPow2(len + Math.round(0.05 * sr));
-            const re = new Float64Array(Mp);
-            for (let i = 0; i < len; i++)
-                re[i] = mono[i];
-            const P = Mp - len,
-                a = mono[len - 1],
-                b = mono[0];
-            for (let j = 0; j < P; j++) {
-                const u = (j + 1) / (P + 1);
-                re[len + j] = a + (b - a) * 0.5 * (1 - Math.cos(Math.PI * u));
-            }
-            return re;
-        }
-
-        function wavToLeaves(mono, sr, N, mode) {
-            let v;
-            if (mode === 'whole') {
-                v = TVF_CORE.leavesFromSamplesFFT(padWavClosed(mono, sr), N);
-            } else {
-                v = new Float64Array(N);
-                for (let k = 0; k < N && k < mono.length; k++)
-                    v[k] = mono[k];
-            }
-            let peak = 0;
-            for (let k = 0; k < N; k++) {
-                const a = Math.abs(v[k]);
-                if (a > peak)
-                    peak = a;
-            }
-            const norm = peak > 0 ? peak : 1;
-            const leaves = tvf.leafPositions(N);
-            const X = new Float64Array(N),
-                Y = new Float64Array(N);
-            for (let k = 0; k < N; k++) {
-                const r = WAV_R0 + WAV_A * (v[k] / norm);
-                X[k] = r * Math.cos(leaves[k]);
-                Y[k] = r * Math.sin(leaves[k]);
-            }
-            return {
-                X,
-                Y,
-                norm
-            };
-        }
-
         // ── RAMER–DOUGLAS–PEUCKER: the points of a chain that say its shape, within a tolerance. It keeps the point
         // furthest from the chord and drops everything nearer than the tolerance, so real corners stay where they are.
         function rdpChain(pts, i0, i1, eps2, keep) {
@@ -58564,103 +58483,7 @@
             + (out.full ? '. A photograph comes out as a poster of itself: a drawing with a few flat colours traces best' : ''));
         }
 
-        async function loadWavFile(file) {
-            closeMenu();
-            let audio;
-            try {
-                const buf = await file.arrayBuffer();
-                audio = await wavCtx().decodeAudioData(buf.slice(0));
-            } catch (e) {
-                wavStatus('<span style="color:var(--red)">' + statusText(file.name + ': could not decode — ' + e.message) + '</span>');
-                return;
-            }
-            const len = audio.length,
-                ch = audio.numberOfChannels;
-            const mono = new Float32Array(len);
-            for (let c = 0; c < ch; c++) {
-                const d = audio.getChannelData(c);
-                for (let i = 0; i < len; i++)
-                    mono[i] += d[i] / ch;
-            }
-            installWavSamples(mono, audio.sampleRate, file.name, ch > 1 ? ' · mono downmix' : '');
-        }
-
-        // Samples in, a shape in the scene out (a wav dropped on the canvas).
-        function installWavSamples(mono, sr, fileName, extra) {
-            const N = 2048,
-                mode = 'period'; // a dropped wav: its first 2048 samples, one to one
-            const len = mono.length;
-            const audio = {
-                sampleRate: sr,
-                length: len
-            };
-            const file = {
-                name: fileName
-            };
-            const {X, Y, norm} = wavToLeaves(mono, sr, N, mode);
-            const name = file.name.replace(/\.[^.]+$/, '');
-            clearSelectionsForLoad();
-            state.subpaths = [{
-                leafX: X,
-                leafY: Y,
-                refX: X.slice(),
-                refY: Y.slice(),
-                refLength: 0,
-                source: 'wav',
-                fromTvf: false,
-                dirty: false,
-                fill: null,
-                stroke: null,
-                gname: name,
-                wav: {
-                    sr: audio.sampleRate,
-                    M: len,
-                    mode,
-                    norm,
-                    N,
-                    cx0: 0,
-                    cy0: 0,
-                    name
-                },
-            }];
-            state.N = N;
-            if (typeof syncRung === 'function')
-                syncRung();
-            state.svgName = file.name;
-            state.lastLoadInfo = {
-                totalElements: 1,
-                multiSubpath: false,
-                subpathCount: 1
-            };
-            state.view.zoom = 1;
-            state.view.panX = 0;
-            state.view.panY = 0;
-            state.selected.clear();
-            rebuildSignalSelect();
-            updateStatus();
-            drawAll();
-            resetHistory();
-            const secs = mode === 'whole' ? (len / audio.sampleRate).toFixed(2) + ' s folded to ' + N + ' leaves'
-            : N + ' samples (' + (N / audio.sampleRate * 1000).toFixed(1) + ' ms) as ' + N + ' leaves';
-            wavStatus(statusText(file.name) + ' · ' + (audio.sampleRate / 1000).toFixed(1) + ' kHz' + (extra || '') + ' · ' + secs);
-        }
-
-        // THE WAY BACK. With the shape and its circle both up: the circle faint at its centre,
-        // and from each address on it a ray to the point on the shape that address names. An
-        // address is a DIRECTION and nothing more, so the addresses are uniform in angle about
-        // the centre — the leaves have nothing to do with it; every point of the circle maps to
-        // a point of the outline, continuously — and each ray is met where the direction first
-        // crosses the bridge's own curve, which is what a Cauchy reading does: look along a ray
-        // and report what is there. Outward where the shape stands beyond the census, inward
-        // where it falls short. 64 directions are drawn; the count is display density, not
-        // structure. A direction the outline crosses more than once names more than one
-        // magnitude; the nearest is drawn.
         let _leafWheelAt = 0;
-        // (PLAY THE SHAPE stood here until 15 Nov 2026: the walk round an outline as a tone, its dials, the dot that
-        // rode the outline, and a wav-born shape's own samples played back. Tom: "6", of "delete the hidden code for
-        // Plot and Play". A shape that came from a wav still carries its samples (sp.wav) through saves; nothing
-        // plays them now.)
-
         // Drag and drop SVG files
         const main = $('main');
         const dropzone = $('dropzone');
@@ -58692,7 +58515,6 @@
             // TVFs load as a batch; a mix prefers SVGs.
             const svgFiles = files.filter(f => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml');
             const tvfFiles = files.filter(f => /\.tvf$/i.test(f.name));
-            const wavFiles = files.filter(f => /\.(wav|wave|mp3|ogg|flac|m4a|aiff?)$/i.test(f.name) || /^audio\//.test(f.type));
             // A raster is not a drawing yet — it is traced into one. Asked AFTER the svg
             // filter on purpose: an .svg is `image/svg+xml`, which is an image by MIME and a
             // drawing by nature, and it must keep going down the parser's road rather than
@@ -58702,8 +58524,6 @@
 
             if (imgFiles.length > 0 && svgFiles.length === 0 && tvfFiles.length === 0) {
                 loadImageFile(imgFiles[0]);
-            } else if (wavFiles.length > 0 && svgFiles.length === 0 && tvfFiles.length === 0) {
-                loadWavFile(wavFiles[0]);
             } else if (svgFiles.length > 0) {
                 loadSvgFiles(svgFiles);
             } else if (tvfFiles.length > 0) {
@@ -58718,8 +58538,11 @@
                 })));
                 loadTvfFiles(tvfFiles);
             } else if (files.length > 0) {
-                // Unknown extension — treat as SVG (the original behavior).
-                loadSvgFiles(files);
+                // A name that does not say: an SVG if it reads as one. Anything else (a sound, a PDF) is refused by name.
+                if (/^\s*</.test(await files[0].slice(0, 200).text()))
+                    loadSvgFiles(files);
+                else
+                    flashStatus('draw cannot open ' + files[0].name + ': it opens SVG, TVF and picture files');
             }
         });
 
