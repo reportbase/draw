@@ -1183,10 +1183,10 @@
                 // the dark page the link opens on: a black maple was a black blob there; THE EDITOR'S OWN OUTLINE)
                 const defs = gradDefs(M); // GRADIENTS
                 const styleOf = (sp, fill, open) => {
-                    const F = !open && state.showFills !== false && fill && fill.color ? 'fill="' + (fill.grad ? defs.url(fill.grad) : fill.color) + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
+                    const F = !open && fill && fill.color ? 'fill="' + (fill.grad ? defs.url(fill.grad) : fill.color) + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
-                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !(state.showFills !== false && lineLeftOut(sp, open, true)) ? lineWidthOf(sp) : 0;
+                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !lineLeftOut(sp, open, true) ? lineWidthOf(sp) : 0;
                     return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') + (open ? lineEndsAttrs(lineStyleOf(sp)) : '') : '');
                 };
                 const els = items.map((it, i) => {

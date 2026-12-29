@@ -8,6 +8,7 @@
 // part needs (the server, the browser, step, the failures and how a run ends) is tests/harness.mjs.
 
 import { begin, ROOT, QUICK, readFile, join } from './harness.mjs';
+import { readdir } from 'node:fs/promises';
 
 const T = await begin('labs');
 const { base, browser, failures, step } = T;
@@ -165,7 +166,7 @@ await step('tvf-reader.js stands alone', async () => {
 /* Ten blocks of the editor's script are files in parts/ (12 Nov 2026), which the page names above its own
    script and runs where each stood (partRun). Each must parse, hand over one function under its name, be named
    by a script tag before the page's own script and run exactly once; and the page must not carry a block again.
-   The morph engine, the one the page calls into, must hand back exactly the names it declares, and the page take them. */
+   The morph engine, the one the page calls into, hands back the names something outside it uses, and the page takes them. */
 await step('parts/ are handed over and run in place', async () => {
   const vm = await import('node:vm');
   const html = await readFile(join(ROOT, 'draw.html'), 'utf8');
@@ -185,18 +186,27 @@ await step('parts/ are handed over and run in place', async () => {
   for (const first of ["const pop = $('aiPop'),", "const buildPop = $('buildPop'),\n                buildBtn = $('bBuild');", "const BUCKET_API = ", 'function applySceneMorphs(',
                        "animCtlOf().timeline = { press:", "const num = (id, fn) => $(id).addEventListener('change', e => {", "const pop = $('textPop'),"])
     if (html.includes(first)) throw new Error('draw.html carries a block of parts/ again: ' + first);
-  // the morph engine hands its names back: the names its lines declare at their top, the return list at its foot and
-  // the page's var { … } = partRun('morph-engine') must be the same names, or the page cannot see one of them
+  // the morph engine hands back the names used outside it: its return list and the page's var { … } = partRun('morph-engine')
+  // are the same names, each one its lines declare at their top, and no other of its names is used by the page, a part or a lab
   const { declarations, engineLines, ENGINE_TAKE } = await import('../tools/build-player.mjs');
   const part = await readFile(join(ROOT, 'parts', 'morph-engine.js'), 'utf8');
   if (html.includes('function morphPoseInto(')) throw new Error('draw.html carries the morph engine again');
-  const engine = [...declarations(engineLines(part)).keys()].sort().join(),
+  const engine = [...declarations(engineLines(part)).keys()],
     list = s => s.replace(/\s+/g, '').split(',').filter(Boolean).sort().join(),
     back = part.match(/\n {8}return \{([^}]*)\};\n\};\s*$/), take = html.match(ENGINE_TAKE);
   if (!back) throw new Error('parts/morph-engine.js does not end by handing back its names');
-  if (list(back[1]) !== engine) throw new Error('parts/morph-engine.js hands back other names than it declares: ' + diff(list(back[1]), engine));
-  if (!take || list(take[0].slice(take[0].indexOf('{') + 1, take[0].indexOf('}'))) !== engine)
-    throw new Error("draw.html's var { … } = partRun('morph-engine') takes other names than the engine declares: " + (take ? diff(list(take[0].slice(take[0].indexOf('{') + 1, take[0].indexOf('}'))), engine) : 'not found'));
+  const handed = list(back[1]), taken = take ? list(take[0].slice(take[0].indexOf('{') + 1, take[0].indexOf('}'))) : '';
+  if (taken !== handed) throw new Error("draw.html's var { … } = partRun('morph-engine') takes other names than the engine hands back: " + diff(taken, handed));
+  const given = new Set(handed.split(',')), kept = engine.filter(n => !given.has(n)), none = [...given].filter(n => !engine.includes(n));
+  if (none.length) throw new Error('parts/morph-engine.js hands back names it does not declare: ' + none.join(' '));
+  const code = t => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[\s;{}(),])\/\/.*$/gm, '$1'), users = [['draw.html', html.slice(own)]];
+  for (const d of ['parts', 'labs']) for (const f of await readdir(join(ROOT, d)))
+    if (f.endsWith('.js') && f !== 'morph-engine.js') users.push([d + '/' + f, await readFile(join(ROOT, d, f), 'utf8')]);
+  for (const [f, t] of users) {
+    const words = new Set(code(t).match(/(?<![.\w$])[A-Za-z_$][\w$]*(?![\w$]|\s*:)/g));
+    const wants = kept.filter(n => words.has(n));
+    if (wants.length) throw new Error(`${f} uses ${wants.join(' ')}, which parts/morph-engine.js does not hand back`);
+  }
   function diff(a, b) { const A = new Set(a.split(',')), B = new Set(b.split(',')); return 'missing ' + [...B].filter(x => !A.has(x)).join(' ') + '; extra ' + [...A].filter(x => !B.has(x)).join(' '); }
 });
 

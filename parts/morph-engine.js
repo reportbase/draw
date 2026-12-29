@@ -736,9 +736,6 @@
                 return null;
             return state.subpaths.indexOf(sp) < 0 ? null : sp;
         }
-        function morphTarget() {
-            return morphRuns.length ? morphTargetOf(morphRuns[0]) : null;
-        }
         // The pose a run shows at time t, written into X and Y: the keys blended, the effect on the
         // detail, then the path (MOTION ALONG A PATH). morphWriteRun writes it into the live shape at
         // the clock's t; a trail asks for it at earlier times without touching the shape.
@@ -1340,11 +1337,6 @@
             scheduleSave();
             drawAll();
             return list.length;
-        }
-        // The old two-way entry point, kept because it is what every fixture calls and because
-        // "stop, and either keep what is on screen or put it back" is still the honest summary.
-        function morphStop(keep) {
-            return keep ? morphKeep(true) : morphExit(null);
         }
         function morphTick(now) {
             morphLive.raf = 0;
@@ -2251,9 +2243,6 @@
                 hi = k + 1 < K ? T[k + 1] : T[0] + 1,
                 x = tt < lo ? tt + 1 : tt;
             return { k, u: (x - lo) / (hi - lo) };
-        }
-        function morphWarp(t, K, run) {
-            return morphWarpOf(t, K, run).t;
         }
         // the keys' weights at t, warped; past a key (an ease that overshoots or draws back) the pose
         // goes on along the line from one key to the next, which meets the kernel exactly at the key
@@ -4747,7 +4736,7 @@
             for (const P of rings)
                 for (let i = 1; i < P.length; i++)
                     L += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
-            const fillCol = state.showFills && !open && sp.fill && sp.fill.color ? sp.fill.color : null,
+            const fillCol = !open && sp.fill && sp.fill.color ? sp.fill.color : null,
                 fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                 ff = morphDrawFill(f),
                 own = lineWidthOf(sp, pagePx(w, h)),
@@ -6951,7 +6940,7 @@
                 const sp = morphTargetOf(run);
                 if (!sp)
                     continue;
-                const fillCol = state.showFills && sp.fill && sp.fill.color ? sp.fill.color : null,
+                const fillCol = sp.fill && sp.fill.color ? sp.fill.color : null,
                     fillA = sp.fill && sp.fill.opacity != null ? sp.fill.opacity : 1,
                     lineCol = sp.stroke || (fillCol ? null : 'rgba(212,160,82,1)'),
                     lw = lineWidthOf(sp, pagePx(w, h)),
@@ -7062,41 +7051,27 @@
 
         // what the page takes back (see the head of this file)
         return {
-            morphAlignPlan, morphAlignNear, morphApplyPlan, morphAlign, MORPH_LAG_MAX, _morphTrig, morphTrigTable, morphSlowFT,
-            morphFwd, morphInv, morphSpectra, morphFreqScale, morphLagTime, morphBlendSpectral, MORPH_STEPS,
-            morphLadder, morphRuns, _morphReady, morphLive, morphRunning, morphWeights, morphBarSync, morphTargetOf,
-            morphTarget, MORPH_NONE, morphPoseInto, morphWriteRun, morphNoteWritten, _morphAbsorbing, morphAbsorbEdits,
-            morphUndoCarry, morphTakeEdit, morphWrite, morphClockStop, morphAbandon, _morphStaleGuard,
-            morphCheckStale, morphPoseClone, morphKeep, morphExit, morphStop, morphTick, morphStopsPlayed,
-            morphCameraFollow, morphViewOfBox, morphViewBox, morphStopGo, morphMembersOf, morphLeavesFine, morphLeafKeys, morphRunOf, morphRunsLive, morphDrawingsIn, morphDrawingGroup, morphNearest, morphTurnCentre, morphPiecesOf,
-            morphPiecesPair, morphKeyMade, EXACT_LINE, exactLineEven, exactLineMatch, exactLineTurned, exactCut, exactClosed, morphLineKeys, morphKindOf, morphOneKind, morphShutKey, morphShuts, morphOpenAt, morphDrawingsStart, morphLiveStart, MORPH_FX, fxHash, fxSmooth,
-            morphApplyFx, morphSetFx, MORPH_EASES, MORPH_BACK, morphBezierEase, morphBezierOk, morphEase,
-            morphKeyTimes, morphTimesOk, morphEasesOk, morphStretchOf, morphWarp, morphWeightsOf, morphWarpOf,
-            MORPH_KEY_GAP, morphKeyTimeClamp, morphSetKeyTime, morphSetStepEase, morphEvenTimes, morphSetTiming,
-            exactThree, exactRingOk, exactKeyOf, exactKeyCopy, exactTangentLen, exactSplitOne, exactDenseOf, exactCentre, exactArea,
-            exactReverse, exactRepair, exactRoll, exactWalk, exactEven, exactMirror, EXACT_STEPS, exactWalker, exactMatch, exactMove,
-            exactBakeRounds, exactTurns, exactPaired, exactRowBetween, exactSplitAt, exactSameDrawing, morphExactKeys, morphExactCurved, exactTangents,
-            exactIsSmooth, morphExactSmooth, morphPoseExact, morphHolesSave, morphHolesLoad, morphAffineOf,
-            HOLE_SEEN, exactAlike, exactBlend, exactCarry, exactInside, exactPlaceIn, morphHoleDrawn, morphHoleKey,
-            morphHoleOpen, HOLE_STEPS, HOLE_WALL, morphHolesRoom, morphRingPlaces, morphRoomAt, ringsCrossed, ringWithin, ringsTouch,
-            exactOwn, baseOwn, pushSlots, pushHomes, pushedLeaves, morphKeysNew, morphPushKeys, pushSpot, morphPushStart, morphPushCount, morphWriteLeaves, morphLeavesGiven,
-            morphLeavesTurn, morphPushEdit, morphTurnOf, morphPushAdd, morphPushedKeys, morphAsDrawn, n9s, keySaved, morphPushSave, morphKeySave, morphKeysTake, morphPushTake,
-            morphHolesBlend, morphHolesOf, morphHolesPair, morphHolesAt, morphHolesTake, morphHoleRingsAt, morphPoseKey,
-            morphWriteExact, morphExactCubics, exactPathD, morphHoledCubics, morphCubicRings, cubicsToPathD,
-            morphOutlineAt, drawShapeDrawingOn, MORPH_PATH_M, morphPathFrom, morphPathBuild, morphPathS, morphPathAt,
-            morphPathOf, morphPathPlace, morphPlace, MORPH_MOTIONS, MORPH_MOTION_PIVOTS, MORPH_MOTION_ALONG,
-            morphMotionOk, morphMotionSize, morphShapeBox, spCopyXform, morphRand, morphVaryMotion, morphEmitMap,
-            morphEmitExpand, morphEmitRuns, morphMotionOntoBox, morphMotionOnto, morphOntoLink, morphOntoRefresh,
-            morphMotionSet, morphFallAt, morphMotionXform, morphGravity, morphWind, morphMotionMap, morphClipP,
-            morphClipOk, MORPH_SHOWS, MORPH_FADE, MORPH_DRAW_FILL, MORPH_IN, MORPH_OUT, morphClipEdge, morphClipNorm,
-            morphClipIO, MORPH_CLIP_PRESETS, morphClipPresetOf, morphClipOut, morphShowFactor, morphDrawFactor,
-            morphDrawFill, morphCameraOk, morphCameraAt, morphStopsOk, morphStopCrossed, morphBeatsOk,
-            morphBeatSpans, morphStopBefore, morphRunT, _lin, _srgb, morphColOf, morphColsOf, morphColourAt, morphFrameOf, morphGradKeys, morphGradsOf, morphFillAt, morphKeyMoved, morphOnes, morphEffsOf, morphEffAt, morphFillSet, morphPensOf, morphDashesTogether, morphPensTold, morphPenPage,
-            morphPenAt, morphPenHex, morphHeadHex, morphPenGive, morphPenned, morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphWritePen,
-            morphApplyPath, morphBareCentre, MORPH_FOLLOW, MORPH_SPRING_N, morphParentXform, morphMotionSig,
-            morphSpringXform, morphLookTurn, morphSetLook, morphParentXformTight, morphParentRigid, morphFollowsLoop,
-            morphSetParent, morphSetPath, morphPathRelease, morphRunPathsRelease, morphRunPathSet, morphPathOptions,
-            drawMorphPath, drawMorphPathOne, MORPH_TRAILS, MORPH_ECHOES, morphTrailOf, morphTrailSpan, morphLoops,
-            morphTrailTime, _trailBuf, morphTrailBuf, morphCentreAt, morphCentreOwn, drawMorphTrails, morphSetTrail
+            morphAlignPlan, morphApplyPlan, morphAlign, MORPH_LAG_MAX, MORPH_STEPS, morphLadder, morphRuns,
+            _morphReady, morphLive, morphRunning, morphBarSync, morphTargetOf, morphPoseInto, morphWriteRun,
+            morphAbsorbEdits, morphWrite, morphClockStop, morphAbandon, morphCheckStale, morphKeep, morphExit,
+            morphTick, morphCameraFollow, morphViewBox, morphStopGo, morphDrawingGroup, morphPiecesOf, morphKeyMade,
+            morphShuts, morphLiveStart, MORPH_FX, morphSetFx, MORPH_EASES, morphBezierEase, morphEase, morphKeyTimes,
+            morphTimesOk, morphEasesOk, morphStretchOf, morphWarpOf, morphSetKeyTime, morphSetStepEase,
+            morphEvenTimes, morphSetTiming, exactKeyCopy, exactDenseOf, exactCentre, exactRepair, morphExactKeys,
+            morphExactCurved, exactTangents, morphPoseExact, morphHolesSave, morphAffineOf, exactCarry, exactInside,
+            morphKeysNew, morphLeavesGiven, morphLeavesTurn, morphPushSave, morphKeySave, morphKeysTake,
+            morphPushTake, morphHolesAt, morphHolesTake, morphHoleRingsAt, morphPoseKey, morphExactCubics, exactPathD,
+            morphHoledCubics, morphCubicRings, cubicsToPathD, morphOutlineAt, drawShapeDrawingOn, morphPathFrom,
+            morphPathBuild, morphPathOf, morphPathPlace, morphPlace, morphMotionOk, morphMotionSize, morphShapeBox,
+            morphEmitExpand, morphEmitRuns, morphMotionOntoBox, morphOntoLink, morphOntoRefresh, morphMotionSet,
+            morphMotionXform, morphGravity, morphWind, morphMotionMap, morphClipOk, MORPH_SHOWS, MORPH_FADE,
+            morphClipNorm, morphClipIO, MORPH_CLIP_PRESETS, morphClipPresetOf, morphClipOut, morphShowFactor,
+            morphDrawFactor, morphDrawFill, morphCameraOk, morphCameraAt, morphStopsOk, morphStopCrossed,
+            morphBeatsOk, morphBeatSpans, morphStopBefore, morphRunT, _srgb, morphColOf, morphColsOf, morphColourAt,
+            morphFillAt, morphEffAt, morphFillSet, morphPenPage, morphPenAt, morphPenHex, morphHeadHex, morphPenned,
+            morphPenSet, morphPenGrads, morphPenFills, morphBoxOf, morphWkAt, morphBareCentre, MORPH_FOLLOW,
+            morphParentXform, morphSetLook, morphFollowsLoop, morphSetParent, morphSetPath, morphRunPathsRelease,
+            morphRunPathSet, morphPathOptions, drawMorphPath, MORPH_TRAILS, MORPH_ECHOES, morphTrailOf,
+            morphTrailSpan, morphTrailTime, morphCentreAt, drawMorphTrails, morphSetTrail
         };
 };
