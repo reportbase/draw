@@ -1402,7 +1402,7 @@ T.current = 'a box fitted to its words';
   fp.on('pageerror', e => failures.push(`[a box fitted to its words] ${e.message}`));
   await fp.route(/fonts\.g/, r => r.abort());
   const up = async () => { await fp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await fp.waitForTimeout(400); };
-  const open = async (id, name, text) => { await fp.setInputFiles(id, { name, mimeType: 'text/plain', buffer: Buffer.from(text) }); await fp.waitForTimeout(500); };
+  const open = (id, name, text) => opened(fp, id, name, text);
   const save = async id => { const [dl] = await Promise.all([fp.waitForEvent('download', { timeout: 30000 }), fp.evaluate(id => document.getElementById(id).click(), id)]); return readFile(await dl.path(), 'utf8'); };
   // by colour, in the units of the file: the rectangle a shape is in (turned back by t degrees), and a line's corners
   const seen = (t = 0) => fp.evaluate(t => {
@@ -1485,7 +1485,7 @@ T.current = 'a box fitted to its words';
     await fp.click('#bText'); await fp.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2); await fp.keyboard.type('Hi all H'); await fp.keyboard.press('Enter'); await fp.waitForTimeout(100); await fit(); const [b, w, n] = await own(), g = gaps(b, w), z = w[3] - w[1];
     if (n < 8 || !(Math.min(...g) > 0.1 * z && Math.max(...g) < 3.5 * z) || !near([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [(w[0] + w[2]) / 2, (w[1] + w[3]) / 2], 0.02 * (b[2] - b[0]))) throw new Error(`a square under ${n} letters is ${b.map(v => v.toFixed(2))} round ${w.map(v => v.toFixed(2))}`);
   } catch (e) {
-    failures.push(`[a box fitted to its words] ${e.message.split('\n')[0]}`);
+    failures.push(`[a box fitted to its words] ${e.message.split('\n')[0]} at ${await where(fp, e)}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box is fitted to the words on it, and the lines that end on it follow`);
   await fp.context().close();
@@ -2593,12 +2593,10 @@ T.current = 'words and donuts saved';
    (exact: its corners are the squares' own and their crossings), undo brings the two back; a
    square subtracted from inside another leaves one shape with a hole, which the SVG, a .tvf and
    copy and paste all keep; two apart have nothing in common. A dashed outline exports with a dash array and an open line's arrowheads as filled
-   paths. Pressing a square's edge and pulling puts a smooth bump in it. Offset: the square grown
-   by a distance with round joins keeps four corners rounded by that distance, shrunk keeps four
-   sharp ones, outlined is a frame. A click in a frame's hole selects nothing; aligning goes by the
+   paths. Pressing a square's edge and pulling puts a smooth bump in it. A click in a frame's hole selects nothing; aligning goes by the
    outline as drawn (round corners included); a word made exact is a shape a letter with its
    counters as holes (read from the font where it can be fetched). A hole's corners drag, add and
-   remove like the outline's. The knife cuts a frame in two; the corner strip rounds, smooths and
+   remove like the outline's. The corner strip rounds, smooths and
    sharpens every corner at once. Curve edges survive a cut, a split and a .tvf; the pen draws
    curves and a smooth corner's handles stay in line. */
 T.current = 'combining exact shapes';
@@ -2737,50 +2735,6 @@ T.current = 'combining exact shapes';
     const c1 = await xp.evaluate(() => window.__box.corners());
     if (!c1 || c1.pts.length !== 5 || !c1.smooth || !c1.smooth.some(v => v) || !(Math.min(...c1.pts.map(q => q.y)) < top - 20))
       throw new Error('push and pull: ' + JSON.stringify(c1 && { n: c1.pts.length, smooth: c1.smooth }));
-    // offset and outline: the square grown with round joins keeps its four corners, each rounded
-    // by the distance; shrunk, four sharp ones and less area; outlined, a frame (a hole inside)
-    await xp.keyboard.press('ControlOrMeta+z');
-    await xp.waitForTimeout(250);
-    await xp.evaluate(() => window.__box.select([0]));
-    // Offset and the knife have no tile since 14 Nov 2026 (Tom: "remove offset and knife"); their tools are run by name
-    await xp.evaluate(() => window.__box.run('bt-offset'));
-    await xp.waitForTimeout(300);
-    if (!(await xp.evaluate(() => document.getElementById('offsetTool').classList.contains('open')))) throw new Error('the offset strip did not open');
-    await xp.fill('#otD', '0.05');
-    const sq0 = (await shapes())[0];
-    const offs = [];
-    for (const id of ['#otGrow', '#otShrink', '#otOutline']) {
-      await xp.click(id);
-      await xp.waitForTimeout(300);
-      offs.push((await shapes())[0]);
-      await xp.keyboard.press('ControlOrMeta+z');
-      await xp.waitForTimeout(250);
-      await xp.evaluate(() => window.__box.select([0]));
-    }
-    const [og, osh, oo] = offs;
-    if (!og || og.n !== 4 || !og.round || og.round.some(r => Math.abs(r - 0.05) > 1e-9) || !(og.area > sq0.area)) throw new Error('grown: ' + JSON.stringify(og));
-    if (!osh || osh.n !== 4 || osh.round || !(osh.area < sq0.area)) throw new Error('shrunk: ' + JSON.stringify(osh));
-    if (!oo || oo.n !== 4 || oo.holes.length !== 1 || oo.holes[0].n !== 4) throw new Error('outlined: ' + JSON.stringify(oo));
-    // a circle (a square rounded by half its side) outlined: a ring of a few smooth corners
-    await xp.evaluate(() => window.__strip.open('shape')); // the shape tool, which stays on
-    await xp.locator('#stRound').fill('0.5');
-    await xp.mouse.move(...P(600, 300));
-    await xp.mouse.down();
-    await xp.mouse.move(...P(800, 500), { steps: 5 });
-    await xp.mouse.up();
-    await xp.evaluate(() => window.__strip.open(null)); // …so it is put away
-    await xp.evaluate(() => { const r = document.getElementById('stRound'); r.value = 0; r.dispatchEvent(new Event('input')); });
-    await xp.waitForTimeout(200);
-    const nAll = await xp.evaluate(() => window.__box.count());
-    await xp.evaluate(n => window.__box.select([n - 1]), nAll);
-    if (!(await xp.evaluate(() => document.getElementById('offsetTool').classList.contains('open')))) await xp.evaluate(() => window.__box.run('bt-offset'));
-    await xp.waitForTimeout(300);
-    await xp.fill('#otD', '0.05');
-    await xp.click('#otOutline');
-    await xp.waitForTimeout(300);
-    const oc = (await shapes())[0];
-    if (!oc || !oc.smooth || oc.n > 8 || oc.holes.length !== 1 || oc.holes[0].n > 8) throw new Error('a circle outlined: ' + JSON.stringify(oc));
-    await xp.click('#otClose');
     // A CLICK IN A HOLE: the ring's hole is empty, its band is the shape
     await fresh();
     await rect(150, 300, 450, 600);
@@ -2898,27 +2852,9 @@ T.current = 'combining exact shapes';
       await xp.waitForTimeout(250);
     }
     if ((await xp.evaluate(() => window.__box.corners())).holes.length !== 0) throw new Error('the three-corner hole was not filled');
-    // THE KNIFE: a frame cut down its middle is two pieces of half its area each, exact
-    await fresh();
-    await rect(150, 300, 450, 600);
-    await rect(250, 400, 350, 500);
-    await xp.evaluate(() => window.__box.select([0, 1]));
-    await press('bt-subtract');
-    await xp.evaluate(() => window.__box.select([0]));
-    const fr0 = (await shapes())[0];
-    const whole = fr0.area - fr0.holes.reduce((t, h) => t + h.area, 0); // the frame's own area: its outline less its hole
-    await xp.evaluate(() => window.__box.run('bt-knife'));
-    await xp.waitForTimeout(300);
-    await xp.mouse.move(...P(300, 250));
-    await xp.mouse.down();
-    await xp.mouse.move(...P(300, 650), { steps: 5 });
-    await xp.mouse.up();
-    await xp.waitForTimeout(300);
-    const halves = await shapes();
-    if (halves.length !== 2 || halves.some(q => q.n !== 8 || q.holes.length || Math.abs(q.area - whole / 2) > 1e-6 * whole)) throw new Error('the frame cut: ' + JSON.stringify(halves.map(q => [q.n, q.area])));
-    // CURVE EDGES: a circle (a square rounded by half its side) cut through its middle is two
-    // halves holding pieces of its arcs as curve edges, of equal area as drawn; a corner put in
-    // on a curve edge cuts the curve there and changes nothing drawn; a .tvf keeps the curves
+    // CURVE EDGES: a circle (a square rounded by half its side) with a square taken off it down
+    // its middle is a half holding pieces of its arcs as curve edges; a corner put in on a curve
+    // edge cuts the curve there and changes nothing drawn; a .tvf keeps the curves
     await fresh();
     await xp.evaluate(() => window.__strip.open('shape')); // the shape tool, which stays on
     await xp.locator('#stRound').fill('0.5');
@@ -2931,17 +2867,12 @@ T.current = 'combining exact shapes';
     await xp.waitForTimeout(200);
     await xp.evaluate(() => window.__box.select([0]));
     const disc = (await shapes())[0].drawn;
-    await xp.evaluate(() => window.__box.run('bt-knife'));
-    await xp.waitForTimeout(300);
-    await xp.mouse.move(...P(380, 300));
-    await xp.mouse.down();
-    await xp.mouse.move(...P(620, 500), { steps: 5 });
-    await xp.mouse.up();
-    await xp.waitForTimeout(300);
-    const ch = await shapes();
-    if (ch.length !== 2 || ch.some(q => !(q.curves > 0)) || Math.abs(ch[0].drawn - ch[1].drawn) > 1e-4 * disc || Math.abs(ch[0].drawn + ch[1].drawn - disc) > 0.01 * disc)
-      throw new Error('a circle cut: ' + JSON.stringify(ch.map(q => [q.n, q.curves, q.drawn])) + ' of ' + disc);
+    await rect(500, 250, 700, 550);
+    await xp.evaluate(() => window.__box.select([0, 1]));
+    await press('bt-subtract');
     await xp.evaluate(() => window.__box.select([0]));
+    const ch = await shapes();
+    if (ch.length !== 1 || !(ch[0].curves > 0) || Math.abs(ch[0].drawn - disc / 2) > 0.01 * disc) throw new Error('a circle cut: ' + JSON.stringify(ch.map(q => [q.n, q.curves, q.drawn])) + ' of ' + disc);
     await xp.waitForTimeout(150);
     const half0 = (await shapes())[0];
     const cmid = (await xp.evaluate(() => window.__box.corners())).mids;
@@ -2959,15 +2890,15 @@ T.current = 'combining exact shapes';
       await xp.waitForTimeout(150);
       await xp.evaluate(() => window.__box.select([0]));
     }
-    if (!split || split.n !== half0.n + 1 || Math.abs(split.drawn - half0.drawn) > 2e-4 * half0.drawn /* the area measured in samples: sixteen an edge, so a split edge samples more finely */) throw new Error('a corner put in on a curve edge: ' + JSON.stringify(split) + ' from ' + JSON.stringify(half0));
+    if (!split || split.n !== half0.n + 1 || Math.abs(split.drawn - half0.drawn) > 1e-3 * half0.drawn /* the area is measured in samples, sixteen an edge, so splitting a quarter circle alone moves it 0.06% */) throw new Error('a corner put in on a curve edge: ' + JSON.stringify(split) + ' from ' + JSON.stringify(half0));
     const [ctl] = await Promise.all([xp.waitForEvent('download', { timeout: 30000 }), xp.evaluate(() => document.getElementById('bSaveTvf').click())]);
     const ctvf = await readFile(await ctl.path(), 'utf8');
     if (!/#meta curves:/.test(ctvf)) throw new Error('the .tvf does not carry the curve edges');
-    await xp.setInputFiles('#fLoadTvf', { name: 'halves.tvf', mimeType: 'text/plain', buffer: Buffer.from(ctvf) });
+    await xp.setInputFiles('#fLoadTvf', { name: 'half.tvf', mimeType: 'text/plain', buffer: Buffer.from(ctvf) });
     await xp.waitForTimeout(800);
-    await xp.evaluate(() => window.__box.select([0, 1]));
+    await xp.evaluate(() => window.__box.select([0]));
     const back = await shapes();
-    if (back.length !== 2 || back.some(q => !(q.curves > 0))) throw new Error('the curve edges came back from the .tvf as ' + JSON.stringify(back.map(q => q && q.curves)));
+    if (back.length !== 1 || back.some(q => !(q.curves > 0))) throw new Error('the curve edges came back from the .tvf as ' + JSON.stringify(back.map(q => q && q.curves)));
     // CURVE HANDLES: the line pen's point pressed and pulled makes a smooth point with curves
     // either side; picked, it shows both handles; one dragged swings the other opposite at its
     // own length; with Alt the corner goes sharp

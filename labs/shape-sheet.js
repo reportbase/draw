@@ -109,12 +109,6 @@
             if (!made)
                 return 0;
 
-            if (!state.showFills) {
-                state.showFills = true;
-                const t = $('tFills');
-                if (t)
-                    t.checked = true;
-            }
             state.svgName = 'shape sheet' + (cat ? ' · ' + cat : '');
             state.lastLoadInfo = {
                 totalElements: state.subpaths.length,

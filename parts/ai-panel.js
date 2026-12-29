@@ -570,14 +570,6 @@
                     delete sp._elemParts;
                 }
                 state.subpaths = newSubs.concat(state.subpaths);
-                // A background is fills by definition; generating one with fills hidden
-                // would look like nothing happened.
-                if (!state.showFills) {
-                    state.showFills = true;
-                    const t = $('tFills');
-                    if (t)
-                        t.checked = true;
-                }
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + label;
                 state.lastLoadInfo = {
                     totalElements: poly.totalElements,
@@ -1615,12 +1607,6 @@
                     }
                     if (!touched)
                         throw new Error('the reply changed nothing — try a more specific mood');
-                    if (!state.showFills) {
-                        state.showFills = true;
-                        const t = $('tFills');
-                        if (t)
-                            t.checked = true;
-                    }
                     refreshScrollerThumbs();
                     pushHistory(); // one undo restores the old palette
                     scheduleSave();

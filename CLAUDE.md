@@ -98,10 +98,10 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   and runs at the same point of the start as it did. Edit them as the editor. A block can move there
   when it is one function run once at the start whose names nothing else in the page uses.
   **The morph engine** (`parts/morph-engine.js`, 4,300 lines from MORPH: THE ONE OPERATION THE FORMAT IS BUILT FOR to
-  THE MORPH'S OWN SETTINGS, IN THE EDITOR) is the one the page calls into: its function ends by returning every
-  name it declares at its top, and the page takes them where it stood, `var { … } = partRun('morph-engine');`
-  (a `var`: the first frames ask `_morphReady` before that line runs). A name added at the engine's top goes in
-  both lists; `npm test` (labs) fails when the three differ. `npm run player` reads the engine's lines from the
+  THE MORPH'S OWN SETTINGS, IN THE EDITOR) is the one the page calls into: its function ends by returning the
+  names something outside it uses (the page, another part, a lab), and the page takes them where it stood, `var { … } = partRun('morph-engine');`
+  (a `var`: the first frames ask `_morphReady` before that line runs). A name of the engine's used outside it goes in
+  both lists; `npm test` (labs) fails when the two differ or a name used outside is in neither. `npm run player` reads the engine's lines from the
   file, put back where the page takes them. `partRun` returns what a part's function returns; the other twelve
   return nothing. `shapes-panel.js` is the builder alone since the Shapes popover went (13 Nov 2026). The AI panel must run at the
   start: it takes the sign-in redirect's token from the address (`captureRedirect`) and sets the hooks the scene
@@ -443,20 +443,18 @@ compatibly.
 - The selection's options are the strip's (13 Nov 2026, THE SELECTION'S OPTIONS ARE THE STRIP'S in `draw.html`; Tom, the
   same day, after taking it back: "when an object is selected, show its options in the footer"): with something selected
   and its frame up (under the lock too), the strip at the foot turns to mode `select` by itself: every one of
-  `BOX_BUTTONS` as a tile, always all of them in the same order, disabled when its `show()` says no (the knife too under
-  the lock; Tom: "All buttons should be visible, just disabled when not available"), drawn by `drawBoxButton(b, hot, c)`
+  `BOX_BUTTONS` as a tile, always all of them in the same order, disabled when its `show()` says no (Tom: "All buttons should be visible, just disabled when not available"), drawn by `drawBoxButton(b, hot, c)`
   into its own canvas and pressing `runBoxButton`. The exact/leaves switch was a toggle tile there; since 15 Nov 2026
   (Tom: "Move the leaves/exact button to a small toggle next to the rotate button on the top of the selection box") it
   is a small pill on the box, right of the rotate grip (`modeTogglePos`, `modeToggleAt`; `handleAt` answers `bt-mode`,
-  under the lock too; `__box.button('bt-mode')` is its place in canvas pixels), and `bt-mode` is in `SEL_LEFT_OUT`. The smoothing track stays under the box (`sliderRowsUnderBox`; Tom: "The slider
-  should be returned to the selection box"), without the buttons (`sliderButtonsUnderBox` is false). It follows every
+  under the lock too; `__box.button('bt-mode')` is its place in canvas pixels). The smoothing track stays under the box (`smoothTrack`; Tom: "The slider
+  should be returned to the selection box"). It follows every
   `drawAll` (`__selStripSync`); `__box.button` (null for a disabled tile), `group` and `panelUp` answer for the strip.
   A change of what is selected (asked of the shapes, `spId`, not their indices, so Order's moves do not count) brings the
   selection's strip whatever mode held the strip, unless it came with a shape added (the library stays up for more;
   14 Nov 2026, "when select an object, show the selection footer"). Round and Corners are one tile (14 Nov 2026, Tom:
   "merge round corners and remove offset and knife"): `bt-roundoff` rounds a leaves shape off and opens the corners panel
-  on an exact one, standing above the tile (`placePop`, as Fill's sliders do); Corners, Offset and the knife are left out
-  of the strip (`SEL_LEFT_OUT`), their code kept and reached by name (`__box.run(name)` for tests).
+  on an exact one, standing above the tile (`placePop`, as Fill's sliders do). Offset and the knife left the strip then and the code on 29 Dec 2026.
   Arrows is a drawing tool on the top bar, beside the shape tool (14 Nov 2026, Tom: "move the arrows to the main tool bar
   and show the arrows on bottom", then "the arrow tool should draw the line and the arrows"; THE ARROW TOOL): `#bArrows`,
   always enabled, turns the strip to `MODES.arrows` (the four choices as tiles, lit by `arrowCfg`: 0 none, 1 at the end,
@@ -481,11 +479,9 @@ compatibly.
   `setLineHeadInk`, `#headPop`; Arrowheads in their own colour, there): seven tiles before the ends, which so stay beside Line where the strip goes round.
   Since "2 3 5 1" the same day: a line tool choice restyles only what was selected when the tool was opened
   (`lineRestyle`, WHAT THE LINE TOOL'S CHOICES RESTYLE); a double-click on a word opens the text tool's typing box on
-  it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed; on a label of an opened SVG too, `labelAt`), as a tap of the text tool on either does (27 Dec 2026, Tom: "yes, fix tapping words next"; A WORD SET AGAIN: retyped, it keeps its size, turn, stretch, paint and place, `textMeta.m`, so anything new that moves leaves must call `xformMotionStructs`), and the popover opens only when no one word
-  is selected; the shape tool has an ellipse, a rounded rectangle, a block arrow, a cloud and a heart (MORE SHAPES; the
-  curved ones carry `ctrl` handles, and a tile is drawn by `shapeToolOutline(a, b, shift, kind)` itself); and on a phone
-  (`PHONE_BAR`, asked once at the start) the pencil, line, shape and text buttons are held off the bar for one Draw
-  button (`#bDrawMenu`, `MODES.draw`, second on the bar; lit by `syncDrawMenuLit`), which a wide screen holds off instead.
+  it (`editTextInPlace`, WORDS ARE RETYPED WHERE THEY STAND; no lab needed; on a label of an opened SVG too, `labelAt`), as a tap of the text tool on either does (27 Dec 2026, Tom: "yes, fix tapping words next"; A WORD SET AGAIN: retyped, it keeps its size, turn, stretch, paint and place, `textMeta.m`, so anything new that moves leaves must call `carryWithShape`), and the popover opens only when no one word
+  is selected; and the shape tool has an ellipse, a rounded rectangle, a block arrow, a cloud and a heart (MORE SHAPES; the
+  curved ones carry `ctrl` handles, and a tile is drawn by `shapeToolOutline(a, b, shift, kind)` itself).
 - A live morph's controls are the animation's bar and the strip (14 Nov 2026, THE ANIMATION'S BAR AND STRIP in
   `draw.html`; `docs/animation.md`): `#animBar` stands above the strip while `body.morphing`, with play, the time slider
   (`#morphT`, moved there at the start) and chips; the strip shows the chip's values (`MODES.animKeys`, `animMotion`,
@@ -556,7 +552,7 @@ compatibly.
   When every tile fits across (`stripFits()`), the strip is a centred row in order and does not turn (Tom: "you should
   center the shapes, as the wrap around is not needed"); the wrapping ring is for more shapes than fit.
 - A long press builds the selection and never hides the bars (13 Nov 2026, Tom: "Long press should multi select objects,
-  not toggle the toolbar visibility"; A HOLD NO LONGER HIDES THE BARS, `HOLD_HIDES_CHROME` false): a hold on a shape adds it
+  not toggle the toolbar visibility"; A HOLD NO LONGER HIDES THE BARS): a hold on a shape adds it
   or takes it out, a hold on a leaf (the edit view too) the same for the leaf; on the shape already held it does nothing,
   and on empty canvas it is a tap there. The bars hide only for the tour, and Escape brings them back.
   Locked or not: unlocked a press selects the shape it lands on at once (select and move), so the hold works from the
@@ -583,7 +579,7 @@ compatibly.
 - The foot is put away by a click on the empty drawing (6 Dec 2026, Tom: "remove the upper left button to toggle the footer.", "clicking the main view off any object, should toggle the shapes footer bar", "doe the same for draw."; A CLICK ON THE EMPTY DRAWING DOES IT in `draw.html`): `#bFoot` is gone; a press on the canvas that meets no shape or handle and never travels toggles `body.foot-off`, and a press on a top-bar button brings the foot back; not while a drawing tool or a picking strip (`align`, `order`, `animPick`) is up, nor in the edit view or a live morph; not remembered. What the next item says of `#bFoot` describes 1 to 6 Dec.
 - The top bar has the left end back, and a shape's name is the popup's (6 Dec 2026, Tom: "The tool bar should recover the space from the upper left button. the shapes footer bar should use the standard tool tips for shape name, don't put the name on the bottom of the toolbar."): `data-inset` is the room at the right end alone (the menu's), the row or the ring centred in the rest; a tile of the drawing's strip shows no word under it (`.tname` kept, not shown) and says its `data-tip` (name, count, note; no `title`) in `.btn-name`, on hover as on a press (THE NAME IS THE POPUP'S). The drawing's strip says the tile at its focus as it turns, as a tool's strip does (the same day: "The shapes bar's tool tips does not work. See the other footer bar"; THE SHAPE BROWSER SAYS WHAT IS AT ITS FOCUS TOO: `browseSay`, `browseRest` send `ring-focus` and `ring-rest`).
 - One tool has the foot (6 Dec 2026, Tom: "The buttons in the toolbar are not consistent about how the toggle the footer bar."; ONE TOOL HAS THE FOOT in `draw.html`): a strip opened from the top bar puts the pencil away, and the pencil armed closes the strip that was up (not the phone's `draw` strip), so two buttons are not lit over one foot; and with the foot put away, a press on the button whose strip it holds (`__strip.btn`) only brings the foot back, it does not close that strip.
-- The four drawing tools are on the bar everywhere (6 Dec 2026, Tom: "the draw button has four buttons that are associated with it, and each button has another footer bar. don't do that. move the four buttons into the main toolbar"): `#bDraw`, `#bArrows`, `#bDrawShape`, `#bText` follow Shapes at the head of the top ring (`STRIP_FIRST`) on a phone as on a wide screen, and `#bDrawMenu` is held off everywhere (`MODES.draw` kept, pressed by nothing). What earlier items say of a phone's Draw button describes 14 Nov to 6 Dec.
+- The four drawing tools are on the bar everywhere (6 Dec 2026, Tom: "the draw button has four buttons that are associated with it, and each button has another footer bar. don't do that. move the four buttons into the main toolbar"): `#bDraw`, `#bArrows`, `#bDrawShape`, `#bText` follow Shapes at the head of the top ring (`STRIP_FIRST`) on a phone as on a wide screen (a phone had one Draw button in their place from 14 Nov to 6 Dec).
 - A disabled tile of the strip is still seen (7 Dec 2026, Tom: "disabled buttons in the footer are not visible."; A DISABLED TILE IS STILL SEEN in the styles): the chip keeps its fill and edge and only its glyph (svg, canvas or swatch) is dimmed, to 0.45; the tile itself is not faded, since the foot has no plate behind it.
 - A group button stands on the box, left of the rotate grip (7 Dec 2026, Tom: "when multiple shapes are selected show a group button to the left of the rotate circle"; BACK ON THE BOX, LEFT OF THE GRIP at `groupButtonPos`): a small disc at `H.rot`'s left while the frame is up and two units or more are held, or one group (gold then); `handleAt` answers `bt-group` and a press is `toggleGroupSelection`, as the strip's Group tile, which stays. Several held have the rotate grip again, beside it (the same day: "the rotate button is hidden when the group button is shown."; THE ROTATE GRIP IS BACK FOR SEVERAL in `handlePoints`); the eight resize grips stay off, so what an earlier item says of "nor the rotate grip" describes 16 Nov to 7 Dec.
 - The Mirror button is lit only while its strip is up (7 Dec 2026, Tom: "The mirror button is always selected"): `MODES.tools` has no `lit`, so a mirror left on (it is kept with the session) no longer keeps `#bTools` gold; the strip's tiles say which mirror is on. (Grid and Tour lost theirs the next day: "do the same for grid and tour"; no mode has `lit`, a tour stops when its strip closes or turns, and the grid's background stays on since it is seen on the drawing.) And the mirror goes with its strip (8 Dec 2026: "The should turn off if the tool bar is closed"; THE MIRROR GOES WITH ITS STRIP in `setMode`): leaving `tools` sets the mirror off, and a saved session's mirror is not restored.

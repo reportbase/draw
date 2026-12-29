@@ -126,14 +126,6 @@
             if (!made)
                 return 0;
 
-            // A scatter with the fills hidden is a hedge of outlines; the colour is half of what
-            // was just made, so show it.
-            if (!state.showFills) {
-                state.showFills = true;
-                const t = $('tFills');
-                if (t)
-                    t.checked = true;
-            }
             state.svgName = (state.svgName ? state.svgName + ' + ' : '') + 'scatter ' + made;
             state.lastLoadInfo = {
                 totalElements: state.subpaths.length,

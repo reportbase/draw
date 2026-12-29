@@ -9,12 +9,12 @@ the same day (Tom: "1 2 3", the third "move the morph engine into its own file")
 FORMAT IS BUILT FOR up to THE MORPH'S OWN SETTINGS, IN THE EDITOR, 4,304 lines and 188 names (the blend, the live morph and its
 clock, the eases, corners, holes, paths, physical motions, contact, emitters, clips, the camera and stops, colour, riders,
 following and facing, the trails), is `parts/morph-engine.js`. Unlike the other parts the rest of the page calls into it, so
-its function ends with `return { …188 names… }` and the page takes them back where the lines stood, `var { … } =
+its function ends with `return { … }`, the names used outside it (all of them until 29 Dec 2026), and the page takes them back where the lines stood, `var { … } =
 partRun('morph-engine');`. A var and not a const because drawAll runs in the page's first frames, before that line, and asks
 `_morphReady` (a var in the engine for that reason: undefined until it has run) whether the morphs are there; a const would
 throw where the var reads undefined, as it did inline. The labs step "parts/ are handed over and run in place" fails when the
-names the engine declares at its top, its return list and the page's var differ (it reads the declarations with the player
-build's own scanner, `declarations` in `tools/build-player.mjs`). `draw.html` went from 67,700 lines to 63,400.
+return list and the page's var differ, or the page, a part or a lab uses a name of the engine's that is in neither (it reads
+the declarations with the player build's own scanner, `declarations` in `tools/build-player.mjs`). `draw.html` went from 67,700 lines to 63,400.
 
 The AI panel was measured for loading on first use the same day (Tom: "1,2", the second "lazy-load draw's AI panel") and
 left as it is: `partRun('ai-panel')` took 2 to 4 ms of the page's start in the sandbox, against 37 to 67 for the shapes panel,

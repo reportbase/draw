@@ -46,7 +46,6 @@ const STUBS = {
     morphWrite: 'function morphWrite() {}',
     morphBarSync: 'function morphBarSync() {}',
     pushHistory: 'function pushHistory() {}',
-    _reconProbe: 'const _reconProbe = null;',
     spLoad: 'function spLoad() { return null; } // a path\'s member shape: the editor\'s to give back, not the player\'s',
 };
 
@@ -255,7 +254,7 @@ const TVF_CORE = root.TVF_CORE || (typeof require === 'function' ? require('../t
 const tvf = TVF_CORE.tvf;
 const TAU = 2 * Math.PI;
 // what the engine reads of the editor: the bar's ease and hold, the scene's gravity and wind
-const state = { morphEase: '', morphHold: 0, morphGravity: 1, morphWind: 0, morphTrail: '', morphTrailLen: 0.5, morphCorners: true, aperture: null, subpaths: [] };
+const state = { morphEase: '', morphHold: 0, morphGravity: 1, morphWind: 0, morphTrail: '', morphTrailLen: 0.5, morphCorners: true, subpaths: [] };
 // the live clock and a path shared by every morph that has none of its own
 const morphLive = { t: 0, speed: 0.25, play: true, path: null };
 // the live morphs, in the editor's sense: what parents, riders and facings are looked up in
