@@ -1871,7 +1871,7 @@ T.current = 'generate with AI is on the bar';
         status: document.getElementById('aiStatus').textContent }; });
     let s = await st();
     if (s.mode !== 'ai' || s.pop || s.bar !== 'flex' || !s.box
-      || s.tiles !== 'aiGo aiAnimate aiScene aiAnimChange! aiCritique aiFix! aiPolish aiRecolor aiVary aiImgPick aiFromImg! aiCleanTrace! aiMode:add* aiMode:replace aiMode:bg aiModel:claude-sonnet-5* aiModel:claude-opus-5 aiModel:claude-haiku-4-5 aiSignIn')
+      || s.tiles !== 'aiGo aiAnimate aiScene aiAnimChange! aiCritique aiFix! aiPolish aiRecolor aiVary aiImgPick aiFromImg! aiMode:add* aiMode:replace aiMode:bg aiModel:claude-sonnet-5* aiModel:claude-opus-5 aiModel:claude-haiku-4-5 aiSignIn')
       throw new Error("the AI's strip: " + JSON.stringify(s));
     const tap = q => ap.evaluate(q => document.querySelector('.add-strip .controls.on ' + q).click(), q);     // (a tile round the back of the ring)
     await ap.fill('#aiPrompt', 'a heron'); await tap('[data-ai="aiMode"][data-v="replace"]'); await tap('[data-ai="aiGo"]'); await ap.waitForTimeout(400);
