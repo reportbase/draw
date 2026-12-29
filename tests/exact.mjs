@@ -1418,7 +1418,8 @@ T.current = 'typed words saved';
     if ((half.match(/^TVF /mg) || []).length !== 1 || /#meta words:/.test(half)) throw new Error('one letter of a word, copied: ' + half.slice(0, 200));
     // a word copied and pasted is another word, on the page and in a file
     await setUp('HOE', ''); await wp.evaluate(() => { delete navigator.clipboard.writeText; document.getElementById('bText').click(); const L = window.__lab; L.applyShapeSelection(new Set(L.state.subpaths.flatMap((s, i) => s.textMeta ? [i] : []))); });
-    await wp.keyboard.press('Control+c'); await wp.keyboard.press('Control+v'); await wp.waitForFunction(() => new Set(window.__lab.state.subpaths.filter(s => s.textMeta).map(s => s.textRun)).size === 2, null, { timeout: 5000 });
+    await wp.keyboard.press('Control+c'); await wp.waitForFunction(() => /copied 4 .* to the clipboard/.test(document.getElementById('status').textContent), null, { timeout: 15000 }); // (or what was there before is pasted)
+    await wp.keyboard.press('Control+v'); await wp.waitForFunction(() => new Set(window.__lab.state.subpaths.filter(s => s.textMeta).map(s => s.textRun)).size === 2, null, { timeout: 5000 });
     if (((await save('bSaveTvf')).match(/#meta words:/g) || []).length !== 2) throw new Error('a word and its copy are not saved as two words');
     for (const { name, text, next, first, want, link } of links) {
       await page(link); near(`${name} in a link`, await seen(), first, 0.003); await type(text, next); near(`${name} in a link, retyped`, await seen(), want, 0.012);
