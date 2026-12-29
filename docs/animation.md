@@ -1584,3 +1584,21 @@ Tests: "typed words saved" in `tests/exact.mjs`.
 Not done: a word a letter short is letters when it is made exact, as in a file.
 
 Tests: "typed words saved" in `tests/exact.mjs`.
+
+## 29 Dec 2026: a box carries its words and arrows
+
+A box that was moved left its words where they had been, and its arrows ended on nothing. Whiteboards and diagram tools keep them together; drawing programs do not. Tom: "yes, make boxes carry their words and arrows".
+
+- **What goes with a box** (A BOX CARRIES ITS WORDS AND ITS ARROWS in `draw.html`; `carryPlan`, `carryBy`). No file says what belongs to a box, so it is found from where things are when a move begins. A shape that words stand on (`boxUnder`) is a box, and what is drawn on it, inside it, goes along: its words, a line across it, a picture, the boxes in a frame.
+- **Arrows**: the end of a line that is on the box goes with it and the other end stays (`lineEndsMoved`, from "A box fitted to its words", above). A line with square corners keeps them square; any other bends along its length. A line with both ends on what moves goes whole. An arrowhead that is a shape of its own goes with its end.
+- **Words on an arrow** go as the place on it does that they are nearest to, with the plain background they may have.
+- **A shape with no words** has the arrows that come to it, and no other line: in a drawing a line may touch a shape and be no part of it.
+- **How to move it**: by the box or by its words, with the arrow keys, or by the align and distribute buttons. Words tapped first move by themselves. Words on a page that has everything on it are moved by themselves too.
+- **There and back** is where it was: a line is made from what it was when the move began. One undo puts all of it back.
+- **The switch** is "boxes carry their words & arrows", beside the snapping ones. It is on when the page opens.
+
+In 83 diagrams from public repositories, up to five boxes a file were moved: 352 boxes. Everything drawn inside them went along, and all of the 1,163 ends of lines that were on them still were. The slowest took a twentieth of a second to begin.
+
+Not done: an arrow does not find a new way, so one whose box is moved far can cross the box or its neighbours. Resizing, turning, copying or deleting a box does not take the rest with it. A shape that only looks like a box is taken for one.
+
+Tests: "a box carries its words" in `tests/exact.mjs`.

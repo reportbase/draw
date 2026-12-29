@@ -4210,6 +4210,11 @@
             <input type="checkbox" id="tSnapPts" checked>
              snap corners &amp; pen points
         </label>
+        <div class="pop-title" style="margin-top:11px;">moving</div>
+        <label class="toggle" style="display:flex;align-items:center;gap:6px;" title="a box that is moved takes with it the words on it, whatever else is drawn on it, and the ends of the lines that come to it. Words picked first move by themselves. Off: only what is selected moves.">
+            <input type="checkbox" id="tBoxCarry" checked>
+             boxes carry their words &amp; arrows
+        </label>
     </div>
 
     <!-- EXACT SHAPES: HOW TO (24 Oct 2026, Tom: "1,6"). The tools and gestures for exact shapes,
@@ -4261,6 +4266,9 @@
             lowest). Holes come out as holes.</li>
             <li><b>Corners</b>: round them all by a radius, or make them all sharp or all smooth.</li>
             <li><b>Align and distribute</b> (toolbar) go by the outline as drawn.</li>
+            <li><b>A box that is moved</b> takes its words with it, what else is drawn on it, and the ends of its
+            arrows. Tap the words first to move them by themselves. The switch is <b>boxes carry their words &amp;
+            arrows</b>, beside the snapping ones.</li>
         </ul>
         <h4>Files</h4>
         <ul>
@@ -6200,6 +6208,8 @@
             snap: false,
             // Points (corners, pen points, the shape tool) snap by default: see SNAPPING POINTS.
             snapPts: true,
+            // A box takes its words and its arrows with it (A BOX CARRIES ITS WORDS AND ITS ARROWS)
+            boxCarry: true,
             // SVG AS EXACT SHAPES: an SVG pasted or opened arrives exact (see loadSvgExact)
             svgExact: true,
             // View lock. True → the canvas belongs to the CAMERA: a left-drag (or one finger)
@@ -9893,6 +9903,14 @@
             return units.filter(u => u.box);
         }
 
+        // one of them moved, with what goes along that is none of them (A BOX CARRIES ITS WORDS AND ITS ARROWS)
+        function nudgeUnit(units, u, dx, dy) {
+            const along = dx || dy ? carryPlan(u.idx, units.flatMap(q => q.idx)) : null;
+            nudgeIndices(u.idx, dx, dy);
+            if (along)
+                carryBy(along, dx, dy);
+        }
+
         // mode: left | centerX | right | top | middleY | bottom
         // With one unit selected there is nothing to align TO, so it aligns to the world
         // origin — the crosshair the canvas already draws — which is the only other line in
@@ -9926,7 +9944,7 @@
                 : (mode === 'right' || mode === 'top') ? hi
                 : (lo + hi) / 2;
                 const d = target - line;
-                nudgeIndices(u.idx, horiz ? d : 0, horiz ? 0 : d);
+                nudgeUnit(units, u, horiz ? d : 0, horiz ? 0 : d);
             }
             return {
                 ok: true,
@@ -10251,7 +10269,7 @@
             let cursor = lo(units[0]);
             for (const u of units) {
                 const d = cursor - lo(u);
-                nudgeIndices(u.idx, horiz ? d : 0, horiz ? 0 : d);
+                nudgeUnit(units, u, horiz ? d : 0, horiz ? 0 : d);
                 cursor += (hi(u) - lo(u)) + gap;
             }
             return {
@@ -10265,6 +10283,7 @@
             const sel = selectedIndices();
             if (!sel.length)
                 return false;
+            const along = carryOf(sel); // (A BOX CARRIES ITS WORDS AND ITS ARROWS: found before anything moves)
             for (const i of sel) {
                 const sp = state.subpaths[i];
                 // held: moved as its outline, as nudgeIndices does (a drag of a crowded
@@ -10288,6 +10307,7 @@
                 carryWithShape(sp, (x, y) => [x + dx, y + dy]);
                 sp.dirty = true;
             }
+            carryBy(along, dx, dy);
             return true;
         }
 
@@ -11509,8 +11529,8 @@
             return out;
         }
 
-        function buildSnapCtx() {
-            const sel = new Set(selectedIndices());
+        function buildSnapCtx(along) { // (along: what moves with the selection, and is nothing to snap to)
+            const sel = new Set([...selectedIndices(), ...along || []]);
             const boxes = shapeBoxes(sel);
             const xs = [],
                 ys = [];
@@ -24902,21 +24922,8 @@
                 edge = [0, 1].map(k => cut[k] ? v => v <= cut[k][0] + near / 2 ? v + d[k] : v >= cut[k][1] - near / 2 ? v + d[k + 2] // …and a place on its edge
                     : Math.max(cut[k][0] + d[k], Math.min(cut[k][1] + d[k + 2], v)) : how[k]),
                 touch = (x, y) => { // the place on the box nearest to one: how far it is, and how far it goes
-                    let least = Infinity,
-                        at = null;
-                    for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++) {
-                        const ax = P.x[j],
-                            ay = P.y[j],
-                            ux = P.x[i] - ax,
-                            uy = P.y[i] - ay,
-                            t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1))),
-                            far = Math.hypot(x - ax - t * ux, y - ay - t * uy);
-                        if (far < least) {
-                            least = far;
-                            at = [ax + t * ux, ay + t * uy];
-                        }
-                    }
-                    return { far: least, by: [edge[0](at[0]) - at[0], edge[1](at[1]) - at[1]] };
+                    const { far, at } = ringNear(P, x, y);
+                    return { far, by: [edge[0](at[0]) - at[0], edge[1](at[1]) - at[1]] };
                 },
                 paged = by => [m[0] * by[0] + m[2] * by[1], m[1] * by[0] + m[3] * by[1]],
                 moves = v => Math.hypot(...v) > size / 1000,
@@ -25098,6 +25105,228 @@
             const r = fitBoxToWords();
             flashStatus(!r.ok ? r.reason : r.same ? 'the box fits its words already' : 'box fitted to its words' + (r.ends ? ', and ' + (r.ends > 1 ? r.ends + ' ends of lines' : 'the end of a line') + ' moved with it' : ''));
             return r;
+        }
+
+        // ── A BOX CARRIES ITS WORDS AND ITS ARROWS (29 Dec 2026, Tom: "yes, make boxes carry their words and arrows") ──
+        // A box that was moved left its words where they had been, and the arrows that came to it came to nothing. No file says
+        // which words and which lines are a box's, so it is found from where things are, when a move begins (carryPlan):
+        //   · a shape that words stand on is a box (boxUnder), and what is drawn on it, inside it, goes with it: its words, a
+        //     line across it, a picture, other boxes with theirs;
+        //   · a line that ends on what moves has that end moved (lineEndsMoved), and goes whole when both of its ends do. Of
+        //     a shape with no words that is so for a line with an arrowhead only: in a drawing a line may touch a shape and be no part of it;
+        //   · what stands between such a line and the box, an arrowhead drawn as a shape of its own, goes with the end;
+        //   · words on such a line go as the place on the line does that they are nearest to.
+        // A line is made from what it was before the move each time (carryBy), so there and back again is where it was. What is
+        // selected itself moves as it always did. The switch is with the snapping ones, state.boxCarry.
+        // `idx` moves; `keep`, where given, stays where it is told to be by somebody else (alignActive).
+        let _carry = null; // of the move under way
+        function carryPlan(idx, keep) {
+            const S = state.subpaths,
+                plan = { own: idx.map(i => S[i]), at: history.stack[history.index], x: 0, y: 0, ride: [], lines: [], words: [] };
+            if (!state.boxCarry || state.editMode || idx.length === S.length)
+                return plan;
+            const own = new Set(plan.own),
+                gone = new Set([...own, ...(keep || []).map(i => S[i])]), // all that is seen to
+                nth = new Map(S.map((sp, i) => [sp, i])),
+                B = S.map((sp, i) => sp && (sp._lazy || sp.leafX) ? boxOfIndices([i]) : null),
+                boxOf = sp => B[nth.get(sp)],
+                hit = (b, q, d) => b.minx < q.maxx + d && b.maxx > q.minx - d && b.miny < q.maxy + d && b.maxy > q.miny - d,
+                inside = (b, q, d) => b.minx > q.minx - d && b.maxx < q.maxx + d && b.miny > q.miny - d && b.maxy < q.maxy + d,
+                long = b => Math.max(b.maxx - b.minx, b.maxy - b.miny),
+                goes = sp => {
+                    if (sp && !gone.has(sp)) {
+                        gone.add(sp);
+                        plan.ride.push(nth.get(sp));
+                    }
+                },
+                runs = new Set(),
+                leads = S.filter(sp => sp && boxOf(sp) && (sp.typed || sp.textRun != null && sp.textMeta && !runs.has(sp.textRun) && runs.add(sp.textRun))), // the first letter of each word or label
+                letters = new Set(leads.flatMap(sp => sp.typed ? (L => L ? [...L.all, ...L.holes] : [])(labelOf(sp)) : [])),
+                isShape = sp => !!boxOf(sp) && !isLine(sp) && !isHole(sp) && !letters.has(sp) && !sp.textMeta,
+                said = new Map(),
+                wordsAt = sp => (said.has(sp) || said.set(sp, wordsOf(sp)), said.get(sp)),
+                sizeOn = W => W.size * sizeOfMap(W.m),
+                mine = plan.own.filter(sp => sp && isShape(sp)),
+                boxes = new Map(), // those of them that words stand on: the words
+                on = new Map(); // what moves and a line may end on: { near: how close is on it, all: any line, or an arrow only }
+            for (const sp of leads) {
+                const W = mine.some(q => hit(boxOf(sp), boxOf(q), 0)) ? wordsAt(sp) : null,
+                    box = W && boxUnder(W);
+                if (box && own.has(box) && !W.own.includes(box))
+                    boxes.set(box, [...boxes.get(box) || [], W]);
+            }
+            let m = [1, 0, 0, 1, 0, 0];
+            for (const [box, L] of boxes) {
+                const b = boxOf(box),
+                    P = outlinePts(box),
+                    near = FIT_NEAR * Math.max(...L.map(sizeOn));
+                m = L[0].m;
+                on.set(box, { near, all: true });
+                L.forEach(W => W.all.forEach(goes));
+                S.forEach((sp, i) => {
+                    const q = B[i];
+                    if (!q || sp === box || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
+                        return;
+                    goes(sp);
+                    if (isShape(sp))
+                        on.set(sp, { near, all: true });
+                });
+            }
+            const wide = boxOfIndices(S.map((sp, i) => i).filter(i => B[i]));
+            for (const sp of mine)
+                if (!on.has(sp)) {
+                    const b = boxOf(sp);
+                    on.set(sp, { near: Math.min(0.1 * Math.min(b.maxx - b.minx, b.maxy - b.miny), 0.01 * long(wide)), all: false });
+                }
+            // Is the end of a line on something that moves? One that runs along its side does not end there, an arrow apart: it may leave at a slant.
+            const ends = O => [0, O.x.length - 1],
+                lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)),
+                hasHead = sp => !!(sp.lineStyle && sp.lineStyle.arrows > 0),
+                isOn = (O, i, arrow) => [...on].some(([sp, k]) => {
+                    const b = boxOf(sp),
+                        [x, y] = [O.x[i], O.y[i]];
+                    if (!k.all && !arrow || x < b.minx - k.near || x > b.maxx + k.near || y < b.miny - k.near || y > b.maxy + k.near)
+                        return false;
+                    const P = outlinePts(sp),
+                        far = ringNear(P, x, y).far;
+                    return k.end ? far <= k.near || insideRing(P, x, y) : far <= k.near && (arrow || !(far < k.near / 4 && ringNear(P, ...alongLine(O, i, O.x.length - 1, 1.5 * k.near)).far < k.near / 4));
+                }),
+                still = S.filter(sp => sp && boxOf(sp) && !gone.has(sp) && isLine(sp) && !letters.has(sp) && !sp.textMeta);
+            // the small things at a line's end, and those behind them (a circle, then a crow's foot)
+            for (let round = 0, at = [...on]; round < 2 && at.length; round++) {
+                const next = [];
+                S.forEach((sp, i) => {
+                    const q = B[i];
+                    if (!q || gone.has(sp) || isHole(sp) || letters.has(sp) || sp.textMeta)
+                        return;
+                    const k = at.find(([box, k]) => k.all && long(q) < 6 * k.near && hit(q, boxOf(box), k.near) && (P => Array.from(P.x).some((x, j) => ringNear(outlinePts(box), x, P.y[j]).far <= k.near))(outlinePts(sp)));
+                    if (!k)
+                        return;
+                    const P = outlinePts(sp),
+                        near = k[1].near;
+                    if (still.some(l => l !== sp && !gone.has(l) && long(boxOf(l)) > long(q) && hit(q, boxOf(l), near)
+                        && (O => ends(O).some(i => insideRing(P, O.x[i], O.y[i]) || ringNear(P, O.x[i], O.y[i]).far <= near / 2))(lineOf(l))))
+                        next.push([sp, { near, all: true, end: true }]);
+                });
+                for (const [sp, k] of next) {
+                    goes(sp);
+                    on.set(sp, k);
+                }
+                at = next;
+            }
+            for (const sp of still) {
+                if (gone.has(sp))
+                    continue;
+                const O = lineOf(sp),
+                    [a, b] = ends(O).map(i => isOn(O, i, hasHead(sp)));
+                if (a && b)
+                    goes(sp);
+                else if (a || b)
+                    plan.lines.push({ sp, a, b, m, O, lz: sp._lazy, X: sp._lazy ? null : sp.leafX.slice(), Y: sp._lazy ? null : sp.leafY.slice() });
+            }
+            // words on those lines, with the box they have behind them if it is no more than that
+            for (const sp of plan.lines.length ? leads : []) {
+                const W = gone.has(sp) ? null : wordsAt(sp);
+                if (!W || W.all.some(q => gone.has(q)))
+                    continue;
+                const r = wordsRect(W, [1, 0, 0, 1, 0, 0]),
+                    z = 1.5 * sizeOn(W),
+                    c = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+                if (!plan.lines.some(l => hit({ minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }, boxOf(l.sp), z)))
+                    continue;
+                const under = (q => q && !W.own.includes(q) ? q : null)(boxUnder(W)),
+                    b = under && boxOf(under),
+                    tight = under && inside(b, { minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }, z);
+                let best = null;
+                for (const l of plan.lines) {
+                    const { far, t } = lineNear(l.O, ...c),
+                        [x, y] = linePlace(l.O, t);
+                    if (x < r[0] - z || x > r[2] + z || y < r[1] - z || y > r[3] + z || best && best.far <= far)
+                        continue;
+                    if (tight ? ends(l.O).some(i => ringNear(outlinePts(under), l.O.x[i], l.O.y[i]).far < z / 4) : under && !inside(boxOf(l.sp), b, 0))
+                        continue; // the words of a box that it ends on, or goes past
+                    best = { far, l, t };
+                }
+                if (!best)
+                    continue;
+                const all = [...W.all, ...tight && !gone.has(under) ? [under] : []];
+                all.forEach(q => gone.add(q));
+                plan.words.push({ idx: all.map(q => nth.get(q)), line: best.l, t: best.t, was: linePlace(best.l.O, best.t), by: [0, 0] });
+            }
+            return plan;
+        }
+        // …of the move that these are under way with, until it is put down in the history
+        function carryOf(sel) {
+            if (!_carry || _carry.at !== history.stack[history.index] || _carry.own.length !== sel.length || sel.some((i, k) => state.subpaths[i] !== _carry.own[k]))
+                _carry = carryPlan(sel);
+            return _carry;
+        }
+        // Everything that goes along, moved so much further.
+        function carryBy(plan, dx, dy) {
+            plan.x += dx;
+            plan.y += dy;
+            nudgeIndices(plan.ride, dx, dy);
+            const by = [plan.x, plan.y];
+            for (const { sp, a, b, m, lz, X, Y } of plan.lines) {
+                if (lz)
+                    sp._lazy = lz;
+                else {
+                    sp.leafX.set(X);
+                    sp.leafY.set(Y);
+                }
+                lineEndsMoved(sp, a ? by : [0, 0], b ? by : [0, 0], m);
+            }
+            for (const w of plan.words) {
+                const [x, y] = linePlace(outlinePts(w.line.sp), w.t),
+                    to = [x - w.was[0], y - w.was[1]];
+                nudgeIndices(w.idx, to[0] - w.by[0], to[1] - w.by[1]);
+                w.by = to;
+            }
+        }
+        // The box that is picked up by the words on it, by its place in the drawing: a press in the middle of a box is on its words more
+        // often than not. Words that are selected first are moved by themselves, and so are those on a page, which has everything on it.
+        function boxByWords(i) {
+            const W = state.boxCarry && !state.editMode ? wordsOf(state.subpaths[i]) : null,
+                box = W && boxUnder(W),
+                n = box && !W.own.includes(box) ? state.subpaths.indexOf(box) : -1,
+                b = n >= 0 && boxOfIndices([n]);
+            return b && state.subpaths.some((sp, j) => (q => q && (q.minx < b.minx || q.maxx > b.maxx || q.miny < b.miny || q.maxy > b.maxy))(sp && (sp._lazy || sp.leafX) && boxOfIndices([j]))) ? n : -1;
+        }
+        // the place on a closed outline nearest to one, and how far off that is
+        function ringNear(P, x, y) {
+            let far = Infinity,
+                at = null;
+            for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++) {
+                const ax = P.x[j],
+                    ay = P.y[j],
+                    ux = P.x[i] - ax,
+                    uy = P.y[i] - ay,
+                    t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1))),
+                    d = Math.hypot(x - ax - t * ux, y - ay - t * uy);
+                if (d < far) {
+                    far = d;
+                    at = [ax + t * ux, ay + t * uy];
+                }
+            }
+            return { far, at };
+        }
+        // …and on a line: how far off, and how many of the line's points along, as a part of them all (bent, it may have more of them)
+        function lineNear(O, x, y) {
+            let out = { far: Infinity, t: 0 };
+            for (let i = 0; i + 1 < O.x.length; i++) {
+                const ux = O.x[i + 1] - O.x[i],
+                    uy = O.y[i + 1] - O.y[i],
+                    t = Math.max(0, Math.min(1, ((x - O.x[i]) * ux + (y - O.y[i]) * uy) / (ux * ux + uy * uy || 1))),
+                    far = Math.hypot(x - O.x[i] - t * ux, y - O.y[i] - t * uy);
+                if (far < out.far)
+                    out = { far, t: (i + t) / (O.x.length - 1) };
+            }
+            return out;
+        }
+        function linePlace(O, t) {
+            const at = t * (O.x.length - 1),
+                i = Math.max(0, Math.min(O.x.length - 2, Math.floor(at)));
+            return [O.x[i] + (at - i) * (O.x[i + 1] - O.x[i]), O.y[i] + (at - i) * (O.y[i + 1] - O.y[i])];
         }
 
         // ── Re-editing a text run ───────────────────────────────────────────
@@ -34317,6 +34546,8 @@
                 const deeper = cycleNext(mx, my, r.width, r.height);
                 if (deeper && deeper.members.length) {
                     e.preventDefault();
+                    const own = selectedIndices(),
+                        words = own.length && boxByWords(own[0]) >= 0 ? own : null; // (tapped, and dragged from there at once: they are what is moved)
                     applyShapeSelection(new Set(deeper.members), deeper.sp >= 0 ? deeper.sp : undefined);
                     if (deeper.sp >= 0)
                         setSelAnchor(deeper.sp);
@@ -34329,7 +34560,8 @@
                         moved: false,
                         fired: false,
                         wasSel: true,
-                        cycled: true
+                        cycled: true,
+                        words
                     };
                     flashStatus((deeper.depth + 1) + ' of ' + deeper.of + ' under the pointer — '
                     + (deeper.kind === 'group' ? 'a group of ' + shapesIn(deeper.members) + ' shapes'
@@ -34462,6 +34694,7 @@
                         moved: false,
                         fired: false,
                         wasSel: insideSel,
+                        byWords: spUnder >= 0 && !insideSel && !_wasIn && !_tog ? spUnder : null, // (pressed on, not selected before: boxByWords)
                         modToggle: (_tog && spUnder >= 0) ? {
                             idx: spUnder,
                             wasIn: _wasIn
@@ -34858,8 +35091,14 @@
                     if (state._editHintSp != null) {
                         state._editHintSp = null;
                     }
-                    if (!_snapCtx)
-                        buildSnapCtx();
+                    if (!_snapCtx) {
+                        const { words: first, byWords } = state.shapeMove,
+                            box = byWords != null ? boxByWords(byWords) : -1;
+                        if (first || box >= 0 && !selectedIndices().includes(box))
+                            applyShapeSelection(new Set(first || [box]), first ? first[0] : box);
+                        const { ride, lines, words } = carryOf(selectedIndices());
+                        buildSnapCtx([...ride, ...lines.map(l => state.subpaths.indexOf(l.sp)), ...words.flatMap(w => w.idx)]);
+                    }
                     const dx = wld.x - state.shapeMove.lastWX;
                     const dy = wld.y - state.shapeMove.lastWY;
                     if (dx || dy) {
@@ -35192,7 +35431,7 @@
                 if (sm.fired)
                     return; // long-press already handled it
                 if (sm.moved) {
-                    for (const i of selectedIndices()) {
+                    for (const i of [...selectedIndices(), ...carryOf(selectedIndices()).ride]) {
                         const sp = state.subpaths[i];
                         if (sp && sp.dirty)
                             commitBridgeAsReference(sp);
@@ -42044,6 +42283,12 @@
             if (tp)
                 tp.addEventListener('change', e => {
                     state.snapPts = !!e.target.checked;
+                });
+            const tb = $('tBoxCarry');
+            if (tb)
+                tb.addEventListener('change', e => {
+                    state.boxCarry = !!e.target.checked;
+                    _carry = null;
                 });
             const tx = $('tSvgExact'); // SVG AS EXACT SHAPES
             if (tx)
