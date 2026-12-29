@@ -1440,7 +1440,7 @@ A PNG, JPEG or other picture opened or dropped came in as one outline, what was 
 
 Tried on flat drawings, a logo, a 64 pixel icon, seven public SVGs drawn as pictures, a gradient and two photographs. A drawing of nine things came out as nine shapes, about 0.03% of its pixels a different colour, and as ten shapes from a JPEG of it at quality 70. A logo of four shapes came out as four, with 49 points.
 
-Not done: the ground of a picture is a shape like the rest, to be deleted if it is not wanted; the AI panel's Trace & clean up still works from the one outline (`loadImageOutline`).
+Not done: the ground of a picture is a shape like the rest, to be deleted if it is not wanted. The AI panel's Trace & clean up, which worked from the one outline (`loadImageOutline`), went with it on 29 Dec 2026 (Tom: "yes, remove the old tracer next"): both are last in commit `e688679`. Draw from picture stays.
 
 Tests: "a picture as shapes" in `tests/exact.mjs`.
 

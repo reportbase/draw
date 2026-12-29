@@ -23,7 +23,7 @@ When a change adds something a later session would need to know, put the rule he
 line and the account of it in the `docs/` file, dated, in the voice those have.
 
 ## Files
-- `draw.html`: **the editor and the file to edit.** About 62,900 lines, one page with no
+- `draw.html`: **the editor and the file to edit.** About 62,400 lines, one page with no
   build step. It loads four library files beside it and ten of its own blocks from `parts/`,
   and the labs' files in `labs/` only when one is asked for. All are classic scripts loaded by
   `<script src>`, so the page still works opened from disk.
@@ -47,8 +47,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   an SVG can come in a link. In the status line, which is set as HTML, a name or a message goes through `statusText`.
 - `picture-trace.js`: **a picture as coloured shapes** (28 Dec 2026, Tom: "yes, start on tracing pictures"; A picture as shapes, in
   `docs/animation.md`): one global, `pictureSvg`, a picture's pixels in, an SVG out with a path for each area of one colour, which
-  `loadImageFile` hands to `loadSvgExact`. It fits its outlines with `ringsOf` and `fitRing` of `svg-words.js`. The older tracer, one outline
-  by light and dark, is `loadImageOutline`, for the AI panel's Trace & clean up.
+  `loadImageFile` hands to `loadSvgExact`. It fits its outlines with `ringsOf` and `fitRing` of `svg-words.js`. It is the only
+  tracer: the older one, one outline by light and dark, and the AI panel's Trace & clean up went on 29 Dec 2026.
 - `picture-words.js`: **the words of a traced picture** (28 Dec 2026, Tom: "yes", to editable words; Words in a picture, in
   `docs/animation.md`): one global, `pictureWords`, which reads them (Tesseract, from jsDelivr, fetched only when "Read words" is pressed), says which
   shapes are their letters, and names the nearest font. `readPictureWords` in `draw.html` makes each line a label (WORDS TYPED OVER), with `typed.w`;

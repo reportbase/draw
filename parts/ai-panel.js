@@ -1388,14 +1388,13 @@
             }
             fixBtn.addEventListener('click', refine);
 
-            // ── From a picture: draw from it, or trace it and let Claude keep the subject ──
-            // Both read the one attached picture. The image goes up as JPEG, longest side 1024,
+            // ── From a picture: draw from it ──
+            // The image goes up as JPEG, longest side 1024,
             // so a photograph costs a few hundred kB rather than a few MB through the gateway.
             const imgPickBtn = $('aiImgPick'),
                 imgFileEl = $('aiImgFile'),
                 imgNameEl = $('aiImgName'),
-                fromImgBtn = $('aiFromImg'),
-                cleanBtn = $('aiCleanTrace');
+                fromImgBtn = $('aiFromImg');
             let pictureFile = null;
             async function pictureB64(file, maxPx) {
                 const bmp = await createImageBitmap(file);
@@ -1429,8 +1428,6 @@
                     imgNameEl.textContent = f ? f.name : 'no picture';
                 if (fromImgBtn)
                     fromImgBtn.disabled = !f;
-                if (cleanBtn)
-                    cleanBtn.disabled = !f;
             }
             if (imgPickBtn && imgFileEl) {
                 imgPickBtn.addEventListener('click', () => imgFileEl.click());
@@ -1503,188 +1500,6 @@
             }
             if (fromImgBtn)
                 fromImgBtn.addEventListener('click', drawFromPicture);
-
-            // The traced loops as Claude sees them: every loop stroked in its own colour on white,
-            // its number at a point inside it, fitted to 900 px. Loops are numbered by their
-            // index on the page, which is the order the tracer left them (largest first).
-            const TRACE_ASK_MAX = 80;
-            function numberedTraceB64(idx) {
-                let mnx = Infinity,
-                    mny = Infinity,
-                    mxx = -Infinity,
-                    mxy = -Infinity;
-                for (const i of idx) {
-                    const sp = state.subpaths[i];
-                    for (let k = 0; k < sp.leafX.length; k++) {
-                        mnx = Math.min(mnx, sp.leafX[k]);
-                        mxx = Math.max(mxx, sp.leafX[k]);
-                        mny = Math.min(mny, sp.leafY[k]);
-                        mxy = Math.max(mxy, sp.leafY[k]);
-                    }
-                }
-                const S = 900,
-                    pad = 30,
-                    sc = (S - 2 * pad) / Math.max(mxx - mnx, mxy - mny, 1e-9);
-                const c = document.createElement('canvas');
-                c.width = S;
-                c.height = S;
-                const g = c.getContext('2d');
-                g.fillStyle = '#ffffff';
-                g.fillRect(0, 0, S, S);
-                const X = x => pad + (x - mnx) * sc,
-                    Y = y => pad + (mxy - y) * sc;
-                idx.forEach((i, n) => {
-                    const sp = state.subpaths[i],
-                        hue = (n * 137.5) % 360;
-                    g.strokeStyle = 'hsl(' + hue + ',70%,40%)';
-                    g.lineWidth = 2;
-                    g.beginPath();
-                    for (let k = 0; k < sp.leafX.length; k++) {
-                        const x = X(sp.leafX[k]),
-                            y = Y(sp.leafY[k]);
-                        k ? g.lineTo(x, y) : g.moveTo(x, y);
-                    }
-                    g.closePath();
-                    g.stroke();
-                    // the label goes at the leaf nearest the loop's vertex mean, nudged inward: inside thin loops too
-                    let ax = 0,
-                        ay = 0;
-                    for (let k = 0; k < sp.leafX.length; k++) {
-                        ax += sp.leafX[k];
-                        ay += sp.leafY[k];
-                    }
-                    ax /= sp.leafX.length;
-                    ay /= sp.leafY.length;
-                    let best = 0,
-                        bd = Infinity;
-                    for (let k = 0; k < sp.leafX.length; k++) {
-                        const d = Math.hypot(sp.leafX[k] - ax, sp.leafY[k] - ay);
-                        if (d < bd) {
-                            bd = d;
-                            best = k;
-                        }
-                    }
-                    const lx = X(sp.leafX[best] + 0.25 * (ax - sp.leafX[best])),
-                        ly = Y(sp.leafY[best] + 0.25 * (ay - sp.leafY[best]));
-                    g.font = 'bold 15px sans-serif';
-                    g.textAlign = 'center';
-                    g.textBaseline = 'middle';
-                    g.lineWidth = 4;
-                    g.strokeStyle = '#ffffff';
-                    g.strokeText(String(i), lx, ly);
-                    g.fillStyle = 'hsl(' + hue + ',70%,30%)';
-                    g.fillText(String(i), lx, ly);
-                });
-                return c.toDataURL('image/png').split(',')[1];
-            }
-            async function traceAndClean() {
-                if (busy || !pictureFile)
-                    return;
-                if (!ensureKey())
-                    return;
-                const note = promptEl.value.trim();
-                busy = true;
-                cleanBtn.disabled = true;
-                cleanBtn.textContent = 'tracing…';
-                try {
-                    await loadImageOutline(pictureFile); // the editor's own tracer; replaces the page, pushes history
-                    const idx = state.subpaths.map((sp, i) => i).filter(i => state.subpaths[i] && state.subpaths[i].source === 'trace').slice(0, TRACE_ASK_MAX);
-                    if (!idx.length) {
-                        setStatus('the tracer found nothing to keep in this picture', 'err');
-                        return;
-                    }
-                    if (idx.length === 1) {
-                        setStatus('one loop traced — nothing to clean up');
-                        return;
-                    }
-                    cleanBtn.textContent = 'asking…';
-                    setStatus('traced ' + idx.length + ' loops · asking ' + modelEl.value + ' which are the subject…', 'busy');
-                    const pic = await pictureB64(pictureFile, 1024);
-                    const data = await apiCall({
-                        model: modelEl.value,
-                        max_tokens: 2000,
-                        system: 'You help clean up an automatic trace of a picture. You are shown the picture and the traced loops, each outlined in its own colour with its number. '
-                        + 'Decide which loops belong to the subject (keep them, including loops that are holes inside the subject, such as an eye or the gap between an arm and a body) and which are background, noise or texture (drop them). '
-                        + 'Reply with ONLY a JSON object: {"keep":[{"id":<number>,"name":"<short name>"}, ...]} — no prose, no markdown.',
-                        messages: [{
-                            role: 'user',
-                            content: [
-                            jpegBlock(pic.b64), imgBlock(numberedTraceB64(idx)),
-                            {
-                                type: 'text',
-                                text: 'The first image is the picture; the second is its trace, loops numbered ' + idx.join(', ') + '. '
-                                + (note ? 'The subject is: ' + note + '.' : 'Keep the main subject.')
-                            }]
-                        }],
-                    });
-                    const txt = textOf(data),
-                        a = txt.indexOf('{'),
-                        z = txt.lastIndexOf('}');
-                    if (a < 0 || z < a)
-                        throw new Error('the model did not return a keep list — try again');
-                    let keep;
-                    try {
-                        keep = JSON.parse(txt.slice(a, z + 1)).keep;
-                    } catch (e) {
-                        throw new Error('the keep list did not parse — try again');
-                    }
-                    if (!Array.isArray(keep) || !keep.length)
-                        throw new Error('the model kept nothing — say what the subject is in the box and try again');
-                    const names = new Map();
-                    for (const k of keep)
-                        if (k && Number.isInteger(+k.id) && idx.includes(+k.id))
-                            names.set(+k.id, String(k.name || '').slice(0, 60));
-                    if (!names.size)
-                        throw new Error('the keep list named no traced loop — try again');
-                    clearSelectionsForLoad();
-                    state.subpaths = state.subpaths.filter((sp, i) => !idx.includes(i) || names.has(i));
-                    // name what was kept; the first kept loop leads the figure's group
-                    let lead = null;
-                    state.subpaths.forEach(sp => {
-                        if (sp.source !== 'trace')
-                            return;
-                        sp.groupLead = false;
-                        if (!lead)
-                            lead = sp;
-                    });
-                    const orig = idx.filter(i => names.has(i));
-                    let j = 0;
-                    state.subpaths.forEach(sp => {
-                        if (sp.source === 'trace' && j < orig.length) {
-                            const nmk = names.get(orig[j++]);
-                            if (nmk)
-                                sp.gname = nmk;
-                        }
-                    });
-                    if (lead)
-                        lead.groupLead = true;
-                    state.lastLoadInfo = {
-                        totalElements: state.subpaths.length,
-                        multiSubpath: state.subpaths.length > 1,
-                        subpathCount: state.subpaths.length
-                    };
-                    rebuildSignalSelect();
-                    applyShapeSelection(new Set());
-                    fitToView();
-                    drawAll();
-                    pushHistory();
-                    if (typeof scheduleSave === 'function')
-                        scheduleSave();
-                    setStatus('');
-                    closeAllPops();
-                    flashStatus('trace cleaned up — kept ' + names.size + ' of ' + idx.length + ' loops (' + [...names.values()].filter(Boolean).slice(0, 4).join(', ')
-                    + (names.size > 4 ? ', …' : '') + ') · undo brings the full trace back');
-                } catch (e) {
-                    const msg = e && e.message ? e.message : 'clean-up failed';
-                    setStatus(/failed to fetch/i.test(msg) ? 'could not reach the gateway — check the connection' : msg, 'err');
-                } finally {
-                    busy = false;
-                    cleanBtn.disabled = !pictureFile;
-                    cleanBtn.textContent = 'trace & clean up';
-                }
-            }
-            if (cleanBtn)
-                cleanBtn.addEventListener('click', traceAndClean);
 
             // ── Prompt polish ──
             // A thin prompt ("dragon") gets the median dragon. This rewrites it into
