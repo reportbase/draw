@@ -23,8 +23,8 @@ When a change adds something a later session would need to know, put the rule he
 line and the account of it in the `docs/` file, dated, in the voice those have.
 
 ## Files
-- `draw.html`: **the editor and the file to edit.** About 71,700 lines, one page with no
-  build step. It loads four library files beside it and thirteen of its own blocks from `parts/`,
+- `draw.html`: **the editor and the file to edit.** About 62,900 lines, one page with no
+  build step. It loads four library files beside it and ten of its own blocks from `parts/`,
   and the labs' files in `labs/` only when one is asked for. All are classic scripts loaded by
   `<script src>`, so the page still works opened from disk.
 - `tvf-core.js`: **the curve library**, the editor's numerics: the kernel, the leaf layout,
@@ -91,8 +91,7 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   (the AI popover, `apiCall`, the prompts and `ANIM_MORPH_FIELDS`, `animApply`), `shapes-panel.js`,
   `bucket-picker.js`, `scene-link.js` (`openScene`, `applySceneMorphs`, `sceneOfEditor`), `timeline.js` (the
   morph bar's timeline), `morph-strip.js` (a morph's own settings), `appearance-panel.js`, `text-panel.js`,
-  `bucket-panel.js`, `checksum-panel.js`, `instruments.js` (the edit view's strips), `shape-link.js`
-  (`#tvf=`) and `morph-engine.js` (the morph engine, below). A file hands
+  `shape-link.js` (`#tvf=`) and `morph-engine.js` (the morph engine, below). A file hands
   its code over as `(window.TVF_PARTS = …)[name] = function () { … }`; the page names it in a
   `<script src>` above its own script and runs it where the block stood (`partRun(name)`, PARTS OF THE
   EDITOR IN parts/), by a direct `eval` inside the editor's closure, so the code reads every editor name
@@ -267,9 +266,8 @@ them. The editor says a scene's quiet fallbacks aloud (`window.__sceneWarnings`)
   The editor's and the gallery's words follow (28 Oct 2026, Tom: "yes"): what draw.html called an atom is a **leaf**
   where it meant a place read, a **reader** where it meant one of the labs' instruments (the radial, angular and area
   readers; the two- and three-reader tests), a **quarter** where it meant a quarter-turn of the line of sight (the
-  four quarters overlay) and **the triangle** for the rise/run glyph. Identifiers (`fourAtoms`, `ATOM_RGB`, …) and
-  saved values (`headGlyph: 'atom'`, `bucketRule: 'atoms'`) keep the old word, so old files and links still open;
-  so does the plot parser's grammar term, and `tvf-core.js`'s one comment (3d and games copy it unchanged).
+  overlay and the glyph that used the last two words went with the edit view's instruments, 29 Dec 2026). The plot
+  parser's grammar term keeps the old word, and so does `tvf-core.js`'s one comment (3d and games copy it unchanged).
 - `papers.html`: the index of `papers/` and a reader for them (`#tvf` opens one, `#tvf:heading-id`
   at a section). Its `PAPERS` list is written by hand: a new paper needs an entry, or `npm test`
   fails. The renderer is its own small one, written for these files: TeX is lifted out before
@@ -387,7 +385,7 @@ compatibly.
 - The tour (15 Nov 2026, Tom: "tour the shapes option should close footer. space should turn the tour on/off. escape
   exits the tour. show the toolbars when the tour is over"): `tourStart` closes the strip's mode first (`__strip.open(null)`);
   space in the scene view, outside a box being typed in, starts a tour when none runs and pauses or resumes a running
-  one ("space should pause the tour, not end it"; in the edit view it is still the auto walk); Escape ends it; and `tourStop` always shows the bars (`setChromeOff(false)`), however
+  one ("space should pause the tour, not end it"); Escape ends it; and `tourStop` always shows the bars (`setChromeOff(false)`), however
   the tour ended and whether or not it was the tour that hid them. The arrows still step a running tour. Any press
   on the page ends it too ("touching the screen should end the tour and show the toolbars"), taken in the window's
   capture with the click that follows, so it selects nothing.
@@ -524,8 +522,9 @@ compatibly.
   with nothing selected turns the strip to `MODES.animPick` (Start, All shapes, Options; the popover is behind
   Options) and the shapes are tapped the same way. On a phone (`max-width: 700px`) the selection's tiles are narrow
   and tall so all nine show as a row, narrower still on a narrow one: a tile more has to be made room for there.
-- The edit view is a lab surface (`?lab=1`; `enterEditMode` refuses without it) and its bar is already a ring of
-  buttons at the foot.
+- The edit view is a lab surface (`?lab=1`; `enterEditMode` refuses without it): one shape with its leaves, to read or
+  push, and a ring of four buttons at the foot (undo, redo, the reading settings, close). Its instruments (the number
+  line, the dials and the panels under them) went on 29 Dec 2026: `docs/labs.md`.
 - There is always a footer (15 Nov 2026, Tom: "what happend to the shape browser. there should always be a footer";
   THERE IS ALWAYS A FOOTER in `rebuildScroller`): a drawing of one shape shows its one tile, centred (it showed no strip),
   and a drawing with nothing in it turns the strip to the library of shapes (`selSync`, on every redraw), outside the edit

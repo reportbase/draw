@@ -1605,12 +1605,9 @@
         // ── The journey as a shape ──────────────────────────────────────────────────
         // The corpus's last identification: a certified lap is a CLOSED CONTOUR in
         // the odometer's frame, and the editor is a reader of closed contours — so
-        // import the journey as leaves, place a mark on every tag the walk earned,
-        // and the whole tower reads the route: the base rule prices its radial
-        // sentence, the tangent ring counts its turning, the ray rings read its
-        // class about the marks (the wound core at +1, the rooms as spectators),
-        // the area reader its order. The walk becomes a shape; the shape was always
-        // a walk.
+        // import the journey as leaves and open it in the edit view, with the tags
+        // the walk earned drawn where they stand (drawWalkerOverlay). The walk becomes
+        // a shape; the shape was always a walk.
         function walkerImportJourney() {
             const cand = _walk.tags.filter(t => t.lapPath);
             if (!cand.length) {
@@ -1627,14 +1624,8 @@
                 flashStatus('the lap was too short to become a contour');
                 return false;
             }
-            const marks = _walk.tags.map(t => ({
-                x: t.x,
-                y: t.y
-            }));
             walkerRecall();
             state.subpaths = [sp];
-            state.marks = marks;
-            state.markMode = false;
             state.activeSet = null;
             state.selected.clear();
             if (typeof rebuildSignalSelect === 'function')
@@ -1644,8 +1635,7 @@
             pushHistory();
             applyShapeSelection(new Set([0]));
             enterEditMode();
-            flashStatus('the journey is a shape — ' + marks.length + ' mark' + (marks.length === 1 ? '' : 's')
-            + ' placed on its tags; the head reads the route’s class');
+            flashStatus('the journey is a shape, with its ' + _walk.tags.length + ' tag' + (_walk.tags.length === 1 ? '' : 's'));
             return true;
         }
 
