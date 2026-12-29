@@ -1592,6 +1592,75 @@ T.current = 'a box fitted to its words';
   await fp.context().close();
 }
 
+/* A BOX CARRIES ITS WORDS AND ITS ARROWS (29 Dec 2026, Tom: "yes, make boxes carry their words and arrows"). A box dragged by the mouse:
+   its words, the line across it and a small box in it go too, an arrow's end stays on it and its other end where it was, a square corner
+   square, a word on the arrow goes with the place it is at, and all the rest stays. Dragged back in one go everything is where it was,
+   and one undo does the same. Pressed on its words the box goes; words tapped first go by themselves; with the switch off only the box
+   does. The arrow keys and the align buttons carry too. A shape with no words has the arrows that come to it, and no other line. */
+T.current = 'a box carries its words';
+{
+  const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
+  bp.on('pageerror', e => failures.push(`[a box carries its words] ${e.message}`));
+  await bp.route(/fonts\.g/, r => r.abort());
+  // by colour, in the units of the file: the rectangle a shape is in, and a line's corners
+  const seen = () => bp.evaluate(() => {
+    const S = window.__lab.state.subpaths, G = {}, W = S.find(s => s.fill && s.fill.color === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]);
+    for (const s of S) {
+      const L = s._lazy, q = s.fill && s.fill.color || (s.lineStyle && s.lineStyle.color) || s.stroke, g = G[q] = G[q] || { r: [1e9, 1e9, -1e9, -1e9], ends: [] };
+      for (let i = 0; i < L.x.length; i++) { const x = (L.x[i] - W[0]) * k, y = (W[3] - L.y[i]) * k; g.r = [Math.min(g.r[0], x), Math.min(g.r[1], y), Math.max(g.r[2], x), Math.max(g.r[3], y)]; if (L.open) g.ends.push(x, y); }
+    }
+    return G;
+  });
+  const file = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 16px sans-serif }</style><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs>
+    <path d="M0 0H400V300H0Z" fill="#ffffff"/><rect x="40" y="100" width="90" height="60" fill="#e0e0ff"/><path d="M40 130H130" stroke="#123456"/><rect x="50" y="138" width="14" height="14" fill="#654321"/><text x="85" y="122" text-anchor="middle" fill="#a00000">HiH</text>
+    <rect x="280" y="40" width="80" height="40" fill="#e0ffe0"/><text x="320" y="65" text-anchor="middle" fill="#00a000">Go</text>
+    <path d="M130 120H200V60H280" fill="none" stroke="#0000a0" marker-end="url(#a)"/><text x="206" y="95" fill="#a0a000">yes</text>
+    <circle cx="80" cy="240" r="24" fill="#ff8800"/><path d="M200 240H104" stroke="#00a0a0" marker-end="url(#a)"/><path d="M80 216V190" stroke="#777777"/><path d="M20 90H380" stroke="#999999"/><text x="300" y="250" fill="#306000">alone</text></svg>`;
+  const at = (x, y) => bp.evaluate(([x, y]) => { // a place of the file on the screen
+    const S = window.__lab.state.subpaths, was = window.__box.selected(), r = document.getElementById('cv').getBoundingClientRect(); window.__box.select([S.findIndex(s => s.fill && s.fill.color === '#ffffff')]);
+    const h = window.__box.handles().box; window.__box.select(was); return { x: r.left + h.x0 + (h.x1 - h.x0) * x / 400, y: r.top + h.y0 + (h.y1 - h.y0) * y / 300 };
+  }, [x, y]);
+  const drag = async (from, ...to) => { const p = await at(...from); await bp.mouse.move(p.x, p.y); await bp.mouse.down(); for (const t of to) { const q = await at(...t); await bp.mouse.move(q.x, q.y, { steps: 6 }); } await bp.mouse.up(); await bp.waitForTimeout(60); };
+  const near = (a, b, eps = 0.05) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < eps), f1 = v => v.map(v => +v.toFixed(1)).join(' ');
+  // what went, and by how much: `went` as far as the first of them, `stay` as it was, whatever is named in neither is not looked at
+  const all = ['#ffffff', '#e0e0ff', '#123456', '#654321', '#a00000', '#e0ffe0', '#00a000', '#0000a0', '#a0a000', '#ff8800', '#00a0a0', '#777777', '#999999', '#306000'];
+  const check = (how, was, now, went, free = []) => {
+    const d = went.length ? now[went[0]].r.map((v, i) => v - was[went[0]].r[i]) : [0, 0, 0, 0];
+    if (went.length && !(Math.hypot(d[0], d[1]) > 8)) throw new Error(`${how}: ${went[0]} has not moved`);
+    for (const k of all) if (!free.includes(k) && !near(now[k].r, was[k].r.map((v, i) => v + (went.includes(k) ? d[i % 2] : 0)))) throw new Error(`${how}: ${k} is at ${f1(now[k].r)} and was at ${f1(was[k].r)}, where ${went[0] || 'nothing'} went by ${f1(d.slice(0, 2))}`);
+    return d;
+  };
+  const inBox = ['#e0e0ff', '#123456', '#654321', '#a00000'], before = failures.length;
+  try {
+    await bp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await bp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await bp.waitForTimeout(400);
+    const fresh = async () => { await opened(bp, '#fLoad', 'a.svg', file); return seen(); }, undo = () => bp.evaluate(() => window.__lab.undo());
+    const was = await fresh(); if (was['#a00000'].r[0] < 40 || !was['#0000a0'].ends.length) throw new Error('the file did not open as it should');
+    // by an empty corner of the box
+    await drag([120, 150], [150, 190]); let now = await seen(), d = check('the box dragged', was, now, inBox, ['#0000a0', '#a0a000']);
+    if (!near(now['#0000a0'].ends.slice(0, 2), [130 + d[0], 120 + d[1]]) || !near(now['#0000a0'].ends.slice(-2), was['#0000a0'].ends.slice(-2)) || !near([now['#0000a0'].ends[1], now['#0000a0'].ends[2]], [now['#0000a0'].ends[3], now['#0000a0'].ends[4]])) throw new Error(`the arrow goes ${f1(now['#0000a0'].ends)}, with the box moved by ${f1(d)}`);
+    const word = now['#a0a000'].r.map((v, i) => v - was['#a0a000'].r[i]); if (!near(word.slice(0, 2), word.slice(2)) || !near([word[0]], [now['#0000a0'].ends[2] - 200], 1) || !(word[1] > 1 && word[1] < d[1])) throw new Error(`the word on the arrow has gone by ${f1(word)}, with the box moved by ${f1(d)}`);
+    await undo(); check('one undo', was, await seen(), []);
+    await drag([120, 150], [300, 260], [60, 20], [120, 150]); check('there and back again', was, await seen(), []);
+    // by its words, and the words by themselves when they were tapped first
+    const [x0, y0, x1, y1] = was['#a00000'].r, left = [x0 + 0.8, (y0 + y1) / 2], right = [x1 - 0.8, (y0 + y1) / 2]; // on the first H and the last
+    await fresh(); await drag(left, [104, 147]); check('dragged by its words', was, await seen(), inBox, ['#0000a0', '#a0a000']);
+    for (const [how, from] of [['words tapped first', right], ['words tapped, and dragged from there', left]]) { await fresh(); const p = await at(...left); await bp.mouse.click(p.x, p.y); await bp.waitForTimeout(60); await drag(from, [104, 147]); check(how, was, await seen(), ['#a00000']); }
+    // the switch, the arrow keys and the align buttons
+    await fresh(); await bp.evaluate(() => document.getElementById('tBoxCarry').click()); await drag([120, 150], [150, 190]); check('with the switch off', was, await seen(), ['#e0e0ff']); await bp.evaluate(() => document.getElementById('tBoxCarry').click());
+    const pick = (...ink) => bp.evaluate(ink => window.__box.select(window.__lab.state.subpaths.map((s, i) => ink.includes(s.fill && s.fill.color) ? i : -1).filter(i => i >= 0)), ink);
+    await fresh(); await pick('#e0e0ff'); for (let k = 0; k < 4; k++) await bp.keyboard.press('Shift+ArrowDown'); check('by the arrow keys', was, await seen(), inBox, ['#0000a0', '#a0a000']);
+    await fresh(); await pick('#e0e0ff', '#e0ffe0'); await bp.evaluate(() => document.querySelector('[data-align="top"]').click()); await bp.waitForTimeout(60); now = await seen(); d = check('aligned', was, now, inBox, ['#0000a0', '#a0a000']);
+    if (!near([now['#e0e0ff'].r[1]], [40]) || !near(now['#0000a0'].ends.slice(0, 2), [130, 60])) throw new Error(`aligned, the box is at ${f1(now['#e0e0ff'].r)} and the arrow goes ${f1(now['#0000a0'].ends)}`);
+    // a shape with no words
+    await fresh(); await drag([80, 240], [90, 270]); now = await seen(); d = check('a circle dragged', was, now, ['#ff8800'], ['#00a0a0']);
+    if (!near(now['#00a0a0'].ends, [200, 240, 104 + d[0], 240 + d[1]], 0.6) && !near(now['#00a0a0'].ends.slice(-2), [was['#00a0a0'].ends.at(-2) + d[0], was['#00a0a0'].ends.at(-1) + d[1]])) throw new Error(`the arrow to the circle goes ${f1(now['#00a0a0'].ends)}`);
+  } catch (e) {
+    failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box that is moved takes its words and the ends of its arrows with it`);
+  await bp.context().close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
