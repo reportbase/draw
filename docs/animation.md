@@ -1599,6 +1599,23 @@ A box that was moved left its words where they had been, and its arrows ended on
 
 In 83 diagrams from public repositories, up to five boxes a file were moved: 352 boxes. Everything drawn inside them went along, and all of the 1,163 ends of lines that were on them still were. The slowest took a twentieth of a second to begin.
 
-Not done: an arrow does not find a new way, so one whose box is moved far can cross the box or its neighbours. Resizing, turning, copying or deleting a box does not take the rest with it. A shape that only looks like a box is taken for one.
+Not done: an arrow does not find a new way, so one whose box is moved far can cross the box or its neighbours. Resizing or turning a box does not take the rest with it. (Copying and deleting: the next account.) A shape that only looks like a box is taken for one.
+
+Tests: "a box carries its words" in `tests/exact.mjs`.
+
+## 29 Dec 2026: a box copied or deleted takes what is on it
+
+A box that was copied came out empty, and one that was deleted left its words behind. Tom: "yes, do copy and delete next".
+
+- **What goes**: what a move takes whole (`selectedAndOnIt`, by `carryPlan`): the words, what is drawn on the box, the boxes in a frame, and an arrow both of whose ends are on what is taken. Copy, cut and delete go by the same list, so what is cut is what is copied.
+- **An arrow that comes to the box stays**, with its head and the words on it: its other end is on something else. After a delete it ends where the box was.
+- **A page goes by itself.** A shape as large as the whole drawing, with more on it than words, is taken for a background, and deleting it leaves the drawing.
+- **The status line says so**: "copied 1 shape and what is on it", "deleted with what was on it · Undo puts it back". One undo puts all of it back.
+- **Words are deleted at one press.** A label is held as a group of its letters, so the first press only undid the group, left loose letters that could not be retyped, and a second press was needed. Any other group is still undone first, its shapes kept.
+- **Two things a move had wrong**, found on the way. An arrow that moves whole, from a box round to itself or between two boxes moved together, left the words on it behind. And a group that lies partly on the box had some of its shapes taken; now all of it stays, unless it is all on the box.
+
+In 83 diagrams from public repositories, up to four boxes a file were copied, pasted and deleted, 300 boxes: no label was taken in part, every pasted label is one that can be retyped, and one undo each time put back what there was.
+
+Not done: the array tool copies what is selected and no more. Resizing or turning a box does not take the rest with it.
 
 Tests: "a box carries its words" in `tests/exact.mjs`.

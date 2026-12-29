@@ -1596,7 +1596,9 @@ T.current = 'a box fitted to its words';
    its words, the line across it and a small box in it go too, an arrow's end stays on it and its other end where it was, a square corner
    square, a word on the arrow goes with the place it is at, and all the rest stays. Dragged back in one go everything is where it was,
    and one undo does the same. Pressed on its words the box goes; words tapped first go by themselves; with the switch off only the box
-   does. The arrow keys and the align buttons carry too. A shape with no words has the arrows that come to it, and no other line. */
+   does. The arrow keys and the align buttons carry too. A shape with no words has the arrows that come to it, and no other line. Two boxes
+   moved together take the arrow between them whole, and the word on it. Then (Tom, the same day: "yes, do copy and delete next") a box copied,
+   cut or deleted takes what is on it and not the arrow that comes to it; a page only itself; and words picked are deleted at one press. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1654,10 +1656,24 @@ T.current = 'a box carries its words';
     // a shape with no words
     await fresh(); await drag([80, 240], [90, 270]); now = await seen(); d = check('a circle dragged', was, now, ['#ff8800'], ['#00a0a0']);
     if (!near(now['#00a0a0'].ends, [200, 240, 104 + d[0], 240 + d[1]], 0.6) && !near(now['#00a0a0'].ends.slice(-2), [was['#00a0a0'].ends.at(-2) + d[0], was['#00a0a0'].ends.at(-1) + d[1]])) throw new Error(`the arrow to the circle goes ${f1(now['#00a0a0'].ends)}`);
+    // two boxes, and the arrow between them with its word
+    await fresh(); await pick('#e0e0ff', '#e0ffe0'); for (let k = 0; k < 4; k++) await bp.keyboard.press('Shift+ArrowDown'); check('two boxes', was, await seen(), [...inBox, '#e0ffe0', '#00a000', '#0000a0', '#a0a000']);
+    // copied, cut and deleted: how many shapes there are of each colour
+    const many = () => bp.evaluate(() => { const G = {}; for (const s of window.__lab.state.subpaths) { const q = s.fill && s.fill.color || (s.lineStyle && s.lineStyle.color) || s.stroke; G[q] = (G[q] || 0) + 1; } return G; });
+    const some = await many(), said = () => bp.evaluate(() => (window.__flashLog || []).slice(-1)[0]);
+    const than = (how, now, by, inks) => { for (const k of all) { const n = some[k] + (inks.includes(k) ? by * some[k] : 0); if ((now[k] || 0) !== n) throw new Error(`${how}: there are ${now[k] || 0} of ${k}, and not ${n}`); } };
+    const press = async k => { await bp.keyboard.press(k); await bp.waitForTimeout(60); }, clip = async (k, want) => { await press(k); await bp.waitForFunction(w => (window.__flashLog || []).slice(-1)[0].includes(w), want, { timeout: 5000 }); await bp.waitForTimeout(150); };
+    await fresh(); await pick('#e0e0ff'); await clip('Control+c', 'copied 1 shape and what is on it'); await clip('Control+v', 'pasted 7 shapes'); than('a box copied', await many(), 1, inBox);
+    const copy = await bp.evaluate(() => { const L = window.__lab.state.subpaths.slice(-7); return L.map(s => s.typed ? s._inner && s._inner.name || s.gname : '-').join('') + new Set(L.map(s => s.gid)).size; }); if (copy !== '---HiH---1') throw new Error('the copy, from the back, is ' + copy);
+    await undo(); check('the copy undone', was, await seen(), []); await pick('#e0e0ff'); await press('Delete'); than('a box deleted', await many(), -1, inBox); if (!/what was on it/.test(await said())) throw new Error('deleted, the status line says: ' + await said());
+    await undo(); check('the delete undone', was, await seen(), []); await pick('#e0e0ff'); await clip('Control+x', 'cut 1 shape and what was on it'); than('a box cut', await many(), -1, inBox); await clip('Control+v', 'pasted 7 shapes'); than('a box cut and pasted', await many(), 0, []);
+    await fresh(); await pick('#a00000'); await press('Delete'); than('words deleted', await many(), -1, ['#a00000']);
+    await fresh(); await pick('#ffffff'); await press('Delete'); than('a page deleted', await many(), -1, ['#ffffff']);
+    await fresh(); await bp.evaluate(() => document.getElementById('tBoxCarry').click()); await pick('#e0e0ff'); await press('Delete'); than('deleted with the switch off', await many(), -1, ['#e0e0ff']);
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box that is moved takes its words and the ends of its arrows with it`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box that is moved takes its words and the ends of its arrows with it, and copied or deleted its words`);
   await bp.context().close();
 }
 
