@@ -23,7 +23,7 @@ When a change adds something a later session would need to know, put the rule he
 line and the account of it in the `docs/` file, dated, in the voice those have.
 
 ## Files
-- `draw.html`: **the editor and the file to edit.** About 62,400 lines, one page with no
+- `draw.html`: **the editor and the file to edit.** About 62,200 lines, one page with no
   build step. It loads four library files beside it and ten of its own blocks from `parts/`,
   and the labs' files in `labs/` only when one is asked for. All are classic scripts loaded by
   `<script src>`, so the page still works opened from disk.
@@ -358,7 +358,7 @@ compatibly.
   (15 Nov 2026, Tom: "Remove plot a formula and play the shape"), held the same way: plotted shapes still open and a
   double-click on one still opens its formula; its code stays because scenes, explainers and the checks' `__plot` use
   it. Play the shape is deleted outright (the same day, "6"): the button, `#playPop` and the audio code (the tone
-  walk, the playhead, a wav-born shape's playback); `sp.wav` is still carried through saves. Generate with AI (`#bAi`) and Reading (`#bRead`) are the
+  walk, the playhead, a wav-born shape's playback); opening a sound as a ring went on 29 Dec 2026. Generate with AI (`#bAi`) and Reading (`#bRead`) are the
   menu's (the same day: "Move generate with ai to the menu. Move reading to the menu."): held off the bar likewise, pressed
   by the menu's `#bMenuAi` and `#bMenuRead`, their panels standing under the menu's button (`placePop`). A top-bar button is lit (`.pop-open`, styled as `.active`) while the popover it opened is up.
 - Arrange to grid is the strip's (15 Nov 2026, ARRANGE TO GRID IS THE STRIP'S; Tom: "can you move arrange to grid panel
