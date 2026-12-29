@@ -1559,7 +1559,8 @@ A word set with the text tool came back from a `.tvf`, an SVG or a link as shape
 - **What is written** (A WORD OF THE TEXT TOOL'S, SAVED in `draw.html`; `wordTyped`, `wordsTyped`): what a label writes, `#meta words` in a `.tvf` and `data-tvf-typed` in an SVG and a link. So it comes back as a label of an opened SVG does, and everything that is done with one is done with it. The format is as it was.
 - **What it says** comes from what the tool keeps, its words and its font. Its size is the one it was set at, and its place is that of its letters, since the letters as traced are about a hundredth smaller than the font has them. It is held by its middle.
 - **Letters said once**: a typed word's letters are, as a label's are, so its `.tvf` is shorter: "Bo" by a quarter.
-- **When it is a word**: while its letters are all there and in one group. A letter deleted, or the group undone, it is letters.
+- **When it is a word**: while its letters are all there and in one group. A letter deleted, or the group undone, it is letters. How many outlines it was set with is kept (`textMeta.outlines`), since a word can lose a letter from its middle and be as wide as it was.
+- **A copy of a word** is a word too. Pasted, it was letters, on the page as well.
 - **In an SVG** the word is one path still. The record on it is for all its letters, however many shapes it opens as (`loadSvgExact`).
 - **In a link** a word goes letter by letter, as in a `.tvf`. It went as one path, which was counted as one shape and opened as several, so what came after it was off by that many: a group of two squares behind "Hello" came back as a group of its "e" and one "l".
 - **Outlines with holes**: a path with no fill opens as an outline a ring, so an O drawn as an outline came back as two shapes from an SVG and a link. It says that its rings are one shape now (`data-tvf-holes`, `holedSvg`).

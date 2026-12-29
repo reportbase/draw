@@ -1347,7 +1347,8 @@ T.current = 'words typed over';
    link as a word: a tap of the text tool opens what it says, and retyped it stands as it would have had it been retyped before the save, as
    large, as turned, and in its colours. One that is turned, one drawn as an outline, one with a letter painted another colour (which an SVG
    had in the first one's) and one letter with a hole. Two squares behind it are the group they were: in a link a word was counted as one
-   shape and opened as five, so the group went to two of its letters. A letter short, or one of them copied by itself, it is letters. */
+   shape and opened as five, so the group went to two of its letters. A letter short, or one of them copied by itself, it is letters;
+   all of it copied, it is a word again. */
 T.current = 'typed words saved';
 {
   const before = failures.length, home = new URL('draw.html', base).href;
@@ -1385,7 +1386,7 @@ T.current = 'typed words saved';
     const I = S.subpaths.flatMap((s, i) => s.textMeta ? [i] : []);
     if (how === 'turned') { L.applyShapeSelection(new Set(I)); L.scaleActiveXY(0.8, 1.2); L.rotateActive(0.4); L.setSelectionFillColor('#cc2200'); }
     if (how === 'painted') S.subpaths[I[1]].fill = { color: '#cc2200', opacity: 1 };
-    if (how === 'short') S.subpaths.splice(I[0], 1);
+    if (/^short/.test(how)) S.subpaths.splice(I[+how.slice(6)], 1);
     S.subpaths.push(...S.subpaths.splice(1, 2)); // (the squares after the word)
     const n = S.subpaths.length; L.applyShapeSelection(new Set([n - 2, n - 1])); L.groupActive(); L.pushHistory(); L.drawAll();
   }, [text, how]);
@@ -1407,11 +1408,18 @@ T.current = 'typed words saved';
         await opened(wp, id, file, again); await type(text);
       }
     }
-    await setUp('Hello', 'short'); const short = await save('bSaveTvf'); await opened(wp, '#fLoadTvf', 'short.tvf', short); await type('');
-    if (/#meta words:/.test(short)) throw new Error('a word a letter short is said as a word');
+    // short of its first letter, and of an l in the middle, which leaves it as wide as it was
+    for (const gone of [0, 3]) {
+      await setUp('Hello', 'short ' + gone); const short = await save('bSaveTvf'); if (/#meta words:/.test(short)) throw new Error(`a word short of outline ${gone} is said as a word`);
+      await opened(wp, '#fLoadTvf', 'short.tvf', short); await type('');
+    }
     await setUp('HOE', ''); const half = await wp.evaluate(async () => { let said = ''; navigator.clipboard.writeText = async t => { said = t; }; const L = window.__lab, S = L.state.subpaths, I = S.flatMap((s, i) => s.textMeta ? [i] : []); L.applyShapeSelection(new Set(I)); L.ungroupActive(); L.applyShapeSelection(new Set([I[0]]));
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true })); for (let i = 0; i < 50 && !said; i++) await new Promise(r => setTimeout(r, 50)); return said; });
     if ((half.match(/^TVF /mg) || []).length !== 1 || /#meta words:/.test(half)) throw new Error('one letter of a word, copied: ' + half.slice(0, 200));
+    // a word copied and pasted is another word, on the page and in a file
+    await setUp('HOE', ''); await wp.evaluate(() => { delete navigator.clipboard.writeText; document.getElementById('bText').click(); const L = window.__lab; L.applyShapeSelection(new Set(L.state.subpaths.flatMap((s, i) => s.textMeta ? [i] : []))); });
+    await wp.keyboard.press('Control+c'); await wp.keyboard.press('Control+v'); await wp.waitForFunction(() => new Set(window.__lab.state.subpaths.filter(s => s.textMeta).map(s => s.textRun)).size === 2, null, { timeout: 5000 });
+    if (((await save('bSaveTvf')).match(/#meta words:/g) || []).length !== 2) throw new Error('a word and its copy are not saved as two words');
     for (const { name, text, next, first, want, link } of links) {
       await page(link); near(`${name} in a link`, await seen(), first, 0.003); await type(text, next); near(`${name} in a link, retyped`, await seen(), want, 0.012);
     }
