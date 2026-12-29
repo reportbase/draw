@@ -673,7 +673,7 @@ A page on its way out cannot wait for it, so that lost a large drawing in two pl
 Not done: a database that says it cannot open, where it did before, is still gone on without at once. A phone may close a page without
 the browser asking.
 
-**Leaving before it is written** (29 Dec 2026, Tom: "fix the autosave fault"). The database takes some 20 ms to write a large drawing, and
+**Leaving before it is written** (29 Dec 2026, Tom, asked whether to fix it next: "yes"). The database takes some 20 ms to write a large drawing, and
 the browser drops the write if the page has gone by then, though it was asked for. On an overloaded machine that lost a morph made live a
 moment before a reload in 8 tries of 35, and the drawing came back without it. Nothing on a page can wait for the database as it goes, so
 `askBeforeLost` now listens for good: leaving saves at once, and while the drawing is not written yet the browser asks whether to leave.
