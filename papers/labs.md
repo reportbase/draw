@@ -2,7 +2,7 @@
 
 ### *What each lab in the editor's drawer measured, what it found, what the result is called elsewhere, and what in it looks new*
 
-*Written 28 October 2026, from a run of every lab on that day. Revised the same day: the labs moved to `labs/`, the seeded generator mended and every lab run again (§§ "What the run found wrong", "The run again, after the generator"), six faults dealt with, and the seven items that look new searched for in print. Revised 29 October: three labs added from the essays (§§55–57). Revised 3 November: one added from wander's EPI test (§58). Revised 13 November 2026: the octave browser (`ocb`, §18) removed from the editor.*
+*Written 28 October 2026, from a run of every lab on that day. Revised the same day: the labs moved to `labs/`, the seeded generator mended and every lab run again (§§ "What the run found wrong", "The run again, after the generator"), six faults dealt with, and the seven items that look new searched for in print. Revised 29 October: three labs added from the essays (§§55–57). Revised 3 November: one added from wander's EPI test (§58). Revised 13 November 2026: the octave browser (`ocb`, §18) removed from the editor. Revised 28 December 2026: 28 labs removed from the editor, their sections kept ("Removed").*
 
 > **Status: a record.** Every number below was read off the editor by `tools/run-labs.mjs`, which opens `draw.html?lab=CODE` for each lab in headless Chromium and keeps what the lab reports: its status line, and the caption and verdict of each cell it lays on the page. Nothing here was copied from a lab's own notes without being run again, except where a section says so (the interactive labs, which report nothing to read back). Where a classical source is named from memory rather than checked, the section says *to check*.
 
@@ -56,6 +56,12 @@ Thirty-three of the sections say, in their own words, *Nothing beyond the classi
 **From the essays** (§§55–57, added 29 October, each with its prediction written before it ran). Three claims the essays argue in prose were put to the library. The mean of the angles is not a summary of a direction: read from a height γ it returns atan(m/(1+γ)), pulled toward home, by up to 19.7° on the library, while the median returns the direction (§55). Four quarter-turn arrays under unknown factors can be joined by continuity, a model of the payload, to 0.01% on the median figure, with the leftover fourth seam catching every wrong join (§56). And a reader spanning n places does gain one level of detail per doubling of n on the median figure, but its coarse levels carry fine detail folded down from above, and a figure resolves no more levels than it has (§57).
 
 Smaller and descriptive: the radial and angular codes charge in opposite directions, corners cheap for one and roundness for the other (§5); about a third of the library reads, from its centre, as the ellipse of the same breadth (§9); for about half of it the difference from the circle lies in the levels away from the corner (§11); one stored sample serves a one-pass reader as well as the median does (§27).
+
+## Removed
+
+On 28 December 2026 (Tom: "let's start removing some of the labs. that the first obvious place to look for savings.") 28 labs, in 26 files, left the editor: §§8, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38, 41, 42, 43, 44, 45, 50, 51, 52, 53. Each met both of these: its section here says *Nothing beyond the classical result* (or claims nothing), and nothing pointed to it, neither wander's plans and papers, nor the games, the gallery, the format papers or a test. Two that met the first were kept for the second: *learning a shape from its encounters* (§16), whose numbers the format paper quotes and a test re-measures, and *the nested fisheye* (§14), whose layout the format paper cites.
+
+What they found stands as written below. To run one again, check out commit `0715529`, the last that has them all, and open `draw.html?lab=CODE`.
 
 ## What the run found wrong
 
@@ -221,7 +227,7 @@ For each star-shaped primitive, the true radius and the quantised radius are map
 
 **Ours.** Nothing beyond the classical result; the lab is a check. The one point of interest is that a quantiser with uniform log steps and the arctangent map spend their resolution at the same place, the corner ρ = 1, which explains why the largest error sits there.
 
-**In the editor.** `?lab=cau`. Its code: `labs/cauchy-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=cau`. Its code: `labs/cauchy-tests.js`.
 
 ## 9. Ratios read from the centre, sampled along the outline (*opening the shapes*)
 
@@ -466,7 +472,7 @@ This lab takes the cross-ratio of the four rays from a fixed point to three fixe
 
 **Ours.** Nothing beyond the classical result.
 
-**In the editor.** `?lab=sig`. Its code: `labs/signature.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=sig`. Its code: `labs/signature.js`.
 
 ## 22. Telescoping products, winding numbers and the shoelace formula (*closure tests*)
 
@@ -496,7 +502,7 @@ The 4 marginal cells are probably shapes whose vertex centroid does not lie insi
 
 **Ours.** Nothing beyond the classical result. The lab is a check.
 
-**In the editor.** `?lab=clt`. Its code: `labs/closure-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=clt`. Its code: `labs/closure-tests.js`.
 
 ## 23. Orientation is not in the radial distances (*facing tests*)
 
@@ -511,7 +517,7 @@ The lab compares each closed primitive with its mirror image, both read from the
 
 **Ours.** Nothing beyond the classical result; the lab is a check. The small amount of information about enclosure in the distance features is an empirical note about this library, not a theorem.
 
-**In the editor.** `?lab=fac`. Its code: `labs/facing-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=fac`. Its code: `labs/facing-tests.js`.
 
 ## 24. Encoding the log-radius as ticks and threshold crossings (*record tests*)
 
@@ -574,7 +580,7 @@ The projective maps were drawn so that no point crosses the line sent to infinit
 
 **Ours.** Nothing beyond the classical result; the lab is a check, and the editor's "disagreement" D is the orientation determinant.
 
-**In the editor.** `?lab=geo`. Its code: `labs/geometry-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=geo`. Its code: `labs/geometry-tests.js`.
 
 ## 26. Arithmetic on a line from joins and meets alone (*number tests*)
 
@@ -597,7 +603,7 @@ Every point is then checked against its projective coordinate, the cross-ratio (
 
 **Ours.** Nothing beyond the classical result; the lab is a careful numerical check of von Staudt's construction.
 
-**In the editor.** `?lab=num`. Its code: `labs/number-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=num`. Its code: `labs/number-tests.js`.
 
 ## 27. Which threshold a one-pass reader can use (*reference tests*)
 
@@ -622,7 +628,7 @@ Fifteen primitives touch their reference without crossing it. The first-sample f
 
 **Ours.** Nothing beyond the classical result. The practical point is plain: one stored sample, never updated, gives step-independent marks as well as the median does, without holding the whole stream.
 
-**In the editor.** `?lab=ref`. Its code: `labs/reference-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=ref`. Its code: `labs/reference-tests.js`.
 
 ## 28. Error in the orientation determinant as two points close in angle (*the disagreement, drawn*)
 
@@ -643,7 +649,7 @@ A comment in the code records why the median is used: single pairs gave a non-mo
 
 **Ours.** Nothing beyond the classical result; the lab is a check.
 
-**In the editor.** `?lab=dis`. Its code: `labs/disagreement-drawn.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=dis`. Its code: `labs/disagreement-drawn.js`.
 
 ## 29. Direction ratios from a uniform turn are standard Cauchy for every figure (*the library, as it comes home*)
 
@@ -661,7 +667,7 @@ Each reading is the ratio of the two Cartesian components of the radius vector, 
 
 **Ours.** Nothing beyond the classical result. The lab illustrates that a direction-only reading carries no radial information, so reconstructing from it alone must return a circle.
 
-**In the editor.** `?lab=lib`. Its code: `labs/library-as-it-comes-home.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=lib`. Its code: `labs/library-as-it-comes-home.js`.
 
 ## 30. Chained projective reconstruction with many 1D cameras (*the figure, by how many read it*)
 
@@ -683,7 +689,7 @@ The absence of drift holds by construction. The seams are solved from the exact 
 
 **Ours.** Nothing beyond the classical result. The "swarm scales" conclusion holds only for exactly known registrations, and the lab now says so: its status line and the comment at the seam say that the chain does not drift because of how it is built, not because the run found it.
 
-**In the editor.** `?lab=bhm`. Its code: `labs/figure-by-how-many-read-it.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=bhm`. Its code: `labs/figure-by-how-many-read-it.js`.
 
 ## 31. Direction ratios carry no radial information (*the figure the ratio never carried*)
 
@@ -703,7 +709,7 @@ The lab compares the quantile statistic (q₉₀ − q₁₀)/(q₇₅ − q₂�
 
 **Ours.** Nothing beyond the classical result; the lab is an identity shown on a page. Its stated moral is sound and elementary: any statistic of direction ratios is independent of the figure, and the shape must come from the radial coordinate.
 
-**In the editor.** `?lab=fbl`. Its code: `labs/figure-the-ratio-never-carried.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=fbl`. Its code: `labs/figure-the-ratio-never-carried.js`.
 
 ## 32. Coarse logarithmic quantisation and a streaming quantile estimate (*where the geometry goes*)
 
@@ -734,7 +740,7 @@ The median difference stays at about a third of the swing until a single level r
 
 **Ours.** Nothing beyond the classical result. The non-monotone corner estimates (1.09, 1.00, 0.50, 0.13, 1.14, −0.63) are a property of this estimator and its iteration budget, not a law.
 
-**In the editor.** `?lab=whg`. Its code: `labs/where-the-geometry-goes.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=whg`. Its code: `labs/where-the-geometry-goes.js`.
 
 ## 33. Logarithmic quantisation of a radial profile, coarse to fine (*the figure, rung by rung*)
 
@@ -753,7 +759,7 @@ The error tracks roughly half a step times the local radius, as a uniform quanti
 
 **Ours.** Nothing beyond the classical result. The lab's framing, that a level of detail is the quantisation step and that the coarsest level of detail of any figure is its median circle, is a description of logarithmic quantisation about the median radius, not a new result.
 
-**In the editor.** `?lab=rbr`. Its code: `labs/figure-rung-by-rung.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=rbr`. Its code: `labs/figure-rung-by-rung.js`.
 
 ## 34. Quantisation of the log-radius and its dead zone (*where the detail turns*)
 
@@ -765,7 +771,7 @@ These three labs hold a figure's log-radius (a clover sampled at 720 directions)
 
 **Ours.** Nothing beyond the classical result. The labs make the point that the threshold depends on the anchor, which here means where the first look laid the unit.
 
-**In the editor.** `?lab=crs`; `?lab=hom`; `?lab=rip`. Its code: `labs/where-the-detail-turns.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=crs`; `?lab=hom`; `?lab=rip`. Its code: `labs/where-the-detail-turns.js`.
 
 ## 35. Detecting an outlier party by projective invariants (*the swarm, and the one that lied*)
 
@@ -777,7 +783,7 @@ Five parties each reconstruct one stretch of a figure, plus 20 shared landmarks.
 
 **Ours.** Nothing beyond the classical result. The lab separates "exactly determined joins certify nothing" from "redundant shared observations can audit".
 
-**In the editor.** `?lab=swm`. Its code: `labs/swarm-and-the-one-that-lied.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=swm`. Its code: `labs/swarm-and-the-one-that-lied.js`.
 
 ## 36. Merging projective reconstructions through shared cameras (*the shape, assembled*)
 
@@ -789,7 +795,7 @@ A clover is cut into four stretches that do not overlap. Each stretch is reconst
 
 **Ours.** Nothing beyond the classical result; the lab is a check, done exactly.
 
-**In the editor.** `?lab=asm`. Its code: `labs/shape-assembled.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=asm`. Its code: `labs/shape-assembled.js`.
 
 ## 37. Testing an instrument for a Möbius response with a constructed cross ratio (*the straight edge*)
 
@@ -815,7 +821,7 @@ One figure's radial profile is read through six sensor responses: identity, a ga
 
 **Ours.** Nothing beyond the classical result. The refusal rule (readings must be separated in the quantiser's own steps) is a sensible guard, not a result.
 
-**In the editor.** `?lab=frn`. Its code: `labs/uncharacterised-front-end.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=frn`. Its code: `labs/uncharacterised-front-end.js`.
 
 ## 39. The arc element does not determine a figure with corners (*what a hinge hides*)
 
@@ -851,7 +857,7 @@ Each figure is sampled two ways and each sample is reported as tan of its angle.
 
 **Ours.** Nothing beyond the classical result; the lab is a check, and it now meets its own 12% tolerance at 48 bins and 240,000 draws.
 
-**In the editor.** `?lab=whr`. Its code: `labs/what-can-be-recovered.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=whr`. Its code: `labs/what-can-be-recovered.js`.
 
 ## 42. A goodness-of-fit battery for the Cauchy, run on every library figure (*the outside streams*)
 
@@ -863,7 +869,7 @@ This lab is a Cauchy goodness-of-fit battery. It checks four quantile-spread rat
 
 **Ours.** Nothing beyond the classical result. The lab records the battery's power and blind spots honestly: a sample that is nearly uniform in angle is indistinguishable from uniform, whatever the figure.
 
-**In the editor.** `?lab=ost`. Its code: `labs/outside-streams.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=ost`. Its code: `labs/outside-streams.js`.
 
 ## 43. Estimating the median from an ordered stream (*the sweep, read three ways*)
 
@@ -882,7 +888,7 @@ Values tan θ arrive in order as θ sweeps evenly (1,500 a lap, as a sawtooth). 
 
 **Ours.** Nothing beyond the classical result. The lab illustrates that ordering defeats per-sample updates but not whole-lap or order-statistic rules.
 
-**In the editor.** `?lab=swt`. Its code: `labs/sweep-read-three-ways.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=swt`. Its code: `labs/sweep-read-three-ways.js`.
 
 ## 44. Redundancy, consistency and least-squares residuals (*the seed at zero*)
 
@@ -897,7 +903,7 @@ These checks cover whether a system of difference or correspondence equations ca
 
 **Ours.** Nothing beyond the classical result; the lab is a check, and its √(excess/statements) is the standard projection result.
 
-**In the editor.** `?lab=sdz`. Its code: `labs/seed-at-zero.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=sdz`. Its code: `labs/seed-at-zero.js`.
 
 ## 45. A goodness-of-fit regression suite for the Cauchy screen (*the stream bank*)
 
@@ -924,7 +930,7 @@ Two rows record known limits. A smooth oval sampled uniformly by arc length pass
 
 **Ours.** Nothing new mathematically. The lab is a regression suite. Its useful content is that it records two blind spots of this screen: a near-circular figure sampled by arc length, and the ramp, which only the reciprocal test catches. These are kept as rows so that any change in the screen's power shows up.
 
-**In the editor.** `?lab=sbk`. Its code: `labs/stream-bank.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=sbk`. Its code: `labs/stream-bank.js`.
 
 ## 46. Uniform-angle versus arc-length sampling of a closed curve (*sampling tests*)
 
@@ -1023,7 +1029,7 @@ The explanation in the code: a projective map sends a determinant [abc] to det(M
 
 **Ours.** Nothing beyond the classical result; the lab is a demonstration.
 
-**In the editor.** `?lab=own`. Its code: `labs/ownership-rule-shown.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=own`. Its code: `labs/ownership-rule-shown.js`.
 
 ## 51. Projective and affine invariants as ratios of area determinants, tested at random (*ownership tests*)
 
@@ -1041,19 +1047,19 @@ This is the randomised version of the previous lab. Eight random points are subj
 
 **Ours.** Nothing beyond the classical result; the lab is a check.
 
-**In the editor.** `?lab=owt`. Its code: `labs/ownership-tests.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=owt`. Its code: `labs/ownership-tests.js`.
 
 ## 52. Emoji sheet
 
 The lab renders the system emoji font's glyphs to a raster and traces each outline into a closed curve on 256 leaves. It drops code points the font lacks by matching each glyph against a reference missing-glyph ("tofu") box, then lays the results on a grid. This run: 398 glyphs, 398 contours, 101,888 leaves; 2 were not in the font (11.1 s). It is a corpus generator for test shapes, not an experiment.
 
-**In the editor.** `?lab=emj`. Its code: `labs/emoji-sheet.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=emj`. Its code: `labs/emoji-sheet.js`.
 
 ## 53. Keyboard sheet
 
 The lab traces the 94 printable ASCII characters in a chosen font into closed curves of 256 leaves each and lays them on a grid. This run (system-ui): 94 glyphs, 134 contours, 34,304 leaves (1.8 s). It is a corpus generator, not an experiment.
 
-**In the editor.** `?lab=kbd`. Its code: `labs/keyboard-sheet.js`.
+**In the editor.** Removed 28 December 2026 (see "Removed", below the brief). It was `?lab=kbd`. Its code: `labs/keyboard-sheet.js`.
 
 ## 54. Conformance tests for the interpolation decoder (*decoder test vectors*)
 
