@@ -4211,7 +4211,7 @@
              snap corners &amp; pen points
         </label>
         <div class="pop-title" style="margin-top:11px;">moving</div>
-        <label class="toggle" style="display:flex;align-items:center;gap:6px;" title="a box that is moved takes with it the words on it, whatever else is drawn on it, and the ends of the lines that come to it. Words picked first move by themselves. Off: only what is selected moves.">
+        <label class="toggle" style="display:flex;align-items:center;gap:6px;" title="a box that is moved takes with it the words on it, whatever else is drawn on it, and the ends of the lines that come to it. Copied, cut or deleted it takes what is on it, and no arrows. Words picked first move by themselves. Off: only what is selected.">
             <input type="checkbox" id="tBoxCarry" checked>
              boxes carry their words &amp; arrows
         </label>
@@ -4267,7 +4267,7 @@
             <li><b>Corners</b>: round them all by a radius, or make them all sharp or all smooth.</li>
             <li><b>Align and distribute</b> (toolbar) go by the outline as drawn.</li>
             <li><b>A box that is moved</b> takes its words with it, what else is drawn on it, and the ends of its
-            arrows. Tap the words first to move them by themselves. The switch is <b>boxes carry their words &amp;
+            arrows. Copied or deleted, it takes what is on it. Tap the words first to move them by themselves. The switch is <b>boxes carry their words &amp;
             arrows</b>, beside the snapping ones.</li>
         </ul>
         <h4>Files</h4>
@@ -9241,7 +9241,9 @@
         // What the Delete key does, and the bar's x (DELETE IS ON THE BAR): a group selected is undone first, its shapes
         // kept, and the next one removes the shapes; otherwise the selected shapes go. True when something was done.
         function deleteSelection() {
-            if (selectionIsGrouped()) {
+            const sel = selectedIndices(),
+                groups = new Map(sel.map(i => state.subpaths[i]).filter(isFrozen).map(sp => [sp.gid, sp]));
+            if ([...groups.values()].some(sp => sp._inner || !sp.textMeta && !labelOf(sp))) { // (words are a group too, and are deleted as words)
                 const res = ungroupActive();
                 if (res.ok) {
                     flashStatus('group deleted \u2014 shapes kept \u00b7 Delete again removes the shapes');
@@ -9251,12 +9253,17 @@
                 }
                 return true;
             }
+            const all = selectedAndOnIt(); // (A BOX CARRIES ITS WORDS AND ITS ARROWS)
+            if (all.length > sel.length)
+                state.activeSet = new Set(all);
             const n = deleteActive();
             if (n) {
                 rebuildSignalSelect();
                 rebuildScroller();
                 pushHistory();
                 drawAll();
+                if (n > sel.length)
+                    flashStatus('deleted with what was on it \u00b7 Undo puts it back');
             }
             return !!n;
         }
@@ -10926,7 +10933,14 @@
         // caller appears: the button ends up not pushing history, or flashing different words,
         // and the two ways of doing the same thing stop being the same thing.
         function doCopy() {
-            const n = copyActive() && shapesIn(selectedIndices());
+            const was = state.activeSet,
+                sel = selectedIndices(),
+                n = shapesIn(sel),
+                all = selectedAndOnIt(), // (A BOX CARRIES ITS WORDS AND ITS ARROWS)
+                what = n + ' shape' + (n > 1 ? 's' : '') + (all.length > sel.length ? ' and what is on ' + (n > 1 ? 'them' : 'it') : '');
+            if (all.length > sel.length)
+                state.activeSet = new Set(all);
+            copyActive();
             // …and the same gesture puts the .tvf on the system clipboard. The in-app copy is
             // synchronous and the clipboard write is not, so the status line is written here
             // and amended when the write lands — never the other way round, or a refused
@@ -10934,20 +10948,27 @@
             if (n)
                 copyTvf(true).then(ok => {
                     flashStatus(ok
-                    ? 'copied ' + n + ' shape' + (n > 1 ? 's' : '') + ' — and .tvf to the clipboard, '
+                    ? 'copied ' + what + ' — and .tvf to the clipboard, '
                     + (_lastTvfCopied.length / 1024).toFixed(1) + ' kB'
-                    : 'copied ' + n + ' shape' + (n > 1 ? 's' : ''));
+                    : 'copied ' + what);
                 });
-            flashStatus(n ? ('copied ' + n + ' shape' + (n > 1 ? 's' : '')) : 'nothing selected to copy');
+            state.activeSet = was;
+            flashStatus(n ? 'copied ' + what : 'nothing selected to copy');
             syncArrangeBtns(); // paste just became available
             return n;
         }
         function doCut() {
-            const n = copyActive() && shapesIn(selectedIndices());
+            const sel = selectedIndices(),
+                n = shapesIn(sel);
             if (!n) {
                 flashStatus('nothing selected to cut');
                 return 0;
             }
+            const all = selectedAndOnIt(), // (A BOX CARRIES ITS WORDS AND ITS ARROWS)
+                more = all.length > sel.length;
+            if (more)
+                state.activeSet = new Set(all);
+            copyActive();
             // Cut is copy-then-delete, and the copy half now includes the .tvf text half that
             // doCopy has always had — tvfForCurrent reads the selection synchronously, so it
             // must run BEFORE deleteActive takes the selection away. Without this, cut was the
@@ -10959,7 +10980,7 @@
             pushHistory();
             drawAll();
             updateStatus();
-            flashStatus('cut ' + n + ' shape' + (n > 1 ? 's' : ''));
+            flashStatus('cut ' + n + ' shape' + (n > 1 ? 's' : '') + (more ? ' and what was on ' + (n > 1 ? 'them' : 'it') : ''));
             return n;
         }
         // ── PASTE READS .tvf TEXT TOO ────────────────────────────────────────────────
@@ -25122,7 +25143,7 @@
         let _carry = null; // of the move under way
         function carryPlan(idx, keep) {
             const S = state.subpaths,
-                plan = { own: idx.map(i => S[i]), at: history.stack[history.index], x: 0, y: 0, ride: [], lines: [], words: [] };
+                plan = { own: idx.map(i => S[i]), at: history.stack[history.index], x: 0, y: 0, ride: [], lines: [], heads: new Set(), words: [] };
             if (!state.boxCarry || state.editMode || idx.length === S.length)
                 return plan;
             const own = new Set(plan.own),
@@ -25163,9 +25184,10 @@
                 m = L[0].m;
                 on.set(box, { near, all: true });
                 L.forEach(W => W.all.forEach(goes));
+                const past = new Set(S.filter((sp, i) => sp && sp.gid != null && B[i] && !inside(B[i], b, near)).map(sp => sp.gid)); // groups that reach past it: not torn
                 S.forEach((sp, i) => {
                     const q = B[i];
-                    if (!q || sp === box || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
+                    if (!q || sp === box || sp.gid != null && past.has(sp.gid) || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
                         return;
                     goes(sp);
                     if (isShape(sp))
@@ -25182,7 +25204,7 @@
             const ends = O => [0, O.x.length - 1],
                 lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)),
                 hasHead = sp => !!(sp.lineStyle && sp.lineStyle.arrows > 0),
-                isOn = (O, i, arrow) => [...on].some(([sp, k]) => {
+                isOn = (O, i, arrow) => [...on].filter(([sp, k]) => {
                     const b = boxOf(sp),
                         [x, y] = [O.x[i], O.y[i]];
                     if (!k.all && !arrow || x < b.minx - k.near || x > b.maxx + k.near || y < b.miny - k.near || y > b.maxy + k.near)
@@ -25214,31 +25236,37 @@
                 }
                 at = next;
             }
+            const whole = []; // the lines that go as they are
             for (const sp of still) {
                 if (gone.has(sp))
                     continue;
                 const O = lineOf(sp),
-                    [a, b] = ends(O).map(i => isOn(O, i, hasHead(sp)));
-                if (a && b)
+                    at = ends(O).map(i => isOn(O, i, hasHead(sp))),
+                    [a, b] = at.map(L => L.length > 0);
+                if (a || b)
+                    at.flat().forEach(([q, k]) => k.end && plan.heads[a && b ? 'delete' : 'add'](nth.get(q)));
+                if (a && b) {
                     goes(sp);
-                else if (a || b)
+                    whole.push({ sp, O });
+                } else if (a || b)
                     plan.lines.push({ sp, a, b, m, O, lz: sp._lazy, X: sp._lazy ? null : sp.leafX.slice(), Y: sp._lazy ? null : sp.leafY.slice() });
             }
             // words on those lines, with the box they have behind them if it is no more than that
-            for (const sp of plan.lines.length ? leads : []) {
+            const lines = [...plan.lines, ...whole];
+            for (const sp of lines.length ? leads : []) {
                 const W = gone.has(sp) ? null : wordsAt(sp);
                 if (!W || W.all.some(q => gone.has(q)))
                     continue;
                 const r = wordsRect(W, [1, 0, 0, 1, 0, 0]),
                     z = 1.5 * sizeOn(W),
                     c = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
-                if (!plan.lines.some(l => hit({ minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }, boxOf(l.sp), z)))
+                if (!lines.some(l => hit({ minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }, boxOf(l.sp), z)))
                     continue;
                 const under = (q => q && !W.own.includes(q) ? q : null)(boxUnder(W)),
                     b = under && boxOf(under),
                     tight = under && inside(b, { minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }, z);
                 let best = null;
-                for (const l of plan.lines) {
+                for (const l of lines) {
                     const { far, t } = lineNear(l.O, ...c),
                         [x, y] = linePlace(l.O, t);
                     if (x < r[0] - z || x > r[2] + z || y < r[1] - z || y > r[3] + z || best && best.far <= far)
@@ -25250,6 +25278,10 @@
                 if (!best)
                     continue;
                 const all = [...W.all, ...tight && !gone.has(under) ? [under] : []];
+                if (whole.includes(best.l)) {
+                    all.forEach(goes);
+                    continue;
+                }
                 all.forEach(q => gone.add(q));
                 plan.words.push({ idx: all.map(q => nth.get(q)), line: best.l, t: best.t, was: linePlace(best.l.O, best.t), by: [0, 0] });
             }
@@ -25283,6 +25315,29 @@
                 w.by = to;
             }
         }
+        // Those of these shapes that are a page: as large as the whole drawing, with more on them than words.
+        function pagesIn(L) {
+            const S = state.subpaths,
+                there = i => S[i] && (S[i]._lazy || S[i].leafX),
+                size = I => (b => [b.maxx - b.minx, b.maxy - b.miny])(boxOfIndices(I)),
+                [w, h] = size(S.map((sp, i) => i).filter(there)),
+                large = L.filter(i => there(i) && (([x, y]) => x > 0.9 * w && y > 0.9 * h)(size([i]))),
+                word = sp => sp.gid + '|' + (sp._inner ? sp._inner.gid : ''),
+                words = new Set(large.length ? S.filter(sp => sp && sp.typed && sp.gid != null).map(word) : []);
+            return large.filter(n => S.some((sp, i) => i !== n && there(i) && !isLine(sp) && !isHole(sp) && !sp.typed && !sp.textMeta && !(sp.gid != null && words.has(word(sp)))));
+        }
+        // What a copy, a cut and a delete take (29 Dec 2026, Tom: "yes, do copy and delete next"): what is selected and, with a box,
+        // what is on it. An arrow that comes to it stays, and so do the words on that arrow: its other end is somewhere else. What is
+        // on a page stays too, or the whole drawing would go with its background.
+        function selectedAndOnIt() {
+            const sel = selectedIndices();
+            if (!state.boxCarry || state.editMode || sel.length === state.subpaths.length)
+                return sel;
+            const pages = pagesIn(sel),
+                plan = carryPlan(sel.filter(i => !pages.includes(i))),
+                more = plan.ride.filter(i => !plan.heads.has(i) && !pages.includes(i));
+            return more.length ? [...sel, ...more].sort((a, b) => a - b) : sel;
+        }
         // The box that is picked up by the words on it, by its place in the drawing: a press in the middle of a box is on its words more
         // often than not. Words that are selected first are moved by themselves, and so are those on a page, which has everything on it.
         function boxByWords(i) {
@@ -25290,7 +25345,7 @@
                 box = W && boxUnder(W),
                 n = box && !W.own.includes(box) ? state.subpaths.indexOf(box) : -1,
                 b = n >= 0 && boxOfIndices([n]);
-            return b && state.subpaths.some((sp, j) => (q => q && (q.minx < b.minx || q.maxx > b.maxx || q.miny < b.miny || q.maxy > b.maxy))(sp && (sp._lazy || sp.leafX) && boxOfIndices([j]))) ? n : -1;
+            return b && !pagesIn([n]).length && state.subpaths.some((sp, j) => (q => q && (q.minx < b.minx || q.maxx > b.maxx || q.miny < b.miny || q.maxy > b.maxy))(sp && (sp._lazy || sp.leafX) && boxOfIndices([j]))) ? n : -1;
         }
         // the place on a closed outline nearest to one, and how far off that is
         function ringNear(P, x, y) {
