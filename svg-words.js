@@ -12,6 +12,11 @@
 // is sealed: no script runs in it and nothing is fetched from it, so a font or a style sheet the file names on the
 // web is not used.
 //
+// WORDS SET AGAIN ARE SET IN THE PAGE (29 Dec 2026). The frame has the fonts of this machine and not the page's own, so a
+// word in one of those (DM Serif Display, DM Mono) was retyped in a plain one. What svgWordsAgain writes is draw's own, with
+// nothing in it to run or to fetch (`own`): it is laid out in the page, in a shadow root, which the page's fonts reach and
+// its styles do not.
+//
 // A LETTER IS TRACED ONCE for each font it is met in, at WORD_PX pixels an em, and laid wherever it stands. The
 // browser will draw a letter and never say what its outline is; the outline is read off the drawing (ringsOf) and
 // fitted with corners and cubics (fitRing), about 16 points a Latin letter and under a hundredth of its ink out. What
@@ -404,7 +409,7 @@ const svgWordsOut = (() => {
 
     // Returns { svg, left }, left the colour emoji there was no outline for, or null where the file has no words. Each
     // label is a <g data-tvf-words="what it says"> put just after what it was read from, with what it was typed as.
-    function svgWordsOut(svgText) {
+    function svgWordsOut(svgText, own) {
         if (!/<(?:\w+:)?(?:text|foreignObject)\b/.test(svgText))
             return null;
         const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml'),
@@ -416,20 +421,24 @@ const svgWordsOut = (() => {
             wanted = mine.map(el => /\S/.test(el.textContent) && !el.hasAttribute('data-tvf-over') && !el.closest(AWAY) && !el.parentNode.closest(WORDS));
         if (!wanted.includes(true))
             return null;
-        const frame = document.createElement('iframe');
-        frame.setAttribute('sandbox', 'allow-same-origin');
+        const frame = document.createElement(own ? 'div' : 'iframe');
+        if (!own)
+            frame.setAttribute('sandbox', 'allow-same-origin');
         frame.setAttribute('aria-hidden', 'true');
         frame.tabIndex = -1;
-        frame.style.cssText = 'position:absolute;left:-100000px;top:0;width:4000px;height:4000px;border:0;visibility:hidden;';
+        frame.style.cssText = (own ? 'all:initial;overflow:hidden;' : 'border:0;visibility:hidden;') + 'position:absolute;left:-100000px;top:0;width:4000px;height:4000px;';
         document.body.appendChild(frame);
         try {
-            const D = frame.contentDocument,
-                V = frame.contentWindow,
+            const D = own ? document : frame.contentDocument,
+                V = own ? window : frame.contentWindow,
                 css = el => V.getComputedStyle(el);
-            D.open();
-            D.write('<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><body style="margin:0">');
-            D.close();
-            const svg = D.importNode(root, true),
+            if (!own) {
+                D.open();
+                D.write('<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><body style="margin:0">');
+                D.close();
+            }
+            const body = own ? frame.attachShadow({ mode: 'open' }) : D.body,
+                svg = D.importNode(root, true),
                 theirs = [...svg.querySelectorAll(WORDS)],
                 box = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
             for (const el of [svg, ...svg.querySelectorAll('*')])
@@ -443,7 +452,7 @@ const svgWordsOut = (() => {
             if (big) // a unit a pixel or more: a letter of a pixel or two is not laid where a larger one is
                 for (const [k, v] of [['width', big * box[2] + 'px'], ['height', big * box[3] + 'px'], ['max-width', 'none'], ['max-height', 'none'], ['min-width', '0'], ['min-height', '0'], ['display', 'block']])
                     svg.style.setProperty(k, v, 'important');
-            D.body.appendChild(svg);
+            body.appendChild(svg);
 
             // ── a letter, or a joined word, as its outlines ──
             const canvas = D.createElement('canvas'),
@@ -451,7 +460,7 @@ const svgWordsOut = (() => {
                 left = new Set(),
                 fontOf = c => `${c.fontStyle} ${c.fontVariantCaps === 'small-caps' ? 'small-caps ' : ''}${c.fontWeight} ${WORD_PX}px ${c.fontFamily}`,
                 letter = (font, str) => {
-                    const key = font + '|' + str;
+                    const key = (own ? 'own ' : '') + font + '|' + str;
                     let G = letters.get(key);
                     if (G)
                         return G;
@@ -785,7 +794,7 @@ const svgWordsOut = (() => {
                     return rise.get(key);
                 };
             probe.style.cssText = 'position:absolute;left:0;top:0;white-space:pre';
-            D.body.appendChild(probe);
+            body.appendChild(probe);
             for (const [el, o, up] of pages) {
                 const g = doc.createElementNS(NS, 'g'),
                     M = o.getScreenCTM().inverse(),

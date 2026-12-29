@@ -1346,7 +1346,8 @@ T.current = 'words typed over';
 /* A WORD OF THE TEXT TOOL'S, SAVED (29 Dec 2026, Tom: "work on retyping words next"). A word typed in draw comes back from a .tvf, an SVG and a
    link as a word: a tap of the text tool opens what it says, and retyped it stands as it would have had it been retyped before the save, as
    large, as turned, and in its colours. One that is turned, one drawn as an outline, one with a letter painted another colour (which an SVG
-   had in the first one's) and one letter with a hole. Two squares behind it are the group they were: in a link a word was counted as one
+   had in the first one's), one letter with a hole, one made exact, whose text went until then ("yes, work on make exact next"),
+   and one in a font of the page's own, which was retyped in a plain one. Two squares behind it are the group they were: in a link a word was counted as one
    shape and opened as five, so the group went to two of its letters. A letter short, or one of them copied by itself, it is letters;
    all of it copied, it is a word again. */
 T.current = 'typed words saved';
@@ -1382,7 +1383,7 @@ T.current = 'typed words saved';
   const setUp = (text, how) => wp.evaluate(([text, how]) => {
     const L = window.__lab, S = L.state;
     S.subpaths = []; L.loadSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160"><rect width="200" height="160" fill="#eeeeee"/><path d="M4 4H14V14H4Z" fill="#00aa00"/><path d="M186 4H196V14H186Z" fill="#00aa00"/></svg>', 'page', false, true);
-    L.addTextShapes(text, { size: 0.15, outline: how === 'outline' });
+    L.addTextShapes(text, { size: 0.15, outline: how === 'outline', family: how === 'own font' ? 'Page Own' : null });
     const I = S.subpaths.flatMap((s, i) => s.textMeta ? [i] : []);
     if (how === 'turned') { L.applyShapeSelection(new Set(I)); L.scaleActiveXY(0.8, 1.2); L.rotateActive(0.4); L.setSelectionFillColor('#cc2200'); }
     if (how === 'painted') S.subpaths[I[1]].fill = { color: '#cc2200', opacity: 1 };
@@ -1390,17 +1391,25 @@ T.current = 'typed words saved';
     S.subpaths.push(...S.subpaths.splice(1, 2)); // (the squares after the word)
     const n = S.subpaths.length; L.applyShapeSelection(new Set([n - 2, n - 1])); L.groupActive(); L.pushHistory(); L.drawAll();
   }, [text, how]);
+  const exact = async () => {
+    await wp.evaluate(() => { const L = window.__lab; if (window.__strip.mode === 'text') document.getElementById('bText').click(); L.applyShapeSelection(new Set(L.state.subpaths.flatMap((s, i) => s.textMeta ? [i] : []))); }); await wp.waitForTimeout(150);
+    await wp.mouse.click(...await wp.evaluate(() => { const b = window.__box.button('bt-mode'), c = document.getElementById('cv').getBoundingClientRect(); return [b.cx + c.left, b.cy + c.top]; }));
+    await wp.waitForFunction(() => window.__lab.state.subpaths.every(s => s._lazy), null, { timeout: 20000 });
+  };
   try {
     await page(home);
-    const links = [];
-    for (const [text, how, next] of [['Hello', '', 'Hollow'], ['Hello', 'turned', 'Hollow'], ['O', 'outline', 'OX'], ['HOE', 'painted', 'HO']]) {
+    const links = [], own = await wp.evaluate(async () => { // a font the page has and this machine does not know by that name, as a web font is
+      document.head.append(Object.assign(document.createElement('style'), { textContent: `@font-face { font-family: 'Page Own'; src: ${['DejaVu Sans Mono', 'Liberation Mono', 'Courier New', 'Menlo', 'Consolas'].map(f => `local('${f}')`).join()}; }` }));
+      return (await document.fonts.load('40px "Page Own"').catch(() => [])).length; });
+    if (!own) console.log('     (no font to give the page as its own; that was not tried)');
+    for (const [text, how, next] of [['Hello', '', 'Hollow'], ['Hello', 'exact', 'Hollow'], ['Hello', 'turned', 'Hollow'], ['O', 'outline', 'OX'], ['HOE', 'painted', 'HO'], ...own ? [['Hello', 'own font', 'Hollow']] : []]) { // (the last, since the next word typed is in its font)
       const name = `${text}${how && ', ' + how}`;
-      await setUp(text, how);
+      await setUp(text, how); if (how === 'exact') await exact();
       const first = await seen(), tvf = await save('bSaveTvf'), svg = await save('bExportSvg');
       if (!first.two) throw new Error('the squares are not a group: ' + JSON.stringify(first));
       const link = await wp.evaluate(() => window.__sceneShare().then(r => r.link));
-      await type(text, next); const want = await seen();
-      links.push({ name, text, next, first, want, link });
+      await type(text, next); const want = await seen(); if (how === 'exact') near('retyped once made exact', want, links[0].want, 0.012);
+      if (how !== 'own font') links.push({ name, text, next, first, want, link });
       for (const [id, file, data] of [['#fLoadTvf', 'w.tvf', tvf], ['#fLoad', 'w.svg', svg]]) {
         await opened(wp, id, file, data); near(`${name} in ${file}`, await seen(), first, 0.003);
         const again = await save(id === '#fLoad' ? 'bExportSvg' : 'bSaveTvf');
@@ -1416,6 +1425,10 @@ T.current = 'typed words saved';
     await setUp('HOE', ''); const half = await wp.evaluate(async () => { let said = ''; navigator.clipboard.writeText = async t => { said = t; }; const L = window.__lab, S = L.state.subpaths, I = S.flatMap((s, i) => s.textMeta ? [i] : []); L.applyShapeSelection(new Set(I)); L.ungroupActive(); L.applyShapeSelection(new Set([I[0]]));
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true })); for (let i = 0; i < 50 && !said; i++) await new Promise(r => setTimeout(r, 50)); return said; });
     if ((half.match(/^TVF /mg) || []).length !== 1 || /#meta words:/.test(half)) throw new Error('one letter of a word, copied: ' + half.slice(0, 200));
+    // made exact in a group of more, it stays in it (its letters had been a group by themselves)
+    await setUp('HOE', ''); await wp.evaluate(() => { const L = window.__lab; L.applyShapeSelection(new Set(L.state.subpaths.keys())); L.groupActive(); }); await exact();
+    const held = await wp.evaluate(() => { const L = window.__lab, S = L.state.subpaths, one = new Set(S.map(s => s.gid)).size, own = new Set(S.map(s => s._inner && s._inner.gid)).size, words = S.filter(s => s.typed).length; L.applyShapeSelection(new Set(S.keys())); return [S.length, one, own, words].join(); });
+    if (held !== '6,1,3,1') throw new Error('a word made exact in a group: ' + held);
     // a word copied and pasted is another word, on the page and in a file
     await setUp('HOE', ''); await wp.evaluate(() => { delete navigator.clipboard.writeText; document.getElementById('bText').click(); const L = window.__lab; L.applyShapeSelection(new Set(L.state.subpaths.flatMap((s, i) => s.textMeta ? [i] : []))); });
     await wp.keyboard.press('Control+c'); await wp.waitForFunction(() => /copied 4 .* to the clipboard/.test(document.getElementById('status').textContent), null, { timeout: 15000 }); // (or what was there before is pasted)
@@ -1427,7 +1440,7 @@ T.current = 'typed words saved';
   } catch (e) {
     failures.push(`[typed words saved] ${e.message.split('\n')[0]} (${await where(wp, e)})`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a word typed in draw is retyped after a .tvf, an SVG and a link, where it stood and in its colours`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a word typed in draw is retyped after a .tvf, an SVG and a link, and once made exact, where it stood and in its colours`);
   await wp.context().close();
 }
 

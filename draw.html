@@ -4233,7 +4233,8 @@
             turns; the strip sets sides, points and how round the corners are.</li>
             <li><b>Pencil</b>: a stroke with long straight runs comes out exact.</li>
             <li><b>Text</b>: select a word, press <b>exact</b>; each letter becomes a shape, its counters
-            holes, from the font itself where its file can be had.</li>
+            holes, from the font itself where its file can be had. It is still a word: double-click it to type
+            it again, or ungroup it to work on one letter.</li>
             <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept, and its words as
             letter shapes, a label a group (menu: file → SVG as exact shapes).</li>
         </ul>
@@ -14687,7 +14688,8 @@
             flashStatus(letters + (letters === 1 ? ' letter' : ' letters') + ' now exact'
             + (fonts.length ? ', from the font (' + fonts.join(', ') + ')' : '')
             + (traced ? (fonts.length ? '; some' : ',') + ' fitted from the trace (no font file to read)' : '')
-            + ': their counters are holes; the text can no longer be retyped (undo has it)');
+            + ': their counters are holes'
+            + (made.every(r => r.shapes[0].typed) ? '; double-click to retype' + (letters > made.length ? ', ungroup to work on one letter' : '') : ''));
         }
         // TEXT TO EXACT SHAPES (23 Oct 2026, Tom: "1,2,3"). A word is traced from a raster into
         // one leaf loop per contour, filled together even-odd so a counter reads as a hole. Made
@@ -14695,8 +14697,10 @@
         // to two screen pixels) and the loops are nested by containment: a loop inside an even
         // number of others is a letter's outline, one inside an odd number a counter of the
         // letter round it (HOLES); an island in a counter is a letter again. Each letter is one
-        // exact shape, filled and lined as the word was, the letters grouped. The word's text
-        // goes: an exact letter is a shape now, to combine, offset or reshape, not to retype.
+        // exact shape, filled and lined as the word was, the letters grouped, in the group the word
+        // was in. They are shapes to combine, offset or reshape, and a word still: it is said as a
+        // label is (wordTyped), and retyped as one while they are all there (29 Dec 2026, Tom:
+        // "yes, work on make exact next"; until then its text went).
         function textRunToExact(run, outlines, tolPx) {
             const idx = [];
             state.subpaths.forEach((sp, i) => {
@@ -14749,9 +14753,7 @@
                     stroke: lead.stroke || null,
                     lineGrad: lineGradOf(lead),
                     strokeOpacity: lead.strokeOpacity != null ? lead.strokeOpacity : null,
-                    lineWidth: lead.lineWidth != null ? lead.lineWidth : null,
-                    gname: lead.gname || (lead.textMeta && lead.textMeta.text) || null,
-                    note: lead.note || null
+                    lineWidth: lead.lineWidth != null ? lead.lineWidth : null
                 };
                 makeLazy(ns, fit.x, fit.y, 0, null, {
                     exact: true,
@@ -14761,13 +14763,9 @@
                 });
                 shapes.push(ns);
             }
-            if (shapes.length > 1) {
-                const gid = state.nextGid++;
-                shapes.forEach((sp, k) => {
-                    sp.gid = gid;
-                    sp.groupLead = k === 0;
-                });
-            }
+            shapes[0].typed = wordTyped(lead, shapes.length);
+            const said = lead.textMeta && lead.textMeta.text || '';
+            wordsGrouped(shapes, lead, idx.map(i => state.subpaths[i]), said, said);
             if (state.editMode) {
                 state._editPrevView = null;
                 exitEditMode();
@@ -24303,7 +24301,7 @@
             const { lead, all } = lab,
                 as = lead.typed,
                 file = svgWordsOut.again(as, text, change),
-                read = file && svgWordsOut(file),
+                read = file && svgWordsOut(file, true),
                 ex = read && parseSvgExact(read.svg, true);
             if (!file)
                 return { ok: false, reason: 'type something to replace it with' };
@@ -24406,7 +24404,7 @@
                 const f = Object.assign({}, as.f[fontAt[nearest]]),
                     set = { f: mid.map(() => f), l: [{ x: 0, y: as.l[0].y, r: mid.map((t, k) => [t + (k < mid.length - 1 ? ' ' : ''), k]) }], of: [0], m: as.m },
                     file = svgWordsOut.again(set, svgWordsOut.saidBy(set)),
-                    read = file && svgWordsOut(file),
+                    read = file && svgWordsOut(file, true),
                     ex = read && parseSvgExact(read.svg, true);
                 if (!ex || !ex.shapes.length)
                     return { ok: false, reason: 'no outlines traced for that text' };
@@ -24466,8 +24464,20 @@
         // Words set again, L, where the old ones were, `all` and their holes: the same place in the drawing, the same groups, and
         // the same name where it went by what it said
         function wordsPlaced(L, lead, all, holes, wasSaid, said) {
-            const gone = new Set([...all, ...holes]),
-                round = lead._inner || all.length === 1 && isFrozen(lead) ? lead.gid : null, // the group they are in, if that is not their own
+            const gone = new Set([...all, ...holes]);
+            wordsGrouped(L, lead, all, wasSaid, said);
+            keepPicked(() => {
+                const at = state.subpaths.findIndex(sp => gone.has(sp));
+                state.subpaths = [...state.subpaths.slice(0, at), ...L, ...state.subpaths.slice(at).filter(sp => !gone.has(sp))];
+            }, sp => gone.has(sp) ? L[0] : null);
+            applyShapeSelection(new Set(L.map(sp => state.subpaths.indexOf(sp))));
+            rebuildScroller();
+            updateStatus();
+            drawAll();
+            pushHistory();
+        }
+        function wordsGrouped(L, lead, all, wasSaid, said) {
+            const round = lead._inner || all.length === 1 && isFrozen(lead) ? lead.gid : null, // the group they are in, if that is not their own
                 own = L.length < 2 ? null : round == null && all.length > 1 ? lead.gid : round != null && lead._inner ? lead._inner.gid : state.nextGid++,
                 head = all.find(sp => sp.groupLead),
                 was = round != null && all.length > 1 ? all.map(sp => sp._inner && sp._inner.name).find(Boolean) : lead.gname,
@@ -24481,15 +24491,6 @@
                 _inner: round != null && own != null ? { gid: own, lead: !i, name: i ? null : name } : null,
                 gname: i ? null : round == null || !head && own == null && gname ? name : head ? gname : null
             }));
-            keepPicked(() => {
-                const at = state.subpaths.findIndex(sp => gone.has(sp));
-                state.subpaths = [...state.subpaths.slice(0, at), ...L, ...state.subpaths.slice(at).filter(sp => !gone.has(sp))];
-            }, sp => gone.has(sp) ? L[0] : null);
-            applyShapeSelection(new Set(L.map(sp => state.subpaths.indexOf(sp))));
-            rebuildScroller();
-            updateStatus();
-            drawAll();
-            pushHistory();
         }
 
         // ── A BOX FITTED TO ITS WORDS (27 Dec 2026, Tom: "yes, add the fit button") ──────────────────────────────
