@@ -1779,6 +1779,24 @@ A label retyped with more words than its box has room for was broken over lines,
 
 In 115 public files " and more" was typed after 288 labels alone in their box and 164 with others in it. 94 of the first reached past their box, and 5 do; of the second 51, and 13 do. 140 and 48 of them are smaller, half of the first to no less than three quarters of what they were, and 23 to less than half, mostly single letters and numbers in small circles. Typed as they were again, every one is as large as it was. Fit box makes all of them that large and their boxes as it did before.
 
-Not done: a box that is made larger by hand does not make its words larger; Fit box does, or typing them again. A row may be a little smaller than those above and below it. A label is measured by the font of its first letters, so one that starts small and goes on larger can still reach past its box; of 5,755 labels on a box in 389 public files none does. A double-click on a label that has a background of its own, as on Mermaid's arrows, takes hold of that and does not open the label; with the text tool a tap does.
+Not done: a box that is made larger by hand does not make its words larger; Fit box does, or typing them again. A row may be a little smaller than those above and below it. A label is measured by the font of its first letters, so one that starts small and goes on larger can still reach past its box; of 5,755 labels on a box in 389 public files none does. A double-click on a label that has a background of its own, as on Mermaid's arrows, takes hold of that and does not open the label; with the text tool a tap does (since the same day a double-click does too: words clicked twice, below).
 
 Tests: "long labels stay in their box" in `tests/exact.mjs`; "a box fitted to its words" and "words typed over" have words that are smaller now.
+
+## 30 Dec 2026: words clicked twice
+
+A double-click on a label opens it to be typed again. On a label with a background of its own, as on Mermaid's arrows, it did not: it took a corner off the background, and the label stayed shut. Told of it, Tom said: "yes, merge 276 and fix the double-click next".
+
+It was not only those. Of 512 labels in 115 public files 76 did not open: 49 of the 67 with a background, 22 of 390 on a box and 5 of 55 on neither. For 74 of them the drawing was changed instead: a corner was taken off the background, a small box, a line behind the words or the letter itself. Words typed in draw did not open either where they stood on a box and a letter was clicked, only between two letters.
+
+- **Why** (WORDS CLICKED TWICE in `draw.html`). The first click selects the words. The second click in the same place goes one deeper, to what is behind them, whose corners are then there to be taken hold of; one letter that is selected has corners itself.
+- **The second press stays on the words** (`wordsAgain`): it goes no deeper and takes hold of no corner, grip or handle. A finger's second tap says that it is the second, as a mouse's press does.
+- **A corner is taken off by a double-click only where the second press took hold of it** (`pressFree`). A selected box still loses the corner that is clicked twice.
+- **Dragged from the second press, the words are moved**, as before, and are not opened when they are let go.
+- **Words typed in draw are found as labels are**, by their box, so between the letters and on them alike.
+
+Now 511 of the 512 open and none of the drawings is changed. The last one has a filled shape drawn over it.
+
+Not done: where a shape is selected and one of its corners is on the words, a double-click there is on the corner, as it was: one large letter that was selected some time before, or a very small box. Clicked twice more slowly than a double-click, the second click goes one deeper, as everywhere.
+
+Tests: "words clicked twice" in `tests/exact.mjs`.

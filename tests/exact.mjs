@@ -1984,6 +1984,45 @@ T.current = 'long labels stay in their box';
   await ctx.close();
 }
 
+/* WORDS CLICKED TWICE (30 Dec 2026, Tom: "fix the double-click next"). A double-click, or two taps, on words opens them, and changes nothing in the drawing:
+   a label with a background of its own, one with a line behind it, one in a small box, one of one large letter, and a word typed here on a box. The second
+   press went to what is behind the words, or took hold of a corner that the first had brought up. Dragged from the second press, the words go. A corner that is pressed twice is
+   still taken off. */
+T.current = 'words clicked twice';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 }, hasTouch: true }), cp = await ctx.newPage();
+  cp.on('pageerror', e => failures.push(`[words clicked twice] ${e.message}`)); await cp.route(/fonts\.g/, r => r.abort());
+  try {
+    await cp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await cp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await cp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await cp.waitForTimeout(400);
+    await opened(cp, '#fLoad', 'a.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 400"><style>text { font: 16px sans-serif }</style><path d="M0 0H1V1H0ZM619 399H620V400H619Z" fill="#ffffff"/><path d="M20 60H220M260 60L320 80L380 60" fill="none" stroke="#333333"/>
+      <foreignObject x="80" y="50" width="80" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font:16px/20px sans-serif;text-align:center;color:#a00000"><span style="background:#ececff">HOH</span></div></foreignObject><text x="320" y="86" text-anchor="middle" fill="#0000a0">HHO</text>
+      <rect x="440" y="40" width="44" height="22" fill="#e0e0ff"/><text x="462" y="57" text-anchor="middle" fill="#00a000">OH</text><text x="540" y="80" style="font-size:64px" fill="#a000a0">H</text><rect x="40" y="140" width="120" height="80" fill="#ffe0e0"/></svg>`);
+    // every shape as it stands, and where the middle of some of them is in the window
+    const all = () => cp.evaluate(() => window.__lab.state.subpaths.map(s => { const P = s._lazy || { x: s.leafX, y: s.leafY }; return [...P.x, ...P.y].map(v => v.toFixed(6)).join(); }).join('|') + '#' + window.__lab.history.index), rest = () => cp.waitForTimeout(700); // (longer than a double-click is)
+    const middle = L => cp.evaluate(L => { const B = window.__box, r = document.getElementById('cv').getBoundingClientRect(); B.select(L); const h = B.handles().box; B.select([]); return [r.left + (h.x0 + h.x1) / 2, r.top + (h.y0 + h.y1) / 2, h.x1 - h.x0]; }, L);
+    const label = c => cp.evaluate(c => { const S = window.__lab.state.subpaths, i = S.findIndex(s => s.typed && S.some((q, j) => j >= S.indexOf(s) && j < S.indexOf(s) + s.typed.of.length && q.fill && q.fill.color === c)); return Array.from({ length: S[i].typed.of.length }, (_, k) => i + k); }, c);
+    const typing = () => cp.waitForSelector('#textAt textarea', { timeout: 3000 }).then(() => cp.inputValue('#textAt textarea'), () => null), shut = async () => { for (let i = 0; i < 3; i++) await cp.keyboard.press('Escape'); await cp.evaluate(() => { window.__strip.open(null); window.__box.select([]); }); await rest(); };
+    const opens = async (how, [x, y], say) => {
+      const was = await all(), check = async by => { const v = await typing(); if (v !== say) throw new Error(`${how}, ${by}: the typing box ${v == null ? 'does not open' : 'says ' + v}; the status line says: ${await cp.textContent('#status')}`); await shut(); if (await all() !== was) throw new Error(`${how}, ${by}: the drawing is not as it was`); };
+      await cp.mouse.dblclick(x, y); await check('clicked twice'); await cp.touchscreen.tap(x, y); await cp.touchscreen.tap(x, y); await check('tapped twice');
+    };
+    for (const [how, c, say] of [['a label with a background', '#a00000', 'HOH'], ['a label over a line', '#0000a0', 'HHO'], ['a label in a small box', '#00a000', 'OH'], ['one large letter', '#a000a0', 'H']]) await opens(how, await middle(await label(c)), say);
+    // the second press, dragged: the words go, and all else stays
+    const L = await label('#0000a0'), [x, y] = await middle(L), was = (await all()).split('#')[0].split('|'); await cp.mouse.click(x, y); await cp.mouse.move(x, y); await cp.mouse.down({ clickCount: 2 }); await cp.mouse.move(x + 20, y + 60, { steps: 5 }); await cp.mouse.up({ clickCount: 2 }); await cp.waitForTimeout(80);
+    const now = (await all()).split('#')[0].split('|'); if (now.length !== was.length || now.some((s, i) => (s !== was[i]) !== L.includes(i))) throw new Error(`clicked, and dragged from there at once, not the words alone have moved: ${now.map((s, i) => s !== was[i] ? i : '').filter(String)} and not ${L}`); if (await cp.evaluate(() => !!document.querySelector('#textAt textarea'))) throw new Error('dragged from the second press, the words are opened'); await cp.evaluate(() => window.__lab.undo()); await rest();
+    // a corner of a box that is selected
+    const box = await cp.evaluate(() => window.__lab.state.subpaths.findIndex(s => s.fill && s.fill.color === '#ffe0e0')), corners = () => cp.evaluate(i => window.__lab.state.subpaths[i]._lazy.x.length, box), n = await corners(), at = await cp.evaluate(i => { const B = window.__box, r = document.getElementById('cv').getBoundingClientRect(); B.select([i]); const h = B.handles().box; return [r.left + h.x1, r.top + h.y1]; }, box);
+    await cp.mouse.dblclick(...at); await cp.waitForTimeout(80); if (await corners() !== n - 1) throw new Error(`a corner clicked twice: ${await corners()} corners are left of ${n}`); await cp.evaluate(() => window.__lab.undo()); await shut();
+    // a word typed here, on a letter and between two, on a box
+    const [bx, by] = await middle([box]); await cp.evaluate(() => window.__strip.open('text')); await cp.mouse.click(bx, by); if (await typing() !== '') throw new Error('the typing box is not empty'); await cp.keyboard.type('HOH'); await cp.keyboard.press('Enter'); await cp.waitForTimeout(80); await shut();
+    const word = await cp.evaluate(() => window.__lab.state.subpaths.flatMap((s, i) => s.textMeta ? [i] : [])), [wx, wy, w] = await middle(word); for (const f of [-0.46, -0.175]) await opens(`a word on a box, ${f} of it from its middle`, [wx + f * w, wy], 'HOH');
+  } catch (e) {
+    failures.push(`[words clicked twice] ${e.message.split('\n')[0]} at ${await where(cp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a double-click on words opens them, whatever is behind them, and changes nothing`);
+  await ctx.close();
+}
+
 /* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
    a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
    they had four tenths too much. */
