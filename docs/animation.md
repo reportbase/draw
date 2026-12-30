@@ -1684,7 +1684,7 @@ Words typed on a box were made smaller until they had room on one line, so "Send
 - **They are broken at their spaces** (WORDS OVER SEVERAL LINES in `draw.html`; `waysToBreak`, `wayWithRoom`) into the fewest lines that have room in the box at the size the words on other boxes have, and with that many lines the longest is as short as it can be. They are made smaller only where no lines have room. In an ellipse, a triangle or a hexagon each line has to be inside the outline by itself.
 - **In the middle**: the lines are in the middle of the box and each in the middle of the others, 1.2 letter sizes apart.
 - **Shift+Enter starts a line**, in new words too, which had a typing box of one line. A line typed so stays one, and is broken itself if it is too long. The typing box is as high as what is in it.
-- **Retyped, they are broken again** (`linesAgain`): the typing box says what was typed, without the breaks, and the words keep their size, turned or stretched as they are. Where no lines have room at that size they reach past the box, as before, in the lines that do so least, and Fit box makes the box fit them. In another font they are broken for that. Moved off their box they keep the number of lines they had.
+- **Retyped, they are broken again** (`linesAgain`): the typing box says what was typed, without the breaks, and the words keep their size, turned or stretched as they are. Where no lines have room at that size they reached past the box, as before, in the lines that do so least, until Fit box made the box fit them (since the same day they are made smaller: long labels, below). In another font they are broken for that. Moved off their box they keep the number of lines they had.
 - **Nothing else is broken**: words beside the boxes, and those on a frame or a box that has something in it, since nothing says how much room is left there. Those are one line, made smaller to the width of the frame.
 - **Saved** they are a label of several lines, in the file's words over the letters too, and the exact letters from a font stand on the same lines. In the page's own save `textMeta.lines` is how they stand, and is there only where that is not what was typed.
 
@@ -1704,7 +1704,7 @@ A label of an opened file, retyped longer, went on past both sides of its box on
 - **The letters keep their fonts** where a label has several and is broken elsewhere than before (`svgWordsAgain`: a space and a break are alike to it).
 - **A word of the text tool** that is retyped on a frame with something in it is not broken any more, as new ones there are not.
 
-In 130 public files 286 labels that are alone in a box had " and more" typed after them. On one line 213 of them reached past their box; now 96 do, which are boxes with room for one line, or for a word no longer than the one they had. Fit box makes such a box taller now, and not as wide as the whole line. Retyped as they were, 280 are where they were, 278 before.
+In 130 public files 286 labels that are alone in a box had " and more" typed after them. On one line 213 of them reached past their box; now 96 do, which are boxes with room for one line, or for a word no longer than the one they had. Fit box makes such a box taller now, and not as wide as the whole line. (Since the same day they are made smaller, and 5 do: long labels, below.) Retyped as they were, 280 are where they were, 278 before.
 
 Not done: words that only just have no room, in a box with room for one line, might be better on one line with a wider box. Nothing asks which.
 
@@ -1732,7 +1732,7 @@ Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were
 - **Clicked, and dragged from there at once**, a box goes. A second press in the same place goes one deeper, to what is under it, and the drag took that. For words it was right already.
 - **A drag goes on over the grips.** A box that is pressed is selected, and the pointer, coming over the box's own edge, was read as resting on a grip: the box stood still until it was past.
 
-Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed. Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
+Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
 
 Tests: "a press on a diagram" in `tests/exact.mjs`.
 
@@ -1765,3 +1765,20 @@ Of 379 public files 365 give a new arrow a look of their own. In 262 of the 279 
 Not done: a line's gradient is not taken, only its middle colour. A shape from the shape tool, and new words, are the editor's own as before. On a flag or a logo the commonest line may be very wide, and so is an arrow drawn there. The colour and width are not in the line tool's strip: they are changed once it is drawn, as any line's are, and the next one takes after it while it is selected.
 
 Tests: "a new line is like the others" in `tests/editor.mjs`.
+
+## 30 Dec 2026: long labels
+
+A label retyped with more words than its box has room for was broken over lines, and where those had no room either it stood out of the box, over the arrows and the boxes beside it, until Fit box was pressed. New words typed on a box were made smaller there. Told of it, Tom said: "yes, merge 275 when green and fix long labels next".
+
+- **Retyped words are made smaller too** (WORDS THAT STAY IN THEIR BOX in `draw.html`; `labelBroken`, `linesAgain`), about the place they are held at, until they and a little room about them are inside the box: a label of an opened file, and a word of the text tool. First they are broken over lines, as before.
+- **They are not smaller for good.** How many times smaller they are is kept with them (`typed.s`, `papers/tvf.md` §2.15, and `textMeta.s`), after a save too. With fewer words they are as large as they were again. New words that are made smaller keep it as well, and the size of the next new words does not go by theirs.
+- **Fit box makes the box larger instead** (`wordsGrown`): the words are as large as they were, and the box as large as they need, in one step of undo. The status line says so when words have been made smaller.
+- **Words with others in their box**, as a row of a class or a title on a frame, stay on their line and are made smaller too, but not to less than half: a row that needs that is as large as it was, reaches past the box, and the status line says what Fit box does. A word of the text tool on such a frame is first moved in from the edge.
+- **Words that stood over the edge of their box** before they were retyped are as large as they were. So are the words of a picture that was traced.
+- **A label that was not in the middle of its box** when it was first retyped is not taken to be there later. One made to fill its box is nearly in the middle, and went there when it was shortened.
+
+In 115 public files " and more" was typed after 288 labels alone in their box and 164 with others in it. 94 of the first reached past their box, and 5 do; of the second 51, and 13 do. 140 and 48 of them are smaller, half of the first to no less than three quarters of what they were, and 23 to less than half, mostly single letters and numbers in small circles. Typed as they were again, every one is as large as it was. Fit box makes all of them that large and their boxes as it did before.
+
+Not done: a box that is made larger by hand does not make its words larger; Fit box does, or typing them again. A row may be a little smaller than those above and below it. A label is measured by the font of its first letters, so one that starts small and goes on larger can still reach past its box; of 5,755 labels on a box in 389 public files none does. A double-click on a label that has a background of its own, as on Mermaid's arrows, takes hold of that and does not open the label; with the text tool a tap does.
+
+Tests: "long labels stay in their box" in `tests/exact.mjs`; "a box fitted to its words" and "words typed over" have words that are smaller now.

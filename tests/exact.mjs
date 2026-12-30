@@ -1311,7 +1311,7 @@ T.current = 'words typed over';
     // painted another colour it is retyped in that; and bold, in the strip
     await open('#fLoadTvf', 'words.tvf', tvf.replaceAll('#0000a0', '#ff0000')); await next('repainted').catch(() => 0); await same('repainted', looks.red);
     await open('#fLoadTvf', 'words.tvf', tvf); await pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); await wp.click('.add-strip [data-mode="text"] [aria-label="Bold"]'); await wp.waitForTimeout(100); await same('made bold', looks.bold);
-    // held by its start in the file, and in the middle of its box: there it stays, and too long for it once it still does. The longest
+    // held by its start in the file, and in the middle of its box: there it stays, and too long for it once, and smaller, it still does. The longest
     // of two that begin at one place, which fills its box, does not
     await open('#fLoad', 'boxes.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="20" y="10" width="60" height="24" fill="#e0e0ff"/><foreignObject x="20" y="12" width="60" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;justify-content:center;font:12px serif;color:#a00000">mid</div></foreignObject>
       <rect x="100" y="10" width="80" height="50" fill="#e0ffe0"/><g style="font:12px serif" fill="#0000a0"><text x="106" y="30" textLength="68">longest one</text><text x="106" y="50" fill="#00a000">two</text></g></svg>`);
@@ -1319,7 +1319,8 @@ T.current = 'words typed over';
     if (await wp.evaluate(() => window.__lab.state.subpaths.some(s => s.typed && s.typed.l[0].a))) throw new Error('a label in a box is not held by its start');
     await type('mid', 3, 'much too long for its box'); const long = await seen(); await type('much too long for its b…', 20, 'mid'); const back = await seen(); await type('longest one', 10, 'short'); const short = await seen();
     for (const [how, b] of [['too long', long], ['short again', back]]) if (!(Math.abs(middle(b['#a00000']) - middle(b['#e0e0ff'])) < 0.02)) throw new Error(`${how}, a label is not in the middle of its box: ${middle(b['#a00000'])} in ${middle(b['#e0e0ff'])}`);
-    if (!(long['#a00000'][0] < long['#e0e0ff'][0]) || !(Math.abs(short['#0000a0'][0] - first['#0000a0'][0]) < 0.015) || !(short['#0000a0'][2] < first['#0000a0'][2] - 0.1)) throw new Error('one of a list has moved: ' + [short['#0000a0'], first['#0000a0']].join(' and '));
+    if (!(long['#a00000'][0] > long['#e0e0ff'][0]) || !(long['#a00000'][2] < long['#e0e0ff'][2])) throw new Error(`too long, a label is at ${long['#a00000']}, in a box at ${long['#e0e0ff']}`);
+    if (!(Math.abs(short['#0000a0'][0] - first['#0000a0'][0]) < 0.015) || !(short['#0000a0'][2] < first['#0000a0'][2] - 0.1)) throw new Error('one of a list has moved: ' + [short['#0000a0'], first['#0000a0']].join(' and '));
     // drawn as an outline and filled in again, by the strip and by the panel, its letters are as they were, and its halo all along (28 Dec 2026)
     for (const way of ['.add-strip [data-mode="text"] [aria-label="Outline"]', '#textPopOutline']) {
       await open('#fLoadTvf', 'words.tvf', tvf); const L = await wp.evaluate(i => { const S = window.__lab.state.subpaths; return S.flatMap((s, k) => s.gid === S[i].gid ? [k] : []); }, (await at('Rake', 8)).i), press = () => wp.evaluate(way => document.querySelector(way).click(), way);
@@ -1543,7 +1544,8 @@ T.current = 'a box fitted to its words';
       ['shorter', rect(40, 200) + mid('Hi there all of them and H') + lines(40, 240), 'Hi them H'], ['a line more', rect() + mid('HiH') + lines(), 'HiH\nHiH']]) {
       await open('#fLoad', 'a.svg', file(body, t)); const was = await seen(t); await type(0, text); const typed = await seen(t); await fit(); const now = await seen(t), box = now['#e0e0ff'].r, old = was['#e0e0ff'].r;
       if (!near(gaps(box, now['#a00000'].r), gaps(old, was['#a00000'].r))) throw new Error(`${how}: the box has ${gaps(box, now['#a00000'].r).map(v => v.toFixed(2))} round its words and had ${gaps(old, was['#a00000'].r).map(v => v.toFixed(2))}`);
-      if (!near(typed['#a00000'].r, now['#a00000'].r)) throw new Error(`${how}: its words have moved`);
+      const b = typed['#e0e0ff'].r, w = typed['#a00000'].r, mid = r => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; // (made smaller to stay in it, till it is fitted)
+      if (w[0] < b[0] || w[1] < b[1] || w[2] > b[2] || w[3] > b[3] || !near(mid(w), mid(now['#a00000'].r), 1.5)) throw new Error(`${how}: its words were at ${f1(w)} in ${f1(b)}, and are at ${f1(now['#a00000'].r)}`);
       const ends = { '#00a000': [[box[2], 120], [330, 120]], '#0000a0': [[20, 120], [box[0], 120]], '#a0a000': [[140, box[3]], [140, 220]], '#00a0a0': [[box[2], 110], [330, 40]], '#804000': [[box[2], 130], [290, 130], [290, 220]] };
       for (const k in ends) if (!near(now[k].ends.flat(), ends[k].flat())) throw new Error(`${how}: the line ${k} goes ${now[k].ends.flat().map(v => v.toFixed(1))} and not ${ends[k].flat().map(v => v.toFixed(1))}`);
       const steps = JSON.stringify(now); await fit(); if (JSON.stringify(await seen(t)) !== steps) throw new Error(`${how}: a second press changed it`);
@@ -1554,7 +1556,7 @@ T.current = 'a box fitted to its words';
     const list = `<rect x="60" y="60" width="90" height="90" fill="#e0e0ff"/><path d="M60 90H150" stroke="#00a000"/><text x="105" y="80" text-anchor="middle" fill="#a00000">Name</text><text x="68" y="110" fill="#0000a0">HiH</text><text x="68" y="135" fill="#a0a000">HiiiiiiiiH</text>
       <rect x="190" y="50" width="120" height="110" fill="#ffe0e0"/><path d="M190 90H310" stroke="#00a0a0"/><text x="250" y="80" text-anchor="middle" fill="#603000">Next</text><text x="198" y="130" fill="#306000">other</text>`;
     for (const [how, i, text, ink] of [['an item', 1, 'Hi there all of them H', '#0000a0'], ['a title', 0, 'Ham and other thiN', '#a00000']]) {
-      await open('#fLoad', 'b.svg', file(list)); const was = await seen(); await type(i, text); if (!/past its box/.test(await said())) throw new Error(`${how} too long for its box, the status line says: ${await said()}`);
+      await open('#fLoad', 'b.svg', file(list)); const was = await seen(); await type(i, text); if (!/ its box: “Fit box”/.test(await said())) throw new Error(`${how} too long for its box, the status line says: ${await said()}`);
       const typed = await seen(); await fit(); const now = await seen(), b = now['#e0e0ff'].r, w = now[ink].r, t = now['#a00000'].r;
       if (!near(b.slice(0, 2), [60, 60]) || !near([b[3]], [150]) || !near([b[2] - w[2]], [150 - was[i ? '#a0a000' : '#a00000'].r[2]], 0.7)) throw new Error(`${how} longer, its box is ${f1(b)} round ${f1(w)}`);
       if (Math.abs((t[0] + t[2] - b[0] - b[2]) / 2) > 0.6 || !near(now['#00a000'].ends.flat(), [60, 90, b[2], 90])) throw new Error(`${how} longer, the title is at ${f1(t)} and the line under it ${f1(now['#00a000'].ends.flat())} in ${f1(b)}`);
@@ -1920,6 +1922,65 @@ T.current = 'a label broken over lines';
     failures.push(`[a label broken over lines] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a label of an opened file, retyped too long for its box, is broken over lines in it`);
+  await ctx.close();
+}
+
+/* LONG LABELS STAY IN THEIR BOX (30 Dec 2026, Tom: "fix long labels next"). Where no lines of a retyped label have room in its box it is made smaller, and is
+   in it. That is one step of undo, and is kept in a save: with fewer words it is as large as it was, and Fit box makes it so and the box as large as it needs. One of two rows
+   is made smaller too, but not to less than half, and one that stood over the edge of its box is as large as it was. The same for words typed in draw; on a frame with
+   something in it they are moved in from the edge first. */
+T.current = 'long labels stay in their box';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), sp = await ctx.newPage();
+  sp.on('pageerror', e => failures.push(`[long labels stay in their box] ${e.message}`)); await sp.route(/fonts\.g/, r => r.abort());
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await sp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await sp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await sp.waitForTimeout(400);
+    // each label or word by its colour, or by what it says: how large its letters are, where it is, and where the box is that it was drawn on, in the units of the file
+    const seen = () => sp.evaluate(() => {
+      const S = window.__lab.state.subpaths, pts = s => s._lazy || { x: s.leafX, y: s.leafY }, P = S.filter(s => s.fill && s.fill.color === '#ffffff' && !s.textMeta).map(s => s._lazy.box), W = P.length ? P.reduce((a, b) => a.map((v, i) => (i < 2 ? Math.min : Math.max)(v, b[i]))) : [0, 0, 1, 1], k = 620 / (W[2] - W[0]), out = {}, runs = {};
+      const at = L => { const x = L.flatMap(s => [...pts(s).x]).map(x => (x - W[0]) * k), y = L.flatMap(s => [...pts(s).y]).map(y => (W[3] - y) * k); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+      S.forEach((s, i) => { const m = s.textMeta;
+        if (s.typed) out[s.fill.color] = { em: s.typed.f[0].z * Math.hypot(s.typed.m[0], s.typed.m[1]) * k, at: at(S.slice(i, i + s.typed.of.length)), i, n: s.typed.of.length };
+        else if (m && !runs[s.textRun]) { const L = S.filter(q => q.textRun === s.textRun), M = m.m || [1, 0, 0, 1]; runs[s.textRun] = 1; out[m.text] = { em: 512 * m.unitScale * Math.hypot(M[0], M[1]) * k, at: at(L), i, n: L.length }; }
+        else if (s.fill && /^#e0e0f/.test(s.fill.color)) out[s.fill.color] = { at: at([s]) }; });
+      return out;
+    });
+    const said = () => sp.evaluate(() => (window.__flashLog || []).slice(-1)[0]), undo = () => sp.evaluate(() => window.__lab.undo()), fit = async () => { await sp.click('.add-strip [data-mode="text"] [aria-label="Fit box"]', { timeout: 5000 }); await sp.waitForTimeout(80); };
+    const retype = async (c, text, now = c) => { const { i, n } = (await seen())[c], p = await sp.evaluate(([i, n]) => { const B = window.__box, r = document.getElementById('cv').getBoundingClientRect(); B.select(Array.from({ length: n }, (_, k) => i + k)); const h = B.handles().box; B.select([]); return [r.left + (h.x0 + h.x1) / 2, r.top + (h.y0 + h.y1) / 2]; }, [i, n]);
+      await sp.mouse.dblclick(...p); await sp.waitForSelector('#textAt textarea', { timeout: 5000 }); await sp.keyboard.type(text); await sp.keyboard.press('Enter'); await sp.waitForTimeout(80); return (await seen())[now]; };
+    const within = (w, b, by = 0.5) => w[0] > b[0] - by && w[1] > b[1] - by && w[2] < b[2] + by && w[3] < b[3] + by, near = (a, b, by) => a.every((v, i) => Math.abs(v - b[i]) < by), f0 = v => v.map(Math.round);
+    // what holds of a label or a word (`c`, in the box `b`), retyped long and as it was
+    const long = Array(12).fill('HHHH').join(' ');
+    const holds = async (how, c, b, first) => {
+      const was = await seen(), key = how === 'a word' ? long : c, q = await retype(c, long, key), then = await seen(); if (!(q.em < 0.95 * first.em && q.em > 0.3 * first.em) || !within(q.at, then[b].at, 0) || !near(then[b].at, was[b].at, 0.01)) throw new Error(`${how} too long for its box is at ${f0(q.at)} in ${f0(then[b].at)}, letters of ${q.em} that were ${first.em}`);
+      if (!/smaller to stay in its box/.test(await said())) throw new Error(`${how} too long for its box, the status line says: ${await said()}`);
+      await undo(); if (JSON.stringify(await seen()) !== JSON.stringify(was)) throw new Error(`${how}: one undo does not put it back`);
+      await retype(c, long, key); const back = await retype(key, 'HH', c); if (Math.abs(back.em / first.em - 1) > 0.001 || !near(back.at, first.at, 0.02 * first.em + 0.3)) throw new Error(`${how}, as it was again, is at ${f0(back.at)}, letters of ${back.em}, and not at ${f0(first.at)}, of ${first.em}`);
+      await retype(c, long, key); const small = await seen(); await fit(); const now = await seen(); if (Math.abs(now[key].em / first.em - 1) > 0.001 || !within(now[key].at, now[b].at, 0) || !(now[b].at[3] - now[b].at[1] > 1.1 * (was[b].at[3] - was[b].at[1]))) throw new Error(`${how}, its box fitted, is at ${f0(now[key].at)} in ${f0(now[b].at)}, letters of ${now[key].em}`);
+      await fit(); if (JSON.stringify(await seen()) !== JSON.stringify(now)) throw new Error(`${how}: a second press of Fit box changes it`); await undo(); if (JSON.stringify(await seen()) !== JSON.stringify(small)) throw new Error(`${how}: one undo does not take Fit box back`);
+    };
+    const file = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 400"><style>text { font: 16px sans-serif }</style><path d="M0 0H1V1H0ZM619 399H620V400H619Z" fill="#ffffff"/><rect x="10" y="10" width="130" height="80" fill="#e0e0ff"/><text x="75" y="55" text-anchor="middle" fill="#a00000">HH</text>
+      <rect x="160" y="10" width="200" height="80" fill="#e0e0fe"/><text x="260" y="35" text-anchor="middle" fill="#603000">HH</text><text x="168" y="70" fill="#111111">HHH</text><rect x="420" y="10" width="50" height="40" fill="#e0e0fd"/><text x="445" y="35" text-anchor="middle" fill="#0000a0">HHHHHHHH</text></svg>`;
+    await opened(sp, '#fLoad', 'a.svg', file); const was = await seen(); await holds('a label', '#a00000', '#e0e0ff', was['#a00000']);
+    const row = await retype('#111111', 'H'.repeat(20)); if (!(row.em < 0.98 * was['#111111'].em) || !within(row.at, was['#e0e0fe'].at)) throw new Error(`a row too long for its box is at ${f0(row.at)}, letters of ${row.em}`);
+    for (const [how, c, text] of [['a row far too long', '#111111', 'H'.repeat(80)], ['a label over the edge of its box', '#0000a0', 'H'.repeat(12)]]) { const q = await retype(c, text); if (Math.abs(q.em / was[c].em - 1) > 0.001 || !/reaches past its box/.test(await said())) throw new Error(`${how} has letters of ${q.em}, that were ${was[c].em}; the status line says: ${await said()}`); }
+    // saved, and opened again
+    const saves = []; for (const id of ['bSaveTvf', 'bExportSvg']) { const [dl] = await Promise.all([sp.waitForEvent('download', { timeout: 30000 }), sp.evaluate(id => document.getElementById(id).click(), id)]); saves.push(await readFile(await dl.path(), 'utf8')); }
+    for (const [load, name, text] of [['#fLoadTvf', 'b.tvf', saves[0]], ['#fLoad', 'b.svg', saves[1]]]) {
+      await opened(sp, load, name, text); const q = (await seen())['#a00000'], back = await retype('#a00000', 'HH'); if (!(q.em < 0.95 * was['#a00000'].em) || Math.abs(back.em / was['#a00000'].em - 1) > 0.01 || !near(back.at, was['#a00000'].at, 0.8)) throw new Error(`in ${name} its letters are ${q.em}, and ${back.em} as it was again, at ${f0(back.at)}`);
+    }
+    // words typed here: in a box, in one next to it too long at once, and at the side of a frame with a box in it
+    await sp.evaluate(() => { window.__lab.state.subpaths.length = 0; window.__strip.open('shape'); });
+    for (const [a, b, c, d] of [[80, 200, 240, 280], [320, 200, 480, 280], [80, 340, 640, 620], [120, 440, 280, 520]]) { await sp.mouse.move(a, b); await sp.keyboard.down('Control'); await sp.mouse.down(); await sp.mouse.move(c, d, { steps: 4 }); await sp.mouse.up(); await sp.keyboard.up('Control'); await sp.waitForTimeout(40); }
+    if (await sp.evaluate(() => { const S = window.__lab.state.subpaths; S.forEach((s, i) => s.fill = { color: '#e0e0f' + 'fedc'[i], opacity: 1 }); window.__strip.open('text'); return S.length; }) !== 4) throw new Error('the boxes were not drawn');
+    const type = async (x, y, text) => { await sp.mouse.click(x, y); await sp.waitForSelector('#textAt textarea', { timeout: 5000 }); await sp.keyboard.type(text); await sp.keyboard.press('Enter'); await sp.waitForTimeout(80); return (await seen())[text]; };
+    const one = await type(100, 240, 'HH'); await holds('a word', 'HH', '#e0e0ff', one); await retype(long, 'HHH');
+    const other = await type(340, 240, long); if (!(other.em < 0.95 * one.em)) throw new Error('new words too long for their box are not smaller'); const fewer = await retype(long, 'HHHHH', 'HHHHH'); if (Math.abs(fewer.em / one.em - 1) > 0.001) throw new Error(`with fewer words they have letters of ${fewer.em}, and those beside them ${one.em}`);
+    const side = await type(100, 370, 'HHHH'), more = 'H'.repeat(14), wide = await retype('HHHH', more, more); if (Math.abs(wide.em / side.em - 1) > 0.001 || !within((await seen())[more].at, (await seen())['#e0e0fd'].at)) throw new Error(`at the side of a frame they are at ${f0((await seen())[more].at)}, letters of ${wide.em} that were ${side.em}`);
+  } catch (e) {
+    failures.push(`[long labels stay in their box] ${e.message.split('\n')[0]} at ${await where(sp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a label or a word retyped too long for its box is made smaller and stays in it, and is as large as it was with fewer words or a larger box`);
   await ctx.close();
 }
 
