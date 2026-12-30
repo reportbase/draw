@@ -1735,11 +1735,12 @@ T.current = 'a box is resized by its corners';
       const [, r, , b] = box(g.at); if (!g.at.every((q, i) => near(q, [x + (was.at[i][0] - x) * (r - x) / 120, 40 + (was.at[i][1] - 40) * (b - 40) / 80]))) throw new Error('a corner dragged did not resize the box: ' + say(g.at.flat()));
       await undo(); await pick(c); await drag([x + 120, 80], [x + 100, 80]); await is('a side dragged', c, [x, x + 100, 40, 120], n, step + 1); await undo(); await is('undone', c, [x, x + 120, 40, 120], n, step);
     }
-    // a press picks the corner, and then it moves by itself; let go within a pixel or two it is a press
+    // a press picks the corner, and then it moves by itself. The corner's panel comes and goes with the next frame drawn, which is waited for: it can be long after
+    const panel = up => bp.waitForSelector('#ceBox', { state: up ? 'visible' : 'hidden', timeout: 10000 }).then(() => true, () => false);
     const step = (await got('#e0e0ff')).step; await pick('#e0e0ff'); await click(160, 120); await is('a corner pressed', '#e0e0ff', [40, 160, 40, 120], 4, step);
-    if ((await bp.evaluate(() => window.__box.corners().picked)) < 0 || !(await bp.isVisible('#ceBox'))) throw new Error('the corner pressed is not picked, or nothing says so');
+    if ((await bp.evaluate(() => window.__box.corners().picked)) < 0) throw new Error('the corner pressed is not picked'); if (!await panel(true)) throw new Error('nothing says that the picked corner moves by itself');
     await drag([160, 120], [185, 140]); let g = await is('the picked corner dragged', '#e0e0ff', [40, 185, 40, 140], 4, step + 1); if (g.at.filter(q => near(q, [185, 140], 2.5) || near(q, [40, 40]) || near(q, [160, 40]) || near(q, [40, 120])).length !== 4) throw new Error('the picked corner dragged: ' + say(g.at.flat()));
-    await drag([160, 40], [150, 60]); g = await got('#e0e0ff'); if (!g.at.some(q => near(q, [150, 60], 2.5)) || await bp.isVisible('#ceBox')) throw new Error('a bent box is no box, and its corners are dragged: ' + say(g.at.flat())); await undo(); await undo();
+    await drag([160, 40], [150, 60]); g = await got('#e0e0ff'); if (!g.at.some(q => near(q, [150, 60], 2.5)) || !await panel(false)) throw new Error('a bent box is no box, and its corners are dragged: ' + say(g.at.flat())); await undo(); await undo();
     await pick('#e0e0ff'); await click(160, 80); g = await is('a ring pressed', '#e0e0ff', [40, 160, 40, 120], 5, step + 1); await drag([160, 80], [180, 80]); await is('the corner added, dragged', '#e0e0ff', [40, 180, 40, 120], 5, step + 2); await undo(); await undo();
     await pick('#e0e0ff'); await bp.mouse.dblclick(...await place(160, 120)); await bp.waitForTimeout(60); await is('a corner clicked twice', '#e0e0ff', [40, 160, 40, 120], 3); await undo();
     // other shapes, and a hole in a box
