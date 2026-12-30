@@ -24626,6 +24626,7 @@
                 return b;
             },
             outlinePts = sp => sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX || sp.refX || [], y: sp.leafY || sp.refY || [] },
+            lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)), // a line's points, once
             rectsJoined = L => L.reduce((a, b) => a.map((v, i) => (i < 2 ? Math.min : Math.max)(v, b[i])), [Infinity, Infinity, -Infinity, -Infinity]),
             rectIn = (sps, m) => rectsJoined(sps.map(sp => rectOf(outlinePts(sp), m))),
             onMap = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]],
@@ -25091,6 +25092,12 @@
             }
             return [O.x[last - i], O.y[last - i]];
         }
+        // An end of a line, and which way the line comes to it (over a stretch `far` long): as it was before, where the line has no length.
+        function wayOut(O, i, far, before = [1, 0]) {
+            const [u, v] = alongLine(O, i, O.x.length - 1, far),
+                l = Math.hypot(O.x[i] - u, O.y[i] - v);
+            return [O.x[i], O.y[i], ...l > 0 ? [(O.x[i] - u) / l, (O.y[i] - v) / l] : before];
+        }
         // A shape's outline with every place on it moved, across by fx and down by fy, in the units back takes the page to. Its line
         // is as wide as it was. (R and N: the rectangle its gradient ran over, before and after.)
         function shapeRemade(sp, m, back, fx, fy, R, N) {
@@ -25314,13 +25321,12 @@
                     const q = L.map(([sp]) => ({ ...ringNear(outlinePts(rootOf(sp)), x, y), place: on.get(rootOf(sp)).place })).reduce((a, b) => b.far < a.far ? b : a);
                     return q.place || q.at;
                 },
-                lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)),
                 aims = (O, i, { far, at }) => (([u, v]) => (O.x[i] - u) * (at[0] - O.x[i]) + (O.y[i] - v) * (at[1] - O.y[i]) > 0.2 * far * far)(alongLine(O, i, O.x.length - 1, far)), // is it ahead? (at a slant too: it may have been moved before)
-                isOn = (O, i, arrow, line) => [...on].filter(([sp, k]) => {
+                isOn = (O, i, arrow, line, own = []) => [...on].filter(([sp, k]) => {
                     const b = boxOf(sp),
                         [x, y] = [O.x[i], O.y[i]],
                         reach = k.all && !k.end && arrow ? k.near / FIT_NEAR : k.near;
-                    if (!k.all && !arrow || x < b.minx - reach || x > b.maxx + reach || y < b.miny - reach || y > b.maxy + reach)
+                    if (!k.all && arrow !== true || x < b.minx - reach || x > b.maxx + reach || y < b.miny - reach || y > b.maxy + reach)
                         return false;
                     const P = outlinePts(sp),
                         near = ringNear(P, x, y),
@@ -25333,7 +25339,7 @@
                         return false;
                     if (insideRing(P, x, y))
                         return nth.get(line) < nth.get(sp) && !!(sp.fill && sp.fill.color) && !(sp.fill.opacity < 0.9);
-                    return far <= reach && aims(O, i, near) && !S.some((q, j) => q && B[j] && isShape(q) && !on.has(q) && hit({ minx: x, maxx: x, miny: y, maxy: y }, B[j], k.near) && ringNear(outlinePts(q), x, y).far <= k.near);
+                    return far <= reach && aims(O, i, near) && !S.some((q, j) => q && B[j] && (isShape(q) || arrow === 'drawn' && q !== line && isLine(q)) && !on.has(q) && !own.includes(q) && hit({ minx: x, maxx: x, miny: y, maxy: y }, B[j], Math.max(k.near, far)) && ringNear(outlinePts(q), x, y).far <= Math.max(k.near, far));
                 }),
                 still = S.filter(sp => sp && boxOf(sp) && !gone.has(sp) && isLine(sp) && !letters.has(sp) && !sp.textMeta);
             // LIFELINES (30 Dec 2026, Tom: "yes, merge 278 and fix the sequence diagrams next"). In a sequence diagram a plain line runs from the
@@ -25431,19 +25437,55 @@
                 }
                 at = next;
             }
+            // HEADS DRAWN AS SHAPES (30 Dec 2026, Tom: "yes, merge 279 and fix the arrows next"). A small shape at the end of a line, with no words on
+            // it, or a line bent there, is that end's: it goes where the end does, and turns with the line, about its tip, unless it is square (the
+            // socket of a box). The line is an arrow then, and its end is the tip of the shape; but one that ends on another line is that line's.
+            const small = 6 * Math.max(0, ...[...on.values()].filter(k => k.all && !k.end).map(k => k.near)),
+                turned = new Set(), // (once, where two lines come to one head)
+                at0 = (O, i) => ({ minx: O.x[i], maxx: O.x[i], miny: O.y[i], maxy: O.y[i] }),
+                headsAt = (sp, O, i) => S.filter((q, j) => {
+                    if (!q || !B[j] || q === sp || own.has(q) || boxes.has(q) || isHole(q) || letters.has(q) || q.textMeta || long(B[j]) > Math.min(small, long(boxOf(sp))) || !hit(at0(O, i), B[j], small / 12))
+                        return false;
+                    const P = outlinePts(q),
+                        [x, y] = [O.x[i], O.y[i]];
+                    return P.x.length > 2 && (insideRing(P, x, y) || ringNear(P, x, y).far <= small / 12) && !(isLine(q) && (P => ends(P).some(i => Math.hypot(P.x[i] - x, P.y[i] - y) <= small / 12))(lineOf(q)))
+                        && !leads.some(l => inside(boxOf(l), B[j], 0));
+                }),
+                // how far these reach past the line's end, along it, and whether they turn
+                tipOf = (O, i, L) => {
+                    const [x, y, u, v] = wayOut(O, i, small / 6),
+                        P = L.map(outlinePts),
+                        full = (P, b) => Math.abs(ringArea(Array.from(P.x, (x, k) => ({ x, y: P.y[k] })))) > 0.85 * (b.maxx - b.minx) * (b.maxy - b.miny);
+                    return { far: Math.max(0, ...P.flatMap(P => Array.from(P.x, (X, k) => (X - x) * u + (P.y[k] - y) * v))), turn: L.length > 0 && !L.some((q, k) => full(P[k], boxOf(q))) };
+                },
+                longer = (O, i, far) => (([, , u, v]) => ({ x: Array.from(O.x, (x, k) => k === i ? x + u * far : x), y: Array.from(O.y, (y, k) => k === i ? y + v * far : y) }))(wayOut(O, i, small / 6));
             for (const sp of still) {
                 if (gone.has(sp))
                     continue;
                 const O = lineOf(sp),
-                    at = ends(O).map(i => isOn(O, i, hasHead(sp), sp)),
+                    near = !hasHead(sp) && ends(O).some(i => [...on].some(([q, k]) => k.all && hit(at0(O, i), boxOf(q), small + k.near / FIT_NEAR))),
+                    heads = ends(O).map(i => near ? headsAt(sp, O, i) : []),
+                    at = ends(O).map((i, e) => (L => L.length || !heads.flat().length ? L : isOn(longer(O, i, tipOf(O, i, heads[e]).far), i, 'drawn', sp, heads[e]))(isOn(O, i, hasHead(sp), sp))),
                     [a, b] = turns.has(sp) ? [turns.get(sp), turns.get(sp)] : at.map((L, i) => L.length ? touch(L, O.x[ends(O)[i]], O.y[ends(O)[i]]) : null); // the place on the box that each end is at
                 const one = a && b && (a === b || !(a[2] >= 0 || b[2] >= 0));
-                at.forEach((L, i) => L.forEach(([q]) => headsTo(q).forEach(q => one && !(a[2] >= 0) ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]))));
+                at.map((L, i) => L.length ? [...L.flatMap(([q]) => headsTo(q)), ...heads[i].filter(q => !gone.has(q))] : []).forEach((L, i) => L.forEach(q => {
+                    goes(q);
+                    one && !(a[2] >= 0) ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]);
+                }));
                 if (one) {
                     goAt([sp], a);
                     whole.push({ sp, O, a });
-                } else if (a || b)
-                    plan.lines.push({ sp, a, b, m, O, lz: sp._lazy, X: sp._lazy ? null : sp.leafX.slice(), Y: sp._lazy ? null : sp.leafY.slice() });
+                } else if (a || b) {
+                    const tips = heads.map((L, e) => {
+                        const q = tipOf(O, ends(O)[e], L),
+                            lz = sp._lazy,
+                            k = e && lz ? lz.x.length - 2 : 0,
+                            straight = lz && !(lz.ctrl && lz.ctrl[k]) && !(lz.smooth && (lz.smooth[k] || lz.smooth[k + 1])), // (its last stretch, that may be shorter than the head)
+                            over = q.turn && !straight ? long(boxOf(L[0])) : 1e-6;
+                        return q.turn ? { far: q.far, over, was: wayOut(O, ends(O)[e], over), idx: [...L, ...at[e].flatMap(([q]) => headsTo(q))].filter(q => !turned.has(q) && turned.add(q)).map(q => nth.get(q)) } : null;
+                    });
+                    plan.lines.push({ sp, a, b, m, O, tips, lz: sp._lazy, X: sp._lazy ? null : sp.leafX.slice(), Y: sp._lazy ? null : sp.leafY.slice() });
+                }
             }
             // words on those lines, with the box they have behind them if it is no more than that
             const lines = [...plan.lines.filter(l => !lifelines.has(l.sp)), ...whole],
@@ -25591,14 +25633,34 @@
                 }
                 slide(q, to);
             }
-            for (const { sp, a, b, m, lz, X, Y } of plan.lines) {
-                if (lz)
-                    sp._lazy = lz;
-                else {
-                    sp.leafX.set(X);
-                    sp.leafY.set(Y);
+            for (const { sp, a, b, m, tips = [], lz, X, Y } of plan.lines) {
+                const to = [gone(a), gone(b)],
+                    wayAt = (e, before) => (O => wayOut(O, e && O.x.length - 1, tips[e].over, before.slice(2)))(lineOf(sp));
+                let at = to;
+                // (HEADS DRAWN AS SHAPES: the tip goes where the end would, and the end is as far behind it as before, the way that the line comes to be)
+                for (let k = tips.some(Boolean) ? 4 : 1; k--;) {
+                    if (lz)
+                        sp._lazy = lz;
+                    else {
+                        sp.leafX.set(X);
+                        sp.leafY.set(Y);
+                    }
+                    lineEndsMoved(sp, ...at, m);
+                    at = k ? to.map((v, e) => (q => q ? (w => v.map((v, c) => v + q.far * (q.was[2 + c] - w[2 + c])))(wayAt(e, q.was)) : v)(tips[e])) : at;
                 }
-                lineEndsMoved(sp, gone(a), gone(b), m);
+                tips.forEach((q, e) => {
+                    if (!q)
+                        return;
+                    const way = q.way || q.was, // (as they were turned by the move before)
+                        w = wayAt(e, way),
+                        c = w[2] * way[2] + w[3] * way[3],
+                        s = w[3] * way[2] - w[2] * way[3],
+                        X = q.was[0] + to[e][0] + q.far * q.was[2],
+                        Y = q.was[1] + to[e][1] + q.far * q.was[3];
+                    if (Math.abs(s) > 1e-9 || c < 0)
+                        mapIndices(q.idx, [c, s, -s, c, X - c * X + s * Y, Y - s * X - c * Y]);
+                    q.way = w;
+                });
             }
             for (const w of plan.words) {
                 const [x, y] = linePlace(outlinePts(w.line.sp), w.t);
