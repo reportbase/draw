@@ -1695,11 +1695,64 @@ T.current = 'a box carries its words';
     const F0 = await pts(), left0 = k => [Math.min(...F0[k].map(p => p[0])), mid(F0[k])[1]];
     await pick('#e0e0ff'); await grip('se', [7, 7], 70, 40); went('a list on a box', F0, await pts(), '#e0e0ff', { by: ['#123456'], words: Object.fromEntries(['#a00000', '#a0a000', '#00a000'].map(k => [k, left0(k)])) }); await undo();
     await pick('#f0f0f0'); await grip('se', [7, 7], 80, 40); went('a frame', F0, await pts(), '#f0f0f0', { words: { '#306000': left0('#306000') } });
+    // a title in the middle, and one row that begins at the left and ends where the title does (30 Dec 2026: the two were taken for a column)
+    const wide = Math.max(...F0['#a00000'].map(p => p[0])) - left0('#a00000')[0]; await opened(bp, '#fLoad', 'c.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 14px sans-serif }</style><path d="M0 0H400V300H0Z" fill="#ffffff"/><rect x="110" y="100" width="130" height="70" fill="#e0e0ff"/><text x="175" y="122" text-anchor="middle" fill="#a00000">HHH</text><text x="${175 + wide / 2}" y="152" text-anchor="end" fill="#a0a000">HHHHHH</text></svg>`);
+    const C0 = await pts(), row = [Math.min(...C0['#a0a000'].map(p => p[0])), mid(C0['#a0a000'])[1]]; await pick('#e0e0ff'); await grip('e', [0, 0], 90, 0); went('a title and a row', C0, await pts(), '#e0e0ff', { words: { '#a00000': [175, mid(C0['#a00000'])[1]], '#a0a000': row } });
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box that is moved takes its words and the ends of its arrows with it, copied or deleted its words, and resized or turned both`);
   await bp.context().close();
+}
+
+/* A BOX IS RESIZED BY ITS CORNERS (30 Dec 2026, Tom: "yes, make dragging a corner resize the box"). On a rectangle, sharp or rounded, a drag
+   from a corner or from the ring on a side resizes it, in one step of the history; a press there picks the corner, or adds one, and a drag from the
+   picked one moves it alone; a second click takes it out. By a finger the same. A diamond's and a triangle's corners are dragged as before, and so is a hole's. */
+T.current = 'a box is resized by its corners';
+{
+  const before = failures.length, svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><path d="M0 0H400V300H0Z" fill="#ffffff"/>${body}</svg>`;
+  const file = svg(`<rect x="40" y="40" width="120" height="80" fill="#e0e0ff"/><rect x="240" y="40" width="120" height="80" rx="9" fill="#e0ffe0"/><path d="M100 160L160 210L100 260L40 210Z" fill="#ffe0e0"/><path d="M200 260L260 260L230 170Z" fill="#e0ffff"/><path fill-rule="evenodd" d="M280 170H380V270H280ZM310 200V240H350V200Z" fill="#ffffe0"/>`);
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), tc = await browser.newContext({ viewport: { width: 1000, height: 760 }, hasTouch: true, isMobile: true }), bp = await ctx.newPage(), tp = await tc.newPage();
+  const kit = p => {
+    // a shape by its colour: its corners in the units of the file, and where they are on the screen
+    const got = c => p.evaluate(c => { const S = window.__lab.state.subpaths, W = S.find(s => s.fill.color === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]), L = S.find(s => s.fill.color === c)._lazy, h = (L.holes || [])[0]; return { at: Array.from(L.x, (x, i) => [(x - W[0]) * k, (W[3] - L.y[i]) * k]), hole: h && Array.from(h.x, (x, i) => [x, h.y[i]]), step: window.__lab.history.index }; }, c);
+    const pick = c => p.evaluate(c => window.__box.select([window.__lab.state.subpaths.findIndex(s => s.fill.color === c)]), c);
+    const place = (x, y) => p.evaluate(([x, y]) => { const S = window.__lab.state.subpaths, was = window.__box.selected(), r = document.getElementById('cv').getBoundingClientRect(); window.__box.select([S.findIndex(s => s.fill.color === '#ffffff')]); const h = window.__box.handles().box; window.__box.select(was); return [r.left + h.x0 + (h.x1 - h.x0) * x / 400, r.top + h.y0 + (h.y1 - h.y0) * y / 300]; }, [x, y]);
+    return { got, pick, place, undo: () => p.evaluate(() => window.__lab.undo()) };
+  };
+  const box = L => [0, 1].flatMap(i => [Math.min(...L.map(p => p[i])), Math.max(...L.map(p => p[i]))]), near = (a, b, e = 0.6) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < e), say = L => L.map(v => +v.toFixed(1)).join(' ');
+  let p = bp;
+  for (const q of [bp, tp]) { q.on('pageerror', e => failures.push(`[a box is resized by its corners] ${e.message}`)); await q.route(/fonts\.g/, r => r.abort()); }
+  try {
+    for (const q of [bp, tp]) { p = q; await q.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await q.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await q.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await q.waitForTimeout(400); await opened(q, '#fLoad', 'a.svg', file); }
+    p = bp;
+    const { got, pick, place, undo } = kit(bp);
+    const drag = async (from, to, keys) => { const a = await place(...from), b = await place(...to); await bp.mouse.move(...a); if (keys) await bp.keyboard.down(keys); await bp.mouse.down(); await bp.mouse.move(...b, { steps: 6 }); await bp.mouse.up(); if (keys) await bp.keyboard.up(keys); await bp.waitForTimeout(60); }, click = async (...at) => { await bp.mouse.click(...await place(...at)); await bp.waitForTimeout(60); };
+    const is = async (how, c, want, n, steps) => { const g = await got(c); if (!near(box(g.at), want, 2.5)) throw new Error(`${how}: the box is at ${say(box(g.at))}, not ${say(want)}`); if (g.at.length !== n) throw new Error(`${how}: it has ${g.at.length} corners, not ${n}`); if (steps != null && g.step !== steps) throw new Error(`${how}: ${g.step} steps in the history, not ${steps}`); return g; };
+    for (const [c, x, n] of [['#e0e0ff', 40, 4], ['#e0ffe0', 240, 8]]) {
+      const was = await got(c), step = was.step; if (was.at.length !== n) throw new Error(`the box ${c} opened with ${was.at.length} corners`);
+      await pick(c); await drag([x + 120, 120], [x + 140, 150], 'Shift'); const g = await is('a corner dragged', c, [x, x + 140, 40, 150], n, step + 1);
+      const [, r, , b] = box(g.at); if (!g.at.every((q, i) => near(q, [x + (was.at[i][0] - x) * (r - x) / 120, 40 + (was.at[i][1] - 40) * (b - 40) / 80]))) throw new Error('a corner dragged did not resize the box: ' + say(g.at.flat()));
+      await undo(); await pick(c); await drag([x + 120, 80], [x + 100, 80]); await is('a side dragged', c, [x, x + 100, 40, 120], n, step + 1); await undo(); await is('undone', c, [x, x + 120, 40, 120], n, step);
+    }
+    // a press picks the corner, and then it moves by itself; let go within a pixel or two it is a press
+    const step = (await got('#e0e0ff')).step; await pick('#e0e0ff'); await click(160, 120); await is('a corner pressed', '#e0e0ff', [40, 160, 40, 120], 4, step);
+    if ((await bp.evaluate(() => window.__box.corners().picked)) < 0 || !(await bp.isVisible('#ceBox'))) throw new Error('the corner pressed is not picked, or nothing says so');
+    await drag([160, 120], [185, 140]); let g = await is('the picked corner dragged', '#e0e0ff', [40, 185, 40, 140], 4, step + 1); if (g.at.filter(q => near(q, [185, 140], 2.5) || near(q, [40, 40]) || near(q, [160, 40]) || near(q, [40, 120])).length !== 4) throw new Error('the picked corner dragged: ' + say(g.at.flat()));
+    await drag([160, 40], [150, 60]); g = await got('#e0e0ff'); if (!g.at.some(q => near(q, [150, 60], 2.5)) || await bp.isVisible('#ceBox')) throw new Error('a bent box is no box, and its corners are dragged: ' + say(g.at.flat())); await undo(); await undo();
+    await pick('#e0e0ff'); await click(160, 80); g = await is('a ring pressed', '#e0e0ff', [40, 160, 40, 120], 5, step + 1); await drag([160, 80], [180, 80]); await is('the corner added, dragged', '#e0e0ff', [40, 180, 40, 120], 5, step + 2); await undo(); await undo();
+    await pick('#e0e0ff'); await bp.mouse.dblclick(...await place(160, 120)); await bp.waitForTimeout(60); await is('a corner clicked twice', '#e0e0ff', [40, 160, 40, 120], 3); await undo();
+    // other shapes, and a hole in a box
+    for (const [c, a, b] of [['#ffe0e0', [160, 210], [180, 200]], ['#e0ffff', [230, 170], [236, 150]]]) { const w = await got(c); await pick(c); await drag(a, b, 'Control'); const o = await got(c); if (!o.at.every((q, i) => near(w.at[i], a) ? near(q, b, 2.5) : near(q, w.at[i]))) throw new Error(`a corner of ${c}: ${say(o.at.flat())}`); await undo(); }
+    const h0 = (await got('#ffffe0')).hole; await pick('#ffffe0'); await drag([350, 240], [360, 250]); const h1 = await got('#ffffe0'); await is('a corner of a hole dragged', '#ffffe0', [280, 380, 170, 270], 4); if (h1.hole.filter((q, i) => near(q, h0[i], 1e-6)).length !== 3) throw new Error('a corner of a hole dragged did not move by itself');
+    // by a finger, from a little outside the corner too
+    p = tp; const t = kit(tp), cdp = await tc.newCDPSession(tp), touch = async (from, to, off = 0) => { const a = (await t.place(...from)).map(v => v + off), b = (await t.place(...to)).map(v => v + off), at = (x, y) => [{ x, y }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(...a) }); for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(a[0] + (b[0] - a[0]) * k / 6, a[1] + (b[1] - a[1]) * k / 6) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await tp.waitForTimeout(80); };
+    for (const off of [0, 12]) { await t.pick('#e0e0ff'); await touch([160, 120], [184, 136], off); const o = await t.got('#e0e0ff'), b = box(o.at); if (o.at.length !== 4 || !near([b[0], b[2]], [40, 40]) || !(b[1] > 175) || Math.abs((b[1] - 40) / (b[3] - 40) - 1.5) > 0.01) throw new Error(`a finger ${off} pixels off the corner: ${say(b)}`); await t.undo(); }
+  } catch (e) {
+    failures.push(`[a box is resized by its corners] ${e.message.split('\n')[0]} at ${await where(p, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a drag from a corner of a box resizes it, and a corner pressed first moves by itself`);
+  await ctx.close(); await tc.close();
 }
 
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload

@@ -4248,6 +4248,8 @@
         <ul>
             <li><b>Drag a corner</b> to move it; it snaps to other corners, edge middles and the grid
             (<b>Ctrl/⌘</b> places it freely).</li>
+            <li><b>On a box</b>, an upright rectangle, a drag from a corner or the middle of a side resizes it.
+            <b>Click the corner first</b>, and it is moved by itself.</li>
             <li><b>Press the ring</b> on an edge to add a corner there (pull to place it).
             <b>Double-click</b> a corner, or pick it and press <b>Delete</b>, to remove it.</li>
             <li>A picked corner shows <b>its numbers</b> (x, y, the next edge's length and angle, the
@@ -4365,6 +4367,7 @@
             <span class="lab">at</span><input type="number" step="any" id="ceAng" title="that edge's angle in degrees, anticlockwise from +x; the next corner turns about this one"><span class="lab">°</span></div>
         <div class="ce-row"><span class="lab">radius</span><input type="number" step="any" min="0" id="ceR" title="how round this corner is: the radius of its arc (0 is sharp). Only a sharp corner between two straight edges can be rounded.">
             <button type="button" id="ceSharp" title="the outline turns at this corner">sharp</button><button type="button" id="ceSmooth" title="the outline curves through this corner">smooth</button></div>
+        <div class="lab" id="ceBox">drag it now to move it by itself</div>
     </div>
     <!-- THE BUILDER. Everything below was the bottom of the shapes popover until the link
          made it a workshop rather than a shelf: while it is linked, the sliders drive the
@@ -15270,7 +15273,7 @@
         // ── EXACT VERTICES ───────────────────────────────────────────────────────────────
         // One exact shape selected (EXACT SHAPES) shows its corners, and a corner drags. They
         // are box furniture like the grips, shown when the grips are (not under the lock) and
-        // asked for first, so a corner of a rectangle wins over the grip on top of it. A drag
+        // asked for first, but on a box (A BOX IS RESIZED BY ITS CORNERS). A drag
         // starts from new arrays with the shape's map baked in (undo snapshots share the old
         // ones), moves one point, and is one history entry.
         let vertexDrag = null;
@@ -16114,6 +16117,40 @@
             });
             return best;
         }
+        // ── A BOX IS RESIZED BY ITS CORNERS ──────────────────────────────────────────
+        // (30 Dec 2026, Tom: "yes, make dragging a corner resize the box".) The corners of an upright rectangle and the rings on its sides
+        // lie on the eight grips of its frame, and every press was theirs: a corner dragged bent the box, though the cursor said resize.
+        // Now a drag from there is the grip's. A press that is let go where it was picks the corner, or adds one at a ring, as before,
+        // and a drag from the picked corner moves it by itself. The corners of any other shape are dragged as they were.
+        // A box: every corner lies on the frame, and the outline is straight along half of each side or more, so a rounded one is a box too.
+        function isBox(lz) {
+            const [x0, y0, x1, y1] = lz.box,
+                X = lz.x,
+                Y = lz.y,
+                C = lzCtrlBaked(lz),
+                e = 2e-3 * Math.max(x1 - x0, y1 - y0),
+                on = Array.from(X, (x, k) => [x - x0, x1 - x, Y[k] - y0, y1 - Y[k]].map(d => Math.abs(d) < e)), // left, right and the two others
+                long = [0, 0, 0, 0];
+            if (lz.open || !on.every(a => a.some(Boolean)))
+                return false;
+            on.forEach((a, k) => {
+                const j = (k + 1) % X.length;
+                if (!edgeCtrl(X, Y, lz.smooth, false, k, j, C))
+                    a.forEach((v, i) => long[i] += v && on[j][i] ? Math.hypot(X[j] - X[k], Y[j] - Y[k]) : 0);
+            });
+            return long.every((v, i) => v >= (i < 2 ? y1 - y0 : x1 - x0) / 2);
+        }
+        // The grip that a press on the selected box drags; v: the corner or the ring under it (exactVertexAt), if there is one.
+        function boxGripAt(px, py, v) {
+            const spi = state.locked || !handlesVisible() ? -1 : exactSelected(),
+                pk = pickedCorner();
+            if (spi < 0 || !isBox(state.subpaths[spi]._lazy) || v && (v.handle || v.round || v.hole != null || pk && !v.mid && v.k === pk.k))
+                return null;
+            const { rot, ...P } = handlePoints().pts,
+                hit = handleAt(px, py),
+                far = name => Math.hypot(P[name][0] - px, P[name][1] - py);
+            return P[hit] ? hit : v ? Object.keys(P).reduce((a, b) => far(b) < far(a) ? b : a) : null;
+        }
         // a hole as exactMidpoints and the drawing of handles read a record
         function holeAsRecord(hl) {
             return {
@@ -16890,6 +16927,7 @@
             const r = cv.getBoundingClientRect();
             const q = worldToPx(lz.x[k], lz.y[k], r.width, r.height);
             box.classList.add('open');
+            $('ceBox').hidden = !isBox(lz); // (A BOX IS RESIZED BY ITS CORNERS: only there is it to be picked first)
             const bw = box.offsetWidth || 200,
                 bh = box.offsetHeight || 80;
             let left = r.left + q.x + 22,
@@ -19845,6 +19883,9 @@
             const d = handleDrag;
             if (d.button)
                 return; // a button already fired; the drag is inert
+            if (d.tap && Math.hypot(mx - d.tap.x, my - d.tap.y) <= LOCK_TAP_SLOP())
+                return; // it may yet be a press on the corner (A BOX IS RESIZED BY ITS CORNERS)
+            d.tap = null;
             if (d.name === 'smooth') {
                 const t = smoothTrack();
                 if (t && applySmoothTrack(mx, t)) {
@@ -19932,10 +19973,15 @@
         function endHandleDrag() {
             if (!handleDrag)
                 return false;
-            const moved = handleDrag.moved;
+            const { moved, tap } = handleDrag;
             handleDrag = null;
             clearSnap();
             cv.style.cursor = '';
+            if (tap) { // pressed and let go: the corner is picked, or added
+                beginVertexDrag(tap.vtx);
+                endVertexDrag();
+                return false;
+            }
             if (moved) {
                 pushHistory();
                 // the autosave too: a resize, a turn or a track (smoothing, or an exact shape's
@@ -25235,18 +25281,20 @@
             return plan;
         }
         const boxOnPage = W => (r => ({ minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }))(wordsRect(W, [1, 0, 0, 1, 0, 0]));
-        // The place that words go with when the box they stand on is resized (one of L: { W, box, r: their rectangle }). Along the line it is
-        // the side, or the middle, that they share with most of the box's words, so a list stays in line; of words that are alone the
-        // middle, if they stand in the middle of the box, and else the nearer side. Across it, it is their middle.
-        function placeOfWords({ W, box, r }, L) {
-            const k = Math.abs(W.m[0]) < Math.abs(W.m[1]) ? 1 : 0, // (the way they run)
+        // The place that words go with when the box they stand on is resized (w, one of L: { W, box, r: their rectangle }). Along the line it is
+        // the side, or the middle, that they share with most of the box's words, so a list stays in line. The box's own middle counts as one
+        // that shares it, and words that stand there are no company for the side of a list: a title and a row under it may end at the same
+        // place by chance. Of words that are alone it is the nearer side. Across the line, it is their middle.
+        function placeOfWords(w, L) {
+            const { W, box, r } = w,
+                k = Math.abs(W.m[0]) < Math.abs(W.m[1]) ? 1 : 0, // (the way they run)
                 z = W.size * sizeOfMap(W.m) / 4,
                 lines = r => [r[k], (r[k] + r[k + 2]) / 2, r[k + 2]],
-                b = box ? rectIn([box], [1, 0, 0, 1, 0, 0]) : r,
-                [before, after] = [r[k] - b[k], b[k + 2] - r[k + 2]],
-                share = lines(r).map((v, i) => L.filter(q => q.box === box && Math.abs(lines(q.r)[i] - v) < z).length),
+                off = lines(box ? rectIn([box], [1, 0, 0, 1, 0, 0]) : r)[1],
+                mid = q => Math.abs(lines(q.r)[1] - off) < 1.5 * z,
+                share = lines(r).map((v, i) => L.filter(q => q.box === box && Math.abs(lines(q.r)[i] - v) < z && (i === 1 || q === w || mid(w) || !mid(q))).length + (i === 1 && mid(w) ? 1 : 0)),
                 at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
-            at[k] = lines(r)[share.every(n => n === share[0]) ? Math.abs(before - after) < 3 * z ? 1 : before < after ? 0 : 2 : [0, 2, 1].reduce((a, i) => share[i] > share[a] ? i : a)];
+            at[k] = lines(r)[share.every(n => n === share[0]) ? lines(r)[1] < off ? 0 : 2 : [0, 1, 2].reduce((a, i) => share[i] > share[a] ? i : a)];
             return at;
         }
         // …of the move that these are under way with, until it is put down in the history
@@ -34316,8 +34364,16 @@
             // own cursors, and resizing through them is deliberate in every mode.
             {
                 const rr = cv.getBoundingClientRect();
-                // an exact shape's corner first, over the grip that may sit on it (EXACT VERTICES)
+                // an exact shape's corner first, over the grip that may sit on it (EXACT VERTICES), and on a box the grip
                 const vtx = exactVertexAt(e.clientX - rr.left, e.clientY - rr.top);
+                const grip = boxGripAt(e.clientX - rr.left, e.clientY - rr.top, vtx); // (A BOX IS RESIZED BY ITS CORNERS)
+                if (grip && beginHandleDrag(grip, e.clientX - rr.left, e.clientY - rr.top, e)) {
+                    pickedVertex = null;
+                    handleDrag.tap = vtx && { vtx, x: e.clientX - rr.left, y: e.clientY - rr.top };
+                    e.preventDefault();
+                    drawAll();
+                    return;
+                }
                 if (vtx) {
                     beginVertexDrag(vtx);
                     e.preventDefault();
@@ -34970,7 +35026,8 @@
                     drawAll();
                 }
                 if (hv) {
-                    cv.style.cursor = HANDLE_CURSOR[hv];
+                    const v = pickedCorner() && exactVertexAt(e.clientX - rr.left, e.clientY - rr.top); // the picked corner of a box moves by itself
+                    cv.style.cursor = v && !v.mid && v.k === pickedVertex.k ? 'move' : HANDLE_CURSOR[hv];
                     return;
                 } // don't let the shape-hover logic fight for the cursor
             }
