@@ -1634,6 +1634,19 @@ A box that was made larger, or turned, left its words where they had been and it
 
 In 83 diagrams from public repositories, up to five boxes a file were made half as large again, wider, taller, a fifth smaller, and turned, 352 boxes each time: all of the 608 ends of arrows on them still were, no word changed its size or was taken in part, made larger no word left its box or came to lie on another, and going back put everything where it was. The slowest took a tenth of a second to begin.
 
-Not done: a box made smaller than its words does not shrink them, so they stick out. A box and its words selected together, or a group, are resized as one, words and all, as before. Flipping a box does not take the rest with it, nor does pulling one of its corners or sides, which changes its shape; on a plain rectangle the handles lie under the corners, and are had just outside them.
+Not done: a box made smaller than its words does not shrink them, so they stick out. A box and its words selected together, or a group, are resized as one, words and all, as before. Flipping a box does not take the rest with it, nor does pulling one of its corners by itself, or its side away from the handles, which changes its shape. (The handles of a rectangle: the next account.)
 
 Tests: "a box carries its words" in `tests/exact.mjs`.
+
+## 30 Dec 2026: a box is resized by its corners
+
+The corners of an upright rectangle, and the rings on its sides that add one, lie on the eight handles of its frame, and took every press. So a corner that was dragged bent the box, which takes no words along, though the pointer said resize; the handles were had from a strip three pixels wide outside. Shown this and two ways out, handles on the corners or handles outside the box, Tom asked for an opinion, and then: "yes, make dragging a corner resize the box".
+
+- **A drag from a corner, or from the middle of a side, resizes the box** (A BOX IS RESIZED BY ITS CORNERS in `draw.html`; `boxGripAt`). A corner keeps the proportions unless Shift is held, as the handles always did.
+- **A press that is let go picks the corner**, or adds one at a ring, as before. The picked corner is gold and a drag moves it by itself; its panel says so.
+- **What a box is** (`isBox`): every corner lies on the frame, and the outline is straight along half of each side or more. That is a rectangle, sharp or rounded: 558 of the 592 boxes in the 83 diagrams. The corners of a diamond, a triangle or a drawn shape are dragged as they were, those of a hole too.
+- **Words that were taken for a column.** Of a title in the middle of a box and one row under it that ended at the same place by chance, both were held at that side when the box was made wider. Words in the middle of the box are no company for the side of a list now (`placeOfWords`). It was 1 of 525 in the diagrams, and is none.
+
+Not done: a drag on a side of a box, away from its middle, still pushes the side out. A rectangle that has been turned has its corners dragged, and is resized by its frame.
+
+Tests: "a box is resized by its corners" and "a box carries its words" in `tests/exact.mjs`.
