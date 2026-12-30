@@ -2223,8 +2223,8 @@ T.current = 'the editor\'s own outline';
 
 /* A .tvf SAYS EACH THING ONCE (25 Dec 2026, Tom: "tighten the TVF format next"; papers/tvf.md §2.9 and §2.12). A shape's text is what
    a reader would not take without being told, so a filled square is its colour and its corners, and has no line because none is
-   said. It opens with none, added or pasted too; a black one, which could not be seen, is still marked on the page and not in the
-   file. A line that shows in the editor's own colour, or at the page's own width, says so, and comes back as it was. */
+   said. It opens with none, added or pasted too, the black one on the white paper it opens on (30 Dec 2026; on the dark it would be marked,
+   and not in the file). A line that shows in the editor's own colour, or at the page's own width, says so, and comes back as it was. */
 T.current = 'a .tvf says each thing once';
 {
   const op = await browser.newPage({ viewport: { width: 1000, height: 760 } });
@@ -2244,13 +2244,13 @@ T.current = 'a .tvf says each thing once';
     const now = await save(), said = blocksOf(now).map(b => [...b.matchAll(/^#(?:meta (\w+):)?.*$/gm)].map(m => m[1] || m[0]).join(' '));
     const want = ['source fill exact corners', 'fill exact corners', 'fill fillOpacity stroke exact corners width cap join', 'stroke exact corners width join'];
     if (said.join('|') !== want.join('|')) throw new Error('the four say: ' + JSON.stringify(said));
-    for (const [what, text, lines] of [['as it is written', now, '0 - - -'], ['as it was written before, a width of 0 said of both squares', withLeaves(now), '0 0 - -']]) {
+    for (const [what, text, lines] of [['as it is written', now, '0 0 - -'], ['as it was written before, a width of 0 said of both squares', withLeaves(now), '0 0 - -']]) {
       await open(text);
       if (await widths() !== lines) throw new Error(`${what}, its shapes open with lines of ${await widths()}`);
       if (await save() !== now) throw new Error(`${what}, opened and saved again, the file changed`);
     }
     await op.evaluate(t => window.__lab.pasteTvfShapes(t), now);
-    if (await widths(4) !== '0 - - -') throw new Error('pasted, they have lines of ' + await widths(4));
+    if (await widths(4) !== '0 0 - -') throw new Error('pasted, they have lines of ' + await widths(4));
     // lines nobody gave a colour or a width, on a page whose pen is 5: a dashed square, one with its line's width set, an unfilled one, an open line
     await open(now);
     const lines = async pen => { const s = await get('bExportSvg'); return [...s.matchAll(/<path [^>]*>/g)].map(m => (/ stroke="[^"]*"/.exec(m[0]) || [''])[0] + (/ stroke-width="[^"]*"/.exec(m[0]) || [''])[0] + (/ stroke-dasharray/.exec(m[0]) || [''])[0]).join('|'); };
@@ -3486,6 +3486,54 @@ T.current = 'combining exact shapes';
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} exact shapes: combining, line style, push and pull`);
   await xp.close();
+}
+
+/* THE PAPER (30 Dec 2026, Tom: "yes, merge 273 and add the white paper next"). A file whose lines and words are dark opens on white, one whose are white
+   on dark, and one that brings its own page, or shows on either, leaves the paper as it was; the plate behind a word is nobody's loss. The status line
+   says when it changes, and the lit tile goes with it. What is pasted into a drawing does not change it. A tile sets it by hand, with no step to undo,
+   and a reload keeps it. A picture has the paper in it, a clear one has none, and a link opens on the one it was made on. The gold outline, for a shape
+   that would be lost, goes by the paper too. */
+T.current = 'the paper';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), dp = await ctx.newPage();
+  dp.on('pageerror', e => failures.push(`[the paper] ${e.message}`)); await dp.route(/fonts\.g/, r => r.abort());
+  const svg = s => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${s}</svg>`,
+    ready = async () => { await dp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await dp.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await dp.waitForTimeout(400); },
+    // the ground in the corner of the page, the lit paper, and whether the editor's own outline is on any shape
+    seen = () => dp.evaluate(() => { const c = document.getElementById('cv'), g = c.getContext('2d').getImageData(3, c.height - 3, 1, 1).data[0], t = document.querySelector('.add-strip .controls[data-mode="grid"] [data-paper].on');
+      return [g > 250 ? 'white' : g < 12 ? 'dark' : g, t ? t.dataset.paper : '-', window.__lab.state.subpaths.some(s => s.fill && !s.stroke && s.lineWidth == null) ? 'gold' : '-'].join(' '); }),
+    is = async (what, want) => { const got = await seen(); if (got !== want) throw new Error(`${what}: ${got}, not ${want}`); };
+  try {
+    await dp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await ready();
+    await dp.click('#bGrid'); await dp.waitForSelector('.add-strip [data-mode="grid"] [data-paper].on');
+    const pale = '<path d="M20 20H120V80H20Z" fill="#ececff"/><path d="M50 40H90V60H50Z" fill="#222222"/>', line = '<path d="M120 50H300" stroke="#333333"/>', word = '<path d="M310 40H380V60H310Z" fill="#000000"/>';
+    await opened(dp, '#fLoad', 'a.svg', svg('<path d="M0 0H400V300H0Z" fill="#ffffff"/>' + pale + line + word)); await is('a file with a page of its own', 'dark dark -');
+    await opened(dp, '#fLoad', 'a.svg', svg(pale + line + word)); await is('dark lines and words', 'white white -');
+    if (!/, on white paper/.test(await dp.evaluate(() => window.__flashLog.join('\n')))) throw new Error('nothing says it is on white paper');
+    await opened(dp, '#fLoad', 'a.svg', svg('<path d="M20 20H120V80H20Z" fill="#cc2200"/>')); await is('a red box', 'white white -');
+    await dp.evaluate(() => window.__lab.pasteTvfShapes('#tvf v1\n#shape a\n#meta fill:#ffffff\n#meta exact:M-0.2 -0.2L0.2 -0.2L0.2 0.2L-0.2 0.2Z\n')); await is('something white pasted', 'white white ' + (await seen()).split(' ')[2]);
+    await opened(dp, '#fLoad', 'a.svg', svg('<path d="M20 20H120V80H20Z" fill="#ffffff"/><path d="M120 50H300" stroke="#dddddd"/>')); await is('white lines', 'dark dark -');
+    // by hand; a picture, a clear one, and a link
+    const undo = () => dp.evaluate(() => document.getElementById('bUndo').disabled), u = await undo();
+    await opened(dp, '#fLoad', 'a.svg', svg(line + word));
+    const pic = async clear => { await dp.evaluate(c => { document.getElementById('tPngTransparent').checked = c; }, clear); const [dl] = await Promise.all([dp.waitForEvent('download', { timeout: 30000 }), dp.evaluate(() => document.getElementById('bExportPng').click())]);
+      return dp.evaluate(async b => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return [...g.getImageData(1, 1, 1, 1).data].join(); }, (await readFile(await dl.path())).toString('base64')); };
+    const link = () => dp.evaluate(async () => (await window.__sceneShare()).link), links = [await link()];
+    if (await pic(false) !== '255,255,255,255' || await pic(true) !== '0,0,0,0') throw new Error('a picture has ' + await pic(false) + ' behind it, and a clear one ' + await pic(true));
+    await dp.click('.add-strip [data-mode="grid"] [data-paper="dark"]'); await dp.waitForTimeout(300); await is('dark, by hand', 'dark dark -'); links.push(await link());
+    if (await pic(false) !== '8,8,10,255') throw new Error('on dark paper a picture has ' + await pic(false) + ' behind it');
+    await dp.click('.add-strip [data-mode="grid"] [data-paper="white"]'); await dp.waitForTimeout(300); await is('white, by hand', 'white white -');
+    if (await undo() !== u) throw new Error('the paper is a step to undo');
+    await dp.waitForTimeout(1500); await dp.reload({ waitUntil: 'load' }); await ready(); await dp.click('#bGrid'); await dp.waitForSelector('.add-strip [data-mode="grid"] [data-paper].on'); await is('after a reload', 'white white -');
+    for (const [i, want] of ['white', 'dark'].entries()) {
+      await dp.goto('about:blank'); await dp.goto(links[i].replace(/#/, '?embed=1#').replace(/^[^?]*/, new URL('draw.html', base).href), { waitUntil: 'load' }); await dp.waitForFunction(() => window.__lab && window.__lab.state.subpaths.length === 2, null, { timeout: 60000 }); await dp.waitForTimeout(300);
+      await is('a link made on ' + want + ' paper', want + ' - -');
+    }
+  } catch (e){
+    failures.push(`[the paper] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file opens on the paper it is for, and the paper is saved and in a picture`);
+  await ctx.close();
 }
 
 await T.finish();

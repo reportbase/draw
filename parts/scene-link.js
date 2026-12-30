@@ -725,6 +725,7 @@
                 } finally {
                     state.svgExact = keepExact;
                 }
+                state.paper = d.paper === 'white' ? 'white' : 'dark'; // THE PAPER: the one it was made on, and the dark one where it says none
                 let S = state.subpaths.slice();
                 // A MEASURE LINE SAYS ITS LENGTH, so a drawing with one opens at the size it was drawn, not at the size a
                 // file is fitted to: `unit`, one of the svg's units in the page's. The view is as near to it as it would have been.
@@ -1184,13 +1185,13 @@
                 const hex = c => '#' + [c.r, c.g, c.b].map(v => _srgb(Math.max(0, Math.min(1, v))).toString(16).padStart(2, '0')).join('');
                 // the shape as the editor draws it: its fill while fills are shown, and its outline whenever its
                 // width is above 0, in its own colour or the editor's gold (that only where a shape has nothing else to be seen by on
-                // the dark page the link opens on: a black maple was a black blob there; THE EDITOR'S OWN OUTLINE)
+                // the page the link opens on: a black maple was a black blob there; THE EDITOR'S OWN OUTLINE)
                 const defs = gradDefs(M); // GRADIENTS
                 const styleOf = (sp, fill, open) => {
                     const F = !open && fill && fill.color ? 'fill="' + (fill.grad ? defs.url(fill.grad) : fill.color) + '"' + (fill.opacity != null && fill.opacity < 1 ? ' fill-opacity="' + (+fill.opacity).toFixed(3) + '"' : '') : 'fill="none"';
                     // (a width in screen pixels says that it does not scale; `strokes` below has them all read back)
                     const page = sp && linePageW(sp) != null,
-                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !lineLeftOut(sp, open, true) ? lineWidthOf(sp) : 0;
+                        sw = page ? +(sp.lineStyle.w * sc).toFixed(3) : sp && !lineLeftOut(sp, open, pageGround()) ? lineWidthOf(sp) : 0;
                     return F + (sw > 0 ? ' ' + lineSvg(sp, sw, true, defs) + (page ? '' : ' vector-effect="non-scaling-stroke"') + (open ? lineEndsAttrs(lineStyleOf(sp)) : '') : '');
                 };
                 const els = items.map((it, i) => {
@@ -1316,6 +1317,7 @@
                     strokes: true,
                     ...withEffs.some(q => / data-arrows="measure"/.test(q)) ? { unit: +(1 / sc).toPrecision(9) } : {},
                     corners: true,
+                    ...state.paper === 'white' ? { paper: 'white' } : {},
                     ...said.some(g => g.text) ? { groups: said.map(g => g.text) } : {},
                     ...said.some(g => g.name) ? { names: said.map(g => g.name || '') } : {},
                     morphs,
