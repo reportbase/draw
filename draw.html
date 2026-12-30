@@ -8573,10 +8573,15 @@
             const W = linePageW(sp);
             return W != null ? Math.max(8, W * pagePx(w, h) / 2) : 8;
         }
-        function shapesUnder(px, py, w, h) {
-            const inside = [],
+        // WHAT A PRESS IS MEANT FOR (30 Dec 2026, Tom: "yes, try the ten diagrams next"). The topmost shape under it, but for two:
+        //   · a frame with no fill, drawn over the things in it, is behind whatever is seen through it and is less than half as large;
+        //   · a line over a box is taken from less far off, the smaller the box is, or a small box would be mostly its lines.
+        // `top`: only the first is asked for, so nothing under a filled shape is looked at.
+        function shapesUnder(px, py, w, h, top) {
+            const inside = [], // { spi, d: how near, of a line; area, side: how large, of a ring }
                 near = [];
-            for (let spi = state.subpaths.length - 1; spi >= 0; spi--) {
+            let seen = 0; // how many of them are seen there: down to the first that is filled
+            for (let spi = state.subpaths.length - 1; spi >= 0 && !(top && seen); spi--) {
                 const sp = state.subpaths[spi];
                 // An unconverted shape is tested on its imported outline (CONVERT ON TOUCH):
                 // this runs over every shape and must not convert them all.
@@ -8618,7 +8623,9 @@
                         inS = !inS;
                 const HH = holesHitPx(sp, px, py, w, h);
                 if (inS && !OPEN && !HH.inHole) {
-                    inside.push(spi);
+                    inside.push({ spi, area: (maxx - minx) * (maxy - miny), side: Math.min(maxx - minx, maxy - miny) });
+                    if (!seen && sp.fill && sp.fill.color && sp.fill.opacity !== 0)
+                        seen = inside.length;
                     continue;
                 }
                 let d = HH.d;
@@ -8626,7 +8633,7 @@
                     d = Math.min(d, segDistPx(px, py, xs[j], ys[j], xs[i], ys[i]));
                 // a line is all edge: within reach of it is ON it, as inside is for a ring
                 if (OPEN && d < OUTLINE_TOL) {
-                    inside.push(spi);
+                    inside.push({ spi, d, thick: OUTLINE_TOL > 8 });
                     continue;
                 }
                 if (d < OUTLINE_TOL)
@@ -8635,8 +8642,14 @@
                         d
                     });
             }
+            const on = inside.splice(0, seen || inside.length),
+                rings = on.filter(q => q.area != null),
+                ring = rings.reduce((a, b) => 2 * b.area < a.area ? b : a, rings[0]),
+                reach = ring ? Math.max(2, Math.min(8, ring.side / 24)) : 8,
+                far = q => q.area == null && !q.thick && q.d > reach;
+            near.push(...on.filter(far));
             near.sort((a, b) => a.d - b.d);
-            return inside.concat(near.map(q => q.spi));
+            return [...on.filter(q => q.area == null && !far(q)), ...ring ? [ring] : [], ...rings.filter(q => q !== ring), ...inside, ...near].map(q => q.spi);
         }
 
         // ── A REPEAT CLICK GOES DEEPER ──────────────────────────────────────────────
@@ -24645,7 +24658,7 @@
             return out;
         }
         // the box some words stand on: the smallest shape, drawn before them or with nothing inside it, that has the place in it
-        // where they are held. That is their own background, if they have one.
+        // where they are held. That is their own background, if they have one. Of two as large it is the later: the box, not its shadow.
         function boxUnder(W) {
             const first = Math.min(...W.all.map(sp => state.subpaths.indexOf(sp))),
                 mine = new Set(W.all.filter(sp => !W.own.includes(sp))),
@@ -24661,10 +24674,10 @@
                         if (!b || x < b.minx || x > b.maxx || y < b.miny || y > b.maxy || (filled ? i > first && !W.own.includes(sp) : !(lineWidthOf(sp) > 0)) || isLine(sp))
                             return;
                         const area = (b.maxx - b.minx) * (b.maxy - b.miny),
-                            P = area < least ? outlinePts(sp) : null;
+                            P = area < 1.01 * least ? outlinePts(sp) : null;
                         if (P && insideRing(P, x, y) && (W.own.includes(sp) || !labelOf(sp))) {
                             best = sp;
-                            least = area;
+                            least = Math.min(least, area);
                         }
                     });
                     return best;
@@ -25210,19 +25223,33 @@
                     on.set(sp, { near: Math.min(0.1 * Math.min(b.maxx - b.minx, b.maxy - b.miny), 0.01 * long(wide)), all: false });
                 }
             // Is the end of a line on something that moves? One that runs along its side does not end there, an arrow apart: it may leave at a slant.
+            // Of a box, so is an arrow's that is hidden under it, or points at it from no further off than its letters are large,
+            // unless it is on something else (30 Dec 2026, Tom: "yes, try the ten diagrams next"). Not a plain line's that is hidden:
+            // that is a sequence diagram's more often than not, where what else is on the line would have to go with it.
             const ends = O => [0, O.x.length - 1],
                 rootOf = sp => (k => k.end ? rootOf(k.end) : sp)(on.get(sp)), // what a head stands at
                 headsTo = sp => (k => k.end ? [sp, ...headsTo(k.end)] : [])(on.get(sp)), // …and it and those between
                 touch = (L, x, y) => L.map(([sp]) => ringNear(outlinePts(rootOf(sp)), x, y)).reduce((a, b) => b.far < a.far ? b : a).at,
                 lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)),
-                isOn = (O, i, arrow) => [...on].filter(([sp, k]) => {
+                aims = (O, i, { far, at }) => (([u, v]) => (O.x[i] - u) * (at[0] - O.x[i]) + (O.y[i] - v) * (at[1] - O.y[i]) > 0.2 * far * far)(alongLine(O, i, O.x.length - 1, far)), // is it ahead? (at a slant too: it may have been moved before)
+                isOn = (O, i, arrow, line) => [...on].filter(([sp, k]) => {
                     const b = boxOf(sp),
-                        [x, y] = [O.x[i], O.y[i]];
-                    if (!k.all && !arrow || x < b.minx - k.near || x > b.maxx + k.near || y < b.miny - k.near || y > b.maxy + k.near)
+                        [x, y] = [O.x[i], O.y[i]],
+                        reach = k.all && !k.end && arrow ? k.near / FIT_NEAR : k.near;
+                    if (!k.all && !arrow || x < b.minx - reach || x > b.maxx + reach || y < b.miny - reach || y > b.maxy + reach)
                         return false;
                     const P = outlinePts(sp),
-                        far = ringNear(P, x, y).far;
-                    return k.end ? far <= k.near || insideRing(P, x, y) : far <= k.near && (arrow || !(far < k.near / 4 && ringNear(P, ...alongLine(O, i, O.x.length - 1, 1.5 * k.near)).far < k.near / 4));
+                        near = ringNear(P, x, y),
+                        far = near.far;
+                    if (k.end)
+                        return far <= k.near || insideRing(P, x, y);
+                    if (far <= k.near)
+                        return arrow || !(far < k.near / 4 && ringNear(P, ...alongLine(O, i, O.x.length - 1, 1.5 * k.near)).far < k.near / 4);
+                    if (!k.all || !arrow)
+                        return false;
+                    if (insideRing(P, x, y))
+                        return nth.get(line) < nth.get(sp) && !!(sp.fill && sp.fill.color) && !(sp.fill.opacity < 0.9);
+                    return far <= reach && aims(O, i, near) && !S.some((q, j) => q && B[j] && isShape(q) && !on.has(q) && hit({ minx: x, maxx: x, miny: y, maxy: y }, B[j], k.near) && ringNear(outlinePts(q), x, y).far <= k.near);
                 }),
                 still = S.filter(sp => sp && boxOf(sp) && !gone.has(sp) && isLine(sp) && !letters.has(sp) && !sp.textMeta);
             // the small things at a line's end, and those behind them (a circle, then a crow's foot)
@@ -25252,7 +25279,7 @@
                 if (gone.has(sp))
                     continue;
                 const O = lineOf(sp),
-                    at = ends(O).map(i => isOn(O, i, hasHead(sp))),
+                    at = ends(O).map(i => isOn(O, i, hasHead(sp), sp)),
                     [a, b] = at.map((L, i) => L.length ? touch(L, O.x[ends(O)[i]], O.y[ends(O)[i]]) : null); // the place on the box that each end is at
                 at.forEach((L, i) => L.forEach(([q]) => headsTo(q).forEach(q => a && b ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]))));
                 if (a && b) {
@@ -25281,7 +25308,7 @@
                         [x, y] = linePlace(l.O, t);
                     if (x < r[0] - z || x > r[2] + z || y < r[1] - z || y > r[3] + z || best && best.far <= far)
                         continue;
-                    if (tight ? ends(l.O).some(i => ringNear(outlinePts(under), l.O.x[i], l.O.y[i]).far < z / 4) : under && !inside(boxOf(l.sp), b, 0))
+                    if (tight ? ends(l.O).some(i => (near => near.far < z / 4 || near.far < z && hasHead(l.sp) && aims(l.O, i, near))(ringNear(outlinePts(under), l.O.x[i], l.O.y[i]))) : under && !inside(boxOf(l.sp), b, 0))
                         continue; // the words of a box that it ends on, or goes past
                     best = { far, l, t };
                 }
@@ -33951,73 +33978,8 @@
         // (cheap, close enough to the rendered bridge for picking). Only runs on
         // mousedown, so the per-shape cost is fine.
         function findShapeAt(px, py, w, h) {
-            let nearHit = -1,
-                nearD = Infinity;
-            for (let spi = state.subpaths.length - 1; spi >= 0; spi--) {
-                const sp = state.subpaths[spi];
-                // An unconverted shape is hit on its imported outline (CONVERT ON TOUCH): this
-                // runs over every shape on every click, and must not convert them all.
-                if (isHole(sp)) // (its outline's: holesHitPx)
-                    continue;
-                const LX = sp._lazy ? lzOutlinePts(sp._lazy).x : sp.leafX,
-                    LY = sp._lazy ? lzOutlinePts(sp._lazy).y : sp.leafY;
-                const OPEN = isLine(sp); // a line: no inside, no closing edge (EXACT SHAPES, A LINE'S LEAVES)
-                if (!LX || LX.length < (OPEN ? 2 : 3))
-                    continue;
-                const OUTLINE_TOL = lineReach(sp, w, h);
-                const N = LX.length;
-                const xs = new Float64Array(N),
-                    ys = new Float64Array(N);
-                let minx = Infinity,
-                    miny = Infinity,
-                    maxx = -Infinity,
-                    maxy = -Infinity;
-                for (let k = 0; k < N; k++) {
-                    const p = worldToPx(LX[k], LY[k], w, h);
-                    xs[k] = p.x;
-                    ys[k] = p.y;
-                    if (p.x < minx)
-                        minx = p.x;
-                    if (p.x > maxx)
-                        maxx = p.x;
-                    if (p.y < miny)
-                        miny = p.y;
-                    if (p.y > maxy)
-                        maxy = p.y;
-                }
-                // Bbox reject: a point well outside this shape's box can neither be
-                // inside it nor near its outline.
-                if (px < minx - OUTLINE_TOL || px > maxx + OUTLINE_TOL ||
-                py < miny - OUTLINE_TOL || py > maxy + OUTLINE_TOL)
-                    continue;
-                // Inside test (ray cast). Topmost containing shape wins outright.
-                let inside = false;
-                for (let i = 0, j = N - 1; i < N; j = i++) {
-                    if (((ys[i] > py) !== (ys[j] > py)) &&
-                    (px < (xs[j] - xs[i]) * (py - ys[i]) / (ys[j] - ys[i]) + xs[i]))
-                        inside = !inside;
-                }
-                const HH = holesHitPx(sp, px, py, w, h);
-                if (inside && !OPEN && !HH.inHole)
-                    return spi;
-                if (HH.d < Math.min(nearD, OUTLINE_TOL)) {
-                    nearD = HH.d;
-                    nearHit = spi;
-                }
-                // Otherwise track nearest outline.
-                for (let i = OPEN ? 1 : 0, j = OPEN ? 0 : N - 1; i < N; j = i++) {
-                    const d = segDistPx(px, py, xs[j], ys[j], xs[i], ys[i]);
-                    // a line is all edge: within reach of it is ON it, and it is topmost here,
-                    // so it wins as a ring's inside would (EXACT SHAPES)
-                    if (OPEN && d < OUTLINE_TOL)
-                        return spi;
-                    if (d < Math.min(nearD, OUTLINE_TOL)) {
-                        nearD = d;
-                        nearHit = spi;
-                    }
-                }
-            }
-            return nearHit;
+            const L = shapesUnder(px, py, w, h, true);
+            return L.length ? L[0] : -1;
         }
 
         // True if (px,py) lies inside a shape's leaf polygon, or within tol px of its
@@ -34971,7 +34933,7 @@
                 if (deeper && deeper.members.length) {
                     e.preventDefault();
                     const own = selectedIndices(),
-                        words = own.length && boxByWords(own[0]) >= 0 ? own : null; // (tapped, and dragged from there at once: they are what is moved)
+                        words = own.length ? own : null; // clicked, and dragged from there at once: that is what is moved, and a click goes deeper
                     applyShapeSelection(new Set(deeper.members), deeper.sp >= 0 ? deeper.sp : undefined);
                     if (deeper.sp >= 0)
                         setSelAnchor(deeper.sp);
@@ -35369,8 +35331,9 @@
                 updateHandleDrag(e.clientX - rr.left, e.clientY - rr.top, e);
                 return;
             }
-            // Hover feedback: the cursor names the operation before you commit to it.
-            {
+            // Hover feedback: the cursor names the operation before you commit to it. (Not while a shape is moved: a box that is pressed is
+            // selected, and dragged over the grips it then has it stood still until the pointer was past them.)
+            if (!state.shapeMove) {
                 const rr = cv.getBoundingClientRect();
                 const inside = e.clientX >= rr.left && e.clientX <= rr.right && e.clientY >= rr.top && e.clientY <= rr.bottom;
                 const hv = inside ? handleAt(e.clientX - rr.left, e.clientY - rr.top) || boxGripAt(e.clientX - rr.left, e.clientY - rr.top) : null;

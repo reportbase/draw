@@ -1957,6 +1957,50 @@ T.current = 'small letters';
   await ctx.close();
 }
 
+/* WHAT A PRESS ON A DIAGRAM IS MEANT FOR (30 Dec 2026, Tom: "yes, try the ten diagrams next"). In a file somebody else made: a frame with no fill, drawn
+   over its boxes, is behind them, and one about as large as what is in it is not; a line across a small box is taken on it and not from beside it; a box is the box and not its shadow, which goes with it;
+   an arrow that stops a little short of a box, or goes on underneath it, is on it, the second time too, when it has come to lie at a slant; a box that is
+   clicked, and dragged from there at once, is what goes, and not what is under it; and one dragged over its own edge goes from the start. */
+T.current = 'a press on a diagram';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), dp = await ctx.newPage();
+  dp.on('pageerror', e => failures.push(`[a press on a diagram] ${e.message}`)); await dp.route(/fonts\.g/, r => r.abort());
+  const file = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 14px sans-serif; text-anchor: middle }</style><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+    <rect x="40" y="60" width="70" height="36" fill="#e0e0ff"/><text x="80" y="82" fill="#a00000">Hi</text><path d="M20 20H220V130H20Z" fill="none" stroke="#404040"/><rect x="60" y="230" width="60" height="50" fill="#ffffe0"/><rect x="56" y="226" width="68" height="58" fill="none" stroke="#ff8800"/>
+    <rect x="260" y="40" width="100" height="48" fill="#e0ffe0"/><text x="310" y="59" fill="#00a000">Go</text><path d="M260 64H360" stroke="#123456"/>
+    <rect x="43" y="163" width="80" height="40" fill="#888888" opacity="0.4"/><rect x="40" y="160" width="80" height="40" fill="#ffe0e0"/><text x="85" y="185" fill="#a0a000">On</text>
+    <path d="M129 180H251" stroke="#0000a0" marker-end="url(#a)"/><path d="M290 175V285" stroke="#00a0a0" marker-end="url(#a)"/><path d="M320 175V285" stroke="#777777"/><rect x="260" y="160" width="80" height="40" fill="#e0ffff"/><text x="300" y="185" fill="#306000">In</text></svg>`;
+  try {
+    await dp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await dp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await dp.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await dp.waitForTimeout(400);
+    // in the units of the file: where each colour's shapes are, and a line's ends
+    const seen = () => dp.evaluate(() => { const S = window.__lab.state.subpaths, W = S[0]._lazy.box, k = 400 / (W[2] - W[0]), G = {};
+      for (const s of S) { const L = s._lazy, c = s.fill && s.fill.color || s.stroke; if (G[c]) continue; const X = Array.from(L.x, x => (x - W[0]) * k), Y = Array.from(L.y, y => (W[3] - y) * k); G[c] = L.open ? [X[0], Y[0], X.at(-1), Y.at(-1)] : [Math.min(...X), Math.min(...Y)]; } return G; });
+    let R; const fresh = async () => { await opened(dp, '#fLoad', 'a.svg', file); R = await dp.evaluate(() => { const S = window.__lab.state.subpaths, r = document.getElementById('cv').getBoundingClientRect(); window.__box.select([0]); const h = window.__box.handles().box; window.__box.select([]); return [r.left + h.x0, r.top + h.y0, (h.x1 - h.x0) / 400]; }); };
+    const at = (x, y, dy = 0) => [R[0] + x * R[2], R[1] + y * R[2] + dy], held = () => dp.evaluate(() => window.__box.selected().map(i => window.__lab.state.subpaths[i]).map(s => s.fill && s.fill.color || s.stroke).filter((c, i, L) => L.indexOf(c) === i).join());
+    const drag = async (from, to, steps = 10) => { await dp.mouse.move(...from); await dp.mouse.down(); await dp.mouse.move(...to, { steps }); await dp.mouse.up(); await dp.waitForTimeout(60); }, f1 = v => v.map(v => +v.toFixed(1)).join(' ');
+    const went = (how, was, now, by, ...L) => { for (const c of L) { const d = now[c].map((v, i) => v - was[c][i]).slice(0, 2); if (!(Math.hypot(d[0] - by[0], d[1] - by[1]) < 0.5)) throw new Error(`${how}: ${c} went by ${f1(d)}, not ${f1(by)}`); } }, by = (was, now, c) => now[c].slice(0, 2).map((v, i) => v - was[c][i]);
+    await fresh();
+    for (const [how, x, y, dy, want] of [['a box in a frame', 48, 78, 0, '#e0e0ff'], ['the frame, beside the box', 150, 100, 0, '#404040'], ['an outline over a box about as large', 90, 255, 0, '#ff8800'], ['a line across a box', 275, 64, 0, '#123456'], ['the box, just under that line', 285, 64, 6, '#e0ffe0'], ['a line on the paper, from beside it', 326, 240, 0, '#777777']]) {
+      await dp.mouse.click(...at(x, y, dy)); await dp.waitForTimeout(40); const got = await held(); if (got !== want) throw new Error(`${how} was pressed, and ${got || 'nothing'} is selected`); await dp.keyboard.press('Escape');
+    }
+    // the box with a shadow, and the arrow that stops short of it
+    await fresh(); let was = await seen(); await drag(at(52, 185), at(78, 230)); let now = await seen(), d = by(was, now, '#ffe0e0'); if (!(d[1] > 30)) throw new Error(`a box with a shadow, dragged, went by ${f1(d)}`);
+    went('a box with a shadow dragged', was, now, d, '#888888', '#a0a000', '#0000a0'); went('the same', was, now, [0, 0], '#ffffff', '#e0ffff'); if (Math.hypot(now['#0000a0'][2] - 251, now['#0000a0'][3] - 180) > 0.5) throw new Error(`the arrow's other end is at ${f1(now['#0000a0'].slice(2))}`);
+    was = now; await dp.keyboard.press('Escape'); await dp.waitForTimeout(1500); await drag(at(52 + d[0], 185 + d[1]), at(52 + d[0] + 20, 185 + d[1] + 25)); now = await seen(); d = by(was, now, '#ffe0e0'); if (!(d[1] > 15)) throw new Error(`dragged again it went by ${f1(d)}`); went('dragged again, the arrow at a slant', was, now, d, '#0000a0');
+    // what goes on underneath: an arrow, and no plain line
+    await fresh(); was = await seen(); await drag(at(272, 185), at(292, 150)); now = await seen(); d = by(was, now, '#e0ffff'); if (!(d[1] < -25)) throw new Error(`a box with lines under it went by ${f1(d)}`); went('a box with lines under it dragged', was, now, d, '#00a0a0', '#306000'); went('the same', was, now, [0, 0], '#777777');
+    // clicked, and dragged from there at once; and clicked twice
+    await fresh(); was = await seen(); await dp.mouse.click(...at(272, 180)); await dp.waitForTimeout(150); await drag(at(272, 180), at(292, 145)); now = await seen(); d = by(was, now, '#e0ffff'); if (!(d[1] < -25)) throw new Error(`a box clicked, and dragged from there, went by ${f1(d)}, with ${await held() || 'nothing'} selected`); went('a box clicked, and dragged from there', was, now, [0, 0], '#ffffff', '#ffe0e0');
+    await fresh(); for (let i = 0; i < 2; i++) { await dp.mouse.click(...at(60, 178)); await dp.waitForTimeout(100); } if (await held() !== '#888888') throw new Error(`a second click in the same place has ${await held() || 'nothing'} selected, not what is under the box`);
+    // over its own edge
+    await fresh(); was = await seen(); const p = at(50, 96, -10); await drag(p, [p[0], p[1] + 14], 14); d = by(was, await seen(), '#e0e0ff'); if (!(d[1] * R[2] > 7)) throw new Error(`a box dragged down by 14 pixels, from near its foot, went by ${(d[1] * R[2]).toFixed(1)}`);
+  } catch (e) {
+    failures.push(`[a press on a diagram] ${e.message.split('\n')[0]} at ${await where(dp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a press on a diagram takes what it is meant for, and what belongs to that goes with it`);
+  await ctx.close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
