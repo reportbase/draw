@@ -619,9 +619,10 @@ one, there to work by. It is the editor's and not the drawing's, but it went out
 back with a gold edge. `lineGuide(sp)` (`draw.html`) says when a shape's line is only that: it has a fill, and no line colour, width,
 strength or style of its own.
 - **It is in no export**: the SVG, the animated SVG, the scene file and so the player, pictures, videos, links and embeds.
-- **A shape that would be lost keeps it, on the dark page.** A picture or a video with the page's ground in it, a scene link, an
-  embed and an explainer's preview are seen on `#08080a`, where a black shape with no line cannot be. `lostOnPage` asks: is its fill within a contrast
-  of 1.4 of the ground, and is it not lying on a shape that is seen? Black letters beside a mark keep the line, black eyes on a face do not.
+- **A shape that would be lost keeps it.** A picture or a video with the page's ground in it, a scene link and an embed are seen on the
+  drawing's paper (30 Dec 2026, "white paper" below; it was always `#08080a`), and an explainer's preview on the dark one, where a black shape with
+  no line cannot be. `lostOn` asks: is its fill within a contrast of 1.4 of the ground, is it not lying on a shape that is seen, and is there
+  nothing on it? Black letters beside a mark keep the line, black eyes on a face do not, nor does the plate behind a word.
   A morph is asked of all its keys' colours, so that its line does not come and go.
 - **An opened file's filled shapes have none on the page either** (`fileLinesOnly`), but for one that would be lost there. That was so
   only of files of `LAZY_MIN_SHAPES` or more.
@@ -1734,3 +1735,17 @@ Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were
 Not done: a new arrow does not take the look of the others in the drawing. A label too long for its box breaks over lines and stands out of it until Fit box is pressed. Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
 
 Tests: "a press on a diagram" in `tests/exact.mjs`.
+
+## 30 Dec 2026: white paper
+
+draw's page is dark, and most diagrams are made for a white one: in six of the ten of the day before, black lines and words could not be seen. Told of it, Tom said: "yes, merge 273 and add the white paper next".
+
+- **The paper is dark or white** (`state.paper`, THE PAPER), by two tiles after the backgrounds under the Grid button. It is view furniture, as the grid is: no step to undo, kept when the page is closed. The grid, the dots and the marks that were white are black on it (`paperInk`). The buttons are as they were.
+- **A file opens on the paper it is for** (`paperFor`, `paperOpened`), an SVG or a TVF, and the status line says when that changes it. On each paper the shapes that would be lost are counted, neither their fill nor their line to be seen there (a contrast under 2) and not lying on a shape that is; where fewer are lost is where it opens. If it is all one, as with a file that brings its own white page, the paper stays as it was. Of 387 public files 225 open on white and 162 stay dark. In a drawing of more than 300 shapes some 300 are asked, evenly spread; 6,469 take a fiftieth of a second.
+- **A plate is not missed.** A fill with something on it, a page or the pale plate behind a word, does not count as lost, and is not given the editor's gold outline either, which it would have had on white. That outline is left in 8 of the 387 files.
+- **It goes with the drawing**: a picture or a video with the ground in it has the paper, and a scene link and an embed open on the one they were made on (`paper: 'white'`; a link that says nothing is dark, as all were). A clear picture has none, and the SVG and the TVF do not say it: whoever opens them has a page of their own.
+- The menu's shadow fell on the right edge of the page while the menu was shut. On the dark page nobody could see it.
+
+Not done: what is pasted or added does not change the paper, and neither does a shape that is drawn. A dark shape of a file opened on white has no outline to be seen by if the paper is then made dark by hand. The explainer's page, and its preview, are dark.
+
+Tests: "the paper" in `tests/exact.mjs`, and the strip's in `tests/editor.mjs`.

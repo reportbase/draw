@@ -1904,9 +1904,8 @@
                   display: flex; flex-direction: column; gap: 16px;
                   overflow-y: auto;
                   transform: translateX(100%); transition: transform .22s ease;
-                  box-shadow: -12px 0 40px rgba(0,0,0,0.5);
                 }
-                .menu.open { transform: translateX(0); }
+                .menu.open { transform: translateX(0); box-shadow: -12px 0 40px rgba(0,0,0,0.5); } /* (shut, it fell on white paper) */
                 /* Tab strip + panes. The panel keeps its single scroll; only one pane is in the
                    flow at a time, so the scroll position of each is naturally independent. */
                 .menu-tabs { display: flex; gap: 6px; flex: 0 0 auto; margin-bottom: 2px; }
@@ -3607,7 +3606,7 @@
             <!-- The background grid: graph paper under the artwork. It sits with the reading eye
                      because both change what you SEE and neither touches the geometry. The button
                      lights while the grid is on; the popover holds the dials. -->
-            <button id="bGrid" class="icon-btn" title="background grid — cell width and height, cross hatch or lines, line width. Drawn under the artwork; never exported.">
+            <button id="bGrid" class="icon-btn" title="background — a grid, lines or dots, never exported, and the paper, dark or white">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/>
                 </svg>
@@ -6219,6 +6218,7 @@
             snapPts: true,
             // A box takes its words and its arrows with it (A BOX CARRIES ITS WORDS AND ITS ARROWS)
             boxCarry: true,
+            paper: 'dark', // or 'white' (THE PAPER)
             // SVG AS EXACT SHAPES: an SVG pasted or opened arrives exact (see loadSvgExact)
             svgExact: true,
             // View lock. True → the canvas belongs to the CAMERA: a left-drag (or one finger)
@@ -17452,49 +17452,101 @@
             return !!(sp && sp.fill && sp.fill.color && sp.fill.opacity !== 0 && !(open != null ? open : isLine(sp))
             && !sp.stroke && sp.lineWidth == null && !(state.lineWidth > LINE_WIDTH_DEFAULT) && sp.strokeOpacity == null && !lineStyleMade(lineStyleOf(sp)));
         }
-        // Is a colour too near the page's own ground to be seen on it? (a contrast under 1.4, by WCAG's measure: about #2a2a2a)
-        const PAGE_GROUND = '#08080a';
-        function colourUnseen(color, opacity) {
+        // THE PAPER (30 Dec 2026, Tom: "yes, merge 273 and add the white paper next"). What the drawing is seen on, dark or white:
+        // two tiles among the backgrounds, view furniture as the grid is, so no history frame, and kept with the autosave. A file is
+        // opened on the paper that it is for (paperFor), and a link and an embed on the one that they were made on.
+        const PAPERS = { dark: '#08080a', white: '#ffffff' };
+        const pageGround = () => PAPERS[state.paper] || PAPERS.dark;
+        const paperInk = a => state.paper === 'white' ? 'rgba(0,0,0,' + a + ')' : 'rgba(255,255,255,' + a + ')'; // the faint lines drawn on it
+        function setPaper(to) {
+            state.paper = to;
+            drawAll();
+            scheduleSave();
+        }
+        // Is a colour too near a ground to be seen on it? (a contrast under 1.4, by WCAG's measure: about #2a2a2a on the dark one)
+        function colourUnseen(color, opacity, ground, least) {
             const C = typeof color === 'string' ? morphColOf({ color }) : color, // in linear light
                 light = c => 0.05 + 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
             if (!C)
                 return false;
-            const G = light(morphColOf({ color: PAGE_GROUND })),
+            const G = light(morphColOf({ color: ground || pageGround() })),
                 k = 1 + (opacity != null ? opacity : 1) * (light(C) / G - 1);
-            return Math.max(k, 1 / k) < 1.4;
+            return Math.max(k, 1 / k) < (least || 1.4);
         }
-        // Would a shape with no line be lost on the page: too dark to be seen there, and not lying on a shape that is seen? (a
-        // face's eyes lie on it; black letters beside a mark do not) `subs`: the drawing, in the order it is drawn
-        function lostOnPage(sp, subs) {
-            const seen = s => s && s.fill && s.fill.color && !(s._lazy && s._lazy.open) && !colourUnseen(s.fill.color, s.fill.opacity),
-                outline = s => s._lazy ? lzOutlinePts(s._lazy) : { x: s.leafX || s.refX || [], y: s.leafY || s.refY || [] };
-            if (!sp.fill || seen(sp))
+        // an outline's box: [left, bottom, right, top]
+        function spanOf({ x, y }) {
+            const b = [Infinity, Infinity, -Infinity, -Infinity];
+            for (let i = 0; i < x.length; i++) {
+                if (x[i] < b[0]) b[0] = x[i];
+                if (x[i] > b[2]) b[2] = x[i];
+                if (y[i] < b[1]) b[1] = y[i];
+                if (y[i] > b[3]) b[3] = y[i];
+            }
+            return b;
+        }
+        // Would a shape be lost on a ground: neither its fill nor `line`, its line's colour if it has one, to be seen there, and not
+        // lying on a shape that is seen? (a face's eyes lie on it; black letters beside a mark do not) A fill with something on it is a
+        // ground itself, a page or the plate behind a word, and nobody misses it.
+        // `subs`: the drawing, in the order it is drawn. What comes back is asked of each of them.
+        function lostOn(subs, ground, least) {
+            const seen = s => s && s.fill && s.fill.color && !isLine(s) && !colourUnseen(s.fill.color, s.fill.opacity, ground, least),
+                nth = new Map(subs.map((s, i) => [s, i])),
+                P = subs.map(outlinePts),
+                spans = [],
+                // is a point on the shape: in its outline, and in none of its holes?
+                on = (i, x, y) => {
+                    const b = spans[i] || (spans[i] = spanOf(P[i]));
+                    return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
+                        && [P[i], ...(subs[i]._lazy && lzHolesBaked(subs[i]._lazy) || [])].reduce((on, R) => on !== exactInside(R, x, y), false);
+                };
+            let under = null; // the ones that are seen
+            return (sp, line) => {
+                if (!sp.fill && !line || seen(sp) || line && !colourUnseen(line, sp.strokeOpacity, ground, least))
+                    return false;
+                under = under || subs.flatMap((s, i) => seen(s) ? [i] : []);
+                const i = nth.get(sp),
+                    { x, y } = P[i],
+                    step = Math.max(1, Math.floor(x.length / 12));
+                for (let k = 0; k < x.length; k += step)
+                    if (!under.some(u => u < i && on(u, x[k], y[k])))
+                        return !(sp.fill && P.some((Q, j) => j > i && on(i, Q.x[0], Q.y[0])));
                 return false;
-            const P = outline(sp),
-                n = P.x.length,
-                step = Math.max(1, Math.floor(n / 12)),
-                under = subs.slice(0, Math.max(0, subs.indexOf(sp))).filter(seen).map(s => [outline(s), ...(s._lazy && lzHolesBaked(s._lazy) || [])]);
-            for (let i = 0; i < n; i += step)
-                if (!under.some(rings => rings.reduce((on, R) => on !== exactInside(R, P.x[i], P.y[i]), false)))
-                    return true;
-            return false;
+            };
         }
-        // What leaves the editor goes without that outline. `page`: it is seen on the page's dark ground (a picture with the ground in
+        // The paper that an opened file's shapes are for: the one on which fewer of them are lost, or null where it is all one.
+        function paperFor(subs) {
+            const every = Math.ceil(subs.length / 300), // (of a crowded one, some three hundred are asked)
+                [dark, white] = [PAPERS.dark, PAPERS.white].map(g => {
+                    const lost = lostOn(subs, g, 2);
+                    return subs.filter((sp, i) => i % every === 0 && lost(sp, sp.stroke && lineWidthOf(sp) > 0 ? sp.stroke : null)).length;
+                });
+            return dark > white ? 'white' : white > dark ? 'dark' : null;
+        }
+        // A file's shapes are the drawing now: it is put on its paper. What the status line says of it, if the paper is another.
+        function paperOpened(subs) {
+            const was = state.paper;
+            state.paper = paperFor(subs) || was;
+            if (window.__strip && window.__strip.mode === 'grid')
+                window.__strip.mirror(); // (its tile is the lit one)
+            return state.paper === was ? '' : ', on ' + state.paper + ' paper';
+        }
+        // What leaves the editor goes without that outline. `ground`: it is seen on that one (a picture with the ground in
         // it, a link, a preview), so a shape that would be lost there keeps it. A morph is asked of all its keys' colours and not of
         // where it is, so that its line does not come and go.
-        function lineLeftOut(sp, open, page) {
+        function lineLeftOut(sp, open, ground) {
             if (!lineGuide(sp, open))
                 return false;
-            const run = page ? morphRuns.find(r => r.sp === sp && r.cols) : null;
-            return !(page && (run ? run.cols.every(c => colourUnseen(c, c.a)) : lostOnPage(sp, state.subpaths)));
+            const run = ground ? morphRuns.find(r => r.sp === sp && r.cols) : null;
+            return !(ground && (run ? run.cols.every(c => colourUnseen(c, c.a, ground)) : lostOn(state.subpaths, ground)(sp)));
         }
         // An opened file's shapes: one that is only filled has no line, unless it would be lost on the page.
         // (In a crowded file none has it: they were a third of the time a frame took.)
         // `all`: the drawing they are in, when they are put into one. An SVG's, and a .tvf's (TVF §2.12: no line said is no line).
         function fileLinesOnly(subs, crowded, all) {
+            const lost = crowded ? null : lostOn(all || subs);
             for (const sp of subs)
                 if (sp.fill && !sp.stroke && sp.lineWidth == null && sp.strokeOpacity == null && !lineStyleMade(lineStyleOf(sp))
-                && !isLine(sp) && (crowded || !lostOnPage(sp, all || subs)))
+                && !isLine(sp) && (crowded || !lost(sp)))
                     sp.lineWidth = 0;
         }
         // an SVG element's line as the browser works it out: { w, px, opacity, cap, join, miter }, w its width in the units
@@ -24562,7 +24614,7 @@
                 }
                 return b;
             },
-            outlinePts = sp => sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX, y: sp.leafY },
+            outlinePts = sp => sp._lazy ? lzOutlinePts(sp._lazy) : { x: sp.leafX || sp.refX || [], y: sp.leafY || sp.refY || [] },
             rectsJoined = L => L.reduce((a, b) => a.map((v, i) => (i < 2 ? Math.min : Math.max)(v, b[i])), [Infinity, Infinity, -Infinity, -Infinity]),
             rectIn = (sps, m) => rectsJoined(sps.map(sp => rectOf(outlinePts(sp), m))),
             onMap = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]],
@@ -27490,6 +27542,7 @@
                 heldAsRead(sp, sh, Mw);
                 return sp;
             });
+            const onPaper = doAppend ? '' : paperOpened(newSubs); // THE PAPER
             fileLinesOnly(newSubs, crowded); // THE EDITOR'S OWN OUTLINE
             const labels = new Map(); // WORDS IN AN OPENED FILE
             ex.shapes.forEach((sh, i) => {
@@ -27539,7 +27592,7 @@
             rebuildSignalSelect();
             setActiveSubpath(-1);
             resetHistory();
-            flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn'
+            flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn' + onPaper
             + (labels.size ? ', its words as letter shapes: double-click a label to retype it' : '') + (words && words.left.length ? ' (emoji left out: ' + words.left.length + ')' : ''));
             return true;
         }
@@ -27659,8 +27712,11 @@
                 delete sp._elemId;
                 delete sp._elemParts;
             }
-            if (asExact) // (a file someone opened; the AI's drawings and the presets are there to be worked on)
+            if (asExact) { // (a file someone opened; the AI's drawings and the presets are there to be worked on)
+                if (!doAppend)
+                    paperOpened(newSubs);
                 fileLinesOnly(newSubs, newSubs.length >= LAZY_MIN_SHAPES);
+            }
             if (doAppend) {
                 state.subpaths = state.subpaths.concat(newSubs);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + (name || 'svg');
@@ -32328,11 +32384,11 @@
                     s *= 2;
                 return s;
             };
-            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.strokeStyle = paperInk(0.08);
             ctx.lineWidth = lw;
             if (g.mode === 'dots') { // a dot where the cross hatch's lines would meet (15 Nov 2026, THE BACKGROUNDS ARE THE STRIP'S)
                 const sw = fit(g.w, x1 - x0), sh = fit(g.h, y1 - y0), r = Math.max(1.3, lw);
-                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                ctx.fillStyle = paperInk(0.3);
                 ctx.beginPath();
                 for (let x = Math.ceil(x0 / sw) * sw; x <= x1; x += sw) {
                     const px = worldToPx(x, 0, w, h).x;
@@ -32382,7 +32438,7 @@
             if (state.exportMode && state.exportMode.transparent) {
                 ctx.clearRect(0, 0, w, h);
             } else {
-                ctx.fillStyle = PAGE_GROUND;
+                ctx.fillStyle = pageGround();
                 ctx.fillRect(0, 0, w, h);
             }
 
@@ -32393,7 +32449,7 @@
 
             // Faint axes
             if (CHROME) {
-                ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+                ctx.strokeStyle = paperInk(0.03);
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(0, h / 2);
@@ -32722,8 +32778,7 @@
                     const _paint = leafPaintColor(sp, k, _paintCache);
                     ctx.fillStyle = _paint ? _paint
                     : 'rgb(' + headBandColor(headRungOf(leafTangentSlope(sp, k))) + ')';
-                    ctx.strokeStyle = isRead ? '#ffffff'
-                    : isHover ? '#ffffff' : (isSelected ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.4)');
+                    ctx.strokeStyle = isRead || isHover ? paperInk(1) : isSelected ? paperInk(0.85) : 'rgba(0,0,0,0.4)';
                     ctx.lineWidth = isRead ? 2.4 : (isHover || isSelected) ? 1.5 : 0.75;
                     ctx.beginPath();
                     ctx.arc(pX, pY, radius, 0, TAU);
@@ -32731,7 +32786,7 @@
                     ctx.stroke();
                     if (isRead) {
                         // a second ring, standing off the dot
-                        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+                        ctx.strokeStyle = paperInk(0.55);
                         ctx.lineWidth = 1.2;
                         ctx.beginPath();
                         ctx.arc(pX, pY, radius + 4.5, 0, TAU);
@@ -33066,12 +33121,12 @@
                 const pxRadius = Rw * scale;
                 const stroking = !!state.brushStroke;
                 ctx.save();
-                ctx.strokeStyle = stroking ? 'rgba(217, 110, 91, 0.85)' : 'rgba(255, 255, 255, 0.55)';
+                ctx.strokeStyle = stroking ? 'rgba(217, 110, 91, 0.85)' : paperInk(0.55);
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
                 ctx.arc(state.cursor.x, state.cursor.y, pxRadius, 0, TAU);
                 ctx.stroke();
-                ctx.fillStyle = stroking ? 'rgba(217, 110, 91, 0.85)' : 'rgba(255, 255, 255, 0.7)';
+                ctx.fillStyle = stroking ? 'rgba(217, 110, 91, 0.85)' : paperInk(0.7);
                 ctx.beginPath();
                 ctx.arc(state.cursor.x, state.cursor.y, 1.5, 0, TAU);
                 ctx.fill();
@@ -33079,7 +33134,7 @@
                 const order = Math.max(1, state.symmetry | 0);
                 if (order > 1) {
                     const cw = pxToWorld(state.cursor.x, state.cursor.y, w, h);
-                    ctx.strokeStyle = stroking ? 'rgba(217, 110, 91, 0.40)' : 'rgba(255, 255, 255, 0.22)';
+                    ctx.strokeStyle = stroking ? 'rgba(217, 110, 91, 0.40)' : paperInk(0.22);
                     for (let spi = 0; spi < state.subpaths.length; spi++) {
                         if (!isSpActive(spi))
                             continue;
@@ -37748,7 +37803,7 @@
             //
             // blit() paints the LAST FULL FRAME under an affine transform. That bitmap covers only
             // the viewport it was captured from, so on the way out (f < 1) it is drawn smaller
-            // than the canvas and everything beyond its edges is flat #08080a — the shape is
+            // than the canvas and everything beyond its edges is flat paper — the shape is
             // clipped to a rectangle that has nothing to do with the shape. Inside it, the leaves
             // are resampled pixels rather than re-drawn dots, so they smear and go lumpy as the
             // scale moves away from 1. Then the gesture ends, the full pipeline runs, and the real
@@ -37866,7 +37921,7 @@
                 const f = state.view.zoom / camView.zoom;
                 const ox = w / 2 * (1 - f) + (camView.panX - state.view.panX) * S1;
                 const oy = h / 2 * (1 - f) + (state.view.panY - camView.panY) * S1;
-                ctx.fillStyle = '#08080a';
+                ctx.fillStyle = pageGround();
                 ctx.fillRect(0, 0, w, h);
                 ctx.drawImage(camCache, 0, 0, camView.pw, camView.ph, ox, oy, w * f, h * f);
                 return true;
@@ -42448,7 +42503,7 @@
         }
         // …and as it is drawn: a picture of the drawing leaves out the editor's own outline (THE EDITOR'S OWN OUTLINE)
         function lineWidthSeen(sp, px) {
-            return state.exportMode && lineLeftOut(sp, null, !state.exportMode.transparent) ? 0 : lineWidthOf(sp, px);
+            return state.exportMode && lineLeftOut(sp, null, !state.exportMode.transparent && pageGround()) ? 0 : lineWidthOf(sp, px);
         }
         // How wide the sliders go: 5 pixels, or, over a shape whose width is the page's, a fifth of what the shapes span
         // on the screen, and always as wide as they are.
@@ -48833,7 +48888,7 @@
                 // different backgrounds, no sliders needed"). The grid's button opened a panel of a switch, a select and
                 // three sliders; it turns the strip to a tile a background now, each a whole setting pressed at once:
                 // none, a fine, a middling and a coarse cross hatch, ruled lines, and dots (new with this: a dot where
-                // the hatch's lines would meet). No sliders: the panel is not opened from here at all. The button is
+                // the hatch's lines would meet), and the paper itself, dark or white (THE PAPER). No sliders: the panel is not opened from here at all. The button is
                 // lit while a background is on, as it was.
                 // THE TOUR IS ON THE BAR: its eight buttons. Start and pause are lit by what the tour is doing, and the
                 // speed's caption is the speed.
@@ -48925,14 +48980,21 @@
                         animTile(host, { g: 'cross', w: '0.5' }, 'A coarse grid', 'coarse grid', hatch(3));
                         animTile(host, { g: 'lines', w: '0.25' }, 'Ruled lines', 'lines', rule(6));
                         animTile(host, { g: 'dots', w: '0.25' }, 'Dots', 'dots', dots(5));
+                        const sheet = how => '<path d="M14 8H33L43 18V48H14Z"' + how + '/>';
+                        animTile(host, { paper: 'dark' }, 'Dark paper', 'dark paper', sheet('') + '<path d="M33 8V18H43"/>');
+                        animTile(host, { paper: 'white' }, 'White paper', 'white paper', sheet(' fill="currentColor"'));
                     },
                     tap: b => {
                         const d = b.dataset;
+                        if (d.paper)
+                            return setPaper(d.paper);
                         if (typeof window.__setGrid === 'function')
                             window.__setGrid(d.g === 'off' ? { on: false } : { on: true, mode: d.g, w: +d.w, h: +d.w });
                     },
                     on: b => {
                         const g = state.grid || {}, d = b.dataset;
+                        if (d.paper)
+                            return state.paper === d.paper;
                         if (d.g === 'off')
                             return !g.on;
                         const m = g.mode === 'lines' ? 'lines' : g.mode === 'dots' ? 'dots' : 'cross';
@@ -51695,6 +51757,7 @@
                     tvfMakeExact(state.subpaths[i], sp._ex, sp._readX, sp._readY);
                 tvfLineSet(state.subpaths[i], sp);
             });
+            paperOpened(state.subpaths);
             fileLinesOnly(state.subpaths, state.subpaths.length >= LAZY_MIN_SHAPES); // no line said is no line (THE EDITOR'S OWN OUTLINE)
             groupsSet(state.subpaths, subpaths.map(sp => sp._groups));
             ringsRead(state.subpaths);
@@ -52700,6 +52763,7 @@
                 arrangeCellH: state.arrangeCellH || 0,
                 arrangeFit: state.arrangeFit !== false,
                 grid: state.grid || null,
+                paper: state.paper,
                 // Saved under a fresh key each time the lock's default flips, so an old
                 // save can never pin a user to a retired default. V3: boots unlocked. V4 (16 Nov 2026): off by
                 // default on a touch device too, where V3 had kept it on.
@@ -53318,7 +53382,7 @@
                 }
             return d + (closed ? 'Z' : '');
         }
-        // onPage: it will be seen on the page's own ground (lineLeftOut)
+        // onPage: it will be seen on the dark page (lineLeftOut)
         function morphTvfScene(onPage) {
             const liveOf = new Map(morphRuns.map((r, i) => [r.sp, i])),
                 fillOf = f => f && f.color ? fillOut(f) : null,
@@ -53330,7 +53394,7 @@
                         w = page ? L.w : lineWidthOf(sp),
                         D = w > 0 && L.dash ? dashPattern(L.dash, w) : [],
                         cap = L.dash === 'dot' ? 'round' : L.cap || 'round';
-                    return w > 0 && !(lineLeftOut(sp, open, onPage)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: sp.lineGrad ? +fillFlat(linePaintOf(sp)).opacity.toFixed(4) : strokeOpacityOf(sp) },
+                    return w > 0 && !(lineLeftOut(sp, open, onPage && PAPERS.dark)) ? Object.assign({ stroke: sp.stroke || STROKE_DEFAULT, width: page ? +w.toPrecision(9) : w, strokeOpacity: sp.lineGrad ? +fillFlat(linePaintOf(sp)).opacity.toFixed(4) : strokeOpacityOf(sp) },
                         sp.lineGrad ? { strokeGradient: gradText(linePaintOf(sp)) } : {},
                         page ? { widthUnit: 'page' } : {}, open && L.arrows ? { arrows: LINE_ENDS[L.arrows] } : {}, open && L.head && L.arrows > 0 && L.arrows < 4 ? { head: headSaid(L.head) } : {}, open && L.startHead ? { startHead: headSaid(L.startHead) } : {}, open && L.headInk && L.arrows ? { headColor: L.headInk } : {}, D.length || (open && cap !== 'butt') ? { cap } : {},
                         D.length ? { dash: D.map(v => +v.toPrecision(7)) } : {}, D.length && L.dashAt ? { dashOffset: +(L.dashAt * w).toPrecision(7) } : {},
@@ -53763,6 +53827,7 @@
                     lw: Math.max(0.25, +d.grid.lw || 1),
                 };
             }
+            state.paper = d.paper === 'white' ? 'white' : 'dark';
             if (window.__syncGridBtn)
                 window.__syncGridBtn();
             state.nextGid = d.nextGid || 1;
@@ -54433,11 +54498,11 @@
                 // The walker is drawn where it BELIEVES it stands — under η the believed
                 // world slides off the true shapes, and the slide is the finding (R6).
                 const p = worldToPx(wk.bx, wk.by, w, h);
-                ctx.fillStyle = 'rgba(255,255,255,0.95)';
+                ctx.fillStyle = paperInk(0.95);
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, 3, 0, 2 * Math.PI);
                 ctx.fill();
-                ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+                ctx.strokeStyle = paperInk(0.8);
                 ctx.lineWidth = 1.2;
                 ctx.beginPath();
                 ctx.moveTo(p.x, p.y);
@@ -54445,7 +54510,7 @@
                 ctx.stroke();
             }
             ctx.font = '11px "DM Mono", monospace';
-            ctx.fillStyle = 'rgba(255,255,255,0.60)';
+            ctx.fillStyle = paperInk(0.6);
             ctx.textAlign = 'left';
             const wlist = wk.tags.map(t => (t.w > 0 ? '+1' : '−1')).join(', ');
             let hud = 'contact · rung ' + wk.rung + ' · looks ' + wk.looks.toLocaleString()
