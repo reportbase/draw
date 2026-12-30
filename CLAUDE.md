@@ -49,6 +49,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   `docs/animation.md`): one global, `pictureSvg`, a picture's pixels in, an SVG out with a path for each area of one colour, which
   `loadImageFile` hands to `loadSvgExact`. It fits its outlines with `ringsOf` and `fitRing` of `svg-words.js`. It is the only
   tracer: the older one, one outline by light and dark, and the AI panel's Trace & clean up went on 29 Dec 2026.
+  A picture inside an opened SVG file is put in the file as shapes before it is read, one that is pixels traced first (30 Dec 2026, Tom:
+  "fix the missing pictures next"; Pictures in an opened file, there): `svgPicturesIn`, `picturesTraced`.
 - `picture-words.js`: **the words of a traced picture** (28 Dec 2026, Tom: "yes", to editable words; Words in a picture, in
   `docs/animation.md`): one global, `pictureWords`, which reads them (Tesseract, from jsDelivr, fetched only when "Read words" is pressed), says which
   shapes are their letters, and names the nearest font. `readPictureWords` in `draw.html` makes each line a label (WORDS TYPED OVER), with `typed.w`;

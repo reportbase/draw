@@ -11245,7 +11245,7 @@
                     drawAll();
                     updateStatus();
                     flashStatus('pasted ' + (title ? '“' + title + '” — ' : '') + added + ' shape' + (added > 1 ? 's' : '') + ' from svg on the clipboard'
-                    + (g ? ' — grouped as one object' : ''));
+                    + (g ? ' — grouped as one object' : '') + (loadSvgExact.last ? loadSvgExact.last.left : ''));
                     syncArrangeBtns();
                     return added;
                 }
@@ -27785,6 +27785,65 @@
             }
             return new XMLSerializer().serializeToString(doc);
         }
+        // ── PICTURES IN AN OPENED FILE ────────────────────────────────────────────
+        // (30 Dec 2026, Tom: "fix the missing pictures next".) The icons of a diagram are often files of their own, each kept
+        // whole in an <image>, and they were left out without a word. One that is a drawing is put in the file in its <image>'s
+        // place, as an <svg>, before anything is read: from there its shapes are shapes like the rest, and those of one picture
+        // are a group. One that is pixels is traced first (picturesTraced), as a picture opened by itself is, and is then such a
+        // drawing. What is left out, a picture kept somewhere else or one that fills a pattern, is said when the file is open.
+        const svgPictureHref = im => (im.getAttribute('href') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '').trim(),
+            svgPictures = svgText => { // the file, and its pictures but for draw's own textures; null when it has none
+                const doc = /<(?:\w+:)?image\b/.test(svgText) ? new DOMParser().parseFromString(svgText, 'image/svg+xml') : null,
+                    all = doc && !doc.querySelector('parsererror') ? [...doc.querySelectorAll('image')].filter(im => !im.hasAttribute('data-texture')) : [],
+                    fills = new Set(all.length ? [...doc.querySelectorAll('pattern use')].map(svgPictureHref) : []);
+                return all.length ? { doc, all, stands: im => !im.closest('pattern, clipPath, mask, marker') && !fills.has('#' + im.id) } : null;
+            };
+        function svgPicturesIn(svgText) {
+            const P = svgPictures(svgText),
+                made = (name, more) => Object.entries(more).reduce((el, [k, v]) => (v != null && el.setAttribute(k, v), el), P.doc.createElementNS('http://www.w3.org/2000/svg', name));
+            let left = 0,
+                n = 0;
+            for (const im of P ? P.all : []) {
+                const [, coded, data] = P.stands(im) && /^data:image\/svg\+xml([^,]*),([^]*)$/i.exec(svgPictureHref(im)) || [];
+                let inside = null;
+                try {
+                    const own = svgPicturesIn(/;\s*base64/i.test(coded) ? new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(data)), c => c.charCodeAt(0))) : decodeURIComponent(data));
+                    inside = new DOMParser().parseFromString(own.svg, 'image/svg+xml').documentElement;
+                    left += own.left;
+                }
+                catch (_) { } // (not one that can be read)
+                if (!inside || inside.localName !== 'svg' || inside.querySelector('parsererror')) {
+                    left++;
+                    if (P.stands(im)) // (or the browser would go and fetch it, to be read here for nothing)
+                        im.remove();
+                    continue;
+                }
+                // two icons may each have an "a", and a class "st0": its ids get a tail, and its styles are for what is in it
+                const tail = '-picture' + ++n,
+                    ids = new Set([...inside.querySelectorAll('[id]')].map(el => el.id)),
+                    at = s => s.replace(/(url\(\s*["']?#)([^"')]+)/g, (all, a, id) => ids.has(id) ? a + id + tail : all);
+                for (const el of [inside, ...inside.querySelectorAll('*')]) {
+                    for (const a of el.attributes)
+                        a.value = a.name === 'id' || a.localName === 'href' && ids.has(a.value.trim().slice(1)) && a.value.trim()[0] === '#' ? a.value.trim() + tail : at(a.value);
+                    if (el.localName === 'style')
+                        el.textContent = `[data-picture="${n}"] { ${at(el.textContent).replace(/#([\w-]+)(?=[^{};]*\{)/g, (all, id) => ids.has(id) ? all + tail : all)} }`;
+                }
+                const side = k => /^[\d.]+(px)?$/.test(inside.getAttribute(k) || '') ? parseFloat(inside.getAttribute(k)) : null,
+                    said = [...im.children, ...inside.children].find(c => c.localName === 'title'),
+                    g = made('g', { 'data-picture': n, // (its words are labels, each a group of its own, and then it is none)
+                        'data-tvf-group': inside.querySelector('text, foreignObject') ? null : `${1e6 + n} = ${said ? said.textContent.trim().replace(/\|/g, '¦') : ''}` }),
+                    frame = g.appendChild(made('svg', { x: im.getAttribute('x'), y: im.getAttribute('y'), width: im.getAttribute('width') || side('width'), height: im.getAttribute('height') || side('height'),
+                        viewBox: inside.getAttribute('viewBox') || side('width') && side('height') && `0 0 ${side('width')} ${side('height')}` || null, preserveAspectRatio: im.getAttribute('preserveAspectRatio') })),
+                    page = frame.appendChild(made('g', { style: 'all: initial' })).appendChild(made('g', {})); // (what stands round a picture does not colour it)
+                for (const [to, from, not] of [[g, im, /^(x|y|width|height|href|preserveAspectRatio)$/], [page, inside, /^(x|y|width|height|viewBox|preserveAspectRatio|xmlns.*)$/]])
+                    for (const a of from.attributes)
+                        if (!not.test(a.localName) && a.prefix !== 'xmlns')
+                            to.setAttributeNS(a.namespaceURI, a.name, a.value);
+                page.append(...inside.childNodes);
+                im.replaceWith(g);
+            }
+            return { svg: P ? new XMLSerializer().serializeToString(P.doc) : svgText, left };
+        }
         // a shape held as the outline read from a file, put where the map M has it
         function heldAsRead(sp, sh, M) {
             const on = R => ({
@@ -27797,9 +27856,12 @@
             makeLazy(sp, R.x, R.y, 0, null, { exact: true, open: sh.open, smooth: R.smooth, ctrl: R.ctrl, holes: sh.holes.length ? sh.holes.map(on) : null });
         }
         function loadSvgExact(svgText, name, append, lines, paged) {
-            let words = null;
+            let words = null,
+                left = 0;
             if (paged && lines)
                 svgText = svgOwnLines(svgText);
+            if (paged)
+                ({ svg: svgText, left } = svgPicturesIn(svgText)); // PICTURES IN AN OPENED FILE
             if (paged)
                 try {
                     words = svgWordsOut(svgText);
@@ -27841,7 +27903,7 @@
             const Mw = [sc, 0, 0, -sc, -cx * sc, cy * sc];
             const doAppend = append && state.subpaths.length > 0;
             const fileTag = (name || 'svg') + '#' + (state._fileSeq = (state._fileSeq || 0) + 1);
-            loadSvgExact.last = { fileTag, m: gradAfter(Mw, ex.at) }; // (THE WORDS OF A TRACED PICTURE)
+            loadSvgExact.last = { fileTag, m: gradAfter(Mw, ex.at), left: left ? ' (pictures left out: ' + left + ')' : '' }; // (THE WORDS OF A TRACED PICTURE)
             const newSubs = ex.shapes.map(sh => {
                 const sp = {
                     refLength: 0,
@@ -27915,7 +27977,7 @@
             setActiveSubpath(-1);
             resetHistory();
             flashStatus((name || 'svg') + ': ' + newSubs.length + ' exact shape' + (newSubs.length === 1 ? '' : 's') + ', curves and holes as drawn' + onPaper
-            + (labels.size ? ', its words as letter shapes: double-click a label to retype it' : '') + (words && words.left.length ? ' (emoji left out: ' + words.left.length + ')' : ''));
+            + (labels.size ? ', its words as letter shapes: double-click a label to retype it' : '') + (words && words.left.length ? ' (emoji left out: ' + words.left.length + ')' : '') + loadSvgExact.last.left);
             return true;
         }
         // ── A CROWDED FILE GETS A FINER PEN ──────────────────────────────────────
@@ -27950,6 +28012,7 @@
             const paged = lines === undefined;
             if (paged)
                 lines = !!asExact;
+            loadSvgExact.last = null;
             if (asExact && state.svgExact && loadSvgExact(svgText, name, append, lines, paged))
                 return; // SVG AS EXACT SHAPES
             if (!append)
@@ -51587,6 +51650,10 @@
                 el.textContent = reading;
                 el._html = null; // as flashStatus does: a file opened again says what it said before, and would find that "unchanged"
             }
+            for (const t of texts)
+                if ((t.text = await picturesTraced(t.text, t.name)) === null)
+                    return; // (what was opened since is what is wanted)
+            clearSelectionsForLoad(); // (what was picked or being edited meanwhile)
             // Two RAFs so the status paints before the (synchronous) parses run.
             requestAnimationFrame(() => requestAnimationFrame(() => {
                 texts.forEach((t, i) => loadSvg(t.text, t.name, append || i > 0, true));
@@ -52234,7 +52301,7 @@
         // seconds, and the editor stood still for them. It is traced in a worker now, a notice says so and for how long, and
         // Stop, or opening something else, ends it. Where there can be no worker (the page opened as a file) it is traced here.
         const PICTURE_MAX = 1100; // the longer side it is read at
-        let _tracing = null; // the picture in hand: { end(out) }, out null if it is stopped
+        let _tracing = null; // the picture in hand: { end(out) }, out false if it is stopped, and null if something else was opened
         function stopTracing() {
             if (_tracing)
                 _tracing.end(null);
@@ -52242,11 +52309,11 @@
         }
         $('bTracingStop').addEventListener('click', () => {
             if (_tracing) // (a picture whose words were being read is still there to be read)
-                _tracing.end(null);
+                _tracing.end(false);
             flashStatus('tracing stopped');
         });
         // Something done in the background, with the notice up. `start` is given the work in hand, and returns how to put it away;
-        // the work says what it came to with have(out), and fails with end(null, error). Null if it was stopped.
+        // the work says what it came to with have(out), and fails with end(null, error). False if it was stopped, null if something else was opened.
         function noticed(what, start) {
             return new Promise((done, fail) => {
                 const box = $('tracing'),
@@ -52291,7 +52358,7 @@
                 tidy = start(me);
             });
         }
-        // what pictureSvg makes of the pixels, or null if it was stopped
+        // what pictureSvg makes of the pixels, or false or null as above
         function tracedAway(name, px) {
             return noticed('Tracing ' + name, me => {
                 let w = null,
@@ -52497,18 +52564,9 @@
         $('bReadWords').addEventListener('click', readPictureWords);
         $('bReadWords2').addEventListener('click', readPictureWords);
         $('bNoWords').addEventListener('click', () => $('wordsOffer').hidden = true);
-        async function loadImageFile(file) {
-            closeMenu();
-            clearSelectionsForLoad();
-            flashStatus('tracing ' + file.name + '…');
-            let bmp;
-            try {
-                bmp = await createImageBitmap(file);
-            } catch (e) {
-                flashStatus('could not read ' + file.name + ' as an image');
-                return;
-            }
-            const k = Math.min(1, PICTURE_MAX / Math.max(bmp.width, bmp.height)),
+        async function pixelsOf(file) { // a picture's, no larger than it is read at
+            const bmp = await createImageBitmap(file),
+                k = Math.min(1, PICTURE_MAX / Math.max(bmp.width, bmp.height)),
                 c = document.createElement('canvas');
             c.width = Math.max(1, Math.round(bmp.width * k));
             c.height = Math.max(1, Math.round(bmp.height * k));
@@ -52517,10 +52575,52 @@
             g.drawImage(bmp, 0, 0, c.width, c.height);
             if (bmp.close)
                 bmp.close();
-            const nm = file.name.replace(/\.[^.]+$/, '') || 'picture';
+            return g.getImageData(0, 0, c.width, c.height);
+        }
+        // An SVG file with its pixel pictures traced, each a drawing in its <image> (PICTURES IN AN OPENED FILE). Stop leaves the rest
+        // out; null when something else was opened meanwhile. Nothing is fetched: a picture that is not in the file stays as it is.
+        async function picturesTraced(svgText, name) {
+            const P = svgPictures(svgText),
+                made = new Map(); // (one that is used again is traced once)
+            for (const im of P ? P.all : []) {
+                const href = svgPictureHref(im);
+                if (!P.stands(im) || !/^data:image\/(?!svg)/i.test(href))
+                    continue;
+                if (!made.has(href))
+                    try {
+                        const out = await tracedAway('the pictures in ' + name, await pixelsOf(await (await fetch(href)).blob()));
+                        if (out === null)
+                            return null;
+                        if (!out)
+                            break;
+                        made.set(href, out.shapes ? 'data:image/svg+xml,' + encodeURIComponent(out.svg) : null);
+                    } catch (e) {
+                        console.warn('a picture in ' + name + ' was not read: ' + (e && e.message || e));
+                        made.set(href, null);
+                    }
+                if (made.get(href)) {
+                    im.removeAttributeNS('http://www.w3.org/1999/xlink', 'href');
+                    im.setAttribute('href', made.get(href));
+                }
+            }
+            return [...made.values()].some(Boolean) ? new XMLSerializer().serializeToString(P.doc) : svgText;
+        }
+        async function loadImageFile(file) {
+            closeMenu();
+            clearSelectionsForLoad();
+            flashStatus('tracing ' + file.name + '…');
+            let px;
+            try {
+                px = await pixelsOf(file);
+            } catch (e) {
+                flashStatus('could not read ' + file.name + ' as an image');
+                return;
+            }
+            const nm = file.name.replace(/\.[^.]+$/, '') || 'picture',
+                { width: W, height: H } = px;
             let out;
             try {
-                out = await tracedAway(file.name, g.getImageData(0, 0, c.width, c.height));
+                out = await tracedAway(file.name, px);
             } catch (e) {
                 console.error(e);
                 flashStatus('could not trace ' + file.name);
@@ -52541,7 +52641,7 @@
             drawAll();
             scheduleSave();
             if (looksLettered(state.subpaths))
-                offerWords(Object.assign({ file, W: c.width, H: c.height, gids: new Set(state.subpaths.map(sp => sp.gid)) }, loadSvgExact.last));
+                offerWords(Object.assign({ file, W, H, gids: new Set(state.subpaths.map(sp => sp.gid)) }, loadSvgExact.last));
             const say = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
             flashStatus('traced ' + nm + ': ' + say(out.shapes, 'shape') + ' in ' + say(out.colours, 'colour') + (out.fades ? ', ' + say(out.fades, 'fade') + ' among them' : '') + (out.shadows ? ', with ' + say(out.shadows, 'shadow') : '')
             + (out.full ? '. A photograph comes out as a poster of itself: a drawing with a few flat colours traces best' : ''));

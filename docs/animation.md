@@ -1862,3 +1862,20 @@ In 315 public files with words, 4,939 names were each pressed in ten places on t
 Not done: an arrow's name that is close to the top, the bottom or the left of its frame is taken for a title. The second line of a title, a label by itself, goes alone where it is farther in. The name of an empty room takes the room, which looks like any box with its name.
 
 Tests: "names that are dragged" in `tests/exact.mjs`.
+
+## 30 Dec 2026: pictures in an opened file
+
+The icons of a diagram are often small files of their own, each kept whole inside the SVG in an `<image>`. draw left them out, and said nothing. Tom: "fix the missing pictures next".
+
+- **An icon that is a drawing is put where it stood** (`svgPicturesIn` in `draw.html`, before anything else of the file is read): its `<image>` becomes an `<svg>` in the file, in the same frame. From there its shapes are shapes like the rest, to be recoloured, edited and saved.
+- **Each keeps its own colours.** Two icons may each have a colour fade called "a" and a class called "st0", so an icon's names get a tail and its styles are for what is in it. What stands round an icon does not colour it.
+- **The shapes of one picture are a group**, by its title where it has one, so it is dragged as one thing and rides with the box it stands on. One with words in it is not a group: its words are labels.
+- **A picture that is pixels is traced** (`picturesTraced`), as one opened by itself is, with the same notice. Stop leaves it out and opens the rest. That is so for a file opened or dropped; of one that is pasted it is said to be left out.
+- **What is left out is said**, with how many, when the file is open: a picture that is kept somewhere else, which is not fetched, and one that fills a pattern.
+- **The tracer failed on some small pictures** with thin marks on a clear ground, a mouse pointer or a logo. It does no more (`picture-trace.js`).
+
+Of the public files at hand 12 have pictures, 68 in all. 54 are icons, all of them left out before and all now where they stood; set beside the browser's own drawing they look the same. Of 8 that are pixels 6 are traced, two logos and three photographs among them, and the other two are a leftover too small to be seen. 6 are links to a file on somebody's own computer. Saved as an SVG or a .tvf and opened, and after a reload, the shapes, groups and colours are the same.
+
+Not done: where a file has a style for every shape or all text, it is an icon's too, where the icon says nothing in a style of its own. What an icon draws past its frame is not cut off. An icon is no box, so an arrow whose head is a shape of its own stays when the icon it points at is dragged. A picture that fills a shape, as Figma writes them, is left out.
+
+Tests: "pictures in an opened file" in `tests/exact.mjs`.

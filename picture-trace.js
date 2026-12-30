@@ -1854,7 +1854,7 @@ const pictureSvg = (() => {
                     seen = A.map(a => full || rough && !smear || a.k === NONE);
                 for (let i = 0; i < n0; i++) {
                     const a = id[((i / w0 | 0) * scale + (scale >> 1)) * w + (i % w0) * scale + (scale >> 1)];
-                    if (sure[i] === A[a].k || thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
+                    if (sure[i] === A[a].k || A[a].k !== NONE && thin[i] === A[a].k && Math.hypot(...rgb[thin[i]].map((v, j) => v - rgb[from[i]][j])) > 60)
                         seen[a] = true;
                 }
                 const small = A.map((a, i) => a.n < least || !seen[i] && a.n < 40 * scale * scale);
