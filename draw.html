@@ -4245,7 +4245,8 @@
             freely). It looks like the arrows already there, or like one you select first. Moved, a box takes both with it.</li>
             <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept, and its words as
             letter shapes, a label a group (menu: file → SVG as exact shapes). <b>Double-click a label</b> to type it
-            again; too long for its box, it goes over more lines.</li>
+            again; too long for its box, it goes over more lines, and gets smaller where they have no room
+            (<b>Fit box</b> makes the box larger instead).</li>
         </ul>
         <h4>Corners and curves</h4>
         <p>Select one exact shape.</p>
@@ -24203,7 +24204,8 @@
                         size: sizeFrac,
                         unitScale: scale,
                         angle: 0,
-                        outline
+                        outline,
+                        ...(put ? smallerBy(put.s || 1, 1) : {})
                     },
                 });
                 made.push(state.subpaths.length - 1);
@@ -24256,6 +24258,7 @@
         //             that (which is then its halo), 4n + 2 a line under it, over it or through it, -1 what is behind the words
         //   c         held by the middle of them all, however its lines are (labelCentred)
         //   b         how far the box it stands on went past its words before they were first retyped (boxRoom)
+        //   s         how many times smaller it is than it was, to stay in that box (WORDS THAT STAY IN THEIR BOX)
         //   w         of each shape, which of the label's words it is of: letters traced from a picture (THE WORDS OF A TRACED
         //             PICTURE), of which only the words that are changed are set again
         //   m         the map from those units to the page; it moves as a gradient does (gradMoved), and like one is never
@@ -24280,6 +24283,8 @@
                         out[k] = 1;
                 if (Array.isArray(as.b) && (as.b.length === 6 || as.b.length === 7) && as.b.every(num))
                     out.b = as.b;
+                if (as.s > 0 && as.s < 1)
+                    out.s = as.s;
                 const ok = Array.isArray(out.f) && out.f.length && out.f.every(f => typeof f.f === 'string' && f.z > 0 && num(f.z) && opt(f.s) && /^\d*$/.test(f.w || '') && /^[a-z -]*$/.test(f.d || ''))
                     && Array.isArray(out.l) && out.l.length && out.l.every(L => num(L.x) && num(L.y) && opt(L.a) && opt(L.k) && Array.isArray(L.r) && L.r.length && L.r.every(([t, n, down, off]) => typeof t === 'string' && Number.isInteger(n) && out.f[n] && opt(down) && opt(off)))
                     && Array.isArray(out.of) && out.of.length && out.of.every(Number.isInteger) && Array.isArray(out.m) && out.m.length === 6 && out.m.every(num) && Math.abs(out.m[0] * out.m[3] - out.m[1] * out.m[2]) > 1e-18;
@@ -24402,8 +24407,10 @@
                 words = wordsOf(lead),
                 box = boxUnder(words),
                 A = boxIn(all.filter((_, i) => lead.typed.of[i] >= 0)),
-                centred = lead.typed.c || !lead.typed.l.some(L => L.a || L.j) && labelCentred(lab, A, boxIn), // (broken lines that all start at one place fill the box, and are not in its middle)
-                { as, lines, on } = labelBroken(lab, text, change, words, box, centred ? (A[0] + A[2]) / 2 : null), // (WORDS OVER SEVERAL LINES)
+                centred = lead.typed.c || !words.pad && !lead.typed.l.some(L => L.a || L.j) && labelCentred(lab, A, boxIn), // (broken lines that all start at one place fill the box, and are not in its middle; nor is one that was retyped and was not then)
+                onBox = box && !words.own.includes(box),
+                room = onBox ? boxRoom(words, box, wordsOn(box)) : lead.typed.b, // (A BOX FITTED TO ITS WORDS)
+                { as, lines, on, k } = labelBroken(lab, text, change, words, onBox ? box : null, centred ? (A[0] + A[2]) / 2 : null), // (WORDS OVER SEVERAL LINES)
                 file = svgWordsOut.again(as, lines.join('\n'), change),
                 read = file && svgWordsOut(file, true),
                 ex = read && parseSvgExact(read.svg, true);
@@ -24425,14 +24432,14 @@
                     const from = like(sh),
                         sp = Object.assign({ refLength: 0, source: from.source, dirty: false, fileTag: from.fileTag }, paintOf(from));
                     heldAsRead(sp, sh, M);
+                    lineStyleScale(sp, k);
                     return sp;
-                }),
-                room = box && !words.own.includes(box) ? boxRoom(words, box, wordsOn(box)) : as.b; // (A BOX FITTED TO ITS WORDS)
+                });
             let M = gradAfter(as.m, gradBack(ex.at)), // from what was just read to the page
                 made = make(M),
                 B = boxIn(made);
             if (centred) { // held by its start, and in the middle of a box all the same
-                M = gradAfter(gradAfter(as.m, gradAfter([1, 0, 0, 1, (A[0] + A[2] - B[0] - B[2]) / 2, 0], back)), M);
+                M = gradAfter(gradAfter(lead.typed.m, gradAfter([1, 0, 0, 1, (A[0] + A[2] - B[0] - B[2]) / 2, 0], back)), M);
                 made = make(M);
                 B = boxIn(made);
             }
@@ -24457,8 +24464,10 @@
                 now.v = 1;
             if (centred) // (its box may be too small for it now)
                 now.c = 1;
-            if (room)
-                now.b = room;
+            if (room) // (in its own units, which are smaller if it is)
+                now.b = room.map(v => +(v / k).toPrecision(5));
+            if (as.s)
+                now.s = as.s;
             L.forEach((sp, i) => sp.typed = i ? null : now);
             wordsPlaced(L, lead, all, lab.holes, svgWordsOut.saidBy(as), svgWordsOut.saidBy(now));
             return { ok: true, count: L.length, label: labelOf(L[0]) };
@@ -24632,7 +24641,7 @@
                 const m = textMap(sp.textMeta),
                     all = state.subpaths.filter(q => q && q.textRun === sp.textRun),
                     b = rectIn(all, gradBack(m));
-                return { all, own: [], m, b, size: /\n/.test(sp.textMeta.lines || sp.textMeta.text) ? 512 * sp.textMeta.unitScale : (b[3] - b[1]) / 0.75, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] };
+                return { all, own: [], m, b, s: sp.textMeta.s || 1, size: /\n/.test(sp.textMeta.lines || sp.textMeta.text) ? 512 * sp.textMeta.unitScale : (b[3] - b[1]) / 0.75, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] };
             }
             const as = lab.lead.typed,
                 own = lab.all.filter((_, i) => as.of[i] < 0),
@@ -24642,7 +24651,7 @@
                 a = as.c ? 1 : as.l[0].a || 0;
             b[1] = Math.min(...as.l.map(L => L.y - 0.8 * z(L))); // from line to line, whichever letters are in them
             b[3] = Math.max(...as.l.map(L => L.y + 0.2 * z(L)));
-            return { all: [...lab.all, ...lab.holes], own, m: as.m, b, size, pad: as.b, start: !a,
+            return { all: [...lab.all, ...lab.holes], own, m: as.m, b, s: as.s || 1, size, pad: as.b, start: !a,
                 hold: [a === 1 ? (b[0] + b[2]) / 2 : a ? b[2] - size / 4 : b[0] + size / 4, as.v ? (b[1] + b[3]) / 2 : as.l[0].y - 0.3 * z(as.l[0])] };
         }
         // WORDS OVER THEIR LETTERS (27 Dec 2026, Tom: "yes, merge 235 and add the invisible text"). A saved SVG draws a label's letters as
@@ -24693,7 +24702,8 @@
                 l: lines.map((t, i) => ({ x: 0, y: 100 * LINE_STEP * i, a: 1, ...(goesOn(q.text, lines)[i] ? { j: 1 } : {}), r: [[t, 0]] })).filter(L => L.r[0][0]),
                 of: Array(n).fill(0),
                 m: [z, 0, 0, -z, (W.b[0] + W.b[2] - z * (ink[0] + ink[2])) / 2, (W.b[1] + W.b[3] + z * (ink[1] + ink[3])) / 2],
-                v: 1
+                v: 1,
+                ...(q.s ? { s: q.s } : {})
             }, W.m);
         }
         // …of the shapes a file is made of (`said`, for those of the drawing in `sps`), what the first of each such word says
@@ -24985,13 +24995,18 @@
             return [x, y, x + W, y + Q];
         }
         function fitBoxToWords(idx = selectedIndices()) {
-            const plan = fitPlan(idx);
+            let plan = fitPlan(idx);
+            const small = plan.L ? plan.L.filter(W => W.s < 1) : [];
+            if (small.length) { // (made smaller to stay in it, they are as large as they were again)
+                small.forEach(wordsGrown);
+                plan = fitPlan(idx);
+            }
             if (typeof plan === 'string')
                 return { ok: false, reason: plan };
             const { box, mid, m, back, size, P, R, N, cut, with_, lines } = plan,
                 d = N.map((v, k) => v - R[k]),
                 near = FIT_NEAR * size;
-            if (d.every(v => Math.abs(v) < size / 50))
+            if (d.every(v => Math.abs(v) < size / 50) && !small.length)
                 return { ok: true, same: true };
             const how = [0, 1].map(k => { // where a place on the box goes, across and down
                     const c = (R[k] + R[k + 2]) / 2,
@@ -25179,6 +25194,12 @@
             const back = gradBack(W.m),
                 R = rectIn([box], back);
             return wordsRect(W, back).some((v, k) => (k < 2 ? R[k] - v : v - R[k]) > W.size / 10);
+        }
+        // …and what to say of them, once they are retyped
+        function saysOfBox() {
+            const W = wordsOf(state.subpaths[selectedIndices()[0]]);
+            return pastBox() ? ', but it reaches past its box: “Fit box” makes the box fit it'
+                : W && W.s < 1 && boxUnder(W) ? ', and smaller to stay in its box: “Fit box” makes the box larger instead' : '';
         }
         function runFitBox() {
             const r = fitBoxToWords();
@@ -25544,7 +25565,7 @@
                     const W = wordsOf(sp),
                         box = W && boxUnder(W),
                         t = sp.textMeta;
-                    return box && on.has(box) && !W.own.includes(box) ? sizeOfMap(W.m) * (sp.typed ? W.size : 512 * t.unitScale * 0.3 / (t.size || 0.3)) : 0;
+                    return box && on.has(box) && !W.own.includes(box) ? sizeOfMap(W.m) / W.s * (sp.typed ? W.size : 512 * t.unitScale * 0.3 / (t.size || 0.3)) : 0;
                 }).filter(v => v > 0).sort((a, b) => a - b);
             return L[L.length >> 1] || 0;
         }
@@ -25564,15 +25585,22 @@
                     const em = (like || Math.min(0.24 * h, 0.045 * view)) * textStyle().size / 0.3;
                     if (!full) {
                         const way = wayWithRoom(waysToBreak(text, font), P, em, (em, u, v) => [box.at.x + em * u, box.at.y - em * v]);
-                        return { em: way.em, lines: way.lines, x: box.at.x, y: box.at.y - way.em * way.mid };
+                        return { em: way.em, s: way.em / em, lines: way.lines, x: box.at.x, y: box.at.y - way.em * way.mid };
                     }
-                    const I = rectsJoined(inkOfLines(text.split('\n'), font)),
-                        [wide, high] = [I[2] - I[0] + 0.7, I[3] - I[1] + 0.3], // the room that they ask for
-                        z = Math.min(em, w / wide, h / high),
-                        within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-                    return { em: z, x: within(Math.abs(at.x - box.at.x) < z ? box.at.x : at.x, b.minx + z * wide / 2, b.maxx - z * wide / 2), y: within(at.y, b.miny + z * high / 2, b.maxy - z * high / 2) };
+                    const put = wordsWithin(inkOfLines(text.split('\n'), font), em, [at.x, at.y], [b.minx, b.miny, b.maxx, b.maxy], box.at.x);
+                    return Object.assign(put, { s: put.em / em });
                 }
             };
+        }
+
+        // words of some size, their letters where `ink` says, on a frame with more in it (b): where they were to be (at), or in from its
+        // edge, a little about them included, and smaller if it has no room for them (x: a middle that they go to if they are near it)
+        function wordsWithin(ink, em, at, b, x = at[0]) {
+            const I = rectsJoined(ink),
+                [w, h] = [I[2] - I[0] + 0.7, I[3] - I[1] + 0.3], // the room that they ask for
+                z = Math.min(em, (b[2] - b[0]) / w, (b[3] - b[1]) / h),
+                within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+            return { em: z, x: within(Math.abs(at[0] - x) < z ? x : at[0], b[0] + z * w / 2, b[2] - z * w / 2), y: within(at[1], b[1] + z * h / 2, b[3] - z * h / 2) };
         }
 
         // WORDS OVER SEVERAL LINES (30 Dec 2026, Tom: "yes, work on breaking long words over lines next"). Words too long for their box
@@ -25657,52 +25685,88 @@
                 return on;
             });
         }
+        // WORDS THAT STAY IN THEIR BOX (30 Dec 2026, Tom: "fix long labels next"). New words on a box were made smaller where no lines of
+        // them had room there; words that were retyped were not, and reached past it until Fit box was pressed. Now they are too, if they were inside
+        // it. How many times smaller they are is kept with them (typed.s, textMeta.s), so with fewer words they are as large as they
+        // were again, and Fit box makes them so and the box as large as they need (wordsGrown).
+        const SMALLEST = 0.1; // …of what they were: where that has no room either, they are left as large as they are
+        function smallerBy(s, k) { // what is kept of it
+            const now = +(s * k).toPrecision(6);
+            return now < 0.999 ? { s: now } : { s: undefined };
+        }
+        function wordsGrown(W) {
+            const sp = W.all.find(q => q.typed) || W.all[0],
+                as = sp.typed,
+                at = onMap(W.m, as && !as.c ? as.l[0].x : (W.b[0] + W.b[2]) / 2, W.hold[1]);
+            scaleIndices(W.all.filter(q => !W.own.includes(q)).map(q => state.subpaths.indexOf(q)), 1 / W.s, ...at);
+            if (as)
+                sp.typed = Object.assign({}, sp.typed, { b: as.b && as.b.map(v => +(v * W.s).toPrecision(5)), s: undefined });
+            for (const q of as ? [] : W.all)
+                q.textMeta = Object.assign({}, q.textMeta, { s: undefined });
+        }
         // The lines of a label of an opened file that is retyped to say `text` (30 Dec 2026, Tom: "yes", to the same for saved and opened files),
-        // which of them go on from the one before, and the label as it is to be set again: with v, if it stands in the middle of its box, so that
+        // which of them go on from the one before, how many times larger it is to be (k), and the label as it is to be set again: with v, if it stands in the middle of its box, so that
         // its lines go up as well as down. A label alone in a box is broken as new words are. One that was broken by the program
         // that wrote it, and has no box of its own, stays as wide as it was. x: its middle, where it is held by that though the file does not say so.
+        // box: the one it stands on.
         function labelBroken(lab, text, change, W, box, x) {
             const was = lab.lead.typed,
                 f = was.f[was.l[0].r[0][1]],
                 typed = text.split('\n'),
-                alone = box && !W.own.includes(box) && !moreInBox(box, W.all),
-                R = alone ? rectIn([box], gradBack(W.m)) : null,
+                alone = !!box && !moreInBox(box, W.all),
+                R = box ? rectIn([box], gradBack(W.m)) : null,
+                pad = R && (W.pad || W.b.map((v, i) => i < 2 ? v - R[i] : R[i] - v)), // (the room there is about it, or was before it was first retyped: no more is asked for)
+                inside = !!pad && (!!W.pad || pad.every(v => v > -W.size / 8)),
                 mid = b => (b[1] + b[3]) / 2,
                 held = x != null ? 0.5 : (was.l[0].a || 0) / 2,
                 q = { font: svgWordsOut.fontSaid(f, change, 1000), apart: (f.s || 0) / f.z, step: svgWordsOut.stepOf(was, f.z) / f.z, held },
                 widths = lines => inkOfLines(lines, q).map(l => l[2] - l[0]),
                 wide = lines => Math.max(...widths(lines)),
                 had = widths(was.l.map(L => L.r.map(r => r[0]).join(''))),
-                old = Math.max(...had, (W.b[2] - W.b[0]) / f.z);
-            let lines = typed;
-            const said = as => ({ as, lines, on: goesOn(text, lines).filter((_, i) => /\S/.test(lines[i])) });
-            if (!/\S/.test(text) || was.w || !alone && !was.l.some(L => L.j) || typed.length <= was.l.length && wide(typed) <= old)
+                old = Math.max(...had, (W.b[2] - W.b[0]) / f.z),
+                broken = was.l.some(L => L.j);
+            let lines = typed,
+                k = 1;
+            const said = as => ({ as, k, lines, on: goesOn(text, lines).filter((_, i) => /\S/.test(lines[i])) });
+            if (!/\S/.test(text) || was.w || !inside && !alone && !broken || W.s === 1 && typed.length <= was.l.length && wide(typed) <= old)
                 return said(was);
-            const ways = waysToBreak(text, q),
-                v = was.v || alone && Math.abs(mid(R) - mid(W.b)) < 0.6 * f.z;
-            if (alone) {
-                const at = [x != null ? x : was.l[0].x, v ? mid(W.b) : was.l[0].y - 0.3 * f.z],
-                    z = f.z * (was.l[0].k || 1),
-                    pad = W.pad || [W.b[0] - R[0], W.b[1] - R[1], R[2] - W.b[2], R[3] - W.b[3]], // (no more room about them is asked for than there was)
-                    room = (most, k) => Math.max(0, Math.min(most, Math.min(pad[k], pad[k + 2]) / f.z - 0.02));
-                lines = wayWithRoom(ways, outlinePts(box), 1, (em, u, v) => onMap(W.m, at[0] + em * z * u, at[1] + em * f.z * v), (I, n) => [x != null ? (I[0] + I[2]) / 2 : 0, (v ? q.step * (n - 1) / 2 : 0) - 0.3],
-                    [room(0.35, 0), room(0.15, 1)]).lines;
-            } else
-                lines = (ways.find(way => wide(way.lines) <= 1.02 * old) || ways[ways.length - 1]).lines;
+            const all = alone || broken ? waysToBreak(text, q) : [{ lines: typed, ink: inkOfLines(typed, q) }],
+                ways = alone || !broken ? all : [all.find(way => wide(way.lines) <= 1.02 * old) || all[all.length - 1]],
+                v = was.v || alone && Math.abs(mid(R) - mid(W.b)) < 0.6 * f.z,
+                fits = alone && W.pad && [0, 1].every(i => (i ? 1 + q.step * (typed.length - 1) : wide(typed)) * f.z / W.s < 1.03 * pad[4 + i] && pad[i] + pad[4 + i] + pad[i + 2] < 1.03 * (R[i + 2] - R[i])), // (it is no larger than it was at first, nor its box smaller)
+                at = [x != null ? x : was.l[0].x, v ? mid(W.b) : was.l[0].y - 0.3 * f.z];
+            lines = ways[0].lines;
+            if (box) {
+                const z = f.z * (was.l[0].k || 1),
+                    room = (most, i) => Math.max(0, Math.min(most, Math.min(pad[i], pad[i + 2]) * W.s / f.z - 0.02)),
+                    way = fits ? { lines: typed, em: 1 / W.s } : wayWithRoom(ways, outlinePts(box), 1 / W.s, (em, u, v) => onMap(W.m, at[0] + em * z * u, at[1] + em * f.z * v), (I, n) => [x != null ? (I[0] + I[2]) / 2 : 0, (v ? q.step * (n - 1) / 2 : 0) - 0.3],
+                        [room(0.35, 0), room(0.15, 1)]);
+                lines = way.lines;
+                if (inside) // (one of several, or on a frame, is not to be told from them by its size)
+                    k = way.em * W.s > (alone ? SMALLEST : 0.5) ? way.em : 1 / W.s;
+            }
             // (what starts where it does to be in the middle, a line or each of some, is lines in the middle)
             const middle = x != null && lines.length > 1 && (was.l.length < 2 || was.l.every((L, i) => L.a || Math.abs(L.x + had[i] * f.z / 2 - x) < f.z / 2));
-            return said(Object.assign({}, was, v && lines.length !== was.l.length ? { v: 1 } : {}, middle ? { l: was.l.map(L => Object.assign({}, L, { x, a: 1 })) } : {}));
+            return said(Object.assign({}, was, v && (k !== 1 || lines.length !== was.l.length) ? { v: 1 } : {}, middle ? { l: was.l.map(L => Object.assign({}, L, { x, a: 1 })) } : {},
+                k !== 1 ? { m: gradAfter(was.m, [k, 0, 0, k, at[0] * (1 - k), at[1] * (1 - k)]), ...smallerBy(W.s, k) } : {}));
         }
-        // the lines of words that are retyped, at the size and the place they have: `cur` as they were
+        // the lines of a word of the text tool's that is retyped, how many times larger it is to be (k), and how far it goes (by), in its own units: `cur` as it was
         function linesAgain(text, cur, q) {
             const W = wordsOf(state.subpaths[cur.members[0]]),
                 box = boxUnder(W),
                 ways = waysToBreak(text, q),
                 had = cur.meta.lines ? cur.meta.lines.split('\n').length : 1,
                 [x, y] = onMap(W.m, ...W.hold),
-                z = 512 * cur.meta.unitScale;
-            return (box && !moreInBox(box, W.all) ? wayWithRoom(ways, outlinePts(box), 1, (em, u, v) => [x + z * em * (W.m[0] * u - W.m[2] * v), y + z * em * (W.m[1] * u - W.m[3] * v)], I => [(I[0] + I[2]) / 2, (I[1] + I[3]) / 2])
-                : ways.find(way => way.lines.length >= had) || ways[ways.length - 1]).lines;
+                z = 512 * cur.meta.unitScale,
+                R = box && rectIn([box], gradBack(W.m)),
+                inside = !!box && W.b.every((v, i) => (i < 2 ? v - R[i] : R[i] - v) > -W.size / 8);
+            if (box && !moreInBox(box, W.all)) {
+                const way = wayWithRoom(ways, outlinePts(box), 1 / W.s, (em, u, v) => [x + z * em * (W.m[0] * u - W.m[2] * v), y + z * em * (W.m[1] * u - W.m[3] * v)], I => [(I[0] + I[2]) / 2, (I[1] + I[3]) / 2]);
+                return { lines: way.lines, k: !inside ? 1 : way.em * W.s > SMALLEST ? way.em : 1 / W.s, by: [0, 0] };
+            }
+            const way = ways.find(way => way.lines.length >= had) || ways[ways.length - 1],
+                put = inside ? wordsWithin(way.ink, z / W.s, W.hold, R) : null;
+            return { lines: way.lines, k: put ? put.em / z : 1, by: put ? [put.x - W.hold[0], put.y - W.hold[1]] : [0, 0] };
         }
         // is it filled with something that white words are not read on?
         function fillIsLight(sp) {
@@ -25902,16 +25966,17 @@
             const middle = W => onMap(W.m, ...W.hold),
                 mid = middle(wordsOf(lead)),
                 svgName = state.svgName,
-                res = addTextShapes(t, Object.assign({}, was, change, { noHistory: true, lines: linesAgain(t, cur, Object.assign({}, was, change)) }));
+                fit = linesAgain(t, cur, Object.assign({}, was, change)),
+                res = addTextShapes(t, Object.assign({}, was, change, { noHistory: true, lines: fit.lines }));
             if (!res || !res.made.length)
                 return {
                     ok: false,
                     reason: 'no outlines traced for that text'
                 };
             state.svgName = svgName; // (nothing was added to the drawing)
-            // Match the OLD letter size, not the old bounding box: a longer string has to get wider, not smaller.
+            // Match the OLD letter size, not the old bounding box: a longer string has to get wider, not smaller, while its box has room (linesAgain).
             const made = res.made.map(i => state.subpaths[i]),
-                k = was.unitScale / res.unitScale,
+                k = fit.k * was.unitScale / res.unitScale,
                 M = textMap(was).map(v => v * (k > 0 && isFinite(k) ? k : 1)),
                 paint = paintOf(lead);
             for (const sp of made) {
@@ -25921,12 +25986,13 @@
                         [X[i], Y[i]] = f(X[i], Y[i]);
                 carryWithShape(sp, f);
                 Object.assign(sp, paintOf(paint), { dirty: true });
-                sp.textMeta.outline = !!was.outline;
+                Object.assign(sp.textMeta, { outline: !!was.outline }, smallerBy(was.s || 1, fit.k));
             }
             if (state.autoRung && Math.abs(sizeOfMap(M) - 1) > 0.05) // as many leaves as their size asks for
                 applyAutoRung(res.made, { scale: fitPxPerWorld() });
-            const now = middle(wordsOf(made[0]));
-            nudgeIndices(res.made, mid[0] - now[0], mid[1] - now[1]);
+            const now = middle(wordsOf(made[0])),
+                by = onMap(textMap(was), ...fit.by);
+            nudgeIndices(res.made, mid[0] - now[0] + by[0], mid[1] - now[1] + by[1]);
             for (const sp of made)
                 sp.textRun = cur.run; // (the typing box knows it by that)
             if (hollow)
@@ -46770,7 +46836,7 @@
                     const r = replaceTextRun(val, textStyle(), words);
                     if (r.same)
                         drawAll();
-                    else flashStatus(!r.ok ? r.reason : pastBox() ? 'text updated, but it reaches past its box: “Fit box” makes the box fit it' : 'text updated');
+                    else flashStatus(!r.ok ? r.reason : 'text updated' + saysOfBox());
                     scheduleSave();
                 }
                 return;

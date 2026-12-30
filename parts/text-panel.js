@@ -99,7 +99,7 @@
                     if (!r.ok)
                         flashStatus(r.reason);
                     else
-                        flashStatus('text updated');
+                        flashStatus('text updated' + saysOfBox());
                 } else {
                     addTextShapes(t);
                 }
