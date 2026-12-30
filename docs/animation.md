@@ -1720,3 +1720,17 @@ Small words in an opened drawing were blocks until one zoomed in, and in words o
 Not done: other shapes made of leaves are still dots under 4 pixels.
 
 Tests: "small letters" in `tests/exact.mjs`.
+
+## 30 Dec 2026: ten real diagrams
+
+Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were worked through as a person would: a box moved, a label retyped, an arrow added between two boxes, a box resized, copied and deleted, each undone, the drawing saved as SVG and as TVF, opened again and edited again. Asked whether to, Tom said: "yes, try the ten diagrams next". Retyping, new arrows, undo, saving and opening again worked in all ten. Moving a box often did not: it was the wrong thing that went, or the box went without its words or its arrow. What was wrong was small, and was put right.
+
+- **What a press takes** (`shapesUnder`, WHAT A PRESS IS MEANT FOR). It was the topmost shape, and any line within 8 pixels. A frame with no fill, drawn over boxes less than half as large, is now behind them, and a line over a box is taken from less far off the smaller the box is: a twenty-fourth of its shorter side, 2 pixels at least. At fifteen places on every box with words, a press took something else in 760 of 2,280; now it does in 376, most of them the box's own letters and boxes inside a frame. `findShapeAt` was a second copy of the same test, and now asks for the first of the list.
+- **A box, not its shadow** (`boxUnder`). Visio draws the shadow as a shape of the same size, and the words were taken to stand on that. Of two as large it is the later.
+- **An arrow that stops short of its box, or goes on underneath it, is on it** (`isOn`, in `carryPlan`): one that points at the box from no further off than its letters are large, with nothing else there, or whose end is hidden by a box drawn later. In 378 public files 110 more ends go with their boxes, where 2,388 did, and none that did does not. A plain line hidden under a box stays: in a sequence diagram that is the line down from it, and it would slant.
+- **Clicked, and dragged from there at once**, a box goes. A second press in the same place goes one deeper, to what is under it, and the drag took that. For words it was right already.
+- **A drag goes on over the grips.** A box that is pressed is selected, and the pointer, coming over the box's own edge, was read as resting on a grip: the box stood still until it was past.
+
+Not done: a new arrow does not take the look of the others in the drawing. A label too long for its box breaks over lines and stands out of it until Fit box is pressed. Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
+
+Tests: "a press on a diagram" in `tests/exact.mjs`.
