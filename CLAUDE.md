@@ -73,6 +73,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   stays on the words (`wordsAgain`), and it takes a corner off only where that press took hold of one (`pressFree`).
   A box that is moved does take its words, what is drawn on it and the ends of its arrows with it (29 Dec 2026, Tom: "yes, make boxes
   carry their words and arrows"; A box carries its words and arrows, there): `carryPlan`, from `mapActive`; the switch is `state.boxCarry`.
+  Lines of words close under each other stay as far apart when their box is resized (30 Dec 2026, Tom: "fix the drifting lines next"; Lines that stay
+  together, there): `linesHeld`.
   What a press on a diagram takes, and which arrows that stop short of a box are on it (30 Dec 2026, Tom: "yes, try the ten diagrams next";
   Ten real diagrams, there): `shapesUnder` is the one test of what is under a place, and `findShapeAt` is the first of it.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.

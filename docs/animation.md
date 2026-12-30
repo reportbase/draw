@@ -1732,7 +1732,7 @@ Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were
 - **Clicked, and dragged from there at once**, a box goes. A second press in the same place goes one deeper, to what is under it, and the drag took that. For words it was right already.
 - **A drag goes on over the grips.** A box that is pressed is selected, and the pointer, coming over the box's own edge, was read as resting on a grip: the box stood still until it was past.
 
-Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
+Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart (since the same day they stay together: lines that stay together, below). In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
 
 Tests: "a press on a diagram" in `tests/exact.mjs`.
 
@@ -1800,3 +1800,18 @@ Now 511 of the 512 open and none of the drawings is changed. The last one has a 
 Not done: where a shape is selected and one of its corners is on the words, a double-click there is on the corner, as it was: one large letter that was selected some time before, or a very small box. Clicked twice more slowly than a double-click, the second click goes one deeper, as everywhere.
 
 Tests: "words clicked twice" in `tests/exact.mjs`.
+
+## 30 Dec 2026: lines that stay together
+
+A box with several lines of words, each a label of its own as most diagrams have them, was made taller and its lines went apart with it: a title at the top, the two lines under it each somewhere further down. Told of it, Tom said: "yes, merge 277 and fix the drifting lines next".
+
+- **Lines close under each other are one block** (`linesHeld`, LINES THAT STAY TOGETHER in `draw.html`): less than a line between them, and nothing drawn there. The block's middle goes where its place on the box goes, as a single line's does, and its lines stay as far apart as they were.
+- **A line that is drawn between them parts them**, and so does more than a line of room: a title over a rule keeps its place, and the rows under it are a block.
+- **They come closer only where a smaller box has no room for them**, all alike, and never more than the box does.
+- **A bullet, or the coloured square of a legend, goes with the line it stands beside**, and keeps its size. It was stretched with the box.
+
+In 68 public files, 188 boxes have two labels or more, and 226 pairs of lines close under each other. Made 1.6 times as high, 225 of the pairs went apart; now 11 do, and between those of all but one a line is drawn. Made 0.6 times as high, words lay on each other 127 times and now 44. Stretched and brought back in one go, every box is as it was.
+
+Not done: a block does not stay at the top of its box, its middle keeps its place. A box that was too small for its words from the start, made taller and then smaller again in two goes, has its lines a little closer than they were (13 of the 226). The parts of a formula, where each is a label of its own, may still go apart.
+
+Tests: "lines that stay together" in `tests/exact.mjs`.
