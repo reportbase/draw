@@ -1687,6 +1687,24 @@ Words typed on a box were made smaller until they had room on one line, so "Send
 - **Nothing else is broken**: words beside the boxes, and those on a frame or a box that has something in it, since nothing says how much room is left there. Those are one line, made smaller to the width of the frame.
 - **Saved** they are a label of several lines, in the file's words over the letters too, and the exact letters from a font stand on the same lines. In the page's own save `textMeta.lines` is how they stand, and is there only where that is not what was typed.
 
-Not done: a label of an opened file, which such words are once they are saved and opened again, is retyped in the lines that are typed and is not broken by itself. Words in a script written without spaces stay on one line.
+Not done: a label of an opened file, which such words are once they are saved and opened again, was retyped in the lines that are typed and not broken by itself (it is since the same day: the next account). Words in a script written without spaces stay on one line.
 
 Tests: "words over several lines" in `tests/exact.mjs`.
+
+## 30 Dec 2026: labels over several lines
+
+A label of an opened file, retyped longer, went on past both sides of its box on one line, over the arrows that end there. Words typed in draw were broken over lines by then, but only until they were saved and opened again. Asked whether to do the same for those, Tom said: "yes".
+
+- **A label alone in its box is broken as new words are** (`labelBroken`, after `linesAgain`, in `draw.html`), at the size it has, in its own font and with its own distance between lines. It stays 0.35 letter sizes from the sides of the box, or as far as it was before if that is less.
+- **Its lines go up as well as down** if it stood in the middle of its box from top to bottom (it gets `v`). One that stands higher or lower goes on downwards, as before. So do lines that are typed.
+- **A line that starts where it does to be in the middle**, as programs write them, becomes lines that are each in the middle, and so do several such lines. One that starts at the left has lines that do.
+- **Broken is not typed.** A line that was broken there says so (`j` in `typed.l`; `papers/tvf.md` §2.15), so the typing box has the words as they were typed, after a save too. Words that a web page inside a file broke are known the same way. The lines of an SVG's own text are taken for typed ones, since such a file does not say.
+- **Not broken**: a label beside other things in its box, one with no box, and one with a background of its own, which widens. If one of these was broken before, by a web page or here, it stays as wide as it was. A line of a traced picture is one line.
+- **The letters keep their fonts** where a label has several and is broken elsewhere than before (`svgWordsAgain`: a space and a break are alike to it).
+- **A word of the text tool** that is retyped on a frame with something in it is not broken any more, as new ones there are not.
+
+In 130 public files 286 labels that are alone in a box had " and more" typed after them. On one line 213 of them reached past their box; now 96 do, which are boxes with room for one line, or for a word no longer than the one they had. Fit box makes such a box taller now, and not as wide as the whole line. Retyped as they were, 280 are where they were, 278 before.
+
+Not done: words that only just have no room, in a box with room for one line, might be better on one line with a wider box. Nothing asks which.
+
+Tests: "a label broken over lines" in `tests/exact.mjs`; "a box fitted to its words" has a label that is broken, and the others are tied by spaces that do not break.

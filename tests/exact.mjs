@@ -1538,7 +1538,8 @@ T.current = 'a box fitted to its words';
   const before = failures.length;
   try {
     await fp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await up();
-    for (const [how, body, text, t = 0] of [['longer', rect() + mid('HiH') + lines(), 'Hi there all of them H'], ['turned', rect() + mid('HiH') + lines(), 'Hi there all of them H', 30], ['round corners', rect(100, 80, 'rx="12"') + mid('HiH') + lines(), 'Hi there all of them H'],
+    const tied = 'Hi there all of them H'.replace(/ /g, '\u00a0'); // (one line: it is not broken there)
+    for (const [how, body, text, t = 0] of [['longer', rect() + mid('HiH') + lines(), tied], ['longer, in lines', rect() + mid('HiH') + lines(), 'Hi there all of them H'], ['turned', rect() + mid('HiH') + lines(), tied, 30], ['round corners', rect(100, 80, 'rx="12"') + mid('HiH') + lines(), tied],
       ['shorter', rect(40, 200) + mid('Hi there all of them and H') + lines(40, 240), 'Hi them H'], ['a line more', rect() + mid('HiH') + lines(), 'HiH\nHiH']]) {
       await open('#fLoad', 'a.svg', file(body, t)); const was = await seen(t); await type(0, text); const typed = await seen(t); await fit(); const now = await seen(t), box = now['#e0e0ff'].r, old = was['#e0e0ff'].r;
       if (!near(gaps(box, now['#a00000'].r), gaps(old, was['#a00000'].r))) throw new Error(`${how}: the box has ${gaps(box, now['#a00000'].r).map(v => v.toFixed(2))} round its words and had ${gaps(old, was['#a00000'].r).map(v => v.toFixed(2))}`);
@@ -1563,7 +1564,7 @@ T.current = 'a box fitted to its words';
     // an ellipse and a diamond, whose room is at the words' corners: as tall as they were, the lines on them still on them
     for (const [how, shape, on] of [['an ellipse', '<ellipse cx="140" cy="120" rx="40" ry="30" fill="#e0e0ff"/>', (x, y, b) => ((x - (b[0] + b[2]) / 2) / (b[2] - b[0]) * 2) ** 2 + ((y - 120) / 30) ** 2], ['a diamond', '<path d="M140 70L200 120L140 170L80 120Z" fill="#e0e0ff"/>', (x, y, b) => Math.abs(x - (b[0] + b[2]) / 2) / (b[2] - b[0]) * 2 + Math.abs(y - 120) / 50]]) {
       const e = how === 'an ellipse' ? [40, 30, Math.SQRT1_2] : [60, 50, 0.5], [x, y] = [140 + e[0] * e[2], 120 - e[1] * e[2]];
-      await open('#fLoad', 'c.svg', file(shape + mid('HiH') + `<path d="M${x} ${y}L300 40" stroke="#00a000" fill="none"/>`)); const was = await seen(); await type(0, 'Hi there all of them H'); await fit(); const now = await seen(), b = now['#e0e0ff'].r, w = now['#a00000'].r, o = was['#e0e0ff'].r, end = now['#00a000'].ends;
+      await open('#fLoad', 'c.svg', file(shape + mid('HiH') + `<path d="M${x} ${y}L300 40" stroke="#00a000" fill="none"/>`)); const was = await seen(); await type(0, tied); await fit(); const now = await seen(), b = now['#e0e0ff'].r, w = now['#a00000'].r, o = was['#e0e0ff'].r, end = now['#00a000'].ends;
       const corner = [[0, 1], [2, 1], [0, 3], [2, 3]].map(([i, j]) => on(w[i], w[j], b));
       if (!near([b[1], b[3]], [o[1], o[3]]) || !(Math.max(...corner) < 0.98) || !(b[2] - b[0] < 3.2 * (w[2] - w[0]))) throw new Error(`${how} is ${f1(b)} round ${f1(w)}`);
       if (Math.abs(on(...end[0], b) - 1) > 0.03 || !near(end[1], [300, 40])) throw new Error(`the line on ${how} goes ${f1(end.flat())}`);
@@ -1872,6 +1873,53 @@ T.current = 'words over several lines';
     failures.push(`[words over several lines] ${e.message.split('\n')[0]} at ${await where(lp, e)}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} words too long for their box are broken over lines, and again when they are retyped`);
+  await ctx.close();
+}
+
+/* A LABEL BROKEN OVER LINES (30 Dec 2026, Tom: "yes", to the same for words in saved and opened files). A label of an opened file that is
+   retyped too long for its box is broken into lines in it, as large as it was, up as well as down from its middle: one held by its middle, one that starts
+   where it does to be in the middle, one that starts at the left, whose lines do too, and one in a diamond. The typing box says it as it was typed, without the breaks, after a save
+   as well, and those that a web page made are none that were typed. Beside other words in its box, or with no box, it is one line. */
+T.current = 'a label broken over lines';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), bp = await ctx.newPage();
+  bp.on('pageerror', e => failures.push(`[a label broken over lines] ${e.message}`)); await bp.route(/fonts\.g/, r => r.abort());
+  try {
+    await bp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await bp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await bp.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await bp.waitForTimeout(400);
+    const long = 'HHHH HHHH HHHH HHHH', box = (x, y, more = '') => `<rect x="${x}" y="${y}" width="130" height="80" fill="#e0e0ff"/><text y="${y + 45}" ${more}`, web = (x, say) => `<rect x="${x}" y="210" width="130" height="80" fill="#e0e0ff"/><foreignObject x="${x}" y="210" width="130" height="80"><div xmlns="http://www.w3.org/1999/xhtml" style="font:16px/20px sans-serif;text-align:center;color:#008080;padding-top:20px">${say}</div></foreignObject>`;
+    const file = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 400"><style>text { font: 16px sans-serif }</style><path d="M0 0H1V1H0ZM619 399H620V400H619Z" fill="#ffffff"/>${box(10, 10, 'x="75" text-anchor="middle" fill="#a00000">HH</text>')}${box(160, 10, 'x="213.4" fill="#0000a0">HH</text>')}${box(310, 10, 'x="318" fill="#a0a000">HH</text>')}${box(310, 210, 'fill="#404080"><tspan x="352" y="246">HHHH</tspan><tspan x="363.4" y="264">HH</tspan></text>').replace('<text y="255"', '<text')}
+      <path d="M530 -10L620 50L530 110L440 50Z" fill="#e0e0ff"/><text x="530" y="55" text-anchor="middle" fill="#a000a0">HH</text><rect x="10" y="110" width="130" height="80" fill="#e0e0ff"/><text x="75" y="130" text-anchor="middle" fill="#603000">HH</text><text x="18" y="170" fill="#111111">HHH</text><text x="300" y="150" text-anchor="middle" fill="#00a000">HH</text>${web(10, long)}${web(160, 'HH<br/>HHHH')}</svg>`;
+    // each label by its colour: its lines, how large it is, and where each of its lines is, in the units of the file
+    const seen = () => bp.evaluate(() => {
+      const S = window.__lab.state.subpaths, W = S.filter(s => s.fill && s.fill.color === '#ffffff').map(s => s._lazy.box).reduce((a, b) => a.map((v, i) => (i < 2 ? Math.min : Math.max)(v, b[i]))), k = 620 / (W[2] - W[0]), out = {};
+      S.forEach((s, i) => { if (!s.typed) return; const L = s.typed.l, n = s.typed.of.length, rows = L.map(() => [1e9, 1e9, -1e9, -1e9]), m = s.typed.m, c = s.fill.color;
+        for (const q of S.slice(i, i + n)) { const b = q._lazy.box, y = (b[1] - m[5]) / m[3], r = rows[L.findIndex(l => Math.abs(l.y - y) < 4)]; if (r) [r[0], r[1], r[2], r[3]] = [Math.min(r[0], (b[0] - W[0]) * k), Math.min(r[1], (W[3] - b[3]) * k), Math.max(r[2], (b[2] - W[0]) * k), Math.max(r[3], (W[3] - b[1]) * k)]; }
+        out[c + (out[c] ? '+' : '')] = { i, n, lines: L.map(l => l.r.map(q => q[0]).join('')).join('|'), em: s.typed.f[0].z * Math.hypot(m[0], m[1]) * k, rows }; });
+      return out;
+    });
+    const openOn = async c => { const { i, n } = (await seen())[c], p = await bp.evaluate(([i, n]) => { const B = window.__box, r = document.getElementById('cv').getBoundingClientRect(); B.select(Array.from({ length: n }, (_, k) => i + k)); const h = B.handles().box; B.select([]); return [r.left + (h.x0 + h.x1) / 2, r.top + (h.y0 + h.y1) / 2]; }, [i, n]);
+      await bp.mouse.dblclick(...p); await bp.waitForSelector('#textAt textarea', { timeout: 5000 }); return bp.inputValue('#textAt textarea'); };
+    const retype = async (c, text) => { await openOn(c); await bp.keyboard.type(text); await bp.keyboard.press('Enter'); await bp.waitForTimeout(80); return (await seen())[c]; }, two = 'HHHH HHHH|HHHH HHHH';
+    await opened(bp, '#fLoad', 'a.svg', file); const was = await seen();
+    for (const [how, c, x, y] of [['held by its middle', '#a00000', 75, 50], ['in the middle by its start', '#0000a0', 225, 50], ['at the left', '#a0a000', 0, 50], ['in a diamond', '#a000a0', 530, 50], ['of two lines, each in the middle by its start', '#404080', 375, 250]]) {
+      const q = await retype(c, long), R = q.rows, off = x ? R.map(r => (r[0] + r[2]) / 2 - x) : R.map(r => r[0] - was[c].rows[0][0]); if (q.lines !== two) throw new Error(`a label ${how} is ${q.lines}, not ${two}`);
+      if (Math.abs(q.em - was[c].em) > 0.01 || off.some(v => Math.abs(v) > 1) || Math.abs((R[0][1] + R[1][3]) / 2 - y) > 2) throw new Error(`a label ${how} is at ${JSON.stringify(R)}, letters of ${q.em} that were ${was[c].em}`);
+      if (await openOn(c) !== long) throw new Error(`the typing box of a label ${how} says ${await bp.inputValue('#textAt textarea')}`); await bp.keyboard.press('Escape');
+      if (/00000|404080/.test(c)) continue; const back = await retype(c, 'HH'); if (back.lines !== 'HH' || back.rows[0].some((v, k) => Math.abs(v - was[c].rows[0][k]) > 0.6)) throw new Error(`a label ${how}, as it was again, is ${back.lines} at ${back.rows[0]} and not ${was[c].rows[0]}`);
+    }
+    for (const [how, c] of [['over other words', '#603000'], ['with no box', '#00a000']]) { const q = await retype(c, long); if (q.lines !== long) throw new Error(`a label ${how} is broken: ${q.lines}`); }
+    // broken by a web page, and by whoever typed it
+    if (was['#008080'].lines !== two || await openOn('#008080') !== long) throw new Error(`a web page's label, ${was['#008080'].lines}, is said as ${await bp.inputValue('#textAt textarea')}`); await bp.keyboard.press('Escape');
+    if (await openOn('#008080+') !== 'HH\nHHHH') throw new Error(`a web page's two lines are said as ${await bp.inputValue('#textAt textarea')}`); await bp.keyboard.press('Escape');
+    // saved, and opened again
+    for (const [id, load, name] of [['bSaveTvf', '#fLoadTvf', 'b.tvf'], ['bExportSvg', '#fLoad', 'b.svg']]) {
+      const [dl] = await Promise.all([bp.waitForEvent('download', { timeout: 30000 }), bp.evaluate(id => document.getElementById(id).click(), id)]); await opened(bp, load, name, await readFile(await dl.path(), 'utf8'));
+      const q = (await seen())['#a00000']; if (q.lines !== two || await openOn('#a00000') !== long) throw new Error(`in ${name} it is ${q.lines}, said as ${await bp.inputValue('#textAt textarea')}`); await bp.keyboard.press('Escape');
+    }
+  } catch (e) {
+    failures.push(`[a label broken over lines] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a label of an opened file, retyped too long for its box, is broken over lines in it`);
   await ctx.close();
 }
 

@@ -78,6 +78,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   the outline of the shapes they are put down by (30 Dec 2026, Tom: "yes, work on diagrams made from scratch next"; Diagrams made from
   scratch, there): `wordsFit`, `tiedEnds`. Words too long for their box are broken over lines (the same day, "yes, work on breaking long words
   over lines next"; Words over several lines, there): `waysToBreak`, `linesAgain`; `textMeta.text` is what was typed, `.lines` how it stands.
+  A label of an opened file, retyped, is broken in the same way (`labelBroken`; Labels over several lines, there): in `typed.l` a line's `j` says that it
+  was broken there and not typed so.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows

@@ -287,7 +287,12 @@ const svgWordsOut = (() => {
         return out;
     }
 
-    const saidBy = as => as.l.map(L => L.r.map(r => r[0]).join('')).join('\n'); // what a label says, a line a line
+    // what a label says, a line a line; but one that was broken there to have room (j) was typed with a space
+    const saidBy = as => as.l.map((L, i) => (!i ? '' : L.j ? ' ' : '\n') + L.r.map(r => r[0]).join('')).join('');
+    // how far one of its lines is under the one before, and how its nth font is said, at a size, or the one asked for in place of it
+    const stepOf = (as, size = as.f[as.l[0].r[0][1]].z) => as.l.length > 1 && as.l[1].y - as.l[0].y > 0.5 * size ? as.l[1].y - as.l[0].y : 1.2 * size,
+        fontSaid = (f, change, z = f.z) => `${(change && change.italic != null ? change.italic : f.i) ? 'italic ' : ''}${f.c ? 'small-caps ' : ''}${change && change.bold != null ? (change.bold ? 700 : 400) : f.w || 400} ${z}px `
+            + (change && change.family ? '"' + change.family.replace(/"/g, '') + '", sans-serif' : f.f).replace(/[;{}()<>\\]/g, '');
 
     // A label typed over: `as` what it was typed as, `text` what it is to say, and `change` a font for all of it where one is
     // asked for ({ family, bold, italic }). Out comes an SVG with that label alone, in its own units, for svgWordsOut to read:
@@ -305,31 +310,37 @@ const svgWordsOut = (() => {
         });
         let a = 0,
             b = 0;
-        while (a < old.length && a < now.length && old[a].ch === now[a].ch)
+        const same = (p, q) => p.ch === q.ch || /[ \n]/.test(p.ch) && /[ \n]/.test(q.ch); // (they may be broken elsewhere now)
+        while (a < old.length && a < now.length && same(old[a], now[a]))
             a++;
-        while (b < old.length - a && b < now.length - a && old[old.length - 1 - b].ch === now[now.length - 1 - b].ch)
+        while (b < old.length - a && b < now.length - a && same(old[old.length - 1 - b], now[now.length - 1 - b]))
             b++;
         const lettered = [old[a], old[a - 1], ...old.slice(a), ...old].find((q, i) => q && q.n != null && (i || a < old.length - b)) || { n: 0, down: 0 };
-        now.forEach((q, i) => Object.assign(q, i < a ? old[i] : i >= now.length - b ? old[i - now.length + old.length] : q.ch === '\n' ? {} : { n: lettered.n, down: lettered.down, off: i === a && lettered === old[a] && lettered.off || 0 }));
+        now.forEach((q, i) => {
+            const k = i < a ? i : i >= now.length - b ? i - now.length + old.length : -1,
+                was = k < 0 ? null : old[k];
+            Object.assign(q, was && was.ch === q.ch ? was : q.ch === '\n' ? {} : was ? { n: (now[i - 1] || lettered).n || 0, down: (now[i - 1] || lettered).down || 0, off: 0 }
+                : { n: lettered.n, down: lettered.down, off: i === a && lettered === old[a] && lettered.off || 0 });
+        });
         // where each line stands: one that was there where it was, further down by the lines put in above it, and a new one under the last
         const size = as.f[as.l[0].r[0][1]].z,
-            step = as.l.length > 1 && as.l[1].y - as.l[0].y > 0.5 * size ? as.l[1].y - as.l[0].y : 1.2 * size,
+            step = stepOf(as, size),
             more = now.filter(q => q.ch === '\n').length + 1 - as.l.length,
             rows = [{ at: as.l[0], y: as.l[0].y, r: [] }];
         now.forEach((q, i) => {
             const up = rows[rows.length - 1],
-                at = as.l[q.line];
+                by = i < a ? 0 : more, // how many lines have been put in above it
+                at = q.line === rows.length - by ? as.l[q.line] : null;
             if (q.ch !== '\n')
                 up.r.push(q);
             else
-                rows.push({ at: at || up.at, y: at ? at.y + (i < a ? 0 : more * step) : up.y + step, r: [] });
+                rows.push({ at: at || up.at, y: at ? at.y + by * step : up.y + step, r: [] });
         });
         const put = as.v ? -more * step / 2 : 0, // (a web page's label grows both ways)
             xml = t => t.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'),
             styles = as.f.map((f, n) => {
-                const F = (change && change.family ? '"' + change.family.replace(/"/g, '') + '", sans-serif' : f.f).replace(/[;{}()<>\\]/g, ''),
-                    ink = '#' + (n + 1).toString(16).padStart(6, '0');
-                return `font:${(change && change.italic != null ? change.italic : f.i) ? 'italic ' : ''}${f.c ? 'small-caps ' : ''}${change && change.bold != null ? (change.bold ? 700 : 400) : f.w || 400} ${f.z}px ${F};letter-spacing:${f.s || 0}px;text-decoration:${f.d || 'none'};fill:${ink};`
+                const ink = '#' + (n + 1).toString(16).padStart(6, '0');
+                return `font:${fontSaid(f, change)};letter-spacing:${f.s || 0}px;text-decoration:${f.d || 'none'};fill:${ink};`
                     + (f.o ? `stroke:${ink};paint-order:stroke;` : '');
             }),
             body = rows.map(({ at, y, r }) => {
@@ -611,14 +622,14 @@ const svgWordsOut = (() => {
                             if (s = s.replace(/[\n\r]/g, ''))
                                 gaps.push([s, n]);
                         },
-                        put(s, n, x, y, end, turn, anchor, k, from) {
+                        put(s, n, x, y, end, turn, anchor, k, from, wrapped) {
                             const z = fonts[n].z,
                                 by = line ? y - line.y : 0, // how far under the line it stands
                                 on = x - far;
                             if (turn || LEFTWARD.test(s))
                                 no = true;
                             if (!line || Math.abs(by) > 0.7 * z || on < -0.3 * z || on > z + 2 * (fonts[n].s || 0) || (by !== 0 && Math.abs(on) > 0.15 * z + gaps.length * z && Math.abs(by - line.by) > 0.02 * z)) {
-                                lines.push(line = { x, y, a: anchor, k, r: [], by: 0 });
+                                lines.push(line = { x, y, a: anchor, k, r: [], by: 0, j: wrapped && by > 0.7 * z });
                                 gaps = [];
                             }
                             const down = Math.abs(y - line.y) < 0.02 * z ? 0 : fine(y - line.y, z),
@@ -651,6 +662,8 @@ const svgWordsOut = (() => {
                                     M.a = L.a;
                                 if (Math.abs(L.k - 1) > 0.005)
                                     M.k = +L.k.toFixed(4);
+                                if (L.j) // broken by the page, not by whoever typed it
+                                    M.j = 1;
                                 return M;
                             }), ...(html ? { v: 1 } : {}) };
                         }
@@ -848,7 +861,7 @@ const svgWordsOut = (() => {
                         if (G.colour)
                             left.add(s);
                         as.gap(T.data.slice(done, i), nth, c);
-                        as.put(cased(s, c), nth, X(r.left), y, X(r.right), 0, held, 1);
+                        as.put(cased(s, c), nth, X(r.left), y, X(r.right), 0, held, 1, null, done && /\s/.test(T.data.slice(done, i)) && !(/^pre/.test(c.whiteSpace) && /[\n\r]/.test(T.data.slice(done, i))));
                         done = i + s.length;
                         lay(g, paintOf(e, o, true), G, size, X(r.left), y, 0, 1, nth);
                         if (rules.length) {
@@ -884,5 +897,5 @@ const svgWordsOut = (() => {
             frame.remove();
         }
     }
-    return Object.assign(svgWordsOut, { again: svgWordsAgain, over: svgWordsOver, saidBy, ringsOf, fitRing }); // (the last two for picture-trace.js)
+    return Object.assign(svgWordsOut, { again: svgWordsAgain, over: svgWordsOver, saidBy, stepOf, fontSaid, ringsOf, fitRing }); // (the last two for picture-trace.js)
 })();

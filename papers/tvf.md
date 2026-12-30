@@ -1453,7 +1453,9 @@ It is JSON on one line. Lengths are in units of the words' own, with y down.
   line round its letters (`o`).
 - **`l`**: the lines. Each is held at `x`, `y`, on its baseline, by its start, its middle or its end (`a`: 0, 1 or 2, and 0 when left
   out). `r` is its words in runs: the text, which font (counted from 0), how far below the baseline, and how far after the
-  run before it. `k` is how many times wider the letters are drawn than the font has them.
+  run before it. `k` is how many times wider the letters are drawn than the font has them. `j` is 1 on a line that goes on from the one
+  before it: the words were broken there to have room in their box, and what was typed has a space there and no new line. Since 30 December 2026;
+  a tool that does not know it takes each line for one that was typed.
 - **`of`**: for each shape of the group, in the file's order, which part of the words it is. In font *n*, 4*n* is a letter,
   4*n* + 1 the same letter painted again over that, and 4*n* + 2 a line under, over or through the words. −1 is what stands
   behind them all.
