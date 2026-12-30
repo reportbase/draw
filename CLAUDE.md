@@ -77,6 +77,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   together, there): `linesHeld`.
   In a sequence diagram the line down from a box goes with it, upright, with what is on it, and the messages stay level (the same day, Tom: "fix the
   sequence diagrams next"; Sequence diagrams, there): LIFELINES, in `carryPlan`.
+  A small shape at the end of a line is its arrowhead: it goes with the box it points at and turns with the line (the same day, Tom: "fix the arrows next";
+  Arrowheads drawn as shapes, there): HEADS DRAWN AS SHAPES, in `carryPlan`.
   What a press on a diagram takes, and which arrows that stop short of a box are on it (30 Dec 2026, Tom: "yes, try the ten diagrams next";
   Ten real diagrams, there): `shapesUnder` is the one test of what is under a place, and `findShapeAt` is the first of it.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.

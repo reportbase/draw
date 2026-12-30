@@ -2121,6 +2121,49 @@ T.current = 'the lines of a sequence diagram';
   await ctx.close();
 }
 
+/* ARROWHEADS DRAWN AS SHAPES (30 Dec 2026, Tom: "yes, merge 279 and fix the arrows next"). An arrow whose head is a triangle of its own, or a line
+   bent into a V, stops short of its box: with the box go the head and the end of its line, the head turned with the line and its tip as far from the
+   box as it was. A socket on the box's side goes too, and is not turned. An arrow that only passes by stays, and so does one that ends on another line
+   nearer than the box is. The words are of H and O only: no font moves them. */
+T.current = 'arrowheads drawn as shapes';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), hp = await ctx.newPage();
+  hp.on('pageerror', e => failures.push(`[arrowheads drawn as shapes] ${e.message}`)); await hp.route(/fonts\.g/, r => r.abort());
+  try {
+    await hp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await hp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await hp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await hp.waitForTimeout(400);
+    const line = (c, d) => `<path d="${d}" fill="none" stroke="${c}"/>`, head = (c, d) => `<path d="${d}Z" fill="${c}"/>`;
+    await opened(hp, '#fLoad', 'a.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="160" y="120" width="80" height="40" fill="#e0e0ff"/><text x="200" y="144" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#0000a0">HOH</text>
+      ${line('#100000', 'M60 140H140')}${head('#110000', 'M140 134L152 140L140 146')}${line('#200000', 'M200 260V170')}${line('#220000', 'M194 176L200 170L206 176')}
+      ${line('#400000', 'M330 220L244 150')}${head('#440000', 'M236 146H244V154H236')}
+      ${line('#300000', 'M251 60V130')}${head('#330000', 'M245 130H257L251 142')}${line('#555555', 'M165 112H235')}${line('#500000', 'M180 112V50')}${head('#550000', 'M174 50H186L180 38')}</svg>`);
+    // by colour, in the units of the file: the places of each shape
+    const seen = () => hp.evaluate(() => { const S = window.__lab.state.subpaths, W = S.find(s => s.fill && s.fill.color === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]);
+      return Object.fromEntries(S.filter(s => s._lazy && !s.typed).map(s => [s.fill && s.fill.color || s.lineStyle && s.lineStyle.color || s.stroke, Array.from(s._lazy.x, (x, i) => [(x - W[0]) * k, (W[3] - s._lazy.y[i]) * k])])); });
+    const at = c => hp.evaluate(c => { const B = window.__box, S = window.__lab.state.subpaths, r = document.getElementById('cv').getBoundingClientRect(), of = c => { B.select([S.findIndex(s => s.fill && s.fill.color === c)]); return B.handles().box; }, w = of('#ffffff'), h = of(c); return { x: r.left + h.x0, y: r.top + h.y0, w: h.x1 - h.x0, h: h.y1 - h.y0, k: (w.x1 - w.x0) / 400 }; }, c);
+    const pull = async (u, v, ...by) => { const q = await at('#e0e0ff'), x = q.x + q.w * u, y = q.y + q.h * v; if (u < 1) await hp.evaluate(() => window.__box.select([])); await hp.mouse.move(x, y); await hp.mouse.down(); for (const [dx, dy] of by) await hp.mouse.move(x + dx * q.k, y + dy * q.k, { steps: 6 }); await hp.mouse.up(); await hp.waitForTimeout(60); return seen(); };
+    const was = await seen(), f1 = P => P.map(p => p.map(v => +v.toFixed(1)).join(' ')).join(', '), undo = () => hp.evaluate(() => window.__lab.undo());
+    // each shape has a place where one should be, and every other is where it was
+    const check = (how, now, to = {}) => { for (const k in was) { const want = to[k] || was[k]; if (!now[k] || !want.every(([x, y]) => now[k].some(([u, v]) => Math.hypot(u - x, v - y) < 0.1))) throw new Error(`${how}: ${k} is at ${now[k] ? f1(now[k]) : 'nothing'}, and should be at ${f1(want)}`); } };
+    // an arrow from one place to another, its head so long and so wide to a side: the line stops `far` short of the tip
+    const arrow = ([a, b], [x, y], long, half, far) => { const l = Math.hypot(x - a, y - b), u = (x - a) / l, v = (y - b) / l, on = (s, t) => [x - u * s - v * t, y - v * s + u * t]; return [[[a, b], on(far, 0)], [[x, y], on(long, half), on(long, -half)]]; };
+    const moved = (dx, dy, wide = 0) => { const [l1, h1] = arrow([60, 140], [152 + (wide ? 0 : dx), 140 + dy], 12, 6, 12), [l2, h2] = arrow([200, 260], [200 + dx, 170 + dy], 6, 6, 0), s = dx + wide / 2;
+      return { '#100000': l1, '#110000': h1, '#200000': l2, '#220000': h2, '#400000': [[330, 220], [244 + s, 150 + dy]], '#440000': was['#440000'].map(([x, y]) => [x + s, y + dy]), '#0000a0': was['#0000a0'].map(([x, y]) => [x + dx, y + dy]), '#e0e0ff': was['#e0e0ff'].map(([x, y]) => [x + (wide && x > 200 ? wide : wide ? 0 : dx), y + dy]) }; };
+    let now = await pull(0.08, 0.8, [24, 30]), dx = now['#e0e0ff'][0][0] - was['#e0e0ff'][0][0], dy = now['#e0e0ff'][0][1] - was['#e0e0ff'][0][1]; if (!(dx > 15 && dy > 20)) throw new Error('the box has not moved');
+    check('dragged', now, moved(dx, dy)); await undo(); check('undone', await seen());
+    check('there and back', await pull(0.08, 0.8, [-50, 60], [40, -20], [0, 0]));
+    // made wider by its side: what is at its left stays, what is under its middle goes half as far
+    now = await pull(1, 0.5, [30, 0]); const wide = Math.max(...now['#e0e0ff'].map(p => p[0])) - 240; if (!(wide > 15)) throw new Error('the box has not been made wider'); check('made wider', now, moved(wide / 2, 0, wide)); await undo();
+    // deleted: the arrows stay
+    await at('#e0e0ff'); await hp.keyboard.press('Delete'); await hp.waitForFunction(() => !window.__lab.state.subpaths.some(s => s.fill && s.fill.color === '#e0e0ff'), null, { timeout: 5000 }); now = await seen();
+    for (const k in was) if (!['#e0e0ff', '#0000a0'].includes(k) && !now[k]) throw new Error(`${k} was deleted with the box`);
+  } catch (e) {
+    failures.push(`[arrowheads drawn as shapes] ${e.message.split('\n')[0]} at ${await where(hp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} an arrowhead that is a shape of its own goes with the box it points at, turned with its line, its tip as far off as it was`);
+  await ctx.close();
+}
+
 /* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
    a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
    they had four tenths too much. */

@@ -1732,7 +1732,7 @@ Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were
 - **Clicked, and dragged from there at once**, a box goes. A second press in the same place goes one deeper, to what is under it, and the drag took that. For words it was right already.
 - **A drag goes on over the grips.** A box that is pressed is selected, and the pointer, coming over the box's own edge, was read as resting on a grip: the box stood still until it was past.
 
-Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart (since the same day they stay together: lines that stay together, below). In a sequence diagram a box does not take the line down from it (since the same day it does: sequence diagrams, below). An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
+Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart (since the same day they stay together: lines that stay together, below). In a sequence diagram a box does not take the line down from it (since the same day it does: sequence diagrams, below). An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does (since the same day it does as other arrows do: arrowheads drawn as shapes, below). Black lines and words cannot be seen on the dark paper, and six of the ten have them.
 
 Tests: "a press on a diagram" in `tests/exact.mjs`.
 
@@ -1832,3 +1832,17 @@ In 316 public files, 1,471 boxes with words were moved on the page as it was and
 Not done: a frame does not grow or shrink with the lines in it. A participant that is a little figure and not a box takes nothing along. A note beside the line, not on it, stays. The line pulled by itself leaves the rest.
 
 Tests: "the lines of a sequence diagram" in `tests/exact.mjs`.
+
+## 30 Dec 2026: arrowheads drawn as shapes
+
+Many files draw an arrow as a line and, at its end, a small triangle that is a shape of its own. Where that stopped a little short of its box, the box moved and the arrow stayed. Where it touched the box it went along, but the triangle was not turned with the line, so it pointed past the box. Tom: "yes, merge 279 and fix the arrows next".
+
+- **The head belongs to the end of its line** (HEADS DRAWN AS SHAPES, in `carryPlan`): a small shape at the end of a line, or a line bent there into a V. The two are one arrow, and reach as far for a box as an arrow does whose head is the line's own: one letter's size, straight ahead.
+- **It turns with its line, about its tip**, so the tip is where it was on the box, or as far from it. A square is not turned: it is the socket on a box's side. On a line with corners, whose last stretch stays level or upright, there is nothing to turn.
+- **An arrow is its nearest shape's.** One that stops short of two shapes goes with the nearer only, whichever kind of head it has. A drawn one that ends on another line is that line's.
+
+In 79 public files 707 such shapes point at a box from no farther than a letter's size. 682 went with it before, and 699 do. With the box moved aslant by a fifth of its width and a third of its height, 78 of the first no longer pointed along their line, and 20 of the second do not: 6 by less than three degrees, and of the other 14 most are on a line with a corner, whose last stretch has no room left, and two are one head that two lines share. In 316 public files, 1,471 boxes with words were moved on the page as it was and on this one: 47 went differently, in 20 files, nearly all because a head is turned or an arrow comes along. Two are the other way: a key of a keyboard takes the arrows on the key beside it no more, nor a box the arrow in front of the one that comes to it. The sequence diagrams go as they did.
+
+Not done: a V of two strokes, each a line by itself, is not known for a head. A tip farther from its box than a letter's size stays. Pulled by itself, by its line or its head, such an arrow comes apart.
+
+Tests: "arrowheads drawn as shapes" in `tests/exact.mjs`.
