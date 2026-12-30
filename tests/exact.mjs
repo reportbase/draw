@@ -1603,7 +1603,8 @@ T.current = 'a box fitted to its words';
    moved together take the arrow between them whole, and the word on it. Then (Tom, the same day: "yes, do copy and delete next") a box copied,
    cut or deleted takes what is on it and not the arrow that comes to it; a page only itself; and words picked are deleted at one press.
    Then ("Do resize and turn next") a box resized by a handle or a key, or turned: what is on it goes by the same map as the box, its words by a shift
-   alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. */
+   alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. Its outline, a line
+   across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1701,6 +1702,15 @@ T.current = 'a box carries its words';
     // a title in the middle, and one row that begins at the left and ends where the title does (30 Dec 2026: the two were taken for a column)
     const wide = Math.max(...F0['#a00000'].map(p => p[0])) - left0('#a00000')[0]; await opened(bp, '#fLoad', 'c.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 14px sans-serif }</style><path d="M0 0H400V300H0Z" fill="#ffffff"/><rect x="110" y="100" width="130" height="70" fill="#e0e0ff"/><text x="175" y="122" text-anchor="middle" fill="#a00000">HHH</text><text x="${175 + wide / 2}" y="152" text-anchor="end" fill="#a0a000">HHHHHH</text></svg>`);
     const C0 = await pts(), row = [Math.min(...C0['#a0a000'].map(p => p[0])), mid(C0['#a0a000'])[1]]; await pick('#e0e0ff'); await grip('e', [0, 0], 90, 0); went('a title and a row', C0, await pts(), '#e0e0ff', { words: { '#a00000': [175, mid(C0['#a00000'])[1]], '#a0a000': row } });
+    // how wide its outline and the line across it are, and how far off and how soft its shadow
+    await opened(bp, '#fLoad', 'd.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 14px sans-serif }</style><defs><filter id="s" x="-1" y="-1" width="3" height="3"><feDropShadow dx="4" dy="6" stdDeviation="3" flood-color="#000000"/></filter></defs><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="110" y="100" width="130" height="70" fill="#e0e0ff" stroke="#c03030" stroke-width="6" filter="url(#s)"/><path d="M110 120H240" stroke="#123456" stroke-width="3"/><text x="175" y="150" text-anchor="middle" fill="#a00000">HHH</text></svg>`);
+    const wide0 = () => bp.evaluate(() => { const S = window.__lab.state.subpaths, k = 400 / (S[0]._lazy.box[2] - S[0]._lazy.box[0]), [b, l] = [S.find(s => s.eff), S.find(s => s._lazy.open)], c = b.eff.cast[0]; return [b.lineStyle.w, l.lineStyle.w, c.x, -c.y, c.r].map(v => v * k); });
+    for (const [how, inks, ...pull] of [['by a corner', ['#e0e0ff'], 'se', [7, 7], 90, 50], ['by a side', ['#e0e0ff'], 'e', [0, 0], 90, 0], ['with its words', ['#e0e0ff', '#a00000']]]) {
+      await pick(...inks); if (pull.length) await grip(...pull); else for (let k = 0; k < 8; k++) await bp.keyboard.press(']'); await bp.waitForTimeout(60); const now = await wide0(), f = pull.length ? 1 : 1.031 ** 8;
+      if (!near(now, [6, 3, 4, 6, 3].map(v => v * f), 0.01)) throw new Error(`a box resized ${how}: its outline, the line on it and its shadow are ${f1(now)}`); for (let k = pull.length ? 1 : 8; k--;) await undo();
+      if (!near(await wide0(), [6, 3, 4, 6, 3], 0.01)) throw new Error(`a box resized ${how}, undone: ${f1(await wide0())}`);
+    }
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }

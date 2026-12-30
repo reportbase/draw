@@ -9343,30 +9343,42 @@
                 mapIndices(idx, [1, 0, 0, 1, dx, dy]);
         }
         // Shapes moved, resized, stretched or turned by a map of the page, with what goes with each: its paint, its words, its line's width.
-        function mapIndices(idx, m) {
+        // Those that are `alone` keep their line as wide as it was, and their shadow as large and as far off (30 Dec 2026, of a box made
+        // larger from a corner, whose outline was half as thick again and its words as they were): what is made larger as one with
+        // others is a picture, and all of it grows.
+        function mapIndices(idx, m, alone) {
             const by = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             for (const i of idx) {
-                const sp = state.subpaths[i];
-                // A held shape (CONVERT ON TOUCH) goes as its outline, in new arrays (undo
-                // snapshots share the old ones): moving a crowded selection is no reason to
-                // convert it. It has no leaves or motion to carry.
-                if (sp && sp._lazy) {
-                    lazyXform(sp, m);
-                    continue;
-                }
-                if (!sp || !sp.leafX)
-                    continue;
-                for (const [X, Y] of [[sp.leafX, sp.leafY], [sp.refX, sp.refY]])
-                    for (let k = 0; X && k < X.length; k++) {
-                        const x = X[k],
-                            y = Y[k];
-                        X[k] = m[0] * x + m[2] * y + m[4];
-                        Y[k] = m[1] * x + m[3] * y + m[5];
-                    }
-                carryWithShape(sp, (x, y) => onMap(m, x, y));
-                lineStyleScale(sp, by);
-                sp.dirty = true;
+                const sp = state.subpaths[i],
+                    { lineStyle, eff } = sp && alone && alone(sp) ? sp : {};
+                if (sp)
+                    mapShape(sp, m, by);
+                if (lineStyle)
+                    sp.lineStyle = lineStyle;
+                if (eff)
+                    Object.assign(sp.eff, { blur: eff.blur, cast: eff.cast });
             }
+        }
+        function mapShape(sp, m, by) {
+            // A held shape (CONVERT ON TOUCH) goes as its outline, in new arrays (undo
+            // snapshots share the old ones): moving a crowded selection is no reason to
+            // convert it. It has no leaves or motion to carry.
+            if (sp._lazy) {
+                lazyXform(sp, m);
+                return;
+            }
+            if (!sp.leafX)
+                return;
+            for (const [X, Y] of [[sp.leafX, sp.leafY], [sp.refX, sp.refY]])
+                for (let k = 0; X && k < X.length; k++) {
+                    const x = X[k],
+                        y = Y[k];
+                    X[k] = m[0] * x + m[2] * y + m[4];
+                    Y[k] = m[1] * x + m[3] * y + m[5];
+                }
+            carryWithShape(sp, (x, y) => onMap(m, x, y));
+            lineStyleScale(sp, by);
+            sp.dirty = true;
         }
 
         // Uniform scale of a set of shapes about an explicit pivot. scaleActiveXY does this
@@ -10306,7 +10318,7 @@
         // What is selected, and what goes along with it (A BOX CARRIES ITS WORDS AND ITS ARROWS: found before anything moves).
         function mapActive(sel, m, how) {
             const along = carryOf(sel, how);
-            mapIndices(sel, m);
+            mapIndices(sel, m, how && sel.length === 1 && (sp => !sp.typed && !sp.textMeta)); // (a word of one letter is a word)
             carryBy(along, m);
         }
 
@@ -25627,7 +25639,7 @@
                     nudgeIndices(q.idx, to[0] - q.by[0], to[1] - q.by[1]);
                     q.by = to;
                 };
-            mapIndices(plan.rest, m);
+            mapIndices(plan.rest, m, plan.how && plan.own.length === 1 && (sp => sp.gid == null)); // (what is a group is a picture)
             for (const q of plan.set) {
                 const to = gone(q.at),
                     h = q.hold;
