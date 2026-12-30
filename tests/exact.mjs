@@ -2023,6 +2023,53 @@ T.current = 'words clicked twice';
   await ctx.close();
 }
 
+/* LINES THAT STAY TOGETHER (30 Dec 2026, Tom: "yes, merge 277 and fix the drifting lines next"). Lines of words that are each a label of their own,
+   close under each other on a box, are as far apart as they were when the box is resized, with the bullets beside them, and closer only where a smaller
+   box has no room for them; a line drawn between them, or more than a line of room, parts them. The words are of H and O only: no font moves them. */
+T.current = 'lines that stay together';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), lp = await ctx.newPage();
+  lp.on('pageerror', e => failures.push(`[lines that stay together] ${e.message}`)); await lp.route(/fonts\.g/, r => r.abort());
+  try {
+    await lp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await lp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await lp.waitForTimeout(400);
+    const words = (x, y, c, say, more = '') => `<text x="${x}" y="${y}" fill="${c}" ${more}>${say}</text>`;
+    await opened(lp, '#fLoad', 'a.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 16px sans-serif }</style><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="40" y="40" width="120" height="130" fill="#e0e0ff"/><circle cx="54" cy="67" r="5" fill="#c00000"/><rect x="49" y="82" width="10" height="10" fill="#00c000"/>${words(66, 72, '#100000', 'HOH')}${words(66, 92, '#200000', 'OHOH')}${words(66, 112, '#300000', 'OH')}${words(66, 160, '#400000', 'HO')}
+      <rect x="220" y="40" width="120" height="130" fill="#e0ffe0"/><path d="M220 68H340" stroke="#123456"/>${words(280, 60, '#001000', 'HHO', 'text-anchor="middle"')}${words(228, 88, '#002000', 'HOHO')}${words(228, 108, '#003000', 'OHO')}</svg>`);
+    // what each colour takes up, in the units of the file: [left, top, right, bottom]
+    const seen = () => lp.evaluate(() => {
+      const S = window.__lab.state.subpaths, G = {}, W = S.find(s => s.fill && s.fill.color === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]);
+      for (const s of S) { const L = s._lazy, q = s.fill && s.fill.color || s.lineStyle && s.lineStyle.color || s.stroke, g = G[q] = G[q] || [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < L.x.length; i++) { const x = (L.x[i] - W[0]) * k, y = (W[3] - L.y[i]) * k; g[0] = Math.min(g[0], x); g[1] = Math.min(g[1], y); g[2] = Math.max(g[2], x); g[3] = Math.max(g[3], y); } }
+      return G;
+    });
+    // the lower side of a box, dragged by so many of those units, and further
+    const side = async (c, ...by) => {
+      const [x, y, k] = await lp.evaluate(c => { const B = window.__box, S = window.__lab.state.subpaths, r = document.getElementById('cv').getBoundingClientRect(), of = c => { B.select([S.findIndex(s => s.fill && s.fill.color === c)]); return B.handles().box; }, w = of('#ffffff'), h = of(c); return [r.left + h.x0 + (h.x1 - h.x0) * 0.4, r.top + h.y1, (w.x1 - w.x0) / 400]; }, c);
+      await lp.mouse.move(x, y); await lp.mouse.down(); for (const d of by) await lp.mouse.move(x, y + d * k, { steps: 6 }); await lp.mouse.up(); await lp.waitForTimeout(60);
+      return seen();
+    };
+    const was = await seen(), undo = () => lp.evaluate(() => window.__lab.undo()), mid = r => (r[1] + r[3]) / 2, apart = (g, a, b) => mid(g[b]) - mid(g[a]), place = (g, y, box) => (y - g[box][1]) / (g[box][3] - g[box][1]), is = (what, v, w, eps = 0.05) => { if (!(Math.abs(v - w) < eps)) throw new Error(`${what} is ${v.toFixed(3)} and should be ${w.toFixed(3)}`); };
+    const same = (how, a, b) => { for (const k in a) a[k].forEach((v, i) => is(`${how}: ${k}, ${i}`, b[k][i], v)); };
+    // taller
+    let g = await side('#e0e0ff', 60); if (!(g['#e0e0ff'][3] > was['#e0e0ff'][3] + 40)) throw new Error('the box has not been made taller');
+    for (const [a, b] of [['#100000', '#200000'], ['#200000', '#300000'], ['#100000', '#c00000'], ['#200000', '#00c000']]) is(`taller, from ${a} to ${b}`, apart(g, a, b), apart(was, a, b));
+    for (const c of ['#c00000', '#00c000']) is(`taller, the height of ${c}`, g[c][3] - g[c][1], 10, 0.1);
+    is('taller, the place of the three lines', place(g, mid(g['#200000']), '#e0e0ff'), place(was, mid(was['#200000']), '#e0e0ff'), 0.02); is('taller, the place of the line by itself', place(g, mid(g['#400000']), '#e0e0ff'), place(was, mid(was['#400000']), '#e0e0ff'), 0.02);
+    await undo(); same('undone', was, await seen());
+    // on the other box a line parts the title from the rest
+    g = await side('#e0ffe0', 60); is('under a title, the two lines', apart(g, '#002000', '#003000'), apart(was, '#002000', '#003000')); for (const c of ['#001000', '#123456']) is(`the place of ${c}`, place(g, mid(g[c]), '#e0ffe0'), place(was, mid(was[c]), '#e0ffe0'), 0.02);
+    await undo();
+    // smaller, to where there is no room for them: closer, all alike, less than the box is, and in it; there and back, as it was
+    g = await side('#e0e0ff', -70); const f = (g['#e0e0ff'][3] - 40) / 130, d = [apart(g, '#100000', '#200000') / 20, apart(g, '#200000', '#300000') / 20];
+    if (!(f < 0.6)) throw new Error('the box has not been made smaller'); is('smaller, the lines', d[0], d[1], 0.01); if (!(d[0] > f + 0.1 && d[0] < 0.95)) throw new Error(`on a box ${f.toFixed(2)} times as high the lines are ${d[0].toFixed(2)} times as far apart`); if (g['#100000'][1] < 39.5) throw new Error('the first line is out of the box');
+    await undo(); same('there and back', was, await side('#e0e0ff', -70, 0));
+  } catch (e) {
+    failures.push(`[lines that stay together] ${e.message.split('\n')[0]} at ${await where(lp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} lines of words close under each other stay together on a box that is resized, with their bullets`);
+  await ctx.close();
+}
+
 /* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
    a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
    they had four tenths too much. */
