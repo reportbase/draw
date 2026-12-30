@@ -2070,6 +2070,57 @@ T.current = 'lines that stay together';
   await ctx.close();
 }
 
+/* A SEQUENCE DIAGRAM'S LINES (30 Dec 2026, Tom: "yes, merge 278 and fix the sequence diagrams next"). The line down from a box, with messages ending
+   on it, goes with the box and stays upright, and what is on it goes across by as much and no way else: a bar, a note, the same box at its foot, the
+   ends of the messages, one from the line to itself. Not a frame round the messages, nor a plain line's far end at a box that says something else.
+   The words are of H and O only: no font moves them. */
+T.current = 'the lines of a sequence diagram';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), sp = await ctx.newPage();
+  sp.on('pageerror', e => failures.push(`[the lines of a sequence diagram] ${e.message}`)); await sp.route(/fonts\.g/, r => r.abort());
+  try {
+    await sp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await sp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await sp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await sp.waitForTimeout(400);
+    const box = (c, x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`, says = (c, x, y, say) => `<text x="${x}" y="${y}" text-anchor="middle" fill="${c}">${say}</text>`, line = (c, d, more = '') => `<path d="${d}" fill="none" stroke="${c}" ${more}/>`, arrow = 'marker-end="url(#a)"';
+    await opened(sp, '#fLoad', 'a.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 12px sans-serif }</style><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs>
+      <path d="M0 0H400V300H0Z" fill="#ffffff"/>${line('#0000a1', 'M80 60V250')}${line('#0000b1', 'M240 60V270')}${box('#e0e0ff', 40, 30, 80, 30)}${says('#0000a2', 80, 49, 'HOH')}${box('#d0d0ff', 40, 250, 80, 30)}${says('#0000a3', 80, 269, 'HOH')}${box('#e0ffe0', 200, 30, 80, 30)}${says('#0000b2', 240, 49, 'OHO')}
+      ${box('#c0c0ff', 76, 90, 8, 80)}${line('#100000', 'M84 110H240', arrow)}${says('#200000', 160, 105, 'HHH')}${line('#300000', 'M240 150H84', arrow)}${says('#400000', 160, 145, 'OOO')}${line('#500000', 'M240 175H270V190H240', arrow)}${says('#600000', 288, 186, 'HO')}
+      ${box('#ffff80', 48, 205, 64, 24)}${says('#0000a4', 80, 221, 'OOH')}<path d="M30 80H310V198H30Z" fill="none" stroke="#999999"/>
+      ${box('#ffe0e0', 330, 30, 50, 30)}${says('#0000c1', 355, 49, 'HH')}${line('#0000c2', 'M355 60V220')}${box('#ffd0d0', 330, 220, 50, 30)}${says('#0000c3', 355, 239, 'OO')}</svg>`);
+    // by colour, in the units of the file: [left, top, right, bottom], how many shapes, and a line's first place and its last
+    const seen = () => sp.evaluate(() => {
+      const S = window.__lab.state.subpaths, G = {}, W = S.find(s => s.fill && s.fill.color === '#ffffff')._lazy.box, k = 400 / (W[2] - W[0]);
+      for (const s of S) { const L = s._lazy, q = s.fill && s.fill.color || s.lineStyle && s.lineStyle.color || s.stroke, g = G[q] = G[q] || { r: [1e9, 1e9, -1e9, -1e9], n: 0, ends: [] }, P = Array.from(L.x, (x, i) => [(x - W[0]) * k, (W[3] - L.y[i]) * k]); g.n++; g.ends = [...P[0], ...P.at(-1)]; for (const [x, y] of P) g.r = [Math.min(g.r[0], x), Math.min(g.r[1], y), Math.max(g.r[2], x), Math.max(g.r[3], y)]; }
+      return G;
+    });
+    const where0 = c => sp.evaluate(c => { const B = window.__box, S = window.__lab.state.subpaths, r = document.getElementById('cv').getBoundingClientRect(), of = c => { B.select([S.findIndex(s => s.fill && s.fill.color === c)]); return B.handles().box; }, w = of('#ffffff'), h = of(c); return { x: r.left + h.x0, y: r.top + h.y0, w: h.x1 - h.x0, h: h.y1 - h.y0, k: (w.x1 - w.x0) / 400 }; }, c);
+    const pull = async (c, u, v, ...by) => { const q = await where0(c), x = q.x + q.w * u, y = q.y + q.h * v; if (u < 1) await sp.evaluate(() => window.__box.select([])); await sp.mouse.move(x, y); await sp.mouse.down(); for (const [dx, dy] of by) await sp.mouse.move(x + dx * q.k, y + dy * q.k, { steps: 6 }); await sp.mouse.up(); await sp.waitForTimeout(60); return seen(); };
+    const undo = () => sp.evaluate(() => window.__lab.undo()), was = await seen(), f1 = v => v.map(v => +v.toFixed(1)).join(' '), near = (a, b, eps = 0.05) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < eps);
+    const is = (how, k, v, w, eps) => { if (!near(v, w, eps)) throw new Error(`${how}: ${k} is at ${f1(v)}, and should be at ${f1(w)}`); };
+    // what went across by dx, what became of the lines (their two ends), and of the words on them, by how much across; all else is as it was
+    const check = (how, now, dx, over, lines = {}, words = {}, free = []) => { for (const k in was) if (!free.includes(k)) { const d = over.includes(k) ? dx : words[k] || 0; if (lines[k]) is(how, k, now[k].ends, lines[k]); else is(how, k, now[k].r, was[k].r.map((v, i) => v + (i % 2 ? 0 : d)), words[k] ? 0.6 : 0.05); } };
+    const onA = ['#d0d0ff', '#0000a3', '#c0c0ff', '#ffff80', '#0000a4'], ofA = (dx, dy) => ({ '#0000a1': [80 + dx, 60 + dy, 80 + dx, 250], '#100000': [84 + dx, 110, 240, 110], '#300000': [240, 150, 84 + dx, 150] });
+    // aslant: the box goes both ways, and all that is on its line across only
+    let now = await pull('#e0e0ff', 0.08, 0.8, [24, 10]), dx = now['#e0e0ff'].r[0] - 40, dy = now['#e0e0ff'].r[1] - 30; if (!(dx > 15 && dy > 6)) throw new Error('the first box has not moved');
+    is('dragged', 'its words', now['#0000a2'].r, was['#0000a2'].r.map((v, i) => v + (i % 2 ? dy : dx))); check('dragged', now, dx, onA, ofA(dx, dy), { '#200000': dx / 2, '#400000': dx / 2 }, ['#e0e0ff', '#0000a2']);
+    await undo(); check('undone', await seen(), 0, []); check('there and back', await pull('#e0e0ff', 0.08, 0.8, [60, 30], [-20, 8], [0, 0]), 0, []);
+    // the other, whose line ends at nothing: with the message from it to itself, whole
+    now = await pull('#e0ffe0', 0.08, 0.8, [16, 0]); dx = now['#e0ffe0'].r[0] - 200; if (!(dx > 10)) throw new Error('the second box has not moved'); check('the second box', now, dx, ['#e0ffe0', '#0000b1', '#0000b2', '#500000', '#600000'], { '#100000': [84, 110, 240 + dx, 110], '#300000': [240 + dx, 150, 84, 150] }, { '#200000': dx / 2, '#400000': dx / 2 }); await undo();
+    // a plain line between two boxes that say different things: one end, as it was before
+    now = await pull('#ffe0e0', 0.08, 0.8, [12, 5]); dx = now['#ffe0e0'].r[0] - 330; dy = now['#ffe0e0'].r[1] - 30; if (!(dx > 6)) throw new Error('the third box has not moved'); check('a plain line', now, 0, [], { '#0000c2': [355 + dx, 60 + dy, 355, 220] }, {}, ['#ffe0e0', '#0000c1']); await undo();
+    // made wider by its side: the line stays at its middle, and the bar and the note are as wide as they were
+    now = await pull('#e0e0ff', 1, 0.5, [30, 0]); dx = (now['#e0e0ff'].r[2] - 120) / 2; if (!(dx > 8)) throw new Error('the box has not been made wider'); check('made wider', now, dx, [...onA, '#0000a2'], ofA(dx, 0), { '#200000': dx / 2, '#400000': dx / 2 }, ['#e0e0ff']); await undo();
+    // copied, and deleted: with its line and what is on it, and the messages stay
+    const count = (how, now, by, inks) => { for (const k in was) if ((now[k] ? now[k].n : 0) !== was[k].n * (inks.includes(k) ? 1 + by : 1)) throw new Error(`${how}: there are ${now[k] ? now[k].n : 0} of ${k}, where there were ${was[k].n}`); }, its = ['#e0e0ff', '#0000a1', '#0000a2', ...onA];
+    const key = async (k, want) => { await sp.keyboard.press(k); await sp.waitForFunction(w => (window.__flashLog || []).slice(-1)[0].includes(w), want, { timeout: 5000 }); await sp.waitForTimeout(150); };
+    await where0('#e0e0ff'); await key('Control+c', 'copied 1 shape and what is on it'); await key('Control+v', 'pasted'); count('copied', await seen(), 1, its); await undo();
+    await where0('#e0e0ff'); await key('Delete', 'what was on it'); count('deleted', await seen(), -1, its); await undo(); check('put back', await seen(), 0, []);
+  } catch (e) {
+    failures.push(`[the lines of a sequence diagram] ${e.message.split('\n')[0]} at ${await where(sp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the line down from a box of a sequence diagram goes with it, upright, with what is on it, and the messages stay level`);
+  await ctx.close();
+}
+
 /* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
    a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
    they had four tenths too much. */
