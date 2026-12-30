@@ -1923,6 +1923,40 @@ T.current = 'a label broken over lines';
   await ctx.close();
 }
 
+/* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
+   a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
+   they had four tenths too much. */
+T.current = 'small letters';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), lp = await ctx.newPage();
+  lp.on('pageerror', e => failures.push(`[small letters] ${e.message}`)); await lp.route(/fonts\.g/, r => r.abort());
+  try {
+    await lp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await lp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await lp.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await lp.waitForTimeout(400);
+    // the ink of the words, those shapes that `which` says, in pixels at a zoom: how far each pixel about them is from the paper's colour, of the way to the ink's
+    const ink = (zoom, which) => lp.evaluate(([zoom, which]) => {
+      const L = window.__lab, S = L.state.subpaths, v = L.state.view, cv = document.getElementById('cv'), b = [1e9, 1e9, -1e9, -1e9];
+      for (const s of S) if (s[which] != null) { const [X, Y] = s._lazy ? [[s._lazy.box[0], s._lazy.box[2]], [s._lazy.box[1], s._lazy.box[3]]] : [s.leafX, s.leafY]; for (const x of X) { b[0] = Math.min(b[0], x); b[2] = Math.max(b[2], x); } for (const y of Y) { b[1] = Math.min(b[1], y); b[3] = Math.max(b[3], y); } }
+      v.panX = (b[0] + b[2]) / 2; v.panY = (b[1] + b[3]) / 2; v.zoom = zoom; L.applyShapeSelection(new Set()); L.drawAll.now();
+      const k = Math.min(cv.clientWidth, cv.clientHeight) * 0.4 * zoom, w = Math.ceil((b[2] - b[0]) * k) + 8, h = Math.ceil((b[3] - b[1]) * k) + 8, q = cv.width / cv.clientWidth;
+      const D = cv.getContext('2d').getImageData(Math.round((cv.clientWidth - w) / 2 * q), Math.round((cv.clientHeight - h) / 2 * q), Math.round(w * q), Math.round(h * q)).data; let sum = 0;
+      for (let i = 0; i < D.length; i += 4) sum += Math.abs(D[i] - D[0]) / 255; return { sum, tall: (b[3] - b[1]) * k };
+    }, [zoom, which]);
+    const seen = async (what, which, from) => { const a = await ink(from, which), b = await ink(from / 4, which), share = b.sum * 16 / a.sum;
+      if (!(a.sum > 300)) throw new Error(`${what}: no words to be seen, ${a.sum.toFixed(1)} pixels of ink`); if (Math.abs(share - 1) > 0.15) throw new Error(`${what}, ${b.tall.toFixed(1)} pixels tall, have ${share.toFixed(2)} times the ink that letters have`); };
+    await opened(lp, '#fLoad', 'a.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#ffffff"/><text x="200" y="150" font-size="16" text-anchor="middle" font-family="sans-serif">i.e. a, b; c: d. e, f. g: h; i.</text></svg>');
+    const n = await lp.evaluate(() => { const S = window.__lab.state.subpaths; let k = 0; for (const [i, s] of S.entries()) if (s.typed) k = s.typed.of.length; S.slice(-k).forEach(s => s.word = 1); return k; }); if (n < 20) throw new Error(`the label has ${n} letters`);
+    const z = await lp.evaluate(() => window.__lab.state.view.zoom); await seen('the letters of an opened file', 'word', z);
+    // typed here, on the black paper, away from the lines through its middle
+    await lp.evaluate(() => { const L = window.__lab; L.state.subpaths.length = 0; Object.assign(L.state.view, { panX: 0, panY: 0, zoom: 1 }); L.drawAll(); });
+    await lp.click('#bText'); await lp.mouse.click(300, 260); await lp.waitForSelector('#textAt textarea, #textAt input', { timeout: 5000 }); await lp.keyboard.type('Bebop: 0689 agate'); await lp.keyboard.press('Enter'); await lp.waitForFunction(() => window.__lab.state.subpaths.length > 15, null, { timeout: 5000 });
+    await lp.keyboard.press('Escape'); await seen('the letters of a word typed here', 'textRun', 1);
+  } catch (e) {
+    failures.push(`[small letters] ${e.message.split('\n')[0]} at ${await where(lp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} small letters are drawn as letters, and not as blocks`);
+  await ctx.close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */

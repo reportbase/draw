@@ -1708,3 +1708,15 @@ In 130 public files 286 labels that are alone in a box had " and more" typed aft
 Not done: words that only just have no room, in a box with room for one line, might be better on one line with a wider box. Nothing asks which.
 
 Tests: "a label broken over lines" in `tests/exact.mjs`; "a box fitted to its words" has a label that is broken, and the others are tied by spaces that do not break.
+
+## 30 Dec 2026: small letters
+
+Small words in an opened drawing were blocks until one zoomed in, and in words of 6 or 7 pixels, which can be read, the full stops and commas were blocks. About one in ten of the public files opens with most of its words smaller than 9 pixels. Told of it, Tom said: "yes, work on the small letters next".
+
+- **An exact shape is always drawn as it is** (in `drawAll`). Under a pixel and a half it was a filled square of at least 1.2 pixels, which spared building its path. Small words look as they do when the browser draws the file itself.
+- **So is a letter typed here.** A shape made of leaves is a dot under 4 pixels, and so were the holes in small letters: the word was drawn, and its holes were filled up on top of it. Letters are out of that rule (`textRun`); a word is filled as one path anyway. The parts of a shape with holes are too.
+- **What it costs**: on the largest of the public files, 2,433 shapes, a frame takes 9 ms and took 7. On a page made for this, with 48,000 letters of a pixel or two, 127 ms and 52; a pan or a zoom of a page as slow as that moves a picture of it, as before. 2,900 shapes of typed words take 24 ms zoomed out, as they do close by, and took 8 as dots.
+
+Not done: other shapes made of leaves are still dots under 4 pixels.
+
+Tests: "small letters" in `tests/exact.mjs`.
