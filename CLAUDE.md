@@ -72,7 +72,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.
   Resized or turned it takes the rest along too, its words as large as they were (the same day, Tom: "Do resize and turn next"): `placeOfWords`.
   A drag from a corner of an upright rectangle resizes it, and a corner pressed first moves by itself (30 Dec 2026, Tom: "yes, make dragging
-  a corner resize the box"; A box is resized by its corners, there): `boxGripAt`, `isBox`.
+  a corner resize the box"; A box is resized by its corners, there), and so does a drag from anywhere along a side (the same day, "yes, make
+  the sides resize too"), which is pushed on any other shape: `boxGripAt`, `isBox`.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
   curves' leaves out, cut from the editor unchanged and at its indent. It reads only its text, so it
   runs under Node too (it exports `parseTvfText`). An exact shape is saved by its corners alone, `TVF 0 1 2` and no rows

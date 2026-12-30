@@ -1647,6 +1647,10 @@ The corners of an upright rectangle, and the rings on its sides that add one, li
 - **What a box is** (`isBox`): every corner lies on the frame, and the outline is straight along half of each side or more. That is a rectangle, sharp or rounded: 558 of the 592 boxes in the 83 diagrams. The corners of a diamond, a triangle or a drawn shape are dragged as they were, those of a hole too.
 - **Words that were taken for a column.** Of a title in the middle of a box and one row under it that ended at the same place by chance, both were held at that side when the box was made wider. Words in the middle of the box are no company for the side of a list now (`placeOfWords`). It was 1 of 525 in the diagrams, and is none.
 
-Not done: a drag on a side of a box, away from its middle, still pushes the side out. A rectangle that has been turned has its corners dragged, and is resized by its frame.
+Not done: a rectangle that has been turned has its corners dragged and its sides pushed, and is resized by its frame. A box so small on the screen that no handles are drawn can only be moved, as before.
+
+**The whole side** (the same day). Away from its middle a side was still pushed out into a bulge, with the words left behind. Told so, and that a rectangle's sides could then no longer be bent straight away, Tom said: "yes, make the sides resize too". A drag from anywhere along a side of a box resizes it now, from as near to a corner as to be the corner's the two sides, and the pointer says so before the press. A box is not pushed any more (`exactPushAt`); turned into leaves its sides can be bent, and so can those of any other shape as they were. Of the outlines of three boxes 480 places were dragged by mouse, on them and to seven pixels off: all resize, where most of them bent the box before.
+
+And the side goes as far as the pointer does. It went by the pointer's place against the far side, so a side taken seven pixels beside it ran a pixel or two ahead or behind, and what snapped to a neighbour was the pointer. The handles had this too.
 
 Tests: "a box is resized by its corners" and "a box carries its words" in `tests/exact.mjs`.

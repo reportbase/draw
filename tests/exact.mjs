@@ -1707,7 +1707,9 @@ T.current = 'a box carries its words';
 
 /* A BOX IS RESIZED BY ITS CORNERS (30 Dec 2026, Tom: "yes, make dragging a corner resize the box"). On a rectangle, sharp or rounded, a drag
    from a corner or from the ring on a side resizes it, in one step of the history; a press there picks the corner, or adds one, and a drag from the
-   picked one moves it alone; a second click takes it out. By a finger the same. A diamond's and a triangle's corners are dragged as before, and so is a hole's. */
+   picked one moves it alone; a second click takes it out. By a finger the same. A diamond's and a triangle's corners are dragged as before, and so is a hole's.
+   The same day, "yes, make the sides resize too": so does a drag from anywhere along a side, or a little beside it. The side goes as far as the pointer, and it is
+   the side that snaps. The side of any other shape is pushed as before (PUSH AND PULL). */
 T.current = 'a box is resized by its corners';
 {
   const before = failures.length, svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><path d="M0 0H400V300H0Z" fill="#ffffff"/>${body}</svg>`;
@@ -1735,6 +1737,15 @@ T.current = 'a box is resized by its corners';
       const [, r, , b] = box(g.at); if (!g.at.every((q, i) => near(q, [x + (was.at[i][0] - x) * (r - x) / 120, 40 + (was.at[i][1] - 40) * (b - 40) / 80]))) throw new Error('a corner dragged did not resize the box: ' + say(g.at.flat()));
       await undo(); await pick(c); await drag([x + 120, 80], [x + 100, 80]); await is('a side dragged', c, [x, x + 100, 40, 120], n, step + 1); await undo(); await is('undone', c, [x, x + 120, 40, 120], n, step);
     }
+    // along the sides, on them and four pixels to either side, placed freely
+    for (const [c, x] of [['#e0e0ff', 40], ['#e0ffe0', 240]]) for (const [side, at, by, want] of [['the top', t => [x + 120 * t, 40], [0, -14], [x, x + 120, 26, 120]], ['the bottom', t => [x + 120 * t, 120], [0, 14], [x, x + 120, 40, 134]], ['the left', t => [x, 40 + 80 * t], [-14, 0], [x - 14, x + 120, 40, 120]], ['the right', t => [x + 120, 40 + 80 * t], [14, 0], [x, x + 134, 40, 120]]]) for (const [t, off] of [[0.27, 0], [0.7, -4], [0.35, 4]]) {
+      await pick(c); const a = await place(...at(t)), b = await place(...at(t).map((v, i) => v + by[i])), o = by.map(v => Math.sign(v) * off); await bp.mouse.move(a[0] + o[0], a[1] + o[1]); await bp.keyboard.down('Control'); await bp.mouse.down(); await bp.mouse.move(b[0] + o[0], b[1] + o[1], { steps: 3 }); await bp.mouse.up(); await bp.keyboard.up('Control');
+      const g = await got(c), n = c === '#e0e0ff' ? 4 : 8; if (g.at.length !== n || !near(box(g.at), want, 1)) throw new Error(`${side} of ${c} dragged at ${t}, ${off} pixels off it: ${g.at.length} corners, the box at ${say(box(g.at))}, not ${say(want)}`); await undo();
+    }
+    // taken five pixels off it, the side snaps and not the pointer: it comes to the same place
+    { const L = []; for (const off of [0, -5]) { await pick('#e0ffe0'); const a = await place(240, 62), b = await place(279, 62); await bp.mouse.move(a[0] + off, a[1]); await bp.mouse.down(); await bp.mouse.move(b[0] + off, b[1], { steps: 5 }); await bp.mouse.up(); L.push(box((await got('#e0ffe0')).at)); await undo(); } if (!near(L[0], L[1], 1e-6) || near(L[0], [279, 360, 40, 120], 0.05)) throw new Error('a side taken beside it snaps elsewhere: ' + L.map(say).join(', not ')); }
+    // the side of a diamond is pushed out as before
+    { const w = await got('#ffe0e0'); await pick('#ffe0e0'); await drag([75, 180.8], [68, 172], 'Control'); const o = await got('#ffe0e0'); if (o.at.length === w.at.length && o.at.every((q, i) => near(q, w.at[i])) || near(box(o.at), box(w.at), 0.01) && o.at.length === w.at.length) throw new Error('the side of a diamond is no longer pushed: ' + say(o.at.flat())); await undo(); }
     // a press picks the corner, and then it moves by itself. The corner's panel comes and goes with the next frame drawn, which is waited for: it can be long after
     const panel = up => bp.waitForSelector('#ceBox', { state: up ? 'visible' : 'hidden', timeout: 10000 }).then(() => true, () => false);
     const step = (await got('#e0e0ff')).step; await pick('#e0e0ff'); await click(160, 120); await is('a corner pressed', '#e0e0ff', [40, 160, 40, 120], 4, step);
@@ -1752,7 +1763,7 @@ T.current = 'a box is resized by its corners';
   } catch (e) {
     failures.push(`[a box is resized by its corners] ${e.message.split('\n')[0]} at ${await where(p, e)}`);
   }
-  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a drag from a corner of a box resizes it, and a corner pressed first moves by itself`);
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a drag from a corner or a side of a box resizes it, and a corner pressed first moves by itself`);
   await ctx.close(); await tc.close();
 }
 
@@ -2984,7 +2995,7 @@ T.current = 'combining exact shapes';
     // the line ends half-way back under each, on its middle
     const ran = [...svg.matchAll(/<path d="(M[^"Z]*)"/g)].map(m => m[1].match(/-?[\d.]+/g).map(Number)).pop();
     for (const [x, y, a, b, c, d] of heads) if (!(Math.min(...[[ran[0], ran[1]], ran.slice(-2)].map(q => Math.hypot(q[0] - (x + (a + c) / 2) / 2, q[1] - (y + (b + d) / 2) / 2))) < 0.1)) throw new Error('the line does not end under its head: ' + [ran, heads].join(' | '));
-    // push and pull: press the middle of a square's top edge and pull it up
+    // push and pull: press the middle of a square's top edge and pull it up, a corner below having been moved by itself (a square is resized: A BOX IS RESIZED BY ITS CORNERS)
     await fresh();
     await rect(150, 300, 350, 500);
     await xp.evaluate(() => window.__box.select([0]));
@@ -2992,6 +3003,13 @@ T.current = 'combining exact shapes';
     const c0 = await xp.evaluate(() => window.__box.corners());
     const top = Math.min(...c0.pts.map(q => q.y)), xs = c0.pts.map(q => q.x);
     const mx = (Math.min(...xs) + Math.max(...xs)) / 2 - 30; // off the edge's ring
+    const low = c0.pts.reduce((a, q) => q.x + q.y > a.x + a.y ? q : a);
+    await xp.mouse.click(...P(low.x, low.y));
+    await xp.mouse.move(...P(low.x, low.y));
+    await xp.mouse.down();
+    await xp.mouse.move(...P(low.x + 40, low.y + 25), { steps: 4 });
+    await xp.mouse.up();
+    await xp.waitForTimeout(150);
     await xp.mouse.move(...P(mx, top));
     await xp.mouse.down();
     await xp.mouse.move(...P(mx, top - 50), { steps: 6 });
