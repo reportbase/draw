@@ -352,7 +352,8 @@ file draws it (A LINE AS ITS FILE DRAWS IT in `draw.html`):
 - **`lineStyle` on a shape** holds its width in the page's units (`w`), its ends (`cap`), its corners (`join`, `miter`), each
   only where it is not the editor's own line, which is round. A `lineWidth` on the shape is in screen pixels, as it was, and
   wins over `w`. `lineWidthOf(sp)` answers in screen pixels for either; `linePen` sets a canvas and `lineSvg` writes an SVG's
-  attributes. A resize takes the width with it, and the width slider keeps the unit and goes as far as a fifth of the drawing.
+  attributes. A resize takes the width with it (since 30 Dec 2026 not of a shape that is resized by itself: A box resized keeps its
+  outline, below), and the width slider keeps the unit and goes as far as a fifth of the drawing.
 - **Read** from the browser's own computed style (`svgLineOf`), so a width on a group, in a stylesheet or under a transform
   is right; `vector-effect="non-scaling-stroke"` is a width in pixels. Only a file the user opens or pastes: the shapes the
   editor brings, and what the AI draws, are as they were. A shape with a fill and no stroke got the editor's outline
@@ -1879,3 +1880,17 @@ Of the public files at hand 12 have pictures, 68 in all. 54 are icons, all of th
 Not done: where a file has a style for every shape or all text, it is an icon's too, where the icon says nothing in a style of its own. What an icon draws past its frame is not cut off. An icon is no box, so an arrow whose head is a shape of its own stays when the icon it points at is dragged. A picture that fills a shape, as Figma writes them, is left out.
 
 Tests: "pictures in an opened file" in `tests/exact.mjs`.
+
+## 30 Dec 2026: a box resized keeps its outline
+
+A box of an opened file that was made larger got a thicker outline: 1.6 times as thick when it was made 1.6 times as large from a corner, and by a side a quarter thicker, while the words on it stayed as they were. A box drawn here never did, since its width is in pixels. It was the third of what the ten more diagrams showed; asked whether to work on it next, Tom said "yes".
+
+- **A shape that is resized by itself keeps its outline** as thick as it was, its dashes and arrowheads with it, and its shadow as soft and as far off (`mapIndices` in `draw.html`). So does what goes with it by itself, a line across it or a bar at its top.
+- **What is resized as one with others is a picture**, and all of it grows as before: a group, or several shapes selected together, a box and its words among them.
+- **By any way there is**: a corner, a side, the wheel or a pinch, the keys. Aligning, the array tool and a scene link make a whole drawing larger or smaller, lines and all, as they did.
+
+In six diagrams from public repositories 53 boxes were made larger from a corner, wider by a side, and smaller: every outline was as thick as before, and so were the lines on them.
+
+Not done: a rounded corner is still stretched with its box, where Fit box keeps it. A small icon that goes with its box is stretched too.
+
+Tests: "a box carries its words" in `tests/exact.mjs`, and "strokes" in `tests/morph.mjs`, which had it that a line resized by itself grew.

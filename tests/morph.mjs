@@ -709,9 +709,9 @@ T.current = 'strokes';
     const share = (await sp.evaluate(() => window.__sceneShare())).link;
     await go(share);
     if (say(await lines()) !== want) throw new Error('the scene link: ' + say(await lines()));
-    // the slider and a resize keep the unit
-    const set = await sp.evaluate(() => { const el = document.getElementById('spWidth'), w = () => window.__box.tvfScene().items[0].width, a = w(); window.__box.select([0]); document.getElementById('linePop').classList.add('open'); window.syncStylePop(); const max = +el.max, v = +el.value; el.value = String(v * 1.5); el.dispatchEvent(new Event('input')); const b = w(), unit = window.__box.tvfScene().items[0].widthUnit; window.__lab.scaleActive(0.5); return { max, grew: b / a, unit, half: w() / b }; });
-    if (!(set.max > 5) || Math.abs(set.grew - 1.5) > 0.03 || set.unit !== 'page' || Math.abs(set.half - 0.5) > 1e-6) throw new Error('the slider and a resize: ' + say(set));
+    // the slider and a resize keep the unit; a line resized by itself is as wide as it was, and with another half as wide at half the size
+    const set = await sp.evaluate(() => { const el = document.getElementById('spWidth'), w = () => window.__box.tvfScene().items[0].width, a = w(); window.__box.select([0]); document.getElementById('linePop').classList.add('open'); window.syncStylePop(); const max = +el.max, v = +el.value; el.value = String(v * 1.5); el.dispatchEvent(new Event('input')); const b = w(), unit = window.__box.tvfScene().items[0].widthUnit; window.__lab.scaleActive(0.5); const alone = w() / b; window.__box.select([0, 1]); window.__lab.scaleActive(0.5); return { max, grew: b / a, unit, alone, half: w() / b }; });
+    if (!(set.max > 5) || Math.abs(set.grew - 1.5) > 0.03 || set.unit !== 'page' || set.alone !== 1 || Math.abs(set.half - 0.5) > 1e-6) throw new Error('the slider and a resize: ' + say(set));
     // a scene that does not ask
     const two = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><g fill="none"><path d="M20 40H380" stroke="#c03030" stroke-width="40"/><path d="M20 160H380" stroke="#c03030" stroke-width="10" stroke-opacity=".5"/><path d="M20 190H380" stroke="#c03030" stroke-width="10"/></g></svg>';
     await go(link({ svg: two, morphs: [] }));
