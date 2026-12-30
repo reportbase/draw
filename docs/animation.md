@@ -1732,7 +1732,7 @@ Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were
 - **Clicked, and dragged from there at once**, a box goes. A second press in the same place goes one deeper, to what is under it, and the drag took that. For words it was right already.
 - **A drag goes on over the grips.** A box that is pressed is selected, and the pointer, coming over the box's own edge, was read as resting on a grip: the box stood still until it was past.
 
-Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart (since the same day they stay together: lines that stay together, below). In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
+Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed (since the same day it is made smaller instead: long labels, below). Lines of words in a box that is made taller go apart (since the same day they stay together: lines that stay together, below). In a sequence diagram a box does not take the line down from it (since the same day it does: sequence diagrams, below). An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
 
 Tests: "a press on a diagram" in `tests/exact.mjs`.
 
@@ -1815,3 +1815,20 @@ In 68 public files, 188 boxes have two labels or more, and 226 pairs of lines cl
 Not done: a block does not stay at the top of its box, its middle keeps its place. A box that was too small for its words from the start, made taller and then smaller again in two goes, has its lines a little closer than they were (13 of the 226). The parts of a formula, where each is a label of its own, may still go apart.
 
 Tests: "lines that stay together" in `tests/exact.mjs`.
+
+## 30 Dec 2026: sequence diagrams
+
+In a sequence diagram each box at the top has a line down from it, and the messages run from one of those lines to another. When a box was moved its line stayed behind, or went slantwise with the box at its foot left where it was, and every message with it. Tom: "yes, merge 278 and fix the sequence diagrams next".
+
+- **The line goes with its box and stays upright** (LIFELINES, in `carryPlan`). Its end at the box goes as the box does. All else goes across only: its other end, the ends of the messages on it, a bar or a note on it, a number, the same box at its foot, a message from the line to itself. So the messages stay level, and a box moved down only makes its line shorter.
+- **How it is known**: a plain straight line, level or upright, from the middle of a box with words, longer than the box is, with no head. It comes to a box that says the same, or to nothing and has another line ending on it from the side. One that comes to a box with other words is a connector, and goes as it did.
+- **A box made wider** keeps its line at its middle. **Copied or deleted**, it takes the line and what is on it; the messages stay.
+- **A frame round some of the messages stays**, with its title: words go with the line that is nearest to them, and where that one stays, so do they. That holds in any diagram.
+
+In 14 diagrams with 61 such boxes (12 made by Mermaid, one drawn by hand by somebody else, and one made here in the style of PlantUML, since none of its own was at hand), each box was moved aslant: none took its line along upright before, and all 61 do. Of 268 ends of lines on those lines, none went and 264 do, the other four being the sides of frames. All 67 bars and notes and all 58 boxes at the foot go, every message stays level, and moved back all is as it was. A diagram drawn by the tools does the same.
+
+In 316 public files, 1,471 boxes with words were moved on the page as it was and on this one: 99 went differently, 84 of them in sequence diagrams, and the rest because words that are nearest to a line that stays now stay with it.
+
+Not done: a frame does not grow or shrink with the lines in it. A participant that is a little figure and not a box takes nothing along. A note beside the line, not on it, stays. The line pulled by itself leaves the rest.
+
+Tests: "the lines of a sequence diagram" in `tests/exact.mjs`.

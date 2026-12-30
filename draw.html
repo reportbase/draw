@@ -25215,7 +25215,8 @@
         //   · a line that ends on what moves has that end moved (lineEndsMoved), and goes whole when both of its ends do. Of
         //     a shape with no words that is so for a line with an arrowhead only: in a drawing a line may touch a shape and be no part of it;
         //   · what stands between such a line and the box, an arrowhead drawn as a shape of its own, goes with the end;
-        //   · words on such a line go as the place on the line does that they are nearest to.
+        //   · words on such a line go as the place on the line does that they are nearest to;
+        //   · in a sequence diagram the line down from a box goes with it, and stays upright, with what stands on it (LIFELINES).
         // A line is made from what it was before the move each time (carryBy), so there and back again is where it was. What is
         // selected itself moves as it always did. The switch is with the snapping ones, state.boxCarry.
         // A box that is turned takes the same things round with it, the ends of its arrows too. One that is resized (the same day,
@@ -25250,6 +25251,11 @@
                         gone.add(sp);
                         plan.ride.push(nth.get(sp));
                     }
+                },
+                goAt = (L, at) => { // …as the place `at` does; where that has a third number, only along x (0) or y (1)
+                    L.forEach(goes);
+                    if (at[2] >= 0)
+                        plan.set.push({ idx: L.map(sp => nth.get(sp)), at, by: [0, 0] });
                 },
                 runs = new Set(),
                 leads = S.filter(sp => sp && boxOf(sp) && (sp.typed || sp.textRun != null && sp.textMeta && !runs.has(sp.textRun) && runs.add(sp.textRun))), // the first letter of each word or label
@@ -25304,7 +25310,10 @@
             const ends = O => [0, O.x.length - 1],
                 rootOf = sp => (k => k.end ? rootOf(k.end) : sp)(on.get(sp)), // what a head stands at
                 headsTo = sp => (k => k.end ? [sp, ...headsTo(k.end)] : [])(on.get(sp)), // …and it and those between
-                touch = (L, x, y) => L.map(([sp]) => ringNear(outlinePts(rootOf(sp)), x, y)).reduce((a, b) => b.far < a.far ? b : a).at,
+                touch = (L, x, y) => {
+                    const q = L.map(([sp]) => ({ ...ringNear(outlinePts(rootOf(sp)), x, y), place: on.get(rootOf(sp)).place })).reduce((a, b) => b.far < a.far ? b : a);
+                    return q.place || q.at;
+                },
                 lineOf = sp => (O => sp._lazy ? O : { x: O.x.slice(0, O.x.length / 2), y: O.y.slice(0, O.y.length / 2) })(outlinePts(sp)),
                 aims = (O, i, { far, at }) => (([u, v]) => (O.x[i] - u) * (at[0] - O.x[i]) + (O.y[i] - v) * (at[1] - O.y[i]) > 0.2 * far * far)(alongLine(O, i, O.x.length - 1, far)), // is it ahead? (at a slant too: it may have been moved before)
                 isOn = (O, i, arrow, line) => [...on].filter(([sp, k]) => {
@@ -25327,6 +25336,79 @@
                     return far <= reach && aims(O, i, near) && !S.some((q, j) => q && B[j] && isShape(q) && !on.has(q) && hit({ minx: x, maxx: x, miny: y, maxy: y }, B[j], k.near) && ringNear(outlinePts(q), x, y).far <= k.near);
                 }),
                 still = S.filter(sp => sp && boxOf(sp) && !gone.has(sp) && isLine(sp) && !letters.has(sp) && !sp.textMeta);
+            // LIFELINES (30 Dec 2026, Tom: "yes, merge 278 and fix the sequence diagrams next"). In a sequence diagram a plain line runs from the
+            // middle of a box, and the messages end on it. It goes with the box, and stays upright: its end at the box goes as the box does, all else
+            // only across the line, so that the messages stay level: its other end, the ends of the messages, and what stands on it, a bar, a note, the
+            // box at its other end that says the same. One that comes to a box with other words, or to nothing and has no lines ending on it, is not one.
+            const under = sp => {
+                    if (!stands.has(sp)) {
+                        const W = wordsAt(sp),
+                            box = W && boxUnder(W);
+                        stands.set(sp, box && !W.own.includes(box) ? box : null);
+                    }
+                    return stands.get(sp);
+                },
+                wordsIn = box => leads.filter(sp => hit(boxOf(sp), boxOf(box), 0) && under(sp) === box),
+                saysOf = box => wordsIn(box).map(sp => sp.typed ? svgWordsOut.saidBy(sp.typed) : sp.textMeta.text).join('\n'),
+                rect = sp => (q => [q.minx, q.miny, q.maxx, q.maxy])(boxOf(sp)),
+                middle = (q, k) => (q[k] + q[k + 2]) / 2,
+                lifelines = new Set(),
+                turns = new Map(), // lines of a message from a lifeline to itself: its place
+                whole = []; // the lines that go as they are
+            for (const box of boxes.keys())
+                for (const line of still) {
+                    const r = rect(box),
+                        { near } = on.get(box),
+                        q = rect(line),
+                        k = q[2] - q[0] < near / 4 ? 0 : 1, // (across it)
+                        c = 1 - k,
+                        x = middle(q, k),
+                        [at, far] = q[c + 2] > r[c + 2] + near ? [q[c], q[c + 2]] : [q[c + 2], q[c]],
+                        point = v => k ? [v, x] : [x, v],
+                        place = how === 'take' ? point(middle(r, c)) : [...point(middle(r, c)), k];
+                    if (gone.has(line) || hasHead(line) || q[k + 2] - q[k] > near / 4 || q[c + 2] - q[c] < r[c + 2] - r[c] || Math.abs(x - middle(r, k)) > near || far > r[c] - near && far < r[c + 2] + near || at < r[c] - near || at > r[c + 2] + near)
+                        continue;
+                    const there = S.filter((sp, i) => sp && B[i] && sp !== line && !gone.has(sp) && !isHole(sp) && !letters.has(sp) && !sp.textMeta),
+                        narrow = sp => (t => t[k + 2] - t[k] < 4 * near)(rect(sp)),
+                        along = sp => narrow(sp) && (t => x > t[k] - near && x < t[k + 2] + near)(rect(sp)),
+                        tips = l => (O => ends(O).map(i => [O.x[i], O.y[i]]))(lineOf(l)),
+                        ended = there.filter(sp => isShape(sp) && !narrow(sp) && !inside(boxOf(box), boxOf(sp), near)
+                            && (ringNear(outlinePts(sp), ...point(far)).far <= near || insideRing(outlinePts(sp), ...point(far)) && wordsIn(sp).length)),
+                        its = there.filter(sp => {
+                            const t = rect(sp);
+                            if (t[c + 2] < q[c] - near || t[c] > q[c + 2] + near)
+                                return false;
+                            return along(sp) || isShape(sp) && !narrow(sp) && Math.abs(middle(t, k) - x) < near && !inside(boxOf(box), boxOf(sp), near)
+                                && !still.some(l => l !== line && !along(l) && hit(boxOf(l), boxOf(sp), near)); // (a frame round messages, or what one that goes past says)
+                        }),
+                        met = l => l !== line && !its.includes(l) && (O => ends(O).some(i => { // it comes from the side, to a place on its way
+                            const p = [O.x[i], O.y[i]],
+                                w = alongLine(O, i, O.x.length - 1, near).map((v, k) => Math.abs(v - p[k]));
+                            return w[k] > 2 * w[c] && p[c] > q[c] + near && p[c] < q[c + 2] - near && [line, ...its].map(rect).some(t => p.every((v, k) => v > t[k] - near && v < t[k + 2] + near));
+                        }))(lineOf(l));
+                    if (ended.some(sp => saysOf(sp) !== saysOf(box)) || !ended.length && !still.some(met))
+                        continue;
+                    // the corner of a note, and a message from the line to itself that is drawn as three lines
+                    const loops = still.filter(l => !gone.has(l) && !its.includes(l) && (t => t[k + 2] - t[k] < near / 4)(rect(l)))
+                        .map(l => [l, ...tips(l).map(([u, v]) => still.find(q => q !== l && !gone.has(q) && met(q) && tips(q).some(p => Math.hypot(p[0] - u, p[1] - v) < near / 2)))])
+                        .filter(([, p, q]) => p && q && p !== q);
+                    its.push(...there.filter(sp => !its.includes(sp) && its.some(q => !narrow(q) && inside(boxOf(sp), boxOf(q), near / 4))));
+                    if (how === 'take')
+                        goes(line);
+                    else {
+                        const O = lineOf(line),
+                            first = Math.abs([O.x, O.y][c][0] - at) < Math.abs([O.x, O.y][c][0] - far);
+                        gone.add(line);
+                        plan.lines.push({ sp: line, a: first ? point(at) : place, b: first ? place : point(at), m, O, lz: line._lazy, X: line._lazy ? null : line.leafX.slice(), Y: line._lazy ? null : line.leafY.slice() });
+                    }
+                    lifelines.add(line);
+                    on.set(line, { near, all: true, place });
+                    loops.flat().forEach(sp => turns.set(sp, place));
+                    for (const sp of its) {
+                        on.set(sp, { near, all: true, place });
+                        goAt([sp, ...isShape(sp) ? wordsIn(sp).flatMap(sp => wordsAt(sp).all) : []], place);
+                    }
+                }
             // the small things at a line's end, and those behind them (a circle, then a crow's foot)
             for (let round = 0, at = [...on]; round < 2 && at.length; round++) {
                 const next = [];
@@ -25349,22 +25431,24 @@
                 }
                 at = next;
             }
-            const whole = []; // the lines that go as they are
             for (const sp of still) {
                 if (gone.has(sp))
                     continue;
                 const O = lineOf(sp),
                     at = ends(O).map(i => isOn(O, i, hasHead(sp), sp)),
-                    [a, b] = at.map((L, i) => L.length ? touch(L, O.x[ends(O)[i]], O.y[ends(O)[i]]) : null); // the place on the box that each end is at
-                at.forEach((L, i) => L.forEach(([q]) => headsTo(q).forEach(q => a && b ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]))));
-                if (a && b) {
-                    goes(sp);
-                    whole.push({ sp, O });
+                    [a, b] = turns.has(sp) ? [turns.get(sp), turns.get(sp)] : at.map((L, i) => L.length ? touch(L, O.x[ends(O)[i]], O.y[ends(O)[i]]) : null); // the place on the box that each end is at
+                const one = a && b && (a === b || !(a[2] >= 0 || b[2] >= 0));
+                at.forEach((L, i) => L.forEach(([q]) => headsTo(q).forEach(q => one && !(a[2] >= 0) ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]))));
+                if (one) {
+                    goAt([sp], a);
+                    whole.push({ sp, O, a });
                 } else if (a || b)
                     plan.lines.push({ sp, a, b, m, O, lz: sp._lazy, X: sp._lazy ? null : sp.leafX.slice(), Y: sp._lazy ? null : sp.leafY.slice() });
             }
             // words on those lines, with the box they have behind them if it is no more than that
-            const lines = [...plan.lines, ...whole];
+            const lines = [...plan.lines.filter(l => !lifelines.has(l.sp)), ...whole],
+                wayAt = (O, t) => (([a, b], [c, d]) => [c - a, d - b].map(v => v / (Math.hypot(c - a, d - b) || 1)))(linePlace(O, Math.max(0, t - 0.01)), linePlace(O, Math.min(1, t + 0.01))),
+                level = (O, t, P, u) => (([a, b], [c, d]) => Math.abs(a * d - b * c) < 0.2)(wayAt(O, t), wayAt(P, u));
             for (const sp of lines.length ? leads : []) {
                 const W = gone.has(sp) ? null : wordsAt(sp);
                 if (!W || W.all.some(q => gone.has(q)))
@@ -25387,11 +25471,11 @@
                         continue; // the words of a box that it ends on, or goes past
                     best = { far, l, t };
                 }
-                if (!best)
-                    continue;
+                if (!best || still.some(sp => !lines.some(l => l.sp === sp) && hit(boxOf(sp), boxOnPage(W), z) && (O => (q => q.far < best.far && level(O, q.t, best.l.O, best.t))(lineNear(O, ...c)))(lineOf(sp))))
+                    continue; // (a line that stays, and runs the same way, is nearer to them: the frame that they are the title of)
                 const all = [...W.all, ...tight && !gone.has(under) ? [under] : []];
                 if (whole.includes(best.l)) {
-                    all.forEach(goes);
+                    goAt(all, best.l.a);
                     continue;
                 }
                 all.forEach(q => gone.add(q));
@@ -25399,14 +25483,15 @@
             }
             for (const [i, at] of plan.heads)
                 plan.set.push({ idx: [i], at, by: [0, 0] });
-            const rides = new Set(plan.ride.map(i => S[i])),
+            const placed = new Set(plan.set.flatMap(q => q.idx)),
+                rides = new Set(plan.ride.filter(i => !placed.has(i)).map(i => S[i])),
                 L = !size ? [] : leads.filter(sp => rides.has(sp)).map(sp => {
                     const W = wordsAt(sp),
                         box = stands.get(sp);
                     return { W, box: own.has(box) || rides.has(box) ? box : null, r: wordsRect(W, [1, 0, 0, 1, 0, 0]) };
                 });
             const theirs = new Set(L.flatMap(q => q.W.all)),
-                held = linesHeld(L, plan.ride.filter(i => !theirs.has(S[i])).map(i => ({ i, r: [B[i].minx, B[i].miny, B[i].maxx, B[i].maxy] })));
+                held = linesHeld(L, plan.ride.filter(i => !placed.has(i) && !theirs.has(S[i])).map(i => ({ i, r: [B[i].minx, B[i].miny, B[i].maxx, B[i].maxy] })));
             for (const q of L)
                 plan.set.push({ idx: [...q.W.all.filter(sp => rides.has(sp)).map(sp => nth.get(sp)), ...held.has(q) ? held.get(q).beside : []], at: placeOfWords(q, L), hold: held.get(q), by: [0, 0] });
             const set = new Set(plan.set.flatMap(q => q.idx));
@@ -25491,7 +25576,7 @@
         // Everything that goes along, taken further by a map of the page.
         function carryBy(plan, m) {
             const map = plan.map = gradAfter(m, plan.map),
-                gone = p => p ? onMap(map, ...p).map((v, k) => v - p[k]) : [0, 0],
+                gone = p => p ? onMap(map, p[0], p[1]).map((v, k) => p[2] === 1 - k ? 0 : v - p[k]) : [0, 0],
                 slide = (q, to) => {
                     nudgeIndices(q.idx, to[0] - q.by[0], to[1] - q.by[1]);
                     q.by = to;

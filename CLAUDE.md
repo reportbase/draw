@@ -75,6 +75,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   carry their words and arrows"; A box carries its words and arrows, there): `carryPlan`, from `mapActive`; the switch is `state.boxCarry`.
   Lines of words close under each other stay as far apart when their box is resized (30 Dec 2026, Tom: "fix the drifting lines next"; Lines that stay
   together, there): `linesHeld`.
+  In a sequence diagram the line down from a box goes with it, upright, with what is on it, and the messages stay level (the same day, Tom: "fix the
+  sequence diagrams next"; Sequence diagrams, there): LIFELINES, in `carryPlan`.
   What a press on a diagram takes, and which arrows that stop short of a box are on it (30 Dec 2026, Tom: "yes, try the ten diagrams next";
   Ten real diagrams, there): `shapesUnder` is the one test of what is under a place, and `findShapeAt` is the first of it.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.
