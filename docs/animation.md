@@ -1846,3 +1846,19 @@ In 79 public files 707 such shapes point at a box from no farther than a letter'
 Not done: a V of two strokes, each a line by itself, is not known for a head. A tip farther from its box than a letter's size stays. Pulled by itself, by its line or its head, such an arrow comes apart.
 
 Tests: "arrowheads drawn as shapes" in `tests/exact.mjs`.
+
+## 30 Dec 2026: names dragged by themselves
+
+A name that stood by itself on a frame, a room's on a floor plan or an arrow's in a state diagram, could hardly be moved: dragged, it took the whole frame with everything on it. On a drawing with a paper of its own behind it, a drag that began between two letters took the paper. Told of it, Tom said: "Fix the dragged names".
+
+- **Between the letters of such a name a press is meant for the name** (`nameUnder`, in `shapesUnder` of `draw.html`), as it is on a letter. Clicked it is selected, and clicked again the frame behind it.
+- **A name dragged by a letter leaves the frame where it is** (`onFrame`, in `boxByWords`). It took the frame along, as the words of a box take the box.
+- **A frame is known by what is on it**: other things, words and lines apart, that take up more than half its width or its height. A box with an icon by its name is none. On a paper every name is free.
+- **The frame's title still takes the frame**: words within one and a half letters of its top, its bottom or its left. And the words of a box still take the box.
+- **A frame that is selected first goes as a whole**, wherever on it the drag begins.
+
+In 315 public files with words, 4,939 names were each pressed in ten places on the page as it was and on this one (no more than 60 names in a file). 102 stand free on a frame: of 1,020 presses 639 fell on the frame between their letters and 312 on a letter, which took the frame along when it was dragged. Now all 951 take the name; the other 69 are on something drawn over it. 1,563 stand on a paper: 9,962 of 15,630 presses took that, and now none does. The other 3,274, nearly all the words of boxes, are taken just as before.
+
+Not done: an arrow's name that is close to the top, the bottom or the left of its frame is taken for a title. The second line of a title, a label by itself, goes alone where it is farther in. The name of an empty room takes the room, which looks like any box with its name.
+
+Tests: "names that are dragged" in `tests/exact.mjs`.

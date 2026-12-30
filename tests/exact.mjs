@@ -2242,6 +2242,40 @@ T.current = 'a press on a diagram';
   await ctx.close();
 }
 
+/* NAMES THAT ARE DRAGGED (30 Dec 2026, Tom: "Fix the dragged names"). In a file somebody else made: a name that stands free on a frame with other things on it,
+   an arrow's here, goes by itself, pressed on a letter or between two; so does one on the paper. The frame's own title takes the frame, and the words of a box the box, an
+   icon by them or not. Clicked, such a name is selected, and clicked again the frame behind it; clicked twice it is open to be retyped. */
+T.current = 'names that are dragged';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), np = await ctx.newPage();
+  np.on('pageerror', e => failures.push(`[names that are dragged] ${e.message}`)); await np.route(/fonts\.g/, r => r.abort());
+  const file = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 14px sans-serif; text-anchor: middle }</style><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+    <rect x="20" y="40" width="360" height="150" fill="#e0e0ff"/><text x="50" y="59" fill="#a00000">H H</text>
+    <rect x="50" y="100" width="70" height="40" fill="#e0ffe0"/><text x="85" y="125" fill="#00a000">H H</text><rect x="290" y="100" width="70" height="40" fill="#ffe0e0"/><text x="325" y="125" fill="#a000a0">O O</text>
+    <path d="M120 120H290" stroke="#0000a0"/><text x="205" y="105" fill="#0000ff">H H</text><text x="280" y="250" fill="#a0a000">H H</text>
+    <rect x="40" y="215" width="110" height="60" fill="#ffffd0"/><rect x="52" y="238" width="14" height="14" fill="#ff8800"/><text x="105" y="250" fill="#00a0a0">H H</text></svg>`;
+  try {
+    await np.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await np.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await np.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await np.waitForTimeout(400);
+    const seen = () => np.evaluate(() => { const S = window.__lab.state.subpaths, W = S[0]._lazy.box, k = 400 / (W[2] - W[0]), G = {}; for (const s of S) { const c = s.fill && s.fill.color || s.stroke; if (!G[c]) G[c] = [s._lazy.box[0] * k, -s._lazy.box[3] * k]; } return G; });
+    let R; const fresh = async () => { await opened(np, '#fLoad', 'a.svg', file); R = await np.evaluate(() => { const r = document.getElementById('cv').getBoundingClientRect(); window.__box.select([0]); const h = window.__box.handles().box; window.__box.select([]); return [r.left + h.x0, r.top + h.y0, (h.x1 - h.x0) / 400]; }); };
+    const at = (x, y) => [R[0] + x * R[2], R[1] + y * R[2]], held = () => np.evaluate(() => window.__box.selected().map(i => window.__lab.state.subpaths[i]).map(s => s.fill && s.fill.color || s.stroke).filter((c, i, L) => L.indexOf(c) === i).join());
+    const frame = ['#e0e0ff', '#a00000', '#e0ffe0', '#00a000', '#ffe0e0', '#a000a0', '#0000a0', '#0000ff'], box = ['#ffffd0', '#ff8800', '#00a0a0'];
+    // (the letters of a name are 10 units wide, and 4 are between them)
+    for (const [how, x, y, want, first] of [['the name of an arrow, between its letters', 205, 100, ['#0000ff']], ['the same, on a letter', 200.5, 100, ['#0000ff']], ['a name on the paper', 280, 245, ['#a0a000']],
+      ['the title of a frame', 50, 54, frame], ['the words of a box in the frame, its arrow with it', 85, 120, ['#e0ffe0', '#00a000', '#0000a0', '#0000ff']], ['the name of a box with an icon', 105, 245, box], ['the name of an arrow, with the frame selected', 205, 100, frame, [200, 170]]]) {
+      await fresh(); const was = await seen(); if (first) { await np.mouse.click(...at(...first)); await np.waitForTimeout(1500); }
+      const a = at(x, y); await np.mouse.move(...a); await np.mouse.down(); await np.mouse.move(a[0] + 22, a[1] + 14, { steps: 8 }); await np.mouse.up(); await np.waitForTimeout(60);
+      const now = await seen(), went = Object.keys(was).filter(c => Math.hypot(now[c][0] - was[c][0], now[c][1] - was[c][1]) > 1).sort().join(); if (went !== [...want].sort().join()) throw new Error(`${how} was dragged, and ${went || 'nothing'} went, not ${want}`);
+    }
+    await fresh(); for (const want of ['#0000ff', '#e0e0ff']) { await np.mouse.click(...at(205, 100)); await np.waitForTimeout(700); if (await held() !== want) throw new Error(`the name of an arrow was clicked, and ${await held() || 'nothing'} is selected, not ${want}`); }
+    await fresh(); await np.mouse.dblclick(...at(205, 100)); await np.waitForSelector('#textAt textarea', { timeout: 5000 });
+  } catch (e) {
+    failures.push(`[names that are dragged] ${e.message.split('\n')[0]} at ${await where(np, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a name on a frame is dragged by itself, and a title or the words of a box take the box`);
+  await ctx.close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
