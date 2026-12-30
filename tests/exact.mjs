@@ -2276,6 +2276,49 @@ T.current = 'names that are dragged';
   await ctx.close();
 }
 
+/* PICTURES IN AN OPENED FILE (30 Dec 2026, Tom: "fix the missing pictures next"). Two icons kept whole inside a file, each with an "a" and a class "s" of its own, one of
+   them where everything is orange unless told otherwise, and used once more; a picture that is pixels; and one kept on another site. The icons and the pixels are shapes, where
+   the file has them and in their own colours (of a fade, its middle one), those of a picture a group; the last is not asked for, and is said to be left out. An icon rides with its box, and goes
+   by itself when it is pressed; and all is as it was in a saved SVG and a .tvf. */
+T.current = 'pictures in an opened file';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 }, acceptDownloads: true }), np = await ctx.newPage(), asked = [];
+  np.on('pageerror', e => failures.push(`[pictures in an opened file] ${e.message}`)); await np.route(/fonts\.g|example\.invalid/, r => { asked.push(r.request().url()); r.abort(); });
+  const icon = (a, b, more) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>${a.slice(1)}</title><style>.s{fill:url(#a)}</style><defs><linearGradient id="a"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect class="s" width="10" height="10"/><path d="M2 2h6v6z"${more}/></svg>`;
+  try {
+    await np.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await np.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await np.waitForFunction(() => window.__box && window.__lab, null, { timeout: 60000 }); await np.evaluate(() => { window.__lab.state.view.autofit = false; });
+    const png = await np.evaluate(() => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 40; g.fillStyle = '#1478c8'; g.fillRect(0, 0, 40, 40); g.fillStyle = '#ffd700'; g.fillRect(10, 10, 20, 20); return c.toDataURL(); });
+    const file = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 300"><style>.s{fill:#00ffff}</style><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="20" y="40" width="160" height="60" fill="#ffffd0"/><text x="110" y="75" font-size="14" fill="#00a0a0">H H</text><image x="30" y="50" width="40" height="40" href="data:image/svg+xml,${encodeURIComponent(icon('#ff0000', '#880000', ' fill="#00aa00"'))}"/>
+      <g fill="#ff8800" stroke="#ff8800"><image id="i" x="220" y="40" width="40" height="40" xlink:href="data:image/svg+xml;base64,${Buffer.from(icon('#0000ff', '#000088', '')).toString('base64')}"/></g><use xlink:href="#i" x="0" y="120"/>
+      <image x="300" y="40" width="80" height="80" href="${png}"/><image x="20" y="200" width="50" height="50" href="https://example.invalid/a.png"/></svg>`;
+    const seen = () => np.evaluate(() => { const S = window.__lab.state.subpaths, W = S[0]._lazy.box, k = 400 / (W[2] - W[0]); return S.map(s => ({ c: s.fill && s.fill.color, line: !!s.stroke && s.lineWidth > 0, gid: s.gid, name: s.gname, at: [s._lazy.box[0] - W[0], W[3] - s._lazy.box[3], s._lazy.box[2] - s._lazy.box[0]].map(v => Math.round(k * v)).join() })); });
+    const tell = L => L.filter(s => s.c !== '#00a0a0').map(s => `${s.c}${s.line ? ' lined' : ''} ${s.at}`).join(' | '), groups = L => { const g = [...new Set(L.map(s => s.gid).filter(v => v != null))]; return L.filter(s => s.c !== '#00a0a0').map(s => s.gid == null ? '.' : g.indexOf(s.gid)).join(''); };
+    const want = '#ffffff 0,0,400 | #ffffd0 20,40,160 | #c40000 30,50,40 | #00aa00 38,58,24 | #0000c4 220,40,40 | #000000 228,48,24 | #0000c4 220,160,40 | #000000 228,168,24 | #1478c8 300,40,80 | #ffd700 320,60,40';
+    const right = async (what, was) => { const L = await seen(), got = tell(L); if (got !== want) throw new Error(`${what}: ${got}, not ${want}`); if (was && groups(L) !== was) throw new Error(`${what}: in groups ${groups(L)}, and they were ${was}`); return L; };
+    await np.evaluate(() => { window.__told = []; const s = document.getElementById('status'); new MutationObserver(() => window.__told.push(s.textContent)).observe(s, { childList: true, subtree: true, characterData: true }); });
+    const open = async (text, id = '#fLoad') => { await opened(np, id, id === '#fLoad' ? 'a.svg' : 'a.tvf', text); };
+    await open(file); const L = await right('as opened'), was = groups(L);
+    if (!/^\.\.(\d)\1(\d)\2(\d)\3(\d)\4$/.test(was) || new Set(was).size !== 5) throw new Error(`each picture should be a group, and they are ${was}`);
+    if (!L.some(s => s.name === 'ff0000')) throw new Error(`the icon is not called what it says: ${L.map(s => s.name)}`);
+    if (!await np.evaluate(() => window.__told.some(t => /pictures left out: 1\)/.test(t)))) throw new Error('it is not said that a picture was left out');
+    if (asked.some(u => /example/.test(u))) throw new Error('a picture on another site was asked for');
+    const spot = (x, y) => np.evaluate(([x, y]) => { const r = document.getElementById('cv').getBoundingClientRect(), v = window.__lab.state.view, k = Math.min(r.width, r.height) * 0.4 * v.zoom, W = window.__lab.state.subpaths[0]._lazy.box, u = (W[2] - W[0]) / 400; return [r.left + r.width / 2 + (W[0] + x * u - v.panX) * k, r.top + r.height / 2 - (W[3] - y * u - v.panY) * k]; }, [x, y]);
+    for (const [what, x, y, goes] of [['the box', 170, 90, '0111000000'], ['the icon on it', 34, 86, '0011000000'], ['the pixels', 310, 110, '0000000011']]) {
+      await open(file); const a = await seen(), [px, py] = await spot(x, y); await np.mouse.move(px, py); await np.mouse.down(); await np.mouse.move(px + 20, py + 12, { steps: 8 }); await np.mouse.up(); await np.waitForTimeout(80);
+      const b = await seen(), went = a.map((s, i) => s.c === '#00a0a0' ? '' : +(s.at !== b[i].at)).join(''); if (went !== goes) throw new Error(`${what} was dragged, and what went is ${went}, not ${goes}`);
+    }
+    await open(file); for (const [id, back] of [['bExportSvg', '#fLoad'], ['bSaveTvf', '#fLoadTvf']]) { const [dl] = await Promise.all([np.waitForEvent('download', { timeout: 30000 }), np.evaluate(id => document.getElementById(id).click(), id)]); await open(await readFile(await dl.path(), 'utf8'), back); await right(`saved by ${id} and opened`, was); }
+    // thin marks on nothing, which the tracer could not do
+    const n = await np.evaluate(() => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 20; for (let i = 0; i < 18; i++) for (const y of [2, 3, 14, 15]) { g.fillStyle = (i + y) % 2 ? '#000' : '#fff'; g.fillRect(1 + i, y, 1, 1); } return pictureSvg(g.getImageData(0, 0, 20, 20).data, 20, 20).shapes; });
+    if (!n) throw new Error('a picture of thin marks on nothing is not traced');
+  } catch (e) {
+    failures.push(`[pictures in an opened file] ${e.message.split('\n')[0]} at ${await where(np, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} pictures inside a file are shapes where they stood, each a group, and one that is somewhere else is said to be left out`);
+  await ctx.close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
