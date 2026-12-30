@@ -1767,6 +1767,68 @@ T.current = 'a box is resized by its corners';
   await ctx.close(); await tc.close();
 }
 
+/* A DIAGRAM MADE FROM SCRATCH (30 Dec 2026, Tom: "yes, work on diagrams made from scratch next"). By the tools, with the mouse. New words
+   on a shape stand in its middle, no larger than it has room for, as large as the words on other boxes, and dark on a light one; on a frame with something in it they go
+   where the tap was. A line's end put down a little off a shape is on its outline, level where it nearly was; a line from inside one to inside
+   another runs from outline to outline. An end well inside with the other in the open stays, and with Ctrl held so does any. The box then
+   carries them. An end is tied the same when it is dragged later on, and those of a path are. */
+T.current = 'a diagram made from scratch';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), dp = await ctx.newPage();
+  dp.on('pageerror', e => failures.push(`[a diagram made from scratch] ${e.message}`)); await dp.route(/fonts\.g/, r => r.abort());
+  try {
+    await dp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await dp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await dp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await dp.waitForTimeout(400);
+    await dp.evaluate(() => { window.__lab.state.subpaths.length = 0; window.__strip.open('shape'); });
+    const drag = async (a, b, key) => { await dp.mouse.move(...a); if (key) await dp.keyboard.down(key); await dp.mouse.down(); await dp.mouse.move(...b, { steps: 4 }); await dp.mouse.up(); if (key) await dp.keyboard.up(key); await dp.waitForTimeout(40); };
+    // all that is drawn, in pixels of the window: the corners of shapes, and of each word its letters' size, their middle and the room they take
+    const all = () => dp.evaluate(() => {
+      const st = window.__lab.state, r = document.getElementById('cv').getBoundingClientRect(), k = Math.min(r.width, r.height) * 0.4 * st.view.zoom, X = x => r.left + r.width / 2 + (x - st.view.panX) * k, Y = y => r.top + r.height / 2 - (y - st.view.panY) * k, words = {};
+      const out = { lines: [], shapes: [], step: window.__lab.history.index };
+      for (const s of st.subpaths) if (s.textMeta) { const w = words[s.textRun] = words[s.textRun] || { text: s.textMeta.text, em: 512 * s.textMeta.unitScale * k, ink: s.fill.color, x: [], y: [] }; w.x.push(...Array.from(s.leafX, X)); w.y.push(...Array.from(s.leafY, Y)); }
+        else (s._lazy.open ? out.lines : out.shapes).push(Array.from(s._lazy.x, (x, i) => [X(x), Y(s._lazy.y[i])]));
+      out.words = Object.values(words).map(w => ({ text: w.text, em: w.em, ink: w.ink, box: [Math.min(...w.x), Math.min(...w.y), Math.max(...w.x), Math.max(...w.y)] }));
+      return out;
+    });
+    const say = L => L.flat(9).map(v => Math.round(v * 10) / 10).join(' '), near = (a, b, e = 1) => { a = a.flat(9); b = b.flat(9); return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= e); };
+    for (const [a, b] of [[[80, 200], [240, 280]], [[400, 200], [560, 280]], [[80, 340], [600, 620]], [[120, 420], [260, 480]], [[400, 520], [540, 580]], [[700, 200], [860, 420]]]) await drag(a, b, 'Control');
+    await dp.evaluate(() => { [...document.querySelectorAll('.strip-tile')].find(t => t.dataset.kind === 'ellipse').click(); }); await drag([700, 500], [860, 580], 'Control');
+    if ((await all()).shapes.length !== 7) throw new Error('the shapes were not drawn'); await dp.evaluate(() => { window.__lab.state.subpaths[1].fill = { color: '#ffe9a8', opacity: 1 }; window.__strip.open('text'); });
+    const type = async (x, y, text) => { await dp.mouse.click(x, y); await dp.waitForSelector('#textAt input', { timeout: 5000 }); const at = await dp.evaluate(() => { const r = document.getElementById('textAt').getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }); await dp.keyboard.type(text); await dp.keyboard.press('Enter'); await dp.waitForTimeout(40); return Object.assign((await all()).words.pop(), { at }); };
+    const mid = w => [(w.box[0] + w.box[2]) / 2, (w.box[1] + w.box[3]) / 2], within = (w, b) => w.box[0] > b[0] && w.box[1] > b[1] && w.box[2] < b[2] && w.box[3] < b[3];
+    const one = await type(100, 215, 'HH'), wide = await type(430, 265, 'HHHHHHHHHHHHHHHH'), two = await type(180, 470, 'HHHH'), oval = await type(720, 540, 'HHH');
+    for (const [w, c, b, how] of [[one, [160, 240], [80, 200, 240, 280], 'on a box'], [wide, [480, 240], [400, 200, 560, 280], 'too long for the box'], [two, [190, 450], [120, 420, 260, 480], 'on a second box'], [oval, [780, 540], [700, 500, 860, 580], 'on an ellipse']])
+      if (!near(mid(w), c, 1.5) || !within(w, b) || !near(w.at, c, 2)) throw new Error(`words typed ${how} are at ${say(w.box)}, and the typing box at ${say(w.at)}`);
+    if (!near([one.em], [80 * 0.24], 0.1) || !near([two.em, oval.em], [one.em, one.em], 0.1) || !(wide.em < one.em)) throw new Error('the size of the letters: ' + say([one.em, two.em, oval.em, wide.em]));
+    if (one.ink !== '#ffffff' || wide.ink === '#ffffff') throw new Error(`words on a light box are ${wide.ink}, on a dark one ${one.ink}`);
+    const title = await type(100, 350, 'HHHHH'), free = await type(640, 120, 'HHH');
+    if (!within(title, [80, 340, 600, 380]) || title.box[2] > 300 || !near([title.em], [one.em], 0.1)) throw new Error('a title typed on a frame is at ' + say(title.box)); if (!near(mid(free), [640, 120], 1.5) || !near([free.em], [one.em], 0.1)) throw new Error(`words typed beside the boxes are at ${say(free.box)}, their letters ${say([free.em])}`);
+    // the lines
+    await dp.evaluate(() => window.__strip.open('arrows')); const line = async (how, a, b, want, key, by = 1) => { const step = (await all()).step; await drag(a, b, key); const o = await all(), g = o.lines.pop() || []; if (!near(g, want, by)) throw new Error(`a line ${how}: ${say(g)}, not ${say(want)}`); if (o.step !== step + 1) throw new Error(`a line ${how} is ${o.step - step} steps of undo`); };
+    await line('from beside a box to beside one', [247, 232], [391, 246], [[240, 240], [400, 240]]);
+    await line('from inside a box to inside one', [190, 252], [500, 244], [[240, 240], [400, 240]]);
+    await line('on a slant', [240, 452], [420, 540], [[260, 450 + 100 * 20 / 180], [400, 450 + 100 * 160 / 180]]); // (aimed at the middle lines, which are close by)
+    await line('to an ellipse', [780, 426], [784, 494], [[780, 420], [780, 500]]);
+    await line('with Shift held', [160, 286], [164, 414], [[160, 280], [160, 420]], 'Shift');
+    await line('with Ctrl held', [247, 252], [391, 266], [[247, 252], [391, 266]], 'Control');
+    await line('that points into a box', [650, 270], [800, 330], [[650, 270], [800, 330]], null, 7); // (the snapping's own pixels)
+    await line('across a box', [706, 380], [853, 384], [[700, 380], [860, 380]]);
+    await line('within a frame', [560, 400], [470, 512], [[560, 400], [470, 520]], null, 7);
+    await dp.evaluate(() => [...document.querySelectorAll('.strip-tile')].find(t => t.getAttribute('aria-label') === 'Measure line').click()); await line('that measures', [340, 214], [340, 306], [[340, 214], [340, 306]], 'Control');
+    await dp.evaluate(() => { for (const n of ['Arrow at the end', 'Path']) [...document.querySelectorAll('.strip-tile')].find(t => t.getAttribute('aria-label') === n).click(); });
+    for (const [x, y] of [[220, 252], [340, 252], [340, 545]]) { await dp.mouse.click(x, y); await dp.waitForTimeout(350); } await dp.keyboard.down('Shift'); await dp.mouse.dblclick(470, 545); await dp.keyboard.up('Shift'); await dp.waitForTimeout(60);
+    { const g = (await all()).lines.pop(); if (!near([g[0], g[g.length - 1]], [[240, 252], [400, 545]], 3)) throw new Error('the ends of a path: ' + say(g)); }
+    // an end dragged later on, and the first box moved: its words go, and the ends that are on it
+    await dp.evaluate(() => { window.__strip.open(null); const S = window.__lab.state.subpaths; S.splice(S.findIndex(s => s._lazy && s._lazy.open) + 1); window.__box.select([S.length - 1]); }); await dp.waitForTimeout(80);
+    await drag([400, 240], [706, 304]); { const g = (await all()).lines.pop(); if (!near(g, [[240, 240], [700, 310]], 1)) throw new Error('an end dragged to beside a box: ' + say(g)); }
+    await dp.evaluate(() => window.__box.select([0])); await dp.waitForTimeout(80); await drag([100, 262], [130, 322], 'Control'); const o = await all(), w = o.words[0];
+    if (!near(o.shapes[0][0], [110, 260], 1.5) || !near(mid(w), [190, 300], 1.5) || !near(o.lines[0], [[270, 300], [700, 310]], 1.5)) throw new Error(`the box moved is at ${say(o.shapes[0])}, its words at ${say(w.box)}, its line ${say(o.lines[0])}`);
+  } catch (e) {
+    failures.push(`[a diagram made from scratch] ${e.message.split('\n')[0]} at ${await where(dp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} words typed on a box fit it and stand in its middle, and the ends of a line go onto the shapes they are put down by`);
+  await ctx.close();
+}
+
 /* OPENING A FILE SAVES IT (25 Dec 2026, Tom: "fix the autosave next"). Until then only the next click or touch did, so a reload
    before one brought back the drawing from before. Nothing here clicks on the page. The shape a new page starts with is not
    saved, nor is the one "new scene" brings; a file opened is, a second in its place, a .tvf, and one opened a moment before the reload. */
