@@ -4240,6 +4240,9 @@
             <li><b>Text</b>: select a word, press <b>exact</b>; each letter becomes a shape, its counters
             holes, from the font itself where its file can be had. It is still a word: double-click it to type
             it again, or ungroup it to work on one letter.</li>
+            <li><b>A diagram</b>: draw boxes with the Shape tool; with <b>Text</b>, tap in a box and its words
+            stand in its middle, no larger than it has room for; with the <b>Line tool</b>, drag from box to box, and the
+            line's ends go onto their sides (<b>Ctrl/⌘</b> places them freely). Moved, a box takes both with it.</li>
             <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept, and its words as
             letter shapes, a label a group (menu: file → SVG as exact shapes).</li>
         </ul>
@@ -14901,7 +14904,7 @@
         // same test with the lock on top. Every hit test, cursor and drag already asks
         // handlesVisible(), so nothing became grabbable under the lock by drawing it —
         // see handleAt's `if (!handlesVisible()) return null`.
-        function selectionFrameVisible() {
+        function selectionFrameVisible(thin) {
             if (state.exportMode)
                 return false;
             // EDIT MODE KEEPS THE BOX. It used to lose it, on the reasoning that the mode hands
@@ -14933,14 +14936,18 @@
             const r = cv.getBoundingClientRect();
             const a = worldToPx(b.minx, b.maxy, r.width, r.height);
             const c = worldToPx(b.maxx, b.miny, r.width, r.height);
-            const minBox = HANDLE_MIN_BOX();
-            return Math.abs(c.x - a.x) >= minBox && Math.abs(c.y - a.y) >= minBox;
+            return (thin ? Math.max : Math.min)(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) >= HANDLE_MIN_BOX();
         }
         // The frame, plus the one thing the lock does take away: the ability to pull it.
         function handlesVisible() {
             if (state.locked)
                 return false;
             return selectionFrameVisible();
+        }
+        // …and with it the corners of an exact shape. A level or an upright line has no room for a frame, and has its ends all the same.
+        function cornersVisible() {
+            const spi = state.locked ? -1 : exactSelected();
+            return spi >= 0 && selectionFrameVisible(state.subpaths[spi]._lazy.open);
         }
 
         // ── THE GROUP SWITCH, BESIDE THE ROTATE GRIP ─────────────────────────────────
@@ -16030,11 +16037,9 @@
             drawAll();
         }
         function exactVertexAt(px, py) {
-            if (state.locked || !handlesVisible())
+            if (!cornersVisible())
                 return null;
             const spi = exactSelected();
-            if (spi < 0)
-                return null;
             const r = cv.getBoundingClientRect();
             const rh = roundHandleOf(r.width, r.height);
             if (rh && Math.hypot(rh.px - px, rh.py - py) <= VERTEX_HIT_PX)
@@ -16427,12 +16432,18 @@
                 drawAll();
                 return;
             }
-            const sq = snapScreenPoint({
-                x: mx,
-                y: my
-            }, vertexDrag.targets, e);
+            const to = { x: mx, y: my },
+                M = vertexDrag.mirror,
+                n = lz.rx.length;
+            let sq = snapScreenPoint(to, vertexDrag.targets, e);
+            if (lz.open && !M && (k === 0 || k === n - 1) && n > 1) { // THE ENDS OF A LINE
+                const at = j => worldToPx(lz.rx[j], lz.ry[j], r.width, r.height);
+                vertexDrag.on = vertexDrag.on || tieShapes();
+                sq = tiedEnds(vertexDrag.on, [{ at: at(k ? 0 : n - 1), still: true }, Object.assign(tieOf(to, sq, e), { next: n > 2 ? at(k ? k - 1 : 1) : null })])[1];
+                if (sq.on)
+                    ptGuides = [{ kind: 'pt', x: sq.x, y: sq.y }];
+            }
             const p = pxToWorld(sq.x, sq.y, r.width, r.height);
-            const M = vertexDrag.mirror;
             if (M && M.onX)
                 p.x = M.cx;
             if (M && M.onY)
@@ -16445,8 +16456,7 @@
                     lz.ry[q.j] = M.cy + q.fy * (p.y - M.cy);
                 }
             if (vertexDrag.ctrl0 && lz.ctrl) {
-                const n = lz.rx.length,
-                    dx = [],
+                const dx = [],
                     dy = [];
                 for (const j of vertexDrag.movingList) {
                     dx[j] = lz.rx[j] - vertexDrag.x0[j];
@@ -16834,8 +16844,7 @@
                 return;
             }
             if (shapeDrag && shapeDrag.arrow) {
-                const a = shapeDrag.a,
-                    b = arrowEnd(shapeDrag);
+                const [a, b] = shapeDrag.ends;
                 if (Math.hypot(b.x - a.x, b.y - a.y) >= 4)
                     measureLabel(b.x, b.y + 22, fmtLen(Math.hypot(b.x - a.x, b.y - a.y) * wpp));
                 return;
@@ -16914,7 +16923,7 @@
             const box = $('cornerEdit');
             if (!box)
                 return;
-            const pk = (!vertexDrag && !state.locked && handlesVisible()) ? pickedCorner() : null;
+            const pk = !vertexDrag && cornersVisible() ? pickedCorner() : null;
             if (!pk) {
                 const ae = document.activeElement;
                 if (!(ae && ae.tagName === 'INPUT' && box.contains(ae)))
@@ -19626,11 +19635,9 @@
             return true;
         }
         function drawExactVertices(w, h) {
-            if (state.locked || !handlesVisible())
+            if (!cornersVisible())
                 return;
             const spi = exactSelected();
-            if (spi < 0)
-                return;
             const lz = state.subpaths[spi]._lazy;
             const HP = Math.max(3, HANDLE_PX() - 1);
             const pk = pickedCorner();
@@ -23823,7 +23830,7 @@
             c.fillText(text, pad, pad + ascent);
             const data = c.getImageData(0, 0, wpx, hpx).data;
             const inside = (x, y) => (x < 0 || y < 0 || x >= wpx || y >= hpx) ? 0 : (data[(y * wpx + x) * 4] < 128 ? 1 : 0);
-            return traceContours(inside, wpx, hpx);
+            return Object.assign(traceContours(inside, wpx, hpx), { line: pad + ascent });
         }
 
         // ── THE RUNG LADDER AND THE FREQUENCY LADDER ────────────────────────
@@ -24005,6 +24012,7 @@
                     loops = [];
                 }
             }
+            const line = loops.line; // where the letters stand, in the raster
             // Smooth the raster staircase out before simplifying, the same way a freehand
             // stroke is smoothed. Without this the RDP pass preserves the pixel zig-zag as
             // genuine corners and the reconstruction rings at every one of them.
@@ -24068,11 +24076,13 @@
             // A fraction of the visible width, from the size control. The default is 30%: at
             // 60% a word landed filling the viewport edge to edge and the first thing you did
             // was shrink it.
-            const scale = (sizeFrac * visW) / Math.max(bw, bh);
+            // …or as large as the words beside them, or as their box has room for (WORDS IN A BOX)
+            const put = o.fit && o.fit(bw / fontPx, bh / fontPx, (line - cyp) / fontPx);
+            const scale = put ? put.em / fontPx : (sizeFrac * visW) / Math.max(bw, bh);
             // …or on the point asked for (o.at, world units: THE TEXT TOOL's tap)
             const hR0 = state.hRun || 1;
-            const ox = o.at ? o.at.x / hR0 : state.view.panX,
-                oy = o.at ? o.at.y / hR0 : state.view.panY; // center on the current view
+            const ox = put ? put.x : o.at ? o.at.x / hR0 : state.view.panX,
+                oy = put ? put.y : o.at ? o.at.y / hR0 : state.view.panY; // center on the current view
             const N = state.N;
             const made = [];
             // One id for the whole word, carried on every glyph contour it produced. The fill
@@ -24103,10 +24113,10 @@
                     // Text is a filled letterform, not a wireframe: white fill, no outline — unless
                     // outline-only was asked for, in which case the same white becomes the line.
                     fill: outline ? null : {
-                        color: '#ffffff',
+                        color: o.ink || '#ffffff',
                         opacity: 1
                     },
-                    stroke: outline ? '#ffffff' : null,
+                    stroke: outline ? o.ink || '#ffffff' : null,
                     lineWidth: outline ? TEXT_OUTLINE_WIDTH : 0,
                     textRun: runId,
                     // What the run was made FROM, so it can be made again. Without this a word is
@@ -25386,6 +25396,194 @@
                 }
             }
             return { far, at };
+        }
+
+        // ── DIAGRAMS MADE FROM SCRATCH (30 Dec 2026, Tom: "yes, work on diagrams made from scratch next") ─────────
+        // A box carries the words that stand on it and the arrows that end on it (A BOX CARRIES ITS WORDS AND ITS ARROWS), but in a
+        // diagram made here neither did: every word was as wide as the last one, a share of the view, so a short one was larger than
+        // its box; and an arrow drawn by hand from one box to the next stopped a few pixels off both.
+
+        // the closed shapes that are drawn, but for the letters of the text tool's words and a page: those of least area first
+        function shapesToStandOn() {
+            const S = state.subpaths,
+                L = S.map((sp, i) => i).filter(i => (sp => sp && (sp._lazy || sp.leafX) && !sp.textMeta && (sp.fill && sp.fill.color || lineWidthOf(sp) > 0) && !isLine(sp) && !isHole(sp))(S[i])),
+                pages = new Set(L.length ? pagesIn(L) : []);
+            return L.filter(i => !pages.has(i)).map(i => ({ sp: S[i], b: boxOfIndices([i]) })).filter(e => e.b)
+                .sort((p, q) => (p.b.maxx - p.b.minx) * (p.b.maxy - p.b.miny) - (q.b.maxx - q.b.minx) * (q.b.maxy - q.b.miny));
+        }
+
+        // WORDS IN A BOX. New words typed on a shape stand in its middle, one with others on their line, and are as large as the words on
+        // other boxes are, or on the first box as suits it, but never larger than it has room for. Where something is in the shape already they go where
+        // the tap was. The size tiles make them half as large, or larger by two thirds, as they do any word.
+        function boxForWords(x, y) {
+            const L = shapesToStandOn(),
+                e = L.find(({ sp, b }) => x > b.minx && x < b.maxx && y > b.miny && y < b.maxy && insideRing(outlinePts(sp), x, y) && !labelOf(sp)),
+                r = cv.getBoundingClientRect();
+            if (!e || Math.min(e.b.maxx - e.b.minx, e.b.maxy - e.b.miny) * worldToPx(0, 0, r.width, r.height).scale < 16)
+                return null;
+            const b = e.b,
+                P = outlinePts(e.sp),
+                at = { x: 0, y: 0 };
+            let area = 0; // the middle is that of its area, which is in a triangle too
+            for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++) {
+                const c = (P.x[j] - b.minx) * (P.y[i] - b.miny) - (P.x[i] - b.minx) * (P.y[j] - b.miny);
+                area += 3 * c;
+                at.x += c * (P.x[i] + P.x[j] - 2 * b.minx);
+                at.y += c * (P.y[i] + P.y[j] - 2 * b.miny);
+            }
+            at.x = b.minx + at.x / area;
+            at.y = b.miny + at.y / area;
+            const full = !insideRing(P, at.x, at.y) || state.subpaths.some((sp, i) => sp && sp !== e.sp && (q => q && q.minx > b.minx && q.maxx < b.maxx && q.miny > b.miny && q.maxy < b.maxy)(sp._lazy || sp.leafX ? boxOfIndices([i]) : null));
+            return { sp: e.sp, b, P, at, full };
+        }
+        // where the typing box opens for new words, in canvas pixels
+        function wordsPlace(px, py) {
+            const r = cv.getBoundingClientRect(),
+                w = pxToWorld(px, py, r.width, r.height),
+                box = boxForWords(w.x, w.y),
+                p = box && !box.full ? worldToPx(box.at.x, box.at.y, r.width, r.height) : { x: px, y: py };
+            return [p.x, p.y];
+        }
+        // how large the words on boxes are, the middle one of the last few, at the text tool's middle size; 0 where there are none
+        function lettersOnBoxes() {
+            const on = new Set(shapesToStandOn().map(e => e.sp)),
+                runs = new Set(),
+                L = state.subpaths.filter(sp => sp && (sp.typed || sp.textMeta && sp.textRun != null && !runs.has(sp.textRun) && runs.add(sp.textRun))).slice(-30).map(sp => {
+                    const W = wordsOf(sp),
+                        box = W && boxUnder(W),
+                        t = sp.textMeta;
+                    return box && on.has(box) && !W.own.includes(box) ? sizeOfMap(W.m) * (sp.typed ? W.size : 512 * t.unitScale * 0.3 / (t.size || 0.3)) : 0;
+                }).filter(v => v > 0).sort((a, b) => a - b);
+            return L[L.length >> 1] || 0;
+        }
+        // what new words at a place are set with: their size and their place, given how wide and high they are and how far their
+        // middle is above their line, in letter sizes; and what they are painted with
+        function wordsFit(at) {
+            const box = boxForWords(at.x, at.y),
+                like = lettersOnBoxes(),
+                r = cv.getBoundingClientRect();
+            if (!box)
+                return like ? { fit: () => ({ em: like * textStyle().size / 0.3, x: at.x, y: at.y }) } : null;
+            const { b, P, full } = box,
+                [w, h] = [b.maxx - b.minx, b.maxy - b.miny],
+                view = Math.min(r.width, r.height) / worldToPx(0, 0, r.width, r.height).scale;
+            return {
+                ink: fillIsLight(box.sp) ? '#111111' : null,
+                fit: (wide, high, up) => {
+                    let em = (like || Math.min(0.24 * h, 0.045 * view)) * textStyle().size / 0.3;
+                    for (;; em *= 0.96) {
+                        const x = (wide / 2 + 0.35) * em, // half the room that they ask for
+                            y = (high / 2 + 0.15) * em;
+                        if (full) {
+                            const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+                            if (2 * x <= w && 2 * y <= h || em < 1e-3 * h)
+                                return { em, x: within(Math.abs(at.x - box.at.x) < em ? box.at.x : at.x, b.minx + x, b.maxx - x), y: within(at.y, b.miny + y, b.maxy - y) };
+                        } else {
+                            const mid = box.at.y + (up - 0.36) * em; // (the middle of its capitals is the middle of a line)
+                            if ([[-x, -y], [x, -y], [x, y], [-x, y]].every(([u, v]) => insideRing(P, box.at.x + u, mid + v)) || em < 1e-3 * h)
+                                return { em, x: box.at.x, y: mid };
+                        }
+                    }
+                }
+            };
+        }
+        // is it filled with something that white words are not read on?
+        function fillIsLight(sp) {
+            if (!sp.fill || !sp.fill.color || sp.fill.opacity < 0.5)
+                return false;
+            const c = document.createElement('canvas').getContext('2d');
+            c.fillStyle = sp.fill.color;
+            c.fillRect(0, 0, 1, 1);
+            const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+        }
+
+        // THE ENDS OF A LINE. An end that is put down close to a shape goes onto its outline, and there to the middle of a side, or to
+        // where the line is level or upright, if that is close by. A line from inside one shape to inside another runs between
+        // their outlines. An end well inside a shape with the other end in the open stays where it is: it points at something there.
+        // All in canvas pixels; not with the point snapping off, or with Ctrl held, or for a measure line.
+        const TIE_PX = 12;
+        function tieShapes() {
+            const r = cv.getBoundingClientRect(),
+                px = (x, y) => worldToPx(x, y, r.width, r.height);
+            return shapesToStandOn().map(({ sp, b }) => {
+                const p = px(b.minx, b.maxy),
+                    q = px(b.maxx, b.miny);
+                let P = null;
+                return {
+                    sp, x0: p.x, y0: p.y, x1: q.x, y1: q.y,
+                    ring: () => P = P || (O => Array.from(O.x, (x, i) => px(x, O.y[i])).reduce((R, p) => (R.x.push(p.x), R.y.push(p.y), R), { x: [], y: [] }))(outlinePts(sp))
+                };
+            }).filter(e => Math.min(e.x1 - e.x0, e.y1 - e.y0) >= 8);
+        }
+        // an end as it is given: where the pointer is, where the snapping puts it, and if that is a point of something
+        const tieOf = (at, snap, e) => ({ at, snap, pt: !!(ptGuides && ptGuides[0].kind === 'pt'), free: pointSnapOff(e) || arrowCfg === 4 });
+        // both ends, as they are drawn (`next`: the place on the line next to an end, where that is not the other end; `still`: this one stays)
+        function tiedEnds(on, ends, shift) {
+            const has = (t, p) => insideRing(t.ring(), p.x, p.y),
+                gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y),
+                near = (t, p) => (n => ({ far: n.far, x: n.at[0], y: n.at[1] }))(ringNear(t.ring(), p.x, p.y)),
+                // the places where the line from p to q crosses an outline, from q on
+                cuts = (t, p, q) => {
+                    const P = t.ring(), L = [];
+                    for (let i = 0, j = P.x.length - 1; i < P.x.length; j = i++) {
+                        const ux = P.x[i] - P.x[j], uy = P.y[i] - P.y[j], vx = q.x - p.x, vy = q.y - p.y, d = vx * uy - vy * ux;
+                        const s = ((P.x[j] - p.x) * uy - (P.y[j] - p.y) * ux) / d, u = ((P.x[j] - p.x) * vy - (P.y[j] - p.y) * vx) / d;
+                        if (s >= 0 && s <= 1 && u >= 0 && u <= 1)
+                            L.push({ s, x: p.x + s * vx, y: p.y + s * vy });
+                    }
+                    return L.sort((a, b) => b.s - a.s);
+                },
+                // the shape that an end is in, or is near to from outside
+                shapeAt = p => {
+                    const L = on.filter(e => p.x > e.x0 - TIE_PX && p.x < e.x1 + TIE_PX && p.y > e.y0 - TIE_PX && p.y < e.y1 + TIE_PX && !labelOf(e.sp)),
+                        inn = L.find(e => has(e, p)) || null,
+                        out = L.filter(e => !has(e, p) && (!inn || has(inn, { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2 }))).map(e => ({ e, n: near(e, p) })).filter(q => q.n.far <= TIE_PX).sort((a, b) => a.n.far - b.n.far)[0];
+                    return out ? { e: out.e, out: out.n } : inn && { e: inn, out: null };
+                },
+                // where it aims: the pointer's place, or that on the outline, drawn to the level of `to` or to a middle
+                aim = (t, end, to) => {
+                    if (!t || end.still)
+                        return Object.assign({ on: !!t }, end.snap || end.at);
+                    if (end.pt && near(t.e, end.snap).far < 1)
+                        return Object.assign({ on: true }, end.snap);
+                    const { x0, y0, x1, y1 } = t.e,
+                        p = t.out || end.at,
+                        line = (v, w, a, b, along) => to && Math.abs(v - w) <= TIE_PX && along > 2 * TIE_PX ? w : Math.abs(v - (a + b) / 2) <= Math.min(TIE_PX, (b - a) / 4) ? (a + b) / 2 : v,
+                        q = { x: line(p.x, to && to.x, x0, x1, to && Math.abs(p.y - to.y)), y: line(p.y, to && to.y, y0, y1, to && Math.abs(p.x - to.x)) };
+                    return t.out ? Object.assign(near(t.e, q), { on: true }) : has(t.e, q) ? q : p;
+                },
+                T = ends.map(e => e.free ? null : shapeAt(e.at)),
+                A = [aim(T[0], ends[0], ends[0].next)];
+            if (shift) { // the angle is held, and the line goes on or stops short to the outline
+                const b = snap45(A[0], ends[1].snap),
+                    d = gap(A[0], b) || 1,
+                    q = { x: b.x + (b.x - A[0].x) * TIE_PX / d, y: b.y + (b.y - A[0].y) * TIE_PX / d },
+                    c = T[1] && T[1].out ? cuts(T[1].e, A[0], q).filter(c => gap(c, b) <= TIE_PX).pop() : null;
+                A[1] = c ? { x: c.x, y: c.y, on: true } : b;
+            } else
+                A[1] = aim(T[1], ends[1], ends[1].next || A[0]);
+            const link = T[0] && T[1] && T[0].e !== T[1].e && !has(T[0].e, A[1]) && !has(T[1].e, A[0]);
+            return ends.map((e, i) => {
+                const a = A[i],
+                    to = e.next || A[1 - i],
+                    raw = i && shift ? a : e.snap || e.at;
+                if (!T[i] || a.on)
+                    return { x: a.x, y: a.y, on: !!a.on };
+                if (has(T[i].e, to)) { // a line within one shape
+                    const n = near(T[i].e, a);
+                    return n.far <= Math.min(TIE_PX, (T[i].e.x1 - T[i].e.x0) / 5, (T[i].e.y1 - T[i].e.y0) / 5) && !shift ? { x: n.x, y: n.y, on: true } : raw;
+                }
+                const c = cuts(T[i].e, a, to)[0];
+                return c && (link || gap(c, a) <= TIE_PX) ? { x: c.x, y: c.y, on: true } : raw;
+            });
+        }
+        // the line under way: `to` is where its second end is now
+        function tieLine(d, to) {
+            d.ends = tiedEnds(d.on, [d.from, to], d.shift);
+            const on = d.ends.filter(p => p.on);
+            if (on.length)
+                ptGuides = on.map(p => ({ kind: 'pt', x: p.x, y: p.y }));
         }
         // …and on a line: how far off, and how many of the line's points along, as a part of them all (bent, it may have more of them)
         function lineNear(O, x, y) {
@@ -34350,7 +34548,7 @@
                 const words = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height, true);
                 if (words)
                     editTextInPlace(words);
-                else openTextAt(e.clientX - rr.left, e.clientY - rr.top);
+                else openTextAt(...wordsPlace(e.clientX - rr.left, e.clientY - rr.top));
                 return;
             }
             if (shapeTool || arrowTool) {
@@ -34369,6 +34567,11 @@
                     targets,
                     arrow: arrowTool && !shapeTool // THE ARROW TOOL: a line from a to b, not an outline
                 };
+                if (shapeDrag.arrow) { // THE ENDS OF A LINE
+                    shapeDrag.from = tieOf(p, a, e);
+                    shapeDrag.on = tieShapes();
+                    tieLine(shapeDrag, shapeDrag.from);
+                }
                 drawAll();
                 return;
             }
@@ -35009,11 +35212,14 @@
             }
             if (shapeDrag) {
                 const rr = cv.getBoundingClientRect();
-                shapeDrag.b = snapScreenPoint({
+                const p = {
                     x: e.clientX - rr.left,
                     y: e.clientY - rr.top
-                }, shapeDrag.targets, e);
+                };
+                shapeDrag.b = snapScreenPoint(p, shapeDrag.targets, e);
                 shapeDrag.shift = e.shiftKey;
+                if (shapeDrag.arrow)
+                    tieLine(shapeDrag, tieOf(p, shapeDrag.b, e));
                 drawAll();
                 return;
             }
@@ -46254,7 +46460,7 @@
         // only when asked — the panel's "to leaves" button, or a leaf tool reaching for it —
         // and is sculptable from then on. Clicking it, selecting it, the status line and the
         // readouts do not convert it, as they do not convert a held import.
-        function loadExactShape(worldPts, append, open, round, smooth, ctrl) {
+        function loadExactShape(worldPts, append, open, round, smooth, ctrl, style) {
             const sp = {
                 refLength: 0,
                 source: open ? 'line' : 'polygon',
@@ -46267,6 +46473,8 @@
                 smooth: smooth || null,
                 ctrl: ctrl || null // the pen's curves (CURVE HANDLES)
             });
+            if (style)
+                sp.lineStyle = style; // the line tool's stroke and ends
             if (append && state.subpaths.length) {
                 state.subpaths.push(sp);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + 'drawn';
@@ -46343,8 +46551,8 @@
         // from footer tiles, then tap where the text goes). Text was a popover with a typing box, and what was typed
         // landed in the middle of the view. Now Text turns the strip to its choices (MODES.text: the size, bold, italic,
         // outline, then a tile a font, each saying "Ag" in it) and arms this tool: a tap on the drawing opens a typing
-        // box at that point (#textAt), and Enter sets the words there, centred on the tap. The tool stays on for the
-        // next. The popover is kept for a word already set: a double-click on it opens it to retype. (Since 27 Dec 2026 so does a
+        // box at that point (#textAt), and Enter sets the words there, centred on the tap, or in the middle of the box
+        // that was tapped (WORDS IN A BOX). The tool stays on for the next. The popover is kept for a word already set: a double-click on it opens it to retype. (Since 27 Dec 2026 so does a
         // tap on it with the tool: A WORD SET AGAIN.)
         let textTool = false;
         let textAt = null; // { px, py, el, input }: the typing box open on the canvas, if one is
@@ -46372,7 +46580,8 @@
             }
             if (commit && val && val.trim()) {
                 const r = cv.getBoundingClientRect();
-                addTextShapes(val, { at: pxToWorld(t.px, t.py, r.width, r.height) });
+                const at = pxToWorld(t.px, t.py, r.width, r.height);
+                addTextShapes(val, Object.assign({ at }, wordsFit(at)));
                 scheduleSave();
             }
         }
@@ -46755,16 +46964,11 @@
                 ctx.restore();
             }
         }
-        // the arrow's tip: where the pointer is, or held to a multiple of 45° from the tail with Shift
-        function arrowEnd(d) {
-            return d.shift ? snap45(d.a, d.b) : d.b;
-        }
         function drawShapeToolPreview() {
             if (!shapeDrag)
                 return;
             if (shapeDrag.arrow) {
-                const a = shapeDrag.a,
-                    b = arrowEnd(shapeDrag),
+                const [a, b] = shapeDrag.ends,
                     L = Math.hypot(b.x - a.x, b.y - a.y);
                 if (L < 4)
                     return;
@@ -46834,21 +47038,14 @@
             shapeDrag = null;
             ptGuides = null;
             if (d && d.arrow) {
-                const a = d.a,
-                    b = arrowEnd(d);
+                const [a, b] = d.ends;
                 if (Math.hypot(b.x - a.x, b.y - a.y) < 4) {
                     drawAll();
                     return;
                 }
                 const rr = cv.getBoundingClientRect();
                 const wpts = [a, b].map(p => pxToWorld(p.x, p.y, rr.width, rr.height));
-                loadExactShape(wpts, state.subpaths.length > 0, true);
-                const k = state.subpaths.length - 1, sp = state.subpaths[k];
-                if (sp && lineCfg(arrowCfg)) {
-                    sp.lineStyle = lineCfg(arrowCfg); // a line drawn here, so the editor's own otherwise
-                    sp._lazyP2d = null;
-                }
-                pushHistory();
+                loadExactShape(wpts, state.subpaths.length > 0, true, null, null, null, lineCfg(arrowCfg));
                 scheduleSave();
                 drawAll();
                 return;
@@ -46944,6 +47141,12 @@
             if (verts && verts.length >= 2) {
                 const r = cv.getBoundingClientRect();
                 const W = p => pxToWorld(p.x, p.y, r.width, r.height);
+                const tool = window.__strip && window.__strip.mode === 'arrows';
+                if (tool && (open || verts.length === 2)) { // THE ENDS OF A LINE
+                    const n = verts.length,
+                        E = tiedEnds(tieShapes(), [0, n - 1].map((k, i) => Object.assign(tieOf(verts[k], verts[k]), { next: n > 2 ? verts[i ? n - 2 : 1] : null })));
+                    [0, n - 1].forEach((k, i) => verts[k] = Object.assign({}, verts[k], E[i]));
+                }
                 const wpts = verts.map(p => {
                     const w = W(p);
                     return {
@@ -46983,17 +47186,10 @@
                             smooth[i] = 1;
                     }
                 }
-                loadExactShape(wpts, drawAppend, isOpen, null, smooth, ctrl);
                 // drawn from the line tool's strip, it wears the strip's stroke, and its ends if it is open
-                if (window.__strip && window.__strip.mode === 'arrows') {
-                    const sp = state.subpaths[state.subpaths.length - 1],
-                        ar = isOpen ? arrowCfg : 0;
-                    if (sp && lineCfg(ar)) {
-                        sp.lineStyle = lineCfg(ar);
-                        sp._lazyP2d = null;
-                        scheduleSave();
-                    }
-                }
+                loadExactShape(wpts, drawAppend, isOpen, null, smooth, ctrl, tool ? lineCfg(isOpen ? arrowCfg : 0) : null);
+                if (tool)
+                    scheduleSave();
             }
             setDrawMode(false);
             if (linePath && window.__strip && window.__strip.mode === 'arrows')

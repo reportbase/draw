@@ -1654,3 +1654,24 @@ Not done: a rectangle that has been turned has its corners dragged and its sides
 And the side goes as far as the pointer does. It went by the pointer's place against the far side, so a side taken seven pixels beside it ran a pixel or two ahead or behind, and what snapped to a neighbour was the pointer. The handles had this too.
 
 Tests: "a box is resized by its corners" and "a box carries its words" in `tests/exact.mjs`.
+
+## 30 Dec 2026: diagrams made from scratch
+
+A box carries its words and its arrows, but only a diagram opened from a file had any that it could carry. Two boxes, a word in each and an arrow between them were made by hand here to see. Every word was 30% of the view wide, whatever it said, so "Order" was larger than its box; the arrow began and ended a few pixels off the boxes, as anyone's does; and when the first box was moved, both stayed behind. Shown that, Tom said: "yes, work on diagrams made from scratch next".
+
+- **Words typed on a shape stand in its middle** (WORDS IN A BOX in `draw.html`; `wordsFit`), and the typing box opens there. Their line is what is in the middle, so "Type" and "Order" are level in boxes side by side. In a triangle or a hexagon it is the middle of the area.
+- **How large.** On the first box, 24% of its height, and no more than a letter is read at in the view; after that as large as the words on other boxes, those of an opened file too. The size tiles go by that: Small is half of it, Large five thirds. Whatever comes of it, the words are made smaller until they and a little room about them are inside the outline.
+- **Words beside the boxes**, as on an arrow, are as large as those on them. In a drawing with no words on a box they are a share of the view, as before.
+- **A frame with something in it already** has its words where the tap was, moved in from the edge if they would be over it: a title at the top stays there. So has a box that has its words.
+- **On a light box the words are dark.** They were white on everything.
+- **The ends of a line go onto the outline of what they are put down by** (THE ENDS OF A LINE; `tiedEnds`): within 12 pixels of it, to the middle of a side if that is within 12 pixels, or to where the line is level or upright. A ring shows it during the drag. With Shift the angle is kept, and the line goes on or stops short to the outline. With Ctrl, or the point snapping off, and for a measure line, nothing is done.
+- **From inside one shape to inside another** the line runs from outline to outline, along the way it was drawn. An end well inside a shape with the other end in the open stays where it is: it points at something there. So does one in a frame that has the other in it.
+- **The same afterwards**: an end that is dragged goes onto an outline in the same way, and so do the two ends of a path.
+- **The ends of a level or an upright line can be dragged.** They had no dots and could not be, since its frame is too thin to be drawn (`cornersVisible`).
+- **An arrow is one step of undo.** It was two, the first of which only took its head off.
+
+In 382 public diagrams 7,444 pairs of boxes with words were joined from middle to middle. Every end is on an outline but in one file; in 2% it is that of a smaller box that lies in the middle of the one aimed at.
+
+Not done: long words are made small and not broken into lines. A box does not grow with its words, which Fit box does when asked. An arrow goes straight and does not find a way round what is between. A path is closed into a shape unless Shift is held at its last point, as before.
+
+Tests: "a diagram made from scratch" in `tests/exact.mjs`.
