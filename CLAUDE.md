@@ -69,6 +69,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   `fitBoxToWords`, from "Fit box" in the selection's strip and the text tool's. No box is resized by itself.
   Words retyped too long for their box are made smaller and stay in it (30 Dec 2026, Tom: "fix long labels next"; Long labels, there): `typed.s` and
   `textMeta.s` say how many times, and with fewer words, or by Fit box (`wordsGrown`), they are as large as they were.
+  A double-click on words opens them, whatever is behind them (the same day, Tom: "fix the double-click next"; Words clicked twice, there): its second press
+  stays on the words (`wordsAgain`), and it takes a corner off only where that press took hold of one (`pressFree`).
   A box that is moved does take its words, what is drawn on it and the ends of its arrows with it (29 Dec 2026, Tom: "yes, make boxes
   carry their words and arrows"; A box carries its words and arrows, there): `carryPlan`, from `mapActive`; the switch is `state.boxCarry`.
   What a press on a diagram takes, and which arrows that stop short of a box are on it (30 Dec 2026, Tom: "yes, try the ten diagrams next";

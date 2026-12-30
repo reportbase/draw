@@ -34756,9 +34756,18 @@
             }
         });
 
+        // WORDS CLICKED TWICE (30 Dec 2026, Tom: "yes, merge 276 and fix the double-click next"). The first click of a double-click selects,
+        // and what it selects has corners and grips that were not there to be seen. On words the second press was on those, or
+        // went one deeper, to what is behind the words, and the double-click took a corner off that. So on words the second press is one on the
+        // words still, and a double-click takes a corner off only where its second press took hold of it.
+        let pressFree = false, // the last press was on no corner, grip or handle
+            pressAt = null; // …and where it was: a second press that is dragged from there is no double-click
         cv.addEventListener('mousedown', e => {
             if (e.button !== 0)
                 return;
+            const wasFree = pressFree;
+            pressFree = false;
+            pressAt = [e.clientX, e.clientY];
             // THE SHAPE TOOL takes the press before anything else: it is a drawing tool
             // THE TEXT TOOL: a press says where the words go, or on words that are there that they are to be retyped: a label of an
             // opened file (WORDS TYPED OVER) or a word the tool itself set, which it wrote over until A WORD SET AGAIN
@@ -34798,9 +34807,10 @@
             }
             // Transform handles are checked FIRST — even before the pan catch below. They
             // sit on top of the shape they belong to, they are precise targets with their
-            // own cursors, and resizing through them is deliberate in every mode.
-            {
-                const rr = cv.getBoundingClientRect();
+            // own cursors, and resizing through them is deliberate in every mode. (Not the second press of a double-click on words.)
+            const rr = cv.getBoundingClientRect(),
+                wordsAgain = wasFree && e.detail > 1 && !!labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height, true); // (WORDS CLICKED TWICE)
+            if (!wordsAgain) {
                 // an exact shape's corner first, over the grip that may sit on it (EXACT VERTICES), and on a box the grip
                 const vtx = exactVertexAt(e.clientX - rr.left, e.clientY - rr.top);
                 const grip = boxGripAt(e.clientX - rr.left, e.clientY - rr.top, vtx); // (A BOX IS RESIZED BY ITS CORNERS)
@@ -34830,6 +34840,7 @@
                     return;
                 }
             }
+            pressFree = true;
             // ── PAN MODE, the default (state.locked === true) ──────────────────────────
             // The polarity of the lock is REVERSED from the original design: the page now
             // starts locked, and locked means "a plain drag pans, everywhere" — on a
@@ -35049,7 +35060,7 @@
             // things that stole it before. Plain presses only: a modified press means range,
             // toggle, brush or subtract, and every one of those is a gesture you repeat on the same
             // spot on purpose.
-            if (!state.locked && !state.editMode
+            if (!state.locked && !state.editMode && !wordsAgain
             && state.brush === 'drag' && !state.altDown
             && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 const deeper = cycleNext(mx, my, r.width, r.height);
@@ -37217,13 +37228,14 @@
         // dispatched, stranding the app mid-drag with state.drag still set — the next pointer
         // move then reads a stale drag origin and yanks a leaf across the canvas. Fall back to
         // any live touch, then to the origin, so the mouseup always gets out.
-        function _touchToMouse(type, touch, src) {
+        function _touchToMouse(type, touch, src, detail = 0) {
             if (!touch)
                 touch = (src.touches && src.touches[0]) || (src.changedTouches && src.changedTouches[0]) || {
                     clientX: 0,
                     clientY: 0
                 };
             const ev = new MouseEvent(type, {
+                detail, // (of a press: the first or the second of two)
                 clientX: touch.clientX,
                 clientY: touch.clientY,
                 button: 0,
@@ -37270,6 +37282,9 @@
         // arrives, so a pinch leaves the selection exactly as it found it.
         let _preTouchSel = null;
         let _lastTap = null; // { x, y, t } for the previous completed tap
+        // …and is this one, a touch, the second of two
+        const _tapAgain = t => !!_lastTap && performance.now() - _lastTap.t < DOUBLE_TAP_MS
+            && Math.hypot(t.clientX - _lastTap.x, t.clientY - _lastTap.y) < DOUBLE_TAP_SLOP;
 
         cv.addEventListener('touchstart', e => {
             if (e.touches.length === 1) {
@@ -37290,7 +37305,7 @@
                     pinned: state._selPinned,
                 };
                 e.preventDefault();
-                cv.dispatchEvent(_touchToMouse('mousedown', e.touches[0], e));
+                cv.dispatchEvent(_touchToMouse('mousedown', t, e, _tapAgain(t) ? 2 : 1));
             } else if (_touchDrag) {
                 _tapStart = null; // two fingers is never a tap
                 _touchDrag = false; // second finger → hand off to pinch
@@ -37370,9 +37385,7 @@
                     _lastTap = null;
                     return;
                 }
-                const near = _lastTap && (now - _lastTap.t) < DOUBLE_TAP_MS
-                && Math.hypot(ct.clientX - _lastTap.x, ct.clientY - _lastTap.y) < DOUBLE_TAP_SLOP;
-                if (near) {
+                if (_tapAgain(ct)) {
                     _lastTap = null; // a third tap starts over
                     cv.dispatchEvent(_touchToMouse('dblclick', ct, e));
                 } else {
@@ -47449,10 +47462,10 @@
                 commitLineShape(e.shiftKey); // Shift keeps it open, a line (EXACT SHAPES)
                 return;
             }
-            if (drawMode)
+            if (drawMode || pressAt && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > TAP_MOVE_TOL)
                 return;
-            // A double-click on an exact shape's corner removes it (ADDING AND REMOVING CORNERS).
-            {
+            // A double-click on an exact shape's corner removes it (ADDING AND REMOVING CORNERS), if its second press took hold of that.
+            if (!pressFree) {
                 const rr = cv.getBoundingClientRect();
                 const v = exactVertexAt(e.clientX - rr.left, e.clientY - rr.top);
                 if (v && !v.mid) {
@@ -47470,11 +47483,11 @@
             // all on the canvas and the shape stays exactly as it was. (The line-pen close
             // above is drawing, not inspection, so it keeps the gesture either way.)
             // …except on a WORD (WORDS ARE RETYPED WHERE THEY STAND): retyping it is no way into the edit view, so it
-            // needs no lab. The first click of the two selected it; the second, on it, opens the typing box on it. A label of an
-            // opened file has gaps between its letters, so it is found by its box, selected or not.
+            // needs no lab. The first click of the two selected it; the second, on it, opens the typing box on it. A word
+            // has gaps between its letters, so it is found by its box, selected or not.
             {
                 const rr = cv.getBoundingClientRect();
-                const label = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height); // (WORDS TYPED OVER)
+                const label = labelAt(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height, true); // (WORDS TYPED OVER)
                 if (label ? editTextInPlace(label) : selectedTextRun() && pointInsideSelectedShapes(e.clientX - rr.left, e.clientY - rr.top, rr.width, rr.height)
                     && editTextInPlace()) {
                     e.preventDefault();
