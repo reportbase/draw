@@ -8575,9 +8575,11 @@
             const W = linePageW(sp);
             return W != null ? Math.max(8, W * pagePx(w, h) / 2) : 8;
         }
-        // WHAT A PRESS IS MEANT FOR (30 Dec 2026, Tom: "yes, try the ten diagrams next"). The topmost shape under it, but for two:
+        // WHAT A PRESS IS MEANT FOR (30 Dec 2026, Tom: "yes, try the ten diagrams next"). The topmost shape under it, but for three things:
         //   · a frame with no fill, drawn over the things in it, is behind whatever is seen through it and is less than half as large;
-        //   · a line over a box is taken from less far off, the smaller the box is, or a small box would be mostly its lines.
+        //   · a line over a box is taken from less far off, the smaller the box is, or a small box would be mostly its lines;
+        //   · between the letters of a name that stands free on a frame, a room's or an arrow's, it is meant for the name (the same
+        //     day, Tom: "Fix the dragged names"). A box's own words are the box's still (onFrame).
         // `top`: only the first is asked for, so nothing under a filled shape is looked at.
         function shapesUnder(px, py, w, h, top) {
             const inside = [], // { spi, d: how near, of a line; area, side: how large, of a ring }
@@ -8651,7 +8653,9 @@
                 far = q => q.area == null && !q.thick && q.d > reach;
             near.push(...on.filter(far));
             near.sort((a, b) => a.d - b.d);
-            return [...on.filter(q => q.area == null && !far(q)), ...ring ? [ring] : [], ...rings.filter(q => q !== ring), ...inside, ...near].map(q => q.spi);
+            const L = [...on.filter(q => q.area == null && !far(q)), ...ring ? [ring] : [], ...rings.filter(q => q !== ring), ...inside, ...near].map(q => q.spi),
+                name = ring && ring.spi === L[0] ? nameUnder(px, py, w, h, L[0]) : -1;
+            return name < 0 ? L : [name, ...L.filter(i => i !== name)];
         }
 
         // ── A REPEAT CLICK GOES DEEPER ──────────────────────────────────────────────
@@ -25687,14 +25691,55 @@
                 more = plan.ride.filter(i => !plan.heads.has(i));
             return more.length ? [...sel, ...more].sort((a, b) => a - b) : sel;
         }
+        // the shapes of each label, and of each word of the text tool's, by their places in the drawing
+        function wordShapes() {
+            const S = state.subpaths,
+                word = sp => sp.textRun != null && !!sp.textMeta,
+                key = sp => word(sp) ? 'run' + sp.textRun : sp.gid != null ? sp.gid + '|' + (sp._inner ? sp._inner.gid : '') : sp,
+                of = new Map(S.filter(sp => sp && (sp.typed || word(sp))).map(sp => [key(sp), []]));
+            S.forEach((sp, i) => sp && of.has(key(sp)) && of.get(key(sp)).push(i));
+            return [...of.values()];
+        }
+        // the name that a place on the shape `box` is on, by one of its letters, if it stands there free (onFrame)
+        function nameUnder(px, py, w, h, box) {
+            const S = state.subpaths,
+                at = pxToWorld(px, py, w, h);
+            for (const L of state.editMode ? [] : wordShapes()) {
+                const b = boxOfIndices(L),
+                    W = b && at.x > b.minx && at.x < b.maxx && at.y > b.miny && at.y < b.maxy ? wordsOf(S[L[0]]) : null,
+                    [x, y] = W ? onMap(gradBack(W.m), at.x, at.y) : [];
+                if (W && x > W.b[0] && x < W.b[2] && y > W.b[1] && y < W.b[3] && !W.own.includes(S[box]) && boxUnder(W) === S[box] && onFrame(W, box))
+                    return L[0];
+            }
+            return -1;
+        }
+        // Is the box that these words stand on, n, a frame with other things on it, and they one of those: a room's name, an arrow's? On
+        // a page everything is. On another frame its own title is not: that is at its top, its bottom or its left. It is a frame if
+        // what is on it, words apart, takes up more than half its width or its height. A box with an icon by its name is none.
+        function onFrame(W, n) {
+            if (pagesIn([n]).length)
+                return true;
+            const S = state.subpaths,
+                b = boxOfIndices([n]),
+                q = boxOnPage(W),
+                z = W.size * sizeOfMap(W.m),
+                near = FIT_NEAR * z / 4;
+            if (q.minx < b.minx + 1.5 * z || q.miny < b.miny + 1.5 * z || q.maxy > b.maxy - 1.5 * z)
+                return false;
+            const letters = new Set(wordShapes().flat()),
+                inside = q => q && q.minx > b.minx + near && q.maxx < b.maxx - near && q.miny > b.miny + near && q.maxy < b.maxy - near,
+                on = (sp, i) => sp && !letters.has(i) && !isLine(sp) && !isHole(sp) && inside(boxOfIndices([i])),
+                all = boxOfIndices(S.map((sp, i) => on(sp, i) ? i : -1));
+            return !!all && (2 * (all.maxx - all.minx) > b.maxx - b.minx || 2 * (all.maxy - all.miny) > b.maxy - b.miny);
+        }
         // The box that is picked up by the words on it, by its place in the drawing: a press in the middle of a box is on its words more
-        // often than not. Words that are selected first are moved by themselves, and so are those on a page, which has everything on it.
+        // often than not. Words that are selected first are moved by themselves, and so are those that stand free on a frame or a page.
         function boxByWords(i) {
             const W = state.boxCarry && !state.editMode ? wordsOf(state.subpaths[i]) : null,
                 box = W && boxUnder(W),
                 n = box && !W.own.includes(box) ? state.subpaths.indexOf(box) : -1,
                 b = n >= 0 && boxOfIndices([n]);
-            return b && !pagesIn([n]).length && state.subpaths.some((sp, j) => (q => q && (q.minx < b.minx || q.maxx > b.maxx || q.miny < b.miny || q.maxy > b.maxy))(sp && (sp._lazy || sp.leafX) && boxOfIndices([j]))) ? n : -1;
+            return b && !onFrame(W, n) && state.subpaths.some((sp, j) => (q => q && (q.minx < b.minx || q.maxx > b.maxx || q.miny < b.miny || q.maxy > b.maxy))(sp && (sp._lazy || sp.leafX) && boxOfIndices([j]))) ? n : -1;
         }
         // the place on a closed outline nearest to one, and how far off that is
         function ringNear(P, x, y) {

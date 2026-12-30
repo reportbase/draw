@@ -81,6 +81,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   Arrowheads drawn as shapes, there): HEADS DRAWN AS SHAPES, in `carryPlan`.
   What a press on a diagram takes, and which arrows that stop short of a box are on it (30 Dec 2026, Tom: "yes, try the ten diagrams next";
   Ten real diagrams, there): `shapesUnder` is the one test of what is under a place, and `findShapeAt` is the first of it.
+  A name that stands free on a frame is dragged by itself, between its letters too; a frame's title takes the frame, and a box's words the box (the
+  same day, Tom: "Fix the dragged names"; Names dragged by themselves, there): `onFrame`, `nameUnder`.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.
   Resized or turned it takes the rest along too, its words as large as they were (the same day, Tom: "Do resize and turn next"): `placeOfWords`.
   A drag from a corner of an upright rectangle resizes it, and a corner pressed first moves by itself (30 Dec 2026, Tom: "yes, make dragging
