@@ -1578,7 +1578,7 @@ T.current = 'the text tool';
     await xp2.waitForTimeout(300);
     await xp2.mouse.dblclick(cv.x + 300, cv.y + 200);
     await xp2.waitForTimeout(400);
-    const e0 = await xp2.evaluate(() => ({ mode: window.__strip.mode, val: (document.querySelector('#textAt input') || {}).value,
+    const e0 = await xp2.evaluate(() => ({ mode: window.__strip.mode, val: (document.querySelector('#textAt textarea') || {}).value,
       pop: document.getElementById('textPop').classList.contains('open') }));
     await xp2.keyboard.type('Hello there');
     await xp2.keyboard.press('Enter');
@@ -1606,7 +1606,7 @@ T.current = 'a word set again';
     await wp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
     await wp.waitForFunction(() => window.__strip && window.__box && window.__lab, null, { timeout: 60000 }); // (a finger's bar has no Undo on it)
     const cv = await wp.locator('#cv').boundingBox(),
-      open = () => wp.evaluate(() => { const i = document.querySelector('#textAt input'); return i ? i.value : null; }),
+      open = () => wp.evaluate(() => { const i = document.querySelector('#textAt textarea'); return i ? i.value : null; }),
       tool = on => wp.evaluate(on => { if ((window.__strip.mode === 'text') !== on) document.getElementById('bText').click(); }, on),
       retype = async t => { await wp.keyboard.press('Control+A'); await wp.keyboard.type(t); await wp.keyboard.press('Enter'); },
       // the words in the drawing, from the back: what each says, its middle on the screen and its size there

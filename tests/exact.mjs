@@ -1334,7 +1334,7 @@ T.current = 'words typed over';
     const panes = await wp.evaluate(() => { const [f, ...p] = window.__lab.PRIMITIVES.find(q => q.key === 'window').loops().map(l => [Math.min(...l.map(q => q.x)), Math.min(...l.map(q => q.y)), Math.max(...l.map(q => q.x)), Math.max(...l.map(q => q.y))]); return p.length === 4 && p.every(b => b.every((v, i) => i < 2 ? v > f[i] : v < f[i])); });
     if (!panes) throw new Error('the window\'s panes are not in its frame');
     // a letter short, it is letters
-    await open('#fLoadTvf', 'words.tvf', tvf); const q = await at('Rake', 8); await pick([q.i + 2]); await wp.keyboard.press('Delete'); await wp.mouse.click(q.x, q.y); if (await box() !== null) throw new Error('a label a letter short is opened to retype');
+    await open('#fLoadTvf', 'words.tvf', tvf); const q = await at('Rake', 8); await pick([q.i + 2]); await wp.keyboard.press('Delete'); await wp.mouse.click(q.x, q.y); if (await box()) throw new Error('a label a letter short is opened to retype');
     await page(link); await next('a link');
   } catch (e) {
     failures.push(`[words typed over] ${e.message.split('\n')[0]} (${await where(wp, e)})`);
@@ -1374,7 +1374,7 @@ T.current = 'typed words saved';
   const type = async (what, text) => {
     await wp.evaluate(() => { if (window.__strip.mode !== 'text') document.getElementById('bText').click(); });
     await wp.mouse.click(...(await seen()).at);
-    const was = await wp.evaluate(() => { const i = document.querySelector('#textAt input, #textAt textarea'); return i && i.value; });
+    const was = await wp.evaluate(() => { const i = document.querySelector('#textAt textarea'); return i && i.value; });
     if (was !== what) throw new Error(`the box says ${JSON.stringify(was)} and not ${what}`);
     if (text) { await wp.keyboard.press('Control+A'); await wp.keyboard.type(text); await wp.keyboard.press('Enter'); await wp.waitForTimeout(100); }
     else await wp.keyboard.press('Escape');
@@ -1793,7 +1793,7 @@ T.current = 'a diagram made from scratch';
     for (const [a, b] of [[[80, 200], [240, 280]], [[400, 200], [560, 280]], [[80, 340], [600, 620]], [[120, 420], [260, 480]], [[400, 520], [540, 580]], [[700, 200], [860, 420]]]) await drag(a, b, 'Control');
     await dp.evaluate(() => { [...document.querySelectorAll('.strip-tile')].find(t => t.dataset.kind === 'ellipse').click(); }); await drag([700, 500], [860, 580], 'Control');
     if ((await all()).shapes.length !== 7) throw new Error('the shapes were not drawn'); await dp.evaluate(() => { window.__lab.state.subpaths[1].fill = { color: '#ffe9a8', opacity: 1 }; window.__strip.open('text'); });
-    const type = async (x, y, text) => { await dp.mouse.click(x, y); await dp.waitForSelector('#textAt input', { timeout: 5000 }); const at = await dp.evaluate(() => { const r = document.getElementById('textAt').getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }); await dp.keyboard.type(text); await dp.keyboard.press('Enter'); await dp.waitForTimeout(40); return Object.assign((await all()).words.pop(), { at }); };
+    const type = async (x, y, text) => { await dp.mouse.click(x, y); await dp.waitForSelector('#textAt textarea', { timeout: 5000 }); const at = await dp.evaluate(() => { const r = document.getElementById('textAt').getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }); await dp.keyboard.type(text); await dp.keyboard.press('Enter'); await dp.waitForTimeout(40); return Object.assign((await all()).words.pop(), { at }); };
     const mid = w => [(w.box[0] + w.box[2]) / 2, (w.box[1] + w.box[3]) / 2], within = (w, b) => w.box[0] > b[0] && w.box[1] > b[1] && w.box[2] < b[2] && w.box[3] < b[3];
     const one = await type(100, 215, 'HH'), wide = await type(430, 265, 'HHHHHHHHHHHHHHHH'), two = await type(180, 470, 'HHHH'), oval = await type(720, 540, 'HHH');
     for (const [w, c, b, how] of [[one, [160, 240], [80, 200, 240, 280], 'on a box'], [wide, [480, 240], [400, 200, 560, 280], 'too long for the box'], [two, [190, 450], [120, 420, 260, 480], 'on a second box'], [oval, [780, 540], [700, 500, 860, 580], 'on an ellipse']])
@@ -1826,6 +1826,52 @@ T.current = 'a diagram made from scratch';
     failures.push(`[a diagram made from scratch] ${e.message.split('\n')[0]} at ${await where(dp, e)}`);
   }
   console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} words typed on a box fit it and stand in its middle, and the ends of a line go onto the shapes they are put down by`);
+  await ctx.close();
+}
+
+/* WORDS OVER SEVERAL LINES (30 Dec 2026, Tom: "yes, work on breaking long words over lines next"). Words with no room in their box on one
+   line are broken into lines, as large as the words on other boxes, and only made smaller where no lines have room. A line that is typed (Shift+Enter)
+   stays one. Retyped, the typing box says them as they were typed, and they are broken again or not, one step of undo, as large as they were.
+   Saved, the lines are those of a label. Beside the boxes, and on a frame that has something in it, nothing is broken. */
+T.current = 'words over several lines';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), lp = await ctx.newPage();
+  lp.on('pageerror', e => failures.push(`[words over several lines] ${e.message}`)); await lp.route(/fonts\.g/, r => r.abort());
+  try {
+    await lp.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await lp.waitForSelector('#cv', { state: 'visible', timeout: 60000 }); await lp.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await lp.waitForTimeout(400);
+    await lp.evaluate(() => { window.__lab.state.subpaths.length = 0; window.__strip.open('shape'); }); const boxes = [[80, 200, 240, 280], [320, 200, 480, 280], [560, 200, 720, 280], [760, 200, 920, 280], [80, 340, 640, 620], [120, 440, 280, 520]];
+    for (const [a, b, c, d] of boxes) { await lp.mouse.move(a, b); await lp.keyboard.down('Control'); await lp.mouse.down(); await lp.mouse.move(c, d, { steps: 4 }); await lp.mouse.up(); await lp.keyboard.up('Control'); await lp.waitForTimeout(40); }
+    if (await lp.evaluate(() => { window.__strip.open('text'); return window.__lab.state.subpaths.length; }) !== 6) throw new Error('the boxes were not drawn');
+    // each word: what was typed, its lines, how large its letters are, and where they are in the window
+    const words = () => lp.evaluate(() => {
+      const st = window.__lab.state, r = document.getElementById('cv').getBoundingClientRect(), k = Math.min(r.width, r.height) * 0.4 * st.view.zoom, out = {};
+      for (const s of st.subpaths) if (s.textMeta || s.typed || s.gid != null && out[s.gid]) {
+        const m = s.textMeta, w = out[m ? 'w' + s.textRun : s.gid] ||= m ? { said: m.text, lines: (m.lines || m.text).split('\n'), em: 512 * m.unitScale * (m.m ? Math.sqrt(m.m[0] * m.m[3] - m.m[1] * m.m[2]) : 1) * k, x: [], y: [] } : { lines: s.typed.l.map(l => l.r.map(q => q[0]).join('')), em: 100 * s.typed.m[0] * k, x: [], y: [] }, P = s._lazy || { x: s.leafX, y: s.leafY };
+        w.x.push(...Array.from(P.x, x => r.left + r.width / 2 + (x - st.view.panX) * k)); w.y.push(...Array.from(P.y, y => r.top + r.height / 2 - (y - st.view.panY) * k)); }
+      return Object.values(out).map(({ x, y, ...w }) => ({ ...w, box: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] }));
+    });
+    const box = async () => { await lp.waitForSelector('#textAt textarea', { timeout: 5000 }); return lp.inputValue('#textAt textarea'); }, put = async lines => { for (const [i, l] of lines.split('\n').entries()) { if (i) await lp.keyboard.press('Shift+Enter'); await lp.keyboard.type(l); } await lp.keyboard.press('Enter'); await lp.waitForTimeout(60); };
+    const type = async (x, y, text) => { await lp.mouse.click(x, y); if (await box() !== '') throw new Error('the typing box is not empty'); await put(text); return (await words()).pop(); };
+    const check = (how, w, [a, b, c, d], lines, em) => {
+      const [x0, y0, x1, y1] = w.box; if (lines && w.lines.join('|') !== lines) throw new Error(`${how}, the lines are ${w.lines.join('|')} and not ${lines}`); if (em && Math.abs(w.em - em) > 0.1) throw new Error(`${how}, the letters are ${w.em.toFixed(1)} and not ${em.toFixed(1)}`);
+      if (x0 < a || y0 < b || x1 > c || y1 > d || Math.abs(x0 + x1 - a - c) > 3 || Math.abs(y0 + y1 - b - d) > 3) throw new Error(`${how}, they are at ${w.box.map(Math.round)}, in a box at ${[a, b, c, d]}`);
+    };
+    const one = await type(100, 240, 'HH'), long = 'HHHH HHHH HHHH HHHH'; check('one word', one, boxes[0], 'HH', 80 * 0.24); const again = await type(340, 240, long); check('words too long for one line', again, boxes[1], 'HHHH HHHH|HHHH HHHH', one.em); if (again.said !== long) throw new Error('the words are kept as ' + again.said);
+    check('a line typed as one', await type(580, 240, 'HH\n' + long), boxes[2], 'HH|HHHH HHHH|HHHH HHHH', one.em);
+    const much = await type(780, 240, `${long} ${long} ${long} ${long}`); check('more than there is room for', much, boxes[3]); if (much.lines.length < 3 || much.em > 0.9 * one.em || much.em < 6) throw new Error(`more than there is room for: ${much.lines.length} lines of letters ${much.em}`);
+    for (const [how, w] of [['beside the boxes', await type(840, 420, `${long} ${long}`)], ['on a frame', await type(100, 360, `${long} ${long}`)]]) if (w.lines.length !== 1) throw new Error(`words ${how} are broken: ${w.lines.join('|')}`);
+    // retyped
+    const step = () => lp.evaluate(() => window.__lab.history.index), was = await step(), at = async i => { const [a, b, c, d] = (await words())[i].box; await lp.mouse.click((a + c) / 2, (b + d) / 2); return box(); };
+    const find = async text => (await words()).findIndex(w => w.said === text), i = await find(long); if (await at(i) !== long) throw new Error('the typing box says ' + await box()); await put('HHH'); let W = (await words())[i]; check('retyped as one word', W, boxes[1], 'HHH', one.em);
+    await at(i); await put(`${long} HHHH HHHH`); W = (await words())[i]; check('retyped longer', W, boxes[1], 'HHHH HHHH|HHHH HHHH|HHHH HHHH', one.em); if (await step() !== was + 2) throw new Error('two words retyped are ' + (await step() - was) + ' steps of undo');
+    // saved, and opened again
+    await lp.keyboard.press('Escape'); const saved = await words(), [dl] = await Promise.all([lp.waitForEvent('download', { timeout: 30000 }), lp.evaluate(() => document.getElementById('bSaveTvf').click())]); await opened(lp, '#fLoadTvf', 'lines.tvf', await readFile(await dl.path(), 'utf8'));
+    const now = await words(), rel = (w, o) => [...w.box.map((v, k) => (v - o.box[k % 2]) / o.em), w.em / o.em]; // (opened, the view is another: all by the first word)
+    for (const w of saved) if (!now.some(q => q.lines.join('|') === w.lines.join('|') && rel(q, now[0]).every((v, k) => Math.abs(v - rel(w, saved[0])[k]) < 0.05))) throw new Error(`saved, ${JSON.stringify(w)} is not among ${JSON.stringify(now)}`);
+  } catch (e) {
+    failures.push(`[words over several lines] ${e.message.split('\n')[0]} at ${await where(lp, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} words too long for their box are broken over lines, and again when they are retyped`);
   await ctx.close();
 }
 
