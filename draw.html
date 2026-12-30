@@ -33295,11 +33295,9 @@
                         continue;
                     const _wpx = bxx - ax,
                         _hpx = byy - ay;
-                    // (a line too short to see is still seen by its width: an icon's dots are lines of no length)
-                    // (and an exact shape is drawn down to a pixel and a half: a page of small words is read by the shapes of its
-                    // letters, and as dots each was a solid block)
-                    const _dot = lz.exact ? 1.5 : 4;
-                    if (CHROME && _wpx < _dot && _hpx < _dot && !(lz.exact && lz.open && spLW > 0) && !(spLW >= 2 && linePageW(sp) != null)
+                    // (an exact shape is never a dot, however small it is: SMALL LETTERS, 30 Dec 2026. A page of small words is read by
+                    // the shapes of its letters, and as dots its full stops were blocks as large as the letters)
+                    if (CHROME && !lz.exact && _wpx < 4 && _hpx < 4 && !(spLW >= 2 && linePageW(sp) != null)
                     && !(state.activeSet && state.activeSet.has(spi))) {
                         const dimmed = state.activeSet && state.activeSet.size > 0;
                         _setScreenTF();
@@ -33465,8 +33463,10 @@
                 // would be. On a zoomed-out 1000-shape scene this removes most of the
                 // per-frame path work; a shape returns to full rendering the moment
                 // the camera gives it pixels. Never in edit mode (isolation is few
-                // shapes), never for a selected shape (its halo must be honest).
-                if (!state.editMode && CHROME
+                // shapes), never for a selected shape (its halo must be honest), and never for
+                // a letter of a word: a word is filled as one path (textRunFillPath), and the dots
+                // of the holes in its letters filled them up again.
+                if (!state.editMode && CHROME && sp.textRun == null
                 && !(state.activeSet && state.activeSet.size && state.activeSet.has(spi))) {
                     const _wpx = (_mxx - _mnx) * _invHR * drawScale;
                     const _hpx = (_mxy - _mny) * _invHR * drawScale;
