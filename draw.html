@@ -2628,11 +2628,11 @@
                       background: var(--panel); border: 1px solid var(--gold); border-radius: 8px;
                       box-shadow: 0 6px 24px rgba(0,0,0,0.45);
                     }
-                    #textAt textarea { resize: none; line-height: 1.25; }
                     #textAt button { min-width: 38px; height: 34px; font-size: 16px; }
-                    #textAt input, #textAt textarea {
+                    #textAt textarea {
                       width: min(240px, 60vw); font-size: 18px; padding: 6px 8px; color: var(--fg);
                       background: var(--bg, #0b0b10); border: 1px solid var(--line2); border-radius: 6px; outline: none;
+                      resize: none; line-height: 1.25;
                     }
                     /* A DISABLED TILE IS STILL SEEN (7 Dec 2026, Tom: "disabled buttons in the footer are not visible."). The
                        whole tile was faded to 0.35 and its glyph to 0.34 on top of that, a tenth of its strength, on a
@@ -4241,7 +4241,7 @@
             holes, from the font itself where its file can be had. It is still a word: double-click it to type
             it again, or ungroup it to work on one letter.</li>
             <li><b>A diagram</b>: draw boxes with the Shape tool; with <b>Text</b>, tap in a box and its words
-            stand in its middle, no larger than it has room for; with the <b>Line tool</b>, drag from box to box, and the
+            stand in its middle, over as many lines as they need there (<b>Shift+Enter</b> starts one); with the <b>Line tool</b>, drag from box to box, and the
             line's ends go onto their sides (<b>Ctrl/⌘</b> places them freely). Moved, a box takes both with it.</li>
             <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept, and its words as
             letter shapes, a label a group (menu: file → SVG as exact shapes).</li>
@@ -14403,9 +14403,7 @@
             for (const ch of meta.text)
                 if (ch.trim() && font.charToGlyph(ch).index === 0)
                     return null;
-            const path = font.getPath(meta.text, 0, 0, 512, {
-                kerning: true
-            });
+            const path = { commands: (meta.lines || meta.text).split('\n').flatMap((t, i) => font.getPath(t, -font.getAdvanceWidth(t, 512, { kerning: true }) / 2, i * LINE_STEP * 512, 512, { kerning: true }).commands) };
             // the path's contours, each curve in steps
             // the path's contours: each curve in steps (to box and nest them), and each as it is,
             // its on-curve points the corners and each curve an edge's own cubic (CURVE EDGES; a
@@ -23830,7 +23828,7 @@
             c.fillText(text, pad, pad + ascent);
             const data = c.getImageData(0, 0, wpx, hpx).data;
             const inside = (x, y) => (x < 0 || y < 0 || x >= wpx || y >= hpx) ? 0 : (data[(y * wpx + x) * 4] < 128 ? 1 : 0);
-            return Object.assign(traceContours(inside, wpx, hpx), { line: pad + ascent });
+            return Object.assign(traceContours(inside, wpx, hpx), { line: pad + ascent, mid: pad + m.width / 2 });
         }
 
         // ── THE RUNG LADDER AND THE FREQUENCY LADDER ────────────────────────
@@ -23994,11 +23992,18 @@
             // staircase is, not how big the letters end up. Tying it to the size control would
             // have made small text ring and large text needlessly slow.
             const fontPx = 512;
-            const fontFamily = '"' + family.replace(/"/g, '') + '", sans-serif';
+            const fontFamily = familySaid({ family });
             const styleWeight = (italic ? 'italic ' : '') + (bold ? '700 ' : '');
+            // where they stand and how large, and their lines (WORDS IN A BOX, WORDS OVER SEVERAL LINES)
+            const put = o.fit && o.fit(text, { family, bold, italic });
+            const lines = put && put.lines || o.lines || text.split('\n');
+            const traced = family => lines.flatMap((t, i) => {
+                const L = textToContours(t, fontPx, family, styleWeight);
+                return L.map(l => l.map(p => [p[0] - L.mid, p[1] - L.line + i * LINE_STEP * fontPx]));
+            });
             let loops;
             try {
-                loops = textToContours(text, fontPx, fontFamily, styleWeight);
+                loops = traced(fontFamily);
             }
             catch (_) {
                 loops = [];
@@ -24007,12 +24012,11 @@
                 // A family that probed as present can still fail to raster (a webfont that has
                 // not loaded yet, say). Fall back rather than showing "no outlines traced".
                 try {
-                    loops = textToContours(text, fontPx, 'system-ui, sans-serif', styleWeight);
+                    loops = traced('system-ui, sans-serif');
                 } catch (_) {
                     loops = [];
                 }
             }
-            const line = loops.line; // where the letters stand, in the raster
             // Smooth the raster staircase out before simplifying, the same way a freehand
             // stroke is smoothed. Without this the RDP pass preserves the pixel zig-zag as
             // genuine corners and the reconstruction rings at every one of them.
@@ -24076,8 +24080,6 @@
             // A fraction of the visible width, from the size control. The default is 30%: at
             // 60% a word landed filling the viewport edge to edge and the first thing you did
             // was shrink it.
-            // …or as large as the words beside them, or as their box has room for (WORDS IN A BOX)
-            const put = o.fit && o.fit(bw / fontPx, bh / fontPx, (line - cyp) / fontPx);
             const scale = put ? put.em / fontPx : (sizeFrac * visW) / Math.max(bw, bh);
             // …or on the point asked for (o.at, world units: THE TEXT TOOL's tap)
             const hR0 = state.hRun || 1;
@@ -24126,6 +24128,7 @@
                     // the same letter size instead of shrinking to fit.
                     textMeta: {
                         text,
+                        ...(lines.join('\n') !== text ? { lines: lines.join('\n') } : {}), // (as it was broken, not typed)
                         family,
                         bold,
                         italic,
@@ -24558,7 +24561,7 @@
                 const m = textMap(sp.textMeta),
                     all = state.subpaths.filter(q => q && q.textRun === sp.textRun),
                     b = rectIn(all, gradBack(m));
-                return { all, own: [], m, b, size: (b[3] - b[1]) / 0.75, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] };
+                return { all, own: [], m, b, size: /\n/.test(sp.textMeta.lines || sp.textMeta.text) ? 512 * sp.textMeta.unitScale : (b[3] - b[1]) / 0.75, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] };
             }
             const as = lab.lead.typed,
                 own = lab.all.filter((_, i) => as.of[i] < 0),
@@ -24597,18 +24600,16 @@
         // A WORD OF THE TEXT TOOL'S, SAVED (29 Dec 2026, Tom: "work on retyping words next"). In a file it is letters, as a label is, and
         // came back as shapes and no more. It is said as a label is now (typedSaid), so it comes back as one and is retyped as one. What
         // is known of it is its text and its font: its size and its line are those that put its letters where they are, by an em of a
-        // hundred units, and it is held by its middle, as it is on the page (replaceTextRun). It is a word while all of it is there and
+        // hundred units, and it is held by its middle, as it is on the page (replaceTextRun; v: up and down too). It is a word while all of it is there and
         // in one group, or is one shape; null when it is not. n: how many shapes the file has of it.
         function wordTyped(sp, n = 1) {
             const q = sp.textMeta,
                 W = q && !labelOf(sp) ? wordsOf(sp) : null;
             if (!W || q.outlines && q.outlines !== W.all.length) // (it has lost some of its letters)
                 return null;
-            const pen = document.createElement('canvas').getContext('2d'),
-                family = '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '", sans-serif';
-            pen.font = `${q.italic ? 'italic ' : ''}${q.bold ? 700 : 400} 1000px ${family}`; // (large: a browser may say these to a pixel)
-            const M = pen.measureText(q.text),
-                [left, up, w, h, mid] = [M.actualBoundingBoxLeft, M.actualBoundingBoxAscent, M.actualBoundingBoxLeft + M.actualBoundingBoxRight, M.actualBoundingBoxAscent + M.actualBoundingBoxDescent, M.width / 2].map(v => v / 10),
+            const lines = (q.lines || q.text).split('\n'),
+                ink = rectsJoined(inkOfLines(lines, q)).map(v => 100 * v),
+                [w, h] = [ink[2] - ink[0], ink[3] - ink[1]],
                 wide = (W.b[2] - W.b[0]) / w,
                 tall = (W.b[3] - W.b[1]) / h,
                 size = (wide * w * w + tall * h * h) / (w * w + h * h),
@@ -24617,10 +24618,11 @@
             if (!(tall > 0.7 * wide && wide > 0.7 * tall && isFinite(tall))) // (…and one saved before they were counted)
                 return null;
             return typedMoved({
-                f: [{ f: family, z: 100, ...(q.bold ? { w: '700' } : {}), ...(q.italic ? { i: 1 } : {}) }],
-                l: [{ x: 0, y: 0, a: 1, r: [[q.text, 0]] }],
+                f: [{ f: familySaid(q), z: 100, ...(q.bold ? { w: '700' } : {}), ...(q.italic ? { i: 1 } : {}) }],
+                l: lines.map((t, i) => ({ x: 0, y: 100 * LINE_STEP * i, a: 1, r: [[t, 0]] })).filter(L => L.r[0][0]),
                 of: Array(n).fill(0),
-                m: [z, 0, 0, -z, (W.b[0] + W.b[2]) / 2 + z * (left + mid - w / 2), (W.b[1] + W.b[3]) / 2 + z * (h / 2 - up)]
+                m: [z, 0, 0, -z, (W.b[0] + W.b[2] - z * (ink[0] + ink[2])) / 2, (W.b[1] + W.b[3] + z * (ink[1] + ink[3])) / 2],
+                v: 1
             }, W.m);
         }
         // …of the shapes a file is made of (`said`, for those of the drawing in `sps`), what the first of each such word says
@@ -25456,8 +25458,7 @@
                 }).filter(v => v > 0).sort((a, b) => a - b);
             return L[L.length >> 1] || 0;
         }
-        // what new words at a place are set with: their size and their place, given how wide and high they are and how far their
-        // middle is above their line, in letter sizes; and what they are painted with
+        // what new words at a place are set with: their lines, their size and their place; and what they are painted with
         function wordsFit(at) {
             const box = boxForWords(at.x, at.y),
                 like = lettersOnBoxes(),
@@ -25469,23 +25470,97 @@
                 view = Math.min(r.width, r.height) / worldToPx(0, 0, r.width, r.height).scale;
             return {
                 ink: fillIsLight(box.sp) ? '#111111' : null,
-                fit: (wide, high, up) => {
-                    let em = (like || Math.min(0.24 * h, 0.045 * view)) * textStyle().size / 0.3;
-                    for (;; em *= 0.96) {
-                        const x = (wide / 2 + 0.35) * em, // half the room that they ask for
-                            y = (high / 2 + 0.15) * em;
-                        if (full) {
-                            const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-                            if (2 * x <= w && 2 * y <= h || em < 1e-3 * h)
-                                return { em, x: within(Math.abs(at.x - box.at.x) < em ? box.at.x : at.x, b.minx + x, b.maxx - x), y: within(at.y, b.miny + y, b.maxy - y) };
-                        } else {
-                            const mid = box.at.y + (up - 0.36) * em; // (the middle of its capitals is the middle of a line)
-                            if ([[-x, -y], [x, -y], [x, y], [-x, y]].every(([u, v]) => insideRing(P, box.at.x + u, mid + v)) || em < 1e-3 * h)
-                                return { em, x: box.at.x, y: mid };
-                        }
+                fit: (text, font) => {
+                    const em = (like || Math.min(0.24 * h, 0.045 * view)) * textStyle().size / 0.3;
+                    if (!full) {
+                        const way = wayWithRoom(waysToBreak(text, font), P, em, (em, u, v) => [box.at.x + em * u, box.at.y - em * v]);
+                        return { em: way.em, lines: way.lines, x: box.at.x, y: box.at.y - way.em * way.mid };
                     }
+                    const I = rectsJoined(inkOfLines(text.split('\n'), font)),
+                        [wide, high] = [I[2] - I[0] + 0.7, I[3] - I[1] + 0.3], // the room that they ask for
+                        z = Math.min(em, w / wide, h / high),
+                        within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+                    return { em: z, x: within(Math.abs(at.x - box.at.x) < z ? box.at.x : at.x, b.minx + z * wide / 2, b.maxx - z * wide / 2), y: within(at.y, b.miny + z * high / 2, b.maxy - z * high / 2) };
                 }
             };
+        }
+
+        // WORDS OVER SEVERAL LINES (30 Dec 2026, Tom: "yes, work on breaking long words over lines next"). Words too long for their box
+        // were made smaller till they had room on one line. They are broken at their spaces now, into the fewest lines that have
+        // room at the size they ought to have, about as long as each other, and are smaller only where no lines do. A line that was
+        // typed as one (Shift+Enter) stays one, or is broken itself. textMeta.text is what was typed and .lines how it was
+        // broken, so that words that are retyped are broken again.
+        const LINE_STEP = 1.2, // from one line to the next, in letter sizes
+            familySaid = q => '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '", sans-serif';
+        function penOf(q) {
+            const pen = document.createElement('canvas').getContext('2d');
+            pen.font = `${q.italic ? 'italic ' : ''}${q.bold ? 700 : 400} 1000px ${familySaid(q)}`; // (large: a browser may say these to a pixel)
+            return pen;
+        }
+        // where the letters of each line are, in letter sizes, down from the first line and either side of the middle
+        function inkOfLines(lines, q) {
+            const pen = penOf(q);
+            return lines.map((t, i) => {
+                const M = pen.measureText(t),
+                    y = LINE_STEP * i;
+                return [-M.width / 2000 - M.actualBoundingBoxLeft / 1000, y - M.actualBoundingBoxAscent / 1000, M.actualBoundingBoxRight / 1000 - M.width / 2000, y + M.actualBoundingBoxDescent / 1000];
+            });
+        }
+        // the ways to break some words, that with the fewest lines first, and each as even as it can be with so many
+        function waysToBreak(text, q) {
+            const pen = penOf(q),
+                wide = t => pen.measureText(t).width,
+                space = wide(' '),
+                typed = text.split('\n'),
+                words = typed.map(t => t.split(/[ \t]+/).filter(Boolean).map(w => [w, wide(w)])),
+                ways = [];
+            for (let room = Math.max(...words.flat().map(w => w[1])), next = 0; next < Infinity; room = Math.max(next, 1.01 * room)) {
+                next = Infinity;
+                const lines = words.flatMap(L => {
+                    const out = [['', -space]];
+                    for (const [w, by] of L) {
+                        const on = out[out.length - 1],
+                            to = on[1] + space + by;
+                        if (to <= room || !on[0]) {
+                            on[0] += (on[0] && ' ') + w;
+                            on[1] = to;
+                        } else {
+                            next = Math.min(next, to);
+                            out.push([w, by]);
+                        }
+                    }
+                    return out.map(l => l[0]);
+                });
+                if (!ways.length || lines.length < ways[0].length)
+                    ways.unshift(lines);
+            }
+            ways[0] = typed;
+            return ways.map(lines => ({ lines, ink: inkOfLines(lines, q) }));
+        }
+        // The first of them that has room inside an outline (P), a little about each line included, at a size, or at the largest smaller one
+        // at which one has. place(em, u, v) is where a point of them is, u from their middle and v down from the middle of their
+        // capitals, or of all their letters (held), and mid how far that is from the first.
+        function wayWithRoom(ways, P, em, place, held) {
+            for (const least = em / 1000;; em *= 0.96)
+                for (const { lines, ink } of ways) {
+                    const I = rectsJoined(ink),
+                        x = (I[0] + I[2]) / 2,
+                        mid = (I[1] + I[3]) / 2,
+                        y = held ? mid : LINE_STEP * (lines.length - 1) / 2 - 0.36;
+                    if (em < least || ink.every(l => [[l[0] - 0.35, l[1] - 0.15], [l[2] + 0.35, l[1] - 0.15], [l[2] + 0.35, l[3] + 0.15], [l[0] - 0.35, l[3] + 0.15]].every(([u, v]) => insideRing(P, ...place(em, u - x, v - y)))))
+                        return { lines, em, mid: mid - y };
+                }
+        }
+        // the lines of words that are retyped, at the size and the place they have: `cur` as they were
+        function linesAgain(text, cur, q) {
+            const W = wordsOf(state.subpaths[cur.members[0]]),
+                box = boxUnder(W),
+                ways = waysToBreak(text, q),
+                had = cur.meta.lines ? cur.meta.lines.split('\n').length : 1,
+                [x, y] = onMap(W.m, ...W.hold),
+                z = 512 * cur.meta.unitScale;
+            return (box ? wayWithRoom(ways, outlinePts(box), 1, (em, u, v) => [x + z * em * (W.m[0] * u - W.m[2] * v), y + z * em * (W.m[1] * u - W.m[3] * v)], true)
+                : ways.find(way => way.lines.length >= had) || ways[ways.length - 1]).lines;
         }
         // is it filled with something that white words are not read on?
         function fillIsLight(sp) {
@@ -25685,7 +25760,7 @@
             const middle = W => onMap(W.m, ...W.hold),
                 mid = middle(wordsOf(lead)),
                 svgName = state.svgName,
-                res = addTextShapes(t, Object.assign({}, was, change, { noHistory: true }));
+                res = addTextShapes(t, Object.assign({}, was, change, { noHistory: true, lines: linesAgain(t, cur, Object.assign({}, was, change)) }));
             if (!res || !res.made.length)
                 return {
                     ok: false,
@@ -46626,27 +46701,27 @@
             const r = cv.getBoundingClientRect();
             const el = document.createElement('div');
             el.id = 'textAt';
-            const label = edit && edit.label; // a label can have several lines, and Shift+Enter starts one (WORDS TYPED OVER)
-            el.innerHTML = (label ? '<textarea' : '<input type="text"') + ' placeholder="type, then Enter" autocomplete="off" spellcheck="false" aria-label="the text to set here">' + (label ? '</textarea>' : '')
+            const label = edit && edit.label;
+            el.innerHTML = '<textarea rows="1" enterkeyhint="done" placeholder="type, then Enter" title="Shift+Enter starts a new line" autocomplete="off" spellcheck="false" aria-label="the text to set here"></textarea>'
                 + '<button type="button" class="pop-act" aria-label="set the text" title="set the text (Enter)">✓</button>';
             document.body.appendChild(el);
-            const input = el.querySelector('input, textarea');
+            const input = el.querySelector('textarea');
             textAt = { px, py, el, input, edit: !!edit, label: label ? label.lead : null, run: edit && !label ? edit.run : null };
             if (edit) {
                 input.value = edit.text;
                 input.placeholder = 'retype, then Enter';
             }
-            if (label) {
-                const fit = () => input.rows = Math.min(8, input.value.split('\n').length);
-                input.addEventListener('input', fit);
-                fit();
-            }
             styleTextAt();
-            const w = el.offsetWidth, h = el.offsetHeight;
-            el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + px - w / 2)) + 'px';
-            el.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + py - h / 2)) + 'px';
+            const fit = () => { // as high as what is in it, with its middle where it is to go
+                for (input.rows = 1; input.rows < 8 && input.scrollHeight > input.clientHeight + 2; input.rows++);
+                const w = el.offsetWidth, h = el.offsetHeight;
+                el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + px - w / 2)) + 'px';
+                el.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + py - h / 2)) + 'px';
+            };
+            input.addEventListener('input', fit);
+            fit();
             input.addEventListener('keydown', e => {
-                if (e.key === 'Enter' && !(label && e.shiftKey)) {
+                if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     closeTextAt(true);
                 } else if (e.key === 'Escape') {

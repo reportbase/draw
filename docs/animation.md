@@ -1672,6 +1672,21 @@ A box carries its words and its arrows, but only a diagram opened from a file ha
 
 In 382 public diagrams 7,444 pairs of boxes with words were joined from middle to middle. Every end is on an outline but in one file; in 2% it is that of a smaller box that lies in the middle of the one aimed at.
 
-Not done: long words are made small and not broken into lines. A box does not grow with its words, which Fit box does when asked. An arrow goes straight and does not find a way round what is between. A path is closed into a shape unless Shift is held at its last point, as before.
+Not done: long words were made small and not broken into lines (they are since the same day: the next account). A box does not grow with its words, which Fit box does when asked. An arrow goes straight and does not find a way round what is between. A path is closed into a shape unless Shift is held at its last point, as before.
 
 Tests: "a diagram made from scratch" in `tests/exact.mjs`.
+
+## 30 Dec 2026: words over several lines
+
+Words typed on a box were made smaller until they had room on one line, so "Send the parcel to the customer" was half as large as "Order" in the box beside it. Offered lines instead, Tom said: "yes, work on breaking long words over lines next".
+
+- **They are broken at their spaces** (WORDS OVER SEVERAL LINES in `draw.html`; `waysToBreak`, `wayWithRoom`) into the fewest lines that have room in the box at the size the words on other boxes have, and with that many lines the longest is as short as it can be. They are made smaller only where no lines have room. In an ellipse, a triangle or a hexagon each line has to be inside the outline by itself.
+- **In the middle**: the lines are in the middle of the box and each in the middle of the others, 1.2 letter sizes apart.
+- **Shift+Enter starts a line**, in new words too, which had a typing box of one line. A line typed so stays one, and is broken itself if it is too long. The typing box is as high as what is in it.
+- **Retyped, they are broken again** (`linesAgain`): the typing box says what was typed, without the breaks, and the words keep their size, turned or stretched as they are. Where no lines have room at that size they reach past the box, as before, in the lines that do so least, and Fit box makes the box fit them. In another font they are broken for that. Moved off their box they keep the number of lines they had.
+- **Nothing else is broken**: words beside the boxes, and those on a frame or a box that has something in it, since nothing says how much room is left there. Those are one line, made smaller to the width of the frame.
+- **Saved** they are a label of several lines, in the file's words over the letters too, and the exact letters from a font stand on the same lines. In the page's own save `textMeta.lines` is how they stand, and is there only where that is not what was typed.
+
+Not done: a label of an opened file, which such words are once they are saved and opened again, is retyped in the lines that are typed and is not broken by itself. Words in a script written without spaces stay on one line.
+
+Tests: "words over several lines" in `tests/exact.mjs`.
