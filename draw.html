@@ -4248,7 +4248,7 @@
         <ul>
             <li><b>Drag a corner</b> to move it; it snaps to other corners, edge middles and the grid
             (<b>Ctrl/⌘</b> places it freely).</li>
-            <li><b>On a box</b>, an upright rectangle, a drag from a corner or the middle of a side resizes it.
+            <li><b>On a box</b>, an upright rectangle, a drag from a corner or a side resizes it.
             <b>Click the corner first</b>, and it is moved by itself.</li>
             <li><b>Press the ring</b> on an edge to add a corner there (pull to place it).
             <b>Double-click</b> a corner, or pick it and press <b>Delete</b>, to remove it.</li>
@@ -4256,7 +4256,8 @@
             radius, sharp or smooth), a <b>gold dot</b> that rounds it when pulled in, and the
             <b>blue handles</b> of the curves beside it. A smooth corner's handles stay in line;
             <b>Alt</b>-drag one to part them (the corner goes sharp).</li>
-            <li><b>Press an edge and drag</b> to push or pull it: nearby corners follow.</li>
+            <li><b>Press an edge and drag</b> to push or pull it: nearby corners follow. (On a box this resizes;
+            as <b>leaves</b> its sides can be bent.)</li>
             <li>A <b>hole</b>'s corners work the same way; a three-corner hole losing one is filled.</li>
             <li>With a <b>mirror</b> on, a corner's mirrored partners move, round and go with it.</li>
         </ul>
@@ -16122,6 +16123,8 @@
         // lie on the eight grips of its frame, and every press was theirs: a corner dragged bent the box, though the cursor said resize.
         // Now a drag from there is the grip's. A press that is let go where it was picks the corner, or adds one at a ring, as before,
         // and a drag from the picked corner moves it by itself. The corners of any other shape are dragged as they were.
+        // THE WHOLE SIDE (the same day, Tom: "yes, make the sides resize too"): only the middle of a side resized the box, and a press
+        // anywhere else along it pushed the outline out (PUSH AND PULL). A box is not pushed now; as leaves it can be.
         // A box: every corner lies on the frame, and the outline is straight along half of each side or more, so a rounded one is a box too.
         function isBox(lz) {
             const [x0, y0, x1, y1] = lz.box,
@@ -16140,16 +16143,22 @@
             });
             return long.every((v, i) => v >= (i < 2 ? y1 - y0 : x1 - x0) / 2);
         }
-        // The grip that a press on the selected box drags; v: the corner or the ring under it (exactVertexAt), if there is one.
+        // What a press on the outline of the selected box drags: a grip on it, or that of the side, or of the corner where one is as near.
+        // v: the corner or the ring that is under the pointer (exactVertexAt), if there is one.
         function boxGripAt(px, py, v) {
-            const spi = state.locked || !handlesVisible() ? -1 : exactSelected(),
+            const spi = state.locked || shapeTool || arrowTool || textTool || !handlesVisible() ? -1 : exactSelected(),
                 pk = pickedCorner();
-            if (spi < 0 || !isBox(state.subpaths[spi]._lazy) || v && (v.handle || v.round || v.hole != null || pk && !v.mid && v.k === pk.k))
+            if (spi < 0 || v && (v.handle || v.round || v.hole != null || pk && !v.mid && v.k === pk.k))
                 return null;
-            const { rot, ...P } = handlePoints().pts,
-                hit = handleAt(px, py),
-                far = name => Math.hypot(P[name][0] - px, P[name][1] - py);
-            return P[hit] ? hit : v ? Object.keys(P).reduce((a, b) => far(b) < far(a) ? b : a) : null;
+            const { box: { x0, y0, x1, y1 }, pts: { rot, ...P } } = handlePoints(),
+                out = Math.max(x0 - px, px - x1, y0 - py, py - y1), // how far outside the frame, or inside it, below 0
+                deep = v ? Infinity : Math.min(PUSH_HIT_PX, (x1 - x0) / 4, (y1 - y0) / 4), // (the middle of a small box is there to move it by)
+                dx = Math.min(Math.abs(px - x0), Math.abs(px - x1)),
+                dy = Math.min(Math.abs(py - y0), Math.abs(py - y1));
+            if (out > PUSH_HIT_PX || out < -deep || !isBox(state.subpaths[spi]._lazy))
+                return null;
+            const hit = handleAt(px, py);
+            return hit && (!v || P[hit]) ? hit : (2 * dx < dy ? '' : py < (y0 + y1) / 2 ? 'n' : 's') + (2 * dy < dx ? '' : px < (x0 + x1) / 2 ? 'w' : 'e');
         }
         // a hole as exactMidpoints and the drawing of handles read a record
         function holeAsRecord(hl) {
@@ -17059,7 +17068,7 @@
         })();
 
         // ── PUSH AND PULL (23 Oct 2026, Tom: "1,2,3") ────────────────────────────────
-        // An exact shape sculpted the way leaves are: a press on its outline (not on a corner,
+        // An exact shape but a box (A BOX IS RESIZED BY ITS CORNERS) sculpted the way leaves are: a press on its outline (not on a corner,
         // a ring or a round handle) and a drag move the corners near it with the pointer, all
         // of it under the press and less with distance, none past the brush's reach (a quarter
         // of the shape's size on screen, 40 to 200 pixels): weight (1 − (d/reach)²)². Where no
@@ -17106,7 +17115,7 @@
                 return null;
             const r = cv.getBoundingClientRect();
             const w = pxToWorld(px, py, r.width, r.height);
-            const near = nearestOnExact(state.subpaths[spi]._lazy, w);
+            const near = !isBox(state.subpaths[spi]._lazy) && nearestOnExact(state.subpaths[spi]._lazy, w); // (a box is resized instead)
             if (!near || near.d > PUSH_HIT_PX * worldPerPx())
                 return null;
             return {
@@ -19856,14 +19865,18 @@
             const pivot = handlePivotWorld(name, e && e.altKey);
             if (!pivot)
                 return false;
-            const p0 = pxToWorld(mx, my, r.width, r.height);
-            const dx0 = p0.x - pivot[0],
-                dy0 = p0.y - pivot[1];
+            const p0 = pxToWorld(mx, my, r.width, r.height),
+                b = selectionBoxWorld();
+            // from the pointer to the side it took: it is the side that moves, by as much as the pointer, and that snaps
+            const off = [/e$/.test(name) ? b.maxx - p0.x : /w$/.test(name) ? b.minx - p0.x : 0, name[0] === 'n' ? b.maxy - p0.y : name[0] === 's' ? b.miny - p0.y : 0];
+            const dx0 = p0.x + off[0] - pivot[0],
+                dy0 = p0.y + off[1] - pivot[1];
             buildSnapCtx(name === 'rot' ? null : carryOf(selectedIndices(), 'size'));
             state._editHintSp = null;
             handleDrag = {
                 name,
                 pivot,
+                off,
                 dx0,
                 dy0,
                 alt: !!(e && e.altKey),
@@ -19897,13 +19910,13 @@
             const r = cv.getBoundingClientRect();
             let p = pxToWorld(mx, my, r.width, r.height);
             // A handle IS the box edge it drags, and every factor comes from the pointer, so
-            // snapping the pointer is the same thing as snapping the edge — one place instead
-            // of an inverse-solve after the fact. Rotation never snaps to edges; shift already
+            // snapping the pointer, moved to the edge by d.off, is the same thing as snapping the edge — one
+            // place instead of an inverse-solve after the fact. Rotation never snaps to edges; shift already
             // gives it 15 degree steps.
             if (d.name !== 'rot') {
                 const useX = d.name !== 'n' && d.name !== 's';
                 const useY = d.name !== 'e' && d.name !== 'w';
-                p = snapPoint(p.x, p.y, useX, useY, e);
+                p = snapPoint(p.x + d.off[0], p.y + d.off[1], useX, useY, e);
             }
             const vx = p.x - d.pivot[0],
                 vy = p.y - d.pivot[1];
@@ -19924,8 +19937,8 @@
                 return;
             }
 
-            // Ratio against the grab point, not against the box, so the handle stays exactly
-            // under the pointer however far the drag has travelled.
+            // Ratio against the side as it was, so it stays as far from the pointer as it was
+            // taken, however far the drag has travelled.
             const usesX = d.name !== 'n' && d.name !== 's';
             const usesY = d.name !== 'e' && d.name !== 'w';
             let fx = usesX && Math.abs(d.dx0) > 1e-9 ? vx / d.dx0 : 1;
@@ -35018,7 +35031,7 @@
             {
                 const rr = cv.getBoundingClientRect();
                 const inside = e.clientX >= rr.left && e.clientX <= rr.right && e.clientY >= rr.top && e.clientY <= rr.bottom;
-                const hv = inside ? handleAt(e.clientX - rr.left, e.clientY - rr.top) : null;
+                const hv = inside ? handleAt(e.clientX - rr.left, e.clientY - rr.top) || boxGripAt(e.clientX - rr.left, e.clientY - rr.top) : null;
                 if (hv !== _handleHover) {
                     _handleHover = hv;
                     if (hv)
