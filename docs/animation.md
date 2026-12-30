@@ -1732,7 +1732,7 @@ Ten public diagrams, from Mermaid, Visio, draw.io, OmniGraffle and by hand, were
 - **Clicked, and dragged from there at once**, a box goes. A second press in the same place goes one deeper, to what is under it, and the drag took that. For words it was right already.
 - **A drag goes on over the grips.** A box that is pressed is selected, and the pointer, coming over the box's own edge, was read as resting on a grip: the box stood still until it was past.
 
-Not done: a new arrow does not take the look of the others in the drawing. A label too long for its box breaks over lines and stands out of it until Fit box is pressed. Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
+Not done: a new arrow does not take the look of the others in the drawing (since the same day it does: new arrows, below). A label too long for its box breaks over lines and stands out of it until Fit box is pressed. Lines of words in a box that is made taller go apart. In a sequence diagram a box does not take the line down from it. An arrow whose head is a shape of its own goes with a box only when it all but touches it, as a plain line does. Black lines and words cannot be seen on the dark paper, and six of the ten have them.
 
 Tests: "a press on a diagram" in `tests/exact.mjs`.
 
@@ -1749,3 +1749,19 @@ draw's page is dark, and most diagrams are made for a white one: in six of the t
 Not done: what is pasted or added does not change the paper, and neither does a shape that is drawn. A dark shape of a file opened on white has no outline to be seen by if the paper is then made dark by hand. The explainer's page, and its preview, are dark.
 
 Tests: "the paper" in `tests/exact.mjs`, and the strip's in `tests/editor.mjs`.
+
+## 30 Dec 2026: new arrows
+
+In all of the ten diagrams an arrow that was drawn into them came out thin and gold, whatever theirs were. Told of it, Tom said: "yes, merge 274 when green and work on new arrows next".
+
+- **A new line is like the drawing's own** (`lineToolOpened`, `lineLook`, A NEW LINE IS LIKE THE DRAWING'S OWN). When the line tool is opened, the next line takes the colour, strength, width, dashes, ends, corners and heads, and their size, of the commonest of the drawing's arrows. Where as many are dashed as not, it is one that is not. A file that has lines and no arrows gives their colour and width, and a drawing with no line in it the editor's own, thin and gold, as before.
+- **A line selected when the tool is opened** is taken after instead. That is how one kind of several is chosen.
+- **The strip shows it**: its lit tiles are the drawing's. A choice made there stays, with the colour and the width still the drawing's, until another file is opened (`linePicked`).
+- **The head is where the drag ends.** Which end an opened file's arrow has it at is only how that line was drawn. One that is selected is followed in that too.
+- **It is seen as it will be while it is dragged**, painted by what paints a line (`lineUnderHeads`, `lineMarks`). The heads drawn for the drag alone are gone.
+
+Of 379 public files 365 give a new arrow a look of their own. In 262 of the 279 that have arrows, more than half of them are of one colour and one width, and in 231 nine in ten are.
+
+Not done: a line's gradient is not taken, only its middle colour. A shape from the shape tool, and new words, are the editor's own as before. On a flag or a logo the commonest line may be very wide, and so is an arrow drawn there. The colour and width are not in the line tool's strip: they are changed once it is drawn, as any line's are, and the next one takes after it while it is selected.
+
+Tests: "a new line is like the others" in `tests/editor.mjs`.

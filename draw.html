@@ -4240,8 +4240,9 @@
             holes, from the font itself where its file can be had. It is still a word: double-click it to type
             it again, or ungroup it to work on one letter.</li>
             <li><b>A diagram</b>: draw boxes with the Shape tool; with <b>Text</b>, tap in a box and its words
-            stand in its middle, over as many lines as they need there (<b>Shift+Enter</b> starts one); with the <b>Line tool</b>, drag from box to box, and the
-            line's ends go onto their sides (<b>Ctrl/⌘</b> places them freely). Moved, a box takes both with it.</li>
+            stand in its middle, over as many lines as they need there (<b>Shift+Enter</b> starts one); with the
+            <b>Line tool</b>, drag from box to box, and the line's ends go onto their sides (<b>Ctrl/⌘</b> places them
+            freely). It looks like the arrows already there, or like one you select first. Moved, a box takes both with it.</li>
             <li><b>SVG</b>: pasted or opened, its paths arrive exact, curves and holes kept, and its words as
             letter shapes, a label a group (menu: file → SVG as exact shapes). <b>Double-click a label</b> to type it
             again; too long for its box, it goes over more lines.</li>
@@ -17526,6 +17527,7 @@
         function paperOpened(subs) {
             const was = state.paper;
             state.paper = paperFor(subs) || was;
+            linePicked = false; // (another drawing: A NEW LINE IS LIKE THE DRAWING'S OWN)
             if (window.__strip && window.__strip.mode === 'grid')
                 window.__strip.mirror(); // (its tile is the lit one)
             return state.paper === was ? '' : ', on ' + state.paper + ' paper';
@@ -46627,8 +46629,7 @@
                 smooth: smooth || null,
                 ctrl: ctrl || null // the pen's curves (CURVE HANDLES)
             });
-            if (style)
-                sp.lineStyle = style; // the line tool's stroke and ends
+            Object.assign(sp, style); // the line tool's paint, stroke and ends (lineCfg)
             if (append && state.subpaths.length) {
                 state.subpaths.push(sp);
                 state.svgName = (state.svgName ? state.svgName + ' + ' : '') + 'drawn';
@@ -46691,11 +46692,53 @@
             startCfg = null, // …the one at its start, null as at the end (TWO HEADS)
             headInkCfg = null; // …and their colour, null the line's (HEADS IN THEIR OWN COLOUR)
         const headsCfg = arrows => [arrows === 1 || arrows === 2 ? headCfg : null, arrows === 2 || arrows === 3 ? startCfg || headCfg : null], // what is at its end, and at its start
-            lineCfg = arrows => {
-                const [end, start] = headsCfg(arrows);
-                return lineStyleMade(lineStyleOf({ lineStyle: { dash: dashCfg, arrows, cap: capCfg, join: joinCfg, head: end || start ? headOfKind(end || start, null) : null,
-                    startHead: end && start ? headOfKind(start, null) || [0, 0, 0] : null, headInk: arrows % 4 ? headInkCfg : null } }));
+            lineCfg = arrows => { // the next line's paint, with those ends
+                const [end, start] = headsCfg(arrows),
+                    from = lineLike || {},
+                    L = lineStyleOf(from),
+                    head = end || start ? headOfKind(end || start, L.head) : null,
+                    o = { lineStyle: lineStyleMade(lineStyleOf({ lineStyle: { dash: dashCfg, arrows, cap: capCfg, join: joinCfg, miter: L.miter, head,
+                        startHead: end && start ? (startCfg ? headOfKind(start, L.startHead || L.head) : head) || [0, 0, 0] : null, headInk: arrows % 4 ? headInkCfg : null, w: linePageW(from) } })) };
+                for (const k of ['stroke', 'strokeOpacity', 'lineWidth'])
+                    if (from[k] != null)
+                        o[k] = from[k];
+                return o;
             };
+        // A NEW LINE IS LIKE THE DRAWING'S OWN (30 Dec 2026, Tom: "yes, merge 274 when green and work on new arrows next"). An arrow drawn into
+        // an opened diagram was thin and gold whatever the diagram's were. When the tool is opened the next line takes the look of the line that
+        // is selected, or of the commonest of the drawing's arrows, or of its lines where it has none: colour, strength, width, dashes, ends and
+        // heads, their size too. The strip shows it, and a choice made there stays till another drawing is opened (linePicked); the colour and the
+        // width go on being the drawing's. A drawing with no line in it has the editor's own, as before.
+        let lineLike = null, // the line it takes after
+            linePicked = false;
+        // the commonest look among them, as the last of them that has it (as many dashed as not: one that is not)
+        function lineLook(subs) {
+            const lines = subs.filter(sp => sp && isLine(sp) && sp.lineWidth !== 0 && strokeOpacityOf(sp) > 0),
+                headed = lines.filter(sp => lineStyleOf(sp).arrows % 4),
+                looks = new Map(),
+                round = (k, v) => typeof v === 'number' ? +v.toPrecision(3) : v;
+            for (const sp of headed.length ? headed : lines) {
+                const L = lineStyleOf(sp),
+                    key = JSON.stringify([L, L.arrows === 2, sp.stroke, strokeOpacityOf(sp), L.w ? 0 : sp.lineWidth], (k, v) => k === 'arrows' || k === 'dashAt' ? 0 : round(k, v)),
+                    look = looks.get(key) || { n: L.dash ? 0 : 0.5 };
+                look.n++;
+                look.sp = sp;
+                looks.set(key, look);
+            }
+            return [...looks.values()].reduce((a, b) => b.n >= a.n ? b : a, { n: 0, sp: null }).sp;
+        }
+        function lineToolOpened() {
+            const own = lineLook(selectedIndices().map(i => state.subpaths[i]));
+            lineLike = own || lineLook(state.subpaths);
+            if (linePicked && !own)
+                return;
+            const L = lineStyleOf(lineLike);
+            [dashCfg, capCfg, joinCfg] = [L.dash, L.cap || null, L.join || null];
+            if (L.arrows % 4) // (which end an opened file's has it at is only how it was drawn, so the next has it where the drag ends)
+                [arrowCfg, headCfg, startCfg, headInkCfg] = [own || L.arrows === 2 ? L.arrows : 1, headKind(L.head), L.startHead ? headKind(L.startHead) : null, L.headInk || null];
+            else if (!linePicked)
+                [arrowCfg, headCfg, startCfg, headInkCfg] = [1, 'filled', null, null];
+        }
         // …and how it is drawn (14 Nov 2026, Tom: "1 2 3 5", the third "fold Straight lines into Line"): false, a drag
         // from end to end; true, a PATH, clicked corner by corner, which is the line pen (lineMode) armed from the line
         // tool's strip instead of from a button of its own. The pen's button left the top bar; a path closed on its
@@ -47126,52 +47169,27 @@
                     L = Math.hypot(b.x - a.x, b.y - a.y);
                 if (L < 4)
                     return;
+                // the line as it will be
+                const sp = lineCfg(arrowCfg),
+                    S = lineStyleOf(sp),
+                    wide = lineWidthOf(sp),
+                    under = S.arrows % 4 ? lineUnderHeads([[a.x, a.y, b.x, b.y]], S.arrows, headsUnder(wide, S, 1)) : null;
                 ctx.save();
-                ctx.strokeStyle = '#ffd479';
-                ctx.lineWidth = 2;
-                linePen(ctx, { lineStyle: lineCfg(0) }, 2);
-                const ux = (b.x - a.x) / L,
-                    uy = (b.y - a.y) / L,
-                    kinds = headsCfg(arrowCfg),
-                    size = kind => Math.min(/diamond/.test(kind) ? 18 : 14, L / 3),
-                    [q, p] = kinds.map(kind => /hollow|diamond/.test(kind) ? size(kind) : 0); // (HOLLOW HEADS: the line stops at their backs)
+                ctx.strokeStyle = sp.stroke || '#ffd479';
+                ctx.globalAlpha = strokeOpacityOf(sp);
+                ctx.lineWidth = wide;
+                linePen(ctx, sp, wide, under && under.from);
                 ctx.beginPath();
-                ctx.moveTo(a.x + p * ux, a.y + p * uy);
-                ctx.lineTo(b.x - q * ux, b.y - q * uy);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.lineCap = 'round';
-                ctx.lineJoin = 'round';
-                ctx.beginPath();
-                const head = (p, d, kind) => {
-                    const h = size(kind),
-                        diamond = /diamond/.test(kind),
-                        [l, w] = diamond ? [h / 2, h / 3] : [h, h / 2]; // to its wings, and half across them
-                    ctx.moveTo(p.x - d * l * ux - w * uy, p.y - d * l * uy + w * ux);
-                    ctx.lineTo(p.x, p.y);
-                    ctx.lineTo(p.x - d * l * ux + w * uy, p.y - d * l * uy - w * ux);
-                    if (diamond)
-                        ctx.lineTo(p.x - d * h * ux, p.y - d * h * uy);
-                    if (diamond || kind === 'hollow')
-                        ctx.closePath();
-                };
-                if (arrowCfg === 4) { // A MEASURE LINE: a tick across each end
-                    for (const p of [a, b]) {
-                        ctx.moveTo(p.x + 7 * uy, p.y - 7 * ux);
-                        ctx.lineTo(p.x - 7 * uy, p.y + 7 * ux);
-                    }
+                if (under)
+                    tracePieces(ctx, under);
+                else {
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
                 }
                 ctx.stroke();
-                ctx.strokeStyle = ctx.fillStyle = headInkCfg || ctx.strokeStyle;
-                kinds.forEach((kind, i) => {
-                    if (!kind)
-                        return;
-                    ctx.beginPath();
-                    head(i ? a : b, i ? -1 : 1, kind);
-                    ctx.stroke();
-                    if (kind === 'filled' || kind === 'diamond')
-                        ctx.fill();
-                });
+                linePenOff(ctx, sp);
+                if (S.arrows)
+                    lineMarks(ctx, S.arrows, [a.x, b.x], [a.y, b.y], null, null, null, wide, 1, S.head, S.headInk, S.startHead);
                 ctx.restore();
                 return;
             }
@@ -49552,6 +49570,7 @@
                                 setArrowTool(true); // puts the pen away (setArrowTool)
                             return;
                         }
+                        linePicked = true;
                         if (b.dataset.dash) {
                             dashCfg = b.dataset.dash === 'solid' ? null : b.dataset.dash; // the next line drawn
                             if (lineRestyles())
@@ -49598,7 +49617,7 @@
                             setLineArrows(arrowCfg, startCfg); // and a line selected when the tool was opened
                     },
                     on: b => b.dataset.how ? (linePath ? 'path' : 'drag') === b.dataset.how
-                        : b.dataset.dash ? (dashCfg || 'solid') === b.dataset.dash
+                        : b.dataset.dash ? (Array.isArray(dashCfg) ? dashCfg[0] > 0.2 ? 'dash' : 'dot' : dashCfg || 'solid') === b.dataset.dash
                         : b.dataset.cap != null ? (capCfg || '') === b.dataset.cap
                         : b.dataset.join != null ? (joinCfg || '') === b.dataset.join
                         : b.dataset.headInk != null ? (b.querySelector('.ink').style.fill = headInkCfg || 'url(#headInkAny)', !!headInkCfg)
@@ -49762,7 +49781,7 @@
                 if (was === 'tour' && next !== 'tour' && tourState)
                     tourStop();
                 if (next === 'arrows' && was !== 'arrows')
-                    lineRestyle = selKey(); // WHAT THE LINE TOOL'S CHOICES RESTYLE
+                    lineRestyle = selKey(), lineToolOpened(); // WHAT THE LINE TOOL'S CHOICES RESTYLE; A NEW LINE IS LIKE THE DRAWING'S OWN
                 mode = next;
                 // (before the tools are armed: the shape tool's panel is placed under the strip)
                 document.body.classList.toggle('adding', !!mode);

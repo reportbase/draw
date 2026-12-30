@@ -1465,6 +1465,51 @@ T.current = 'the arrow tool';
   await ap.close();
 }
 
+/* A new line is like the drawing's own (30 Dec 2026, Tom: "yes, merge 274 when green and work on new arrows next"): in an
+   opened file the next arrow takes the commonest arrow's colour, width, corners and head, its head where the drag ends;
+   a line selected when the tool is opened is taken after instead; a choice in the strip stays, till another file is
+   opened, and one with no line in it has the editor's own again. */
+T.current = 'a new line is like the others';
+{
+  const lp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  lp.on('pageerror', e => failures.push(`[a new line like the others] ${e.message}`));
+  await lp.route(/fonts\.g/, r => r.abort());
+  const before = failures.length;
+  try {
+    await lp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await lp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const file = inside => ({ name: 'arrows.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300"><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z"/></marker></defs>' + inside + '</svg>') }),
+      open = async (inside, n) => { await lp.setInputFiles('#fLoad', file(inside)); await lp.waitForFunction(n => window.__box.count() === n, n, { timeout: 20000 }); },
+      tool = async () => { await lp.evaluate(() => window.__strip.open(null)); await lp.click('#bArrows'); },
+      choose = q => lp.evaluate(q => document.querySelector('.add-strip [data-mode="arrows"] ' + q).click(), q),
+      draw = async y => { await lp.mouse.move(420, y); await lp.mouse.down(); await lp.mouse.move(800, y + 12, { steps: 6 }); await lp.mouse.up();
+        return lp.evaluate(() => { const i = window.__box.tvfScene().items.pop(); return [i.stroke, i.widthUnit ? i.width.toFixed(4) : i.width, i.arrows, i.head, i.headColor, i.dash ? 'dashed' : ''].join(' '); }); },
+      want = (what, was, right) => { if (was !== right) throw new Error(what + ': ' + was + ', not ' + right); };
+    // two thick blue arrows, one with its head at the line's start, a thin red dashed one, and three grey lines
+    await open('<rect x="10" y="10" width="80" height="50" fill="#dde"/><path d="M100 40H300" stroke="#3a7bd0" stroke-width="3" marker-start="url(#a)"/><path d="M100 80H300" stroke="#3a7bd0" stroke-width="3" marker-end="url(#a)"/><path d="M100 120H300" stroke="#d04040" stroke-width="1" stroke-dasharray="4 2" marker-end="url(#a)"/><path d="M10 200H390" stroke="#888"/><path d="M10 220H390" stroke="#888"/><path d="M10 240H390" stroke="#888"/>', 7);
+    await tool();
+    want('the commonest arrow\'s', await draw(640), '#3a7bd0 0.0142 end 5,5 #000000 ');
+    await tool(await lp.evaluate(() => window.__box.select([3])));
+    want('the one selected\'s', await draw(670), '#d04040 0.0047 end 5,5 #000000 dashed');
+    want('the strip', await lp.evaluate(() => [...document.querySelectorAll('.add-strip [data-mode="arrows"] :is([data-dash], [data-head], [data-arrows]).on')].map(t => t.getAttribute('aria-label')).join()), 'Dashed,Filled arrowhead,Arrow at the end');
+    // a choice stays, and its size and colour are the drawing's
+    await choose('[data-head="open"]');
+    await tool(await lp.evaluate(() => window.__box.select([])));
+    want('with another head chosen', await draw(610), '#3a7bd0 0.0142 end 5,5,0,1 #000000 dashed');
+    // a file with lines and no arrows gives them its colour and width, and one with no line has the editor's own
+    await open('<path d="M10 200H390" stroke="#3aa758" stroke-width="2"/><rect x="10" y="10" width="80" height="50" fill="#dde"/>', 2);
+    await tool();
+    want('the lines\'', await draw(640), '#3aa758 0.0095 end   ');
+    await open('<rect x="10" y="10" width="80" height="50" fill="#dde"/>', 1);
+    await tool();
+    want('the editor\'s own', await draw(640), '#d4a052 2 end   ');
+  } catch (e) {
+    failures.push(`[a new line like the others] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a new line is like the others`);
+  await lp.close();
+}
+
 /* The shape tool's choices are the strip's, and the line tool's stroke beside its ends (14 Nov 2026, Tom: "1 2"): the
    shape tool's button turns the strip to its shapes with the sides and roundness panel just above it; a star picked and
    dragged out is a star, and the tool puts itself away. The line tool's strip holds the stroke and the ends; a dashed
