@@ -324,7 +324,7 @@ arithmetic. What follows was measured where it says so.
 - **Photographs and sound.** PNG, JPEG and FLAC do these better (§7).
 - **Who reads it.** The drawing tool, its player and gallery, and the 3d and games pages by the same author. No other program is known to (§9).
 
-**How long its files are.** 389 SVG files from public repositories were opened in the drawing tool and saved, on 31 December 2026. 381 of them open,
+**How long its files are.** 389 SVG files from public repositories were opened in the drawing tool and saved, on 31 December 2026. 382 of them open,
 and 376 were also saved as SVG in the time allowed. Medians, with half of the files between the two numbers in brackets:
 
 | A `.tvf` against | With words, 330 files | Without, 46 files |
@@ -1591,7 +1591,7 @@ refused.
   are written and the 1.5 is that much smaller, so that a large letter is no coarser on the page.
 - **Any other shape** is copied when a copy is as near as its corners are written (§2.9), and when that is much the shorter. A box is said as it is.
 
-**Measured.** 389 SVG files from public repositories were opened and saved both ways, on 27 December 2026. Eight of them, counted here with those that
+**Measured.** 389 SVG files from public repositories were opened and saved both ways, on 27 December 2026. Seven of them, counted here with those that
 have words, do not open in the drawing tool. Without them the medians against the SVG are 1.65 and 0.49 (31 December, §1.4).
 
 | | With words, 343 files | Without, 46 files |
