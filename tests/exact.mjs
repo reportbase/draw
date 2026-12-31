@@ -1605,7 +1605,8 @@ T.current = 'a box fitted to its words';
    Then ("Do resize and turn next") a box resized by a handle or a key, or turned: what is on it goes by the same map as the box, its words by a shift
    alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. Its outline, a line
    across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. So are an icon on it and its round corners. A shadow
-   that is a shape of its own goes with its box. Words that are a shape for each letter go as other words do. */
+   that is a shape of its own goes with its box. Words that are a shape for each letter go as other words do. A
+   table whose rows are boxes goes whole. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1766,6 +1767,26 @@ T.current = 'a box carries its words';
       await pick('#e0e0ff'); await grip('se', [7, 7], 60, 40); { const G = await pts(), a = least(G['#a00000']), a0 = least(G0['#a00000']); same('letters on a box made larger', '#a00000', G0['#a00000'], q => q.map((v, i) => v + a[i] - a0[i]), G['#a00000']); if (!(a[0] - a0[0] > 5 && a[1] - a0[1] > 5)) throw new Error('letters on a box made larger went by ' + f1(a.map((v, i) => v - a0[i]))); } await undo();
       await pick('#e0e0ff'); await bp.keyboard.press('Delete'); await bp.waitForTimeout(60); { const G = await pts(); if (G['#a00000'] || G['#e0e0ff'] || !G['#00a000']) throw new Error('a box of loose letters deleted: left are ' + Object.keys(G)); } await undo();
       await drag([60, 232], [80, 232]); { const G = await pts(); same('a box with three dots, one of them dragged', '#d0f0f0', G0['#d0f0f0'], q => q, G['#d0f0f0']); if (near(G['#006060'][0], G0['#006060'][0], 5)) throw new Error('the dot has not moved'); } await undo();
+    }
+    // a table whose rows, or cells, are boxes that fill a rectangle goes whole, by a row or by its words, with its frame and the end of its arrow; a row tapped first goes by itself, and so does
+    // one of two boxes that touch, one with a gap to the next, a stripe of a chart that has a bar on it, and any row with the switch off
+    const cell = (x, y, w, h, c, s) => `<path d="M${x} ${y}h${w}v${h}h-${w}z" fill="${c}"/>${s ? `<text x="${x + 6}" y="${y + 14}" fill="${s}">HO</text>` : ''}`;
+    await opened(bp, '#fLoad', 'h.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 13px sans-serif }</style><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      ${cell(20, 90, 30, 60, '#c0c0ff')}${cell(50, 90, 70, 20, '#a0a0ff', '#a00001')}${cell(50, 110, 70, 20, '#b0b0ff', '#a00002')}${cell(50, 130, 70, 20, '#d0d0ff')}<path d="M120 120H200" stroke="#0000a0" marker-end="url(#a)"/>
+      ${cell(200, 90, 70, 20, '#a0ffa0', '#00a001')}${cell(200, 110, 70, 20, '#b0ffb0', '#00a002')}<rect x="200" y="90" width="70" height="40" fill="none" stroke="#207020"/>
+      ${cell(300, 90, 70, 20, '#ffa0a0', '#603001')}${cell(300, 110, 70, 20, '#ffb0b0', '#603002')}
+      ${cell(20, 200, 70, 20, '#ffffa0', '#606001')}${cell(20, 220, 70, 20, '#ffffb0', '#606002')}${cell(20, 243, 70, 20, '#ffffc0', '#606003')}
+      ${cell(200, 200, 170, 20, '#a0ffff', '#006001')}${cell(200, 220, 170, 20, '#b0ffff', '#006002')}${cell(200, 240, 170, 20, '#c0ffff')}${cell(250, 242, 40, 16, '#308080')}</svg>`);
+    const T0 = await pts(), tap = async (x, y) => { const p = await at(x, y); await bp.mouse.click(p.x, p.y); await bp.waitForTimeout(60); },
+      table = ['#c0c0ff', '#a0a0ff', '#b0b0ff', '#d0d0ff', '#a00001', '#a00002'];
+    for (const [how, from, went] of [['a table by a row', [100, 142], table], ['a table by its words', [58, 100], table], ['two rows in a frame', [250, 122], ['#a0ffa0', '#b0ffb0', '#00a001', '#00a002', '#207020']], ['one of two boxes', [350, 122], ['#ffb0b0', '#603002']],
+      ['a box with a gap to the next', [70, 212], ['#ffffa0', '#606001']], ['a stripe of a chart', [330, 212], ['#a0ffff', '#006001']], ['a row tapped first', [100, 142], ['#d0d0ff']], ['a row with the switch off', [100, 142], ['#d0d0ff']]]) {
+      await bp.evaluate(() => window.__box.select([])); if (/tapped/.test(how)) await tap(...from); if (/switch/.test(how)) await bp.evaluate(() => document.getElementById('tBoxCarry').click());
+      await drag(from, [from[0] + 13, from[1] + 37]); const G = await pts(), d = G[went[0]][0].map((v, i) => v - T0[went[0]][0][i]); if (Math.hypot(...d) < 20) throw new Error(how + ' has not moved');
+      for (const k in T0) if (k !== '#0000a0') same(how, k, T0[k], q => went.includes(k) ? [q[0] + d[0], q[1] + d[1]] : q, G[k]);
+      const line = G['#0000a0'], ends = [went === table ? d : [0, 0], went.includes('#b0ffb0') ? d : [0, 0]]; if (!near(line[0], T0['#0000a0'][0].map((v, i) => v + ends[0][i])) || !near(line[line.length - 1], T0['#0000a0'].at(-1).map((v, i) => v + ends[1][i]))) throw new Error(`${how}: the arrow goes ${f1(line.flat())}`);
+      if (/switch/.test(how)) await bp.evaluate(() => document.getElementById('tBoxCarry').click()); await undo();
+      for (const k in T0) same(how + ', undone', k, T0[k], q => q, (await pts())[k]);
     }
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);

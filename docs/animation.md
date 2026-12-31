@@ -1942,3 +1942,18 @@ In 408 files, 389 of them from public repositories, seven have such words on a b
 Not done: such words cannot be retyped, nor does Fit box see them. A word of one or two letters by itself is not known as one, nor is a line that stands at a slant. Words that stand free on the page still come apart, a letter at a time.
 
 Tests: "a box carries its words" in `tests/exact.mjs`.
+
+## 31 Dec 2026: Tables that move as one
+
+Many files draw a table as a box for each row, or for each cell, and nothing in the drawing says that they are one thing. A drag from a row took that row out of the table. It was the last of what the ten more diagrams showed that was still to do; asked whether to make such tables stay together next, Tom said "yes".
+
+- **A drag from any row or cell, or from its words, takes the whole table** (`tableOf` in `draw.html`), what is on it, and the ends of the arrows that come to it. All of it is selected then, so it can be copied, deleted or pushed by the arrow keys as one.
+- **A row tapped first moves by itself**, as words tapped first do. With "a box carries its words" switched off every box does.
+- **What a table is**: boxes side to side that fill a rectangle together, with words on two of them at least; three boxes or more, or two with a frame of just their size round them. A gap of more than a twenty-fifth of a box between them, and they are boxes by themselves.
+- **The rooms of a floor plan and the stripes of a chart are no table**, though they fill a rectangle too: a box that is nearly as high or as wide as they are lies on them. The walls and the bars would not all go with them.
+
+In 408 files, 389 of them from public repositories, 24 tables were found in seven files, and each was moved whole and taken back. Everything on them went, but for one letter of a word that is written down the page and begins on a table, and all came back. Class diagrams were no trouble: a class there is one box with lines across it.
+
+Not done: tapped, copied, deleted or resized, a row is still a box by itself. A table that has another box against its side is not known for one, nor is one whose rows do not all reach as far.
+
+Tests: "a box carries its words" in `tests/exact.mjs`.

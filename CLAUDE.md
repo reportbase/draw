@@ -93,6 +93,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   Its shadow, where a file draws that as a shape of its own, goes with it whatever is done to it (31 Dec 2026, Tom: "yes"; Shadows drawn as
   shapes, there): `shadowsOf`. So do words that a file keeps as a shape for each letter, told by how they stand (the same day, "yes"; Words saved
   as outlines, there): `looseWords`.
+  A table whose rows or cells are boxes goes whole when one of them is dragged, and a row tapped first by itself (the same day, "yes"; Tables that
+  move as one, there): `tableOf`.
   A drag from a corner of an upright rectangle resizes it, and a corner pressed first moves by itself (30 Dec 2026, Tom: "yes, make dragging
   a corner resize the box"; A box is resized by its corners, there), and so does a drag from anywhere along a side (the same day, "yes, make
   the sides resize too"), which is pushed on any other shape: `boxGripAt`, `isBox`.
