@@ -1510,6 +1510,67 @@ T.current = 'a new line is like the others';
   await lp.close();
 }
 
+/* New boxes and words are like the drawing's own (31 Dec 2026, Tom: "yes", asked whether to make them match the opened
+   drawing). A box takes the fill, the line and the round corners of the commonest of those with words on them, and words
+   their font, weight and colour, where that can be read. One drawn round what is there has no fill, a shape that is
+   selected first is taken after instead, a choice in the strip stays, and a drawing with no words has the editor's own. */
+T.current = 'new boxes and words are like the others';
+{
+  const np = await browser.newPage({ viewport: { width: 1280, height: 800 } }), before = failures.length;
+  np.on('pageerror', e => failures.push(`[new boxes and words like the others] ${e.message}`));
+  await np.route(/fonts\.g/, r => r.abort());
+  try {
+    await np.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await np.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const open = async (inside, paper) => {
+        await np.evaluate(() => { window.__strip.open(null); window.__was = window.__lab.state.subpaths; });
+        await np.setInputFiles('#fLoad', { name: 'boxes.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100" font-family="Nowhere Sans, monospace" font-size="14">${inside}</svg>`) });
+        await np.waitForFunction(() => window.__lab.state.subpaths !== window.__was && window.__lab.state.subpaths.length > 0, null, { timeout: 20000 });
+        // the drawing above, and room for new things under it
+        await np.evaluate(paper => { const st = window.__lab.state, v = st.view; if (paper) st.paper = paper; v.autofit = false; v.zoom *= 0.8; v.panY -= 0.5 / v.zoom; window.dispatchEvent(new Event('resize')); }, paper);
+      },
+      tool = (mode, pick) => np.evaluate(([mode, pick]) => { window.__strip.open(null); window.__box.select(pick); window.__strip.open(mode); return [...document.querySelectorAll(`.add-strip [data-mode="${mode}"] .on`)].map(t => t.getAttribute('aria-label')).join(); }, [mode, pick || []]),
+      // the last shape: its fill, its line's colour, its line's width and its corners' size against those of the shape at `like`
+      drawn = async (a, b, like) => { await np.mouse.move(...a); await np.mouse.down(); await np.mouse.move(...b, { steps: 4 }); await np.mouse.up();
+        return np.evaluate(like => { const S = window.__lab.state.subpaths, s = S[S.length - 1], w = q => q.lineStyle && q.lineStyle.w, q = S[like], r = s._lazy.round;
+          return [s.fill && s.fill.color, s.stroke, q && w(q) ? +(w(s) / w(q)).toFixed(2) : s.lineWidth, r && r[0] > 0 ? (r[0] / (q._lazy.box[3] - q._lazy.box[1])).toFixed(2) : 'sharp', s._lazy.x.length].join(' '); }, like); },
+      typed = async (x, y, text) => { await np.mouse.click(x, y); await np.waitForSelector('#textAt textarea', { timeout: 5000 }); await np.keyboard.type(text); await np.keyboard.press('Enter'); await np.waitForSelector('#textAt', { state: 'detached', timeout: 5000 });
+        return np.evaluate(() => { const S = window.__lab.state.subpaths, s = S[S.length - 1], m = s.textMeta; return [m.text, s.fill.color, m.family, m.bold, m.italic].join(' '); }); },
+      want = (what, was, right) => { if (was !== right) throw new Error(`${what}: ${was}, not ${right}`); },
+      two = '<rect x="10" y="10" width="80" height="40" rx="8" fill="#ddffff" stroke="#336699" stroke-width="2"/><rect x="110" y="10" width="80" height="40" rx="8" fill="#ddffff" stroke="#336699" stroke-width="2"/><rect x="210" y="10" width="80" height="40" fill="#ffeecc" stroke="#cc6600"/><rect x="310" y="10" width="80" height="40" fill="#101010"/>',
+      words = '<g text-anchor="middle"><text x="50" y="35" font-weight="700" fill="#225588">One</text><text x="150" y="35" font-weight="700" fill="#225588">Two</text><text x="250" y="35" fill="#663300">Three</text></g>';
+    await open(two + words);
+    want('the tile that is lit', await tool('shape'), 'Rounded rectangle');
+    want('a box', await drawn([420, 560], [560, 640], 0), '#ddffff #336699 1 0.20 4');
+    want('a box round it', await drawn([400, 540], [600, 670], 0), ' #336699 1 0.20 4');
+    want('the tile for the one selected', await tool('shape', [2]), 'Rectangle');
+    want('a box like the one selected', await drawn([700, 560], [840, 640], 2), '#ffeecc #cc6600 1 sharp 4');
+    await np.evaluate(() => document.querySelector('.add-strip [data-mode="shape"] [data-kind="ellipse"]').click());
+    want('the tile that was chosen', await tool('shape'), 'Ellipse');
+    want('an ellipse', (await drawn([900, 560], [1040, 640], 0)).split(' ').slice(0, 3).join(' '), '#ddffff #336699 1');
+    await tool('text');
+    want('words on a box', await typed(490, 600, 'Four'), 'Four #225588 monospace true false');
+    want('words on the paper', await typed(200, 600, 'free'), 'free #225588 monospace true false');
+    const dark = await np.evaluate(() => { const L = window.__lab, st = L.state, r = document.getElementById('cv').getBoundingClientRect(), k = Math.min(r.width, r.height) * 0.4 * st.view.zoom, b = st.subpaths[3]._lazy.box; return [r.left + r.width / 2 + ((b[0] + b[2]) / 2 - st.view.panX) * k, r.top + r.height / 2 - ((b[1] + b[3]) / 2 - st.view.panY) * k]; });
+    want('words on a dark box', await typed(...dark, 'dark'), 'dark #ffffff monospace true false');
+    // files that draw the line of a box as a shape of its own, closed or not, and one with no words
+    for (const d of ['M10 10H90V50H10Z', 'M10 10H90V50H10V10']) {
+      await open(`<rect x="10" y="10" width="80" height="40" fill="#ddffff"/><path d="${d}" fill="none" stroke="#336699" stroke-width="2"/><text x="20" y="35" fill="#225588">One</text><path d="M90 30H300" stroke="#888"/>`);
+      await tool('shape');
+      want('a box whose line is a shape of its own, ' + d, await drawn([420, 560], [560, 640], 1), '#ddffff #336699 1 sharp 4');
+    }
+    await open('<circle cx="200" cy="50" r="40" fill="#ddffff" stroke="#336699"/>', 'white');
+    await tool('shape');
+    want('a box in a drawing with no words', await drawn([420, 560], [560, 640]), '   sharp 4');
+    await tool('text');
+    want('words on white paper', (await typed(200, 600, 'free')).split(' ').slice(0, 2).join(' '), 'free #111111');
+  } catch (e) {
+    failures.push(`[new boxes and words like the others] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} new boxes and words are like the others`);
+  await np.close();
+}
+
 /* The shape tool's choices are the strip's, and the line tool's stroke beside its ends (14 Nov 2026, Tom: "1 2"): the
    shape tool's button turns the strip to its shapes with the sides and roundness panel just above it; a star picked and
    dragged out is a star, and the tool puts itself away. The line tool's strip holds the stroke and the ends; a dashed

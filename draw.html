@@ -17588,7 +17588,7 @@
         function paperOpened(subs) {
             const was = state.paper;
             state.paper = paperFor(subs) || was;
-            linePicked = false; // (another drawing: A NEW LINE IS LIKE THE DRAWING'S OWN)
+            linePicked = shapePicked = wordsPicked = false; // (another drawing: A NEW LINE IS LIKE THE DRAWING'S OWN)
             if (window.__strip && window.__strip.mode === 'grid')
                 window.__strip.mirror(); // (its tile is the lit one)
             return state.paper === was ? '' : ', on ' + state.paper + ' paper';
@@ -24213,7 +24213,8 @@
             // …or on the point asked for (o.at, world units: THE TEXT TOOL's tap)
             const hR0 = state.hRun || 1;
             const ox = put ? put.x : o.at ? o.at.x / hR0 : state.view.panX,
-                oy = put ? put.y : o.at ? o.at.y / hR0 : state.view.panY; // center on the current view
+                oy = put ? put.y : o.at ? o.at.y / hR0 : state.view.panY, // center on the current view
+                ink = inkAt(ox * hR0, oy * hR0);
             const N = state.N;
             const made = [];
             // One id for the whole word, carried on every glyph contour it produced. The fill
@@ -24241,13 +24242,13 @@
                     source: 'text',
                     dirty: false,
                     srcCoV: rs.srcCoV,
-                    // Text is a filled letterform, not a wireframe: white fill, no outline — unless
-                    // outline-only was asked for, in which case the same white becomes the line.
+                    // Text is a filled letterform, not a wireframe: a fill, no outline — unless
+                    // outline-only was asked for, in which case the same colour becomes the line.
                     fill: outline ? null : {
-                        color: o.ink || '#ffffff',
+                        color: ink,
                         opacity: 1
                     },
-                    stroke: outline ? o.ink || '#ffffff' : null,
+                    stroke: outline ? ink : null,
                     lineWidth: outline ? TEXT_OUTLINE_WIDTH : 0,
                     textRun: runId,
                     // What the run was made FROM, so it can be made again. Without this a word is
@@ -26030,8 +26031,10 @@
         }
         // is there anything in a box, besides these?
         function moreInBox(box, besides) {
-            const b = boxOfIndices([state.subpaths.indexOf(box)]);
-            return state.subpaths.some((sp, i) => sp && sp !== box && !besides.includes(sp) && (q => q && q.minx > b.minx && q.maxx < b.maxx && q.miny > b.miny && q.maxy < b.maxy)(sp._lazy || sp.leafX ? boxOfIndices([i]) : null));
+            return moreIn(boxOfIndices([state.subpaths.indexOf(box)]), [box, ...besides]);
+        }
+        function moreIn(b, besides) {
+            return state.subpaths.some((sp, i) => sp && !besides.includes(sp) && (q => q && q.minx > b.minx && q.maxx < b.maxx && q.miny > b.miny && q.maxy < b.maxy)(sp._lazy || sp.leafX ? boxOfIndices([i]) : null));
         }
         // where the typing box opens for new words, in canvas pixels
         function wordsPlace(px, py) {
@@ -26041,19 +26044,24 @@
                 p = box && !box.full ? worldToPx(box.at.x, box.at.y, r.width, r.height) : { x: px, y: py };
             return [p.x, p.y];
         }
-        // how large the words on boxes are, the middle one of the last few, at the text tool's middle size; 0 where there are none
-        function lettersOnBoxes() {
+        // the drawing's words, some hundred of them where there are more, those that are loose letters too (WORDS SAVED AS OUTLINES), each
+        // with the box that it stands on, if there is one
+        function someWords() {
             const on = new Set(shapesToStandOn().map(e => e.sp)),
                 runs = new Set(),
-                L = state.subpaths.filter(sp => sp && (sp.typed || sp.textMeta && sp.textRun != null && !runs.has(sp.textRun) && runs.add(sp.textRun))).slice(-30).map(sp => {
-                    const W = wordsOf(sp),
-                        box = W && boxUnder(W),
-                        t = sp.textMeta;
-                    return box && on.has(box) && !W.own.includes(box) ? sizeOfMap(W.m) / W.s * (sp.typed ? W.size : 512 * t.unitScale * 0.3 / (t.size || 0.3)) : 0;
-                }).filter(v => v > 0).sort((a, b) => a - b);
+                L = state.subpaths.filter(sp => sp && (sp.typed || sp.textMeta && sp.textRun != null && !runs.has(sp.textRun) && runs.add(sp.textRun))),
+                every = Math.ceil(L.length / 100);
+            return [...L.filter((sp, i) => i % every === 0).map(sp => [sp, wordsOf(sp)]), ...[...looseWords()].slice(0, 100)].filter(([, W]) => W).map(([sp, W]) => {
+                const box = boxUnder(W);
+                return { sp, W, box: on.has(box) && !W.own.includes(box) ? box : null };
+            });
+        }
+        // how large the words on boxes are, the middle one of them, at the text tool's middle size; 0 where there are none
+        function lettersOnBoxes() {
+            const L = someWords().filter(w => w.box).map(({ sp: { textMeta: t }, W }) => sizeOfMap(W.m) / W.s * (t ? 512 * t.unitScale * 0.3 / (t.size || 0.3) : W.size)).sort((a, b) => a - b);
             return L[L.length >> 1] || 0;
         }
-        // what new words at a place are set with: their lines, their size and their place; and what they are painted with
+        // what new words at a place are set with: their lines, their size and their place
         function wordsFit(at) {
             const box = boxForWords(at.x, at.y),
                 like = lettersOnBoxes(),
@@ -26064,7 +26072,6 @@
                 [w, h] = [b.maxx - b.minx, b.maxy - b.miny],
                 view = Math.min(r.width, r.height) / worldToPx(0, 0, r.width, r.height).scale;
             return {
-                ink: fillIsLight(box.sp) ? '#111111' : null,
                 fit: (text, font) => {
                     const em = (like || Math.min(0.24 * h, 0.045 * view)) * textStyle().size / 0.3;
                     if (!full) {
@@ -26093,7 +26100,7 @@
         // typed as one (Shift+Enter) stays one, or is broken itself. textMeta.text is what was typed and .lines how it was
         // broken, so that words that are retyped are broken again.
         const LINE_STEP = 1.2, // from one line to the next, in letter sizes
-            familySaid = q => '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '", sans-serif';
+            familySaid = q => (/^(serif|monospace)$/.test(q.family) ? q.family : '"' + String(q.family || 'system-ui').replace(/["\\]/g, '') + '"') + ', sans-serif';
         function penOf(q) {
             const pen = document.createElement('canvas').getContext('2d');
             pen.font = q.font || `${q.italic ? 'italic ' : ''}${q.bold ? 700 : 400} 1000px ${familySaid(q)}`; // (large: a browser may say these to a pixel)
@@ -26252,15 +26259,27 @@
                 put = inside ? wordsWithin(way.ink, z / W.s, W.hold, R) : null;
             return { lines: way.lines, k: put ? put.em / z : 1, by: put ? [put.x - W.hold[0], put.y - W.hold[1]] : [0, 0] };
         }
-        // is it filled with something that white words are not read on?
-        function fillIsLight(sp) {
-            if (!sp.fill || !sp.fill.color || sp.fill.opacity < 0.5)
-                return false;
-            const c = document.createElement('canvas').getContext('2d');
-            c.fillStyle = sp.fill.color;
+        // the colour that is seen at a place: of the last shape that is filled there, or of the paper
+        function groundAt(x, y) {
+            const S = state.subpaths;
+            for (let i = S.length - 1; i >= 0; i--) {
+                const sp = S[i],
+                    b = sp && sp.fill && sp.fill.color && !(sp.fill.opacity < 0.5) && !isLine(sp) && !isHole(sp) ? boxOfIndices([i]) : null;
+                if (b && x > b.minx && x < b.maxx && y > b.miny && y < b.maxy && insideRing(outlinePts(sp), x, y))
+                    return sp.fill.color;
+            }
+            return pageGround();
+        }
+        // what new words are painted with there: as most of the drawing's are, if they can be read on it (SO ARE NEW BOXES AND WORDS), or
+        // else as some that are read well, or black or white
+        function inkAt(x, y) {
+            const ground = groundAt(x, y),
+                c = document.createElement('canvas').getContext('2d');
+            c.fillStyle = ground;
             c.fillRect(0, 0, 1, 1);
-            const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-            return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+            const [r, g, b] = c.getImageData(0, 0, 1, 1).data,
+                light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+            return wordInks.find((ink, i) => !colourUnseen(ink, 1, ground, i ? 4.5 : light ? 2 : 3)) || (light ? '#111111' : '#ffffff'); // (white on orange is 2.2)
         }
 
         // THE ENDS OF A LINE. An end that is put down close to a shape goes onto its outline, and there to the middle of a side, or to
@@ -47366,6 +47385,101 @@
             else if (!linePicked)
                 [arrowCfg, headCfg, startCfg, headInkCfg] = [1, 'filled', null, null];
         }
+        // SO ARE NEW BOXES AND WORDS (31 Dec 2026, Tom: "yes", asked whether to make them match the opened drawing). A box came out as a thin gold
+        // outline whatever the drawing's were, and words white and in the editor's font, on white paper too, where nobody saw them. When the
+        // shape tool is opened the next shapes take the paint of the shape that is selected, or of the commonest of the boxes that have
+        // words on them: fill, line, which some files draw as a shape of its own, and soft shadow. Where that one has round corners the rounded rectangle is lit, and is as round. One put round
+        // something that is there is a frame, and has no fill to hide it. A drawing with no words on a shape (a logo, a picture) has the editor's own, as before.
+        // When the text tool is opened the next words take the font, the weight and the slant of the word that is selected, or the commonest, and are
+        // painted as inkAt has it. What is chosen in a strip stays till another drawing is opened (shapePicked, wordsPicked).
+        let boxLike = null, // the shape they take after, the one that is its fill
+            boxEdge = null, // …and the one that is its line
+            boxRound = 0, // how round its corners are, in the page's units
+            wordInks = [], // what words are painted with, the commonest first
+            shapePicked = false,
+            wordsPicked = false;
+        // one of each kind there is among them, by what `look` says of each, the commonest first
+        function commonest(L, look) {
+            const kinds = new Map();
+            for (const e of L) {
+                const key = JSON.stringify(look(e)),
+                    kind = kinds.get(key) || { n: 0, e };
+                kind.n++;
+                kinds.set(key, kind);
+            }
+            return [...kinds.values()].sort((a, b) => b.n - a.n).map(kind => kind.e);
+        }
+        function shapeToolOpened() {
+            const on = shapesToStandOn().map(e => e.sp),
+                own = selectedIndices().map(i => state.subpaths[i]).filter(sp => on.includes(sp) && !labelOf(sp)),
+                round = ({ _lazy: lz }) => {
+                    const B = lz && boxSides(lz),
+                        deep = B && B.deep && B.long.some(v => v > 0) ? B.deep.filter(v => v > 0) : [];
+                    return deep.length ? Math.min(...deep) : Math.max(0, ...(lz && lzRoundBaked(lz) || []));
+                };
+            boxLike = commonest(own.length ? own : new Set(someWords().map(w => w.box).filter(Boolean)), sp => {
+                const L = lineStyleOf(sp);
+                return [sp.fill && [sp.fill.color, sp.fill.opacity], sp.stroke, strokeOpacityOf(sp), L.dash, +(L.w || sp.lineWidth || 0).toPrecision(3), round(sp) > 0];
+            })[0] || null;
+            boxEdge = null;
+            boxRound = 0;
+            if (!boxLike)
+                return;
+            const span = sp => boxOfIndices([state.subpaths.indexOf(sp)]),
+                b = span(boxLike),
+                // the first of itself and the shapes that are just as large at its place
+                part = has => [boxLike, ...state.subpaths].find(sp => sp && has(sp) && (q => q && Object.keys(b).every(k => Math.abs(q[k] - b[k]) < 0.02 * (b.maxx - b.minx + b.maxy - b.miny)))(span(sp))) || boxLike;
+            boxRound = round(boxLike);
+            boxEdge = part(sp => sp.stroke && lineWidthOf(sp) > 0);
+            boxLike = part(sp => sp.fill && sp.fill.color);
+            if (!shapePicked)
+                shapeToolCfg.kind = boxRound ? 'roundrect' : 'rect';
+        }
+        // the paint of a new shape with these corners; bare: of one that is open
+        function shapePaint(P, bare) {
+            const [X, Y] = [P.map(p => p.x), P.map(p => p.y)],
+                b = { minx: Math.min(...X), miny: Math.min(...Y), maxx: Math.max(...X), maxy: Math.max(...Y) },
+                a = boxLike && boxOfIndices([state.subpaths.indexOf(boxLike)]);
+            if (!a)
+                return null;
+            const frame = bare || moreIn(b, []),
+                ground = groundAt((b.minx + b.maxx) / 2, (b.miny + b.maxy) / 2),
+                [sx, sy] = [(b.maxx - b.minx) / (a.maxx - a.minx), (b.maxy - b.miny) / (a.maxy - a.miny)],
+                map = [sx, 0, 0, sy, b.minx - sx * a.minx, b.miny - sy * a.miny],
+                { fill, eff } = paintOf(boxLike, map),
+                line = paintOf(boxEdge, map),
+                seen = fill && fill.color && !frame && !colourUnseen(fill.color, fill.opacity, ground, 1.1),
+                lined = lineWidthOf(boxEdge) > 0 && !(line.stroke && colourUnseen(line.stroke, line.strokeOpacity, ground, 1.1));
+            return !seen && !lined ? null : Object.assign(line, { // (it is not to be drawn and not seen)
+                fill: frame ? null : fill,
+                eff: eff && !frame && !eff.clip && !eff.one ? effCopy(boxLike.eff, [1, 0, 0, 1, b.minx - a.minx, b.miny - a.miny]) : null // (one that several shapes share is not its own)
+            });
+        }
+        function textToolOpened() {
+            const own = selectedTextRun(),
+                first = own && (own.label ? own.label.lead : state.subpaths[own.members[0]]),
+                L = someWords(),
+                ink = ({ sp, W }) => {
+                    const of = sp.typed && sp.typed.of, // (a letter that is painted over another, or else a letter)
+                        q = of && W.all.find((_, i) => of[i] % 4 === 1) || W.all.find((_, i) => !of || of[i] % 4 === 0);
+                    return q ? q.fill && q.fill.color || q.stroke : null;
+                },
+                font = ({ sp }) => {
+                    const m = sp.textMeta || sp.typed && sp.typed.f[sp.typed.l[0].r[0][1]];
+                    return m && { family: m.family || familyHere(m.f), bold: !!m.bold || +m.w >= 600, italic: !!(m.italic || m.i) };
+                },
+                own1 = first ? [{ sp: first, W: wordsOf(first) }] : [],
+                like = [...own1, ...commonest(L.filter(font), font)][0];
+            wordInks = [...own1, ...commonest(L, ink)].map(ink).filter(Boolean);
+            if (like && (first || !wordsPicked))
+                Object.assign(textStyle(), font(like));
+        }
+        // the first of a file's list of fonts that this machine has, as the strip names it
+        function familyHere(list) {
+            const pen = document.createElement('canvas').getContext('2d'),
+                f = list.split(',').map(f => f.trim().replace(/^["']|["']$/g, '')).find(f => /^(serif|monospace)$/.test(f) || fontIsAvailable(f, pen)) || 'system-ui';
+            return availableFonts().flatMap(([, L]) => L).find(k => k.toLowerCase() === f.toLowerCase()) || f;
+        }
         // …and how it is drawn (14 Nov 2026, Tom: "1 2 3 5", the third "fold Straight lines into Line"): false, a drag
         // from end to end; true, a PATH, clicked corner by corner, which is the line pen (lineMode) armed from the line
         // tool's strip instead of from a button of its own. The pen's button left the top bar; a path closed on its
@@ -47432,12 +47546,12 @@
             const cur = at || selectedTextRun();
             if (!cur || !window.__strip)
                 return false;
-            const m = cur.meta, st = textStyle();
+            window.__strip.open('text');
+            const m = cur.meta, st = textStyle(); // (after textToolOpened)
             st.family = m.family || st.family;
             st.bold = !!m.bold;
             st.italic = !!m.italic;
             st.outline = !!m.outline;
-            window.__strip.open('text');
             const bx = boxOfIndices(cur.members), r = cv.getBoundingClientRect();
             const p = bx ? worldToPx((bx.minx + bx.maxx) / 2, (bx.miny + bx.maxy) / 2, r.width, r.height) : { x: r.width / 2, y: r.height / 2 };
             openTextAt(p.x, p.y, { text: m.text || '', label: cur.label, run: cur.run });
@@ -47579,7 +47693,7 @@
                 h = Math.abs(h);
                 const P = (u, v) => ({ x: x0 + u * w, y: y0 + v * h });
                 if (kind === 'roundrect') {
-                    const rr = 0.2 * Math.min(w, h);
+                    const rr = Math.min(boxRound ? boxRound * pagePx() : Infinity, (boxRound ? 0.5 : 0.2) * Math.min(w, h)); // (SO ARE NEW BOXES AND WORDS)
                     return { pts: [P(0, 0), P(1, 0), P(1, 1), P(0, 1)], r: [rr, rr, rr, rr] };
                 }
                 let U, C, S; // the corners, each edge's two handles, and which corners are smooth, in the unit square
@@ -47823,13 +47937,27 @@
             const o = shapeToolOutline(shapeDrag.a, shapeDrag.b, shapeDrag.shift);
             if (!shapeToolBig(o))
                 return;
+            const rr = cv.getBoundingClientRect(),
+                sp = shapePaint(o.pts.map(p => pxToWorld(p.x, p.y, rr.width, rr.height)), !!o.open),
+                wide = sp ? lineWidthOf(sp) : 2;
             ctx.save();
-            ctx.strokeStyle = '#ffd479';
-            ctx.lineWidth = 2;
             ctx.lineJoin = 'miter';
             ctx.beginPath();
             traceExact(ctx, o.pts.map(p => p.x), o.pts.map(p => p.y), o.r, !!o.open, o.smooth || null, o.ctrl || null);
-            ctx.stroke();
+            if (sp && sp.fill && sp.fill.color) {
+                ctx.fillStyle = sp.fill.color;
+                ctx.globalAlpha = sp.fill.opacity ?? 1;
+                ctx.fill();
+            }
+            if (wide > 0) {
+                ctx.strokeStyle = sp && sp.stroke || '#ffd479';
+                ctx.globalAlpha = strokeOpacityOf(sp);
+                ctx.lineWidth = wide;
+                if (sp)
+                    linePen(ctx, sp, wide);
+                ctx.stroke();
+                linePenOff(ctx, sp);
+            }
             ctx.restore();
         }
         function finishShapeDrag() {
@@ -47865,7 +47993,7 @@
                 const p1 = pxToWorld(c[0], c[1], rr.width, rr.height), p2 = pxToWorld(c[2], c[3], rr.width, rr.height);
                 return [p1.x, p1.y, p2.x, p2.y];
             }) : null;
-            loadExactShape(wpts, state.subpaths.length > 0, !!o.open, round, o.smooth || null, ctrl);
+            loadExactShape(wpts, state.subpaths.length > 0, !!o.open, round, o.smooth || null, ctrl, shapePaint(wpts, !!o.open));
             scheduleSave();
             // THE TOOL STAYS ON (14 Nov 2026, Tom: "1 2 3 5", the second "make the Shape tool behave like Line"): it put
             // itself away after one shape, where the line tool draws one after another; now both stay until they are
@@ -49988,6 +50116,7 @@
                                 pushHistory();
                             }
                         } else {
+                            wordsPicked = wordsPicked || !b.dataset.size;
                             if (b.dataset.size)
                                 st.size = +b.dataset.size;
                             else if (b.dataset.flag)
@@ -50063,6 +50192,7 @@
                         }
                     },
                     tap: b => {
+                        shapePicked = true;
                         shapeToolCfg.kind = b.dataset.kind;
                         if (+b.dataset.n)
                             shapeToolCfg.n = +b.dataset.n;
@@ -50409,6 +50539,10 @@
                     tourStop();
                 if (next === 'arrows' && was !== 'arrows')
                     lineRestyle = selKey(), lineToolOpened(); // WHAT THE LINE TOOL'S CHOICES RESTYLE; A NEW LINE IS LIKE THE DRAWING'S OWN
+                if (next === 'shape' && was !== 'shape')
+                    shapeToolOpened();
+                if (next === 'text' && was !== 'text')
+                    textToolOpened();
                 mode = next;
                 // (before the tools are armed: the shape tool's panel is placed under the strip)
                 document.body.classList.toggle('adding', !!mode);
