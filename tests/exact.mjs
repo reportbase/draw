@@ -1605,7 +1605,7 @@ T.current = 'a box fitted to its words';
    Then ("Do resize and turn next") a box resized by a handle or a key, or turned: what is on it goes by the same map as the box, its words by a shift
    alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. Its outline, a line
    across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. So are an icon on it and its round corners. A shadow
-   that is a shape of its own goes with its box. */
+   that is a shape of its own goes with its box. Words that are a shape for each letter go as other words do. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1742,6 +1742,31 @@ T.current = 'a box carries its words';
     await pick('#e0e0fe'); await bp.keyboard.press('Control+c'); await bp.waitForFunction(() => /copied 1 .* to the clipboard/.test(document.getElementById('status').textContent), null, { timeout: 15000 }); // (or what was there before is pasted)
     await bp.keyboard.press('Control+v'); await bp.waitForFunction(() => window.__lab.state.subpaths.length > 10, null, { timeout: 5000 }); if ((await pts())['#101010'].length !== 8) throw new Error('a box copied has no shadow'); await undo();
     await pick('#e0e0fe'); await bp.keyboard.press('Delete'); await bp.waitForTimeout(60); { const H = await pts(); if (H['#101010'] || H['#e0e0fe'] || !H['#e0e0ff'] || !H['#202020']) throw new Error('a box deleted: left are ' + Object.keys(H)); } await undo();
+    // words that a file keeps as a shape for each letter, an I that is a box among them, go with their box as other words do, and three dots are no word. An arrow's
+    // end, a little short of it, goes with a box whose outline is a line of its own. A name on the arrow goes with it, a box beside it that another line ends on does not, nor do large words well off it
+    const letter = { H: (x, y) => `M${x} ${y}h4v5h4v-5h4v14h-4v-5h-4v5h-4z`, O: (x, y) => `M${x} ${y + 7}a6 7 0 1 1 12 0a6 7 0 1 1 -12 0zM${x + 4} ${y + 7}a2 3 0 1 0 4 0a2 3 0 1 0 -4 0z`, I: (x, y) => `M${x} ${y}h4v14h-4z` },
+      spell = (s, x, y, c) => [...s].map(l => { const d = letter[l] ? `<path d="${letter[l](x, y)}" fill="${c}"/>` : ''; x += l === 'I' ? 6 : l === ' ' ? 5 : 14; return d; }).join(''),
+      loose = more => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 13px sans-serif }</style><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="30" y="90" width="110" height="44" fill="#e0e0ff"/>${spell('HOI HI', 44, 105, '#a00000')}<rect x="250" y="90" width="110" height="44" fill="#e0ffe0"/><path d="M249.5 89.5H360.5V134.5H249.5V89.5" fill="none" stroke="#207020"/>${spell('IOH', 280, 105, '#00a000')}
+      <path d="M140 112H232" stroke="#0000a0"/><path d="M232 108L240 112L232 116Z" fill="#0000ff"/><rect x="160" y="118" width="60" height="20" fill="#ffffe0"/><text x="190" y="132" text-anchor="middle" fill="#a06000">HHH</text>${more}
+      <ellipse cx="190" cy="46" rx="60" ry="30" fill="#fff0e0"/><text x="190" y="60" text-anchor="middle" style="font-size:40px" fill="#603000">HH</text>
+      <rect x="30" y="210" width="110" height="44" fill="#d0f0f0"/><circle cx="60" cy="232" r="5" fill="#006060"/><circle cx="73" cy="232" r="5" fill="#006060"/><circle cx="86" cy="232" r="5" fill="#006060"/></svg>`;
+    for (const more of ['', '<path d="M190 138V200" stroke="#777777"/>']) {
+      await opened(bp, '#fLoad', 'g.svg', loose(more)); const G0 = await pts();
+      for (const [how, from] of [['by a corner', [36, 128]], ['by a letter', [46, 112]]]) {
+        await drag(from, [from[0] + 30, from[1] + 40]); const G = await pts(), d = G['#e0e0ff'][0].map((v, i) => v - G0['#e0e0ff'][0][i]); if (!(Math.hypot(...d) > 20)) throw new Error(`a box of loose letters dragged ${how} has not moved`);
+        for (const k in G0) if (!/^#0000(a0|ff)$/.test(k) && (more || !['#ffffe0', '#a06000'].includes(k))) G0[k].forEach((q, i) => { const w = ['#e0e0ff', '#a00000'].includes(k) ? d : [0, 0]; if (!near(G[k][i], q.map((v, j) => v + w[j]))) throw new Error(`a box of loose letters dragged ${how} by ${f1(d)}: ${k} is at ${f1(G[k][i])}, and was at ${f1(q)}`); });
+        if (!more && near(G['#ffffe0'][0], G0['#ffffe0'][0], 5)) throw new Error('the name on the arrow stays');
+        if (!near(G['#0000a0'][0], G0['#0000a0'][0].map((v, i) => v + d[i]))) throw new Error('the arrow does not start at the box');
+        if (!near(G['#0000ff'][1], [240, 112])) throw new Error('the tip of the arrow, that turns with it, is at ' + f1(G['#0000ff'][1]));
+        await undo();
+      }
+      if (more) continue;
+      await drag([282, 112], [302, 162]); { const G = await pts(), d = [0, 1].map(i => G['#e0ffe0'][0][i] - G0['#e0ffe0'][0][i]); for (const k of ['#00a000', '#207020', '#0000ff']) if (!near(least(G[k]), least(G0[k]).map((v, i) => v + d[i]), k === '#0000ff' ? 6 : 0.05) || Math.hypot(...d) < 20) throw new Error(`a box with an outline of its own went by ${f1(d)}, and ${k} from ${f1(least(G0[k]))} to ${f1(least(G[k]))}`); } await undo();
+      await pick('#e0e0ff'); await grip('se', [7, 7], 60, 40); { const G = await pts(), a = least(G['#a00000']), a0 = least(G0['#a00000']); same('letters on a box made larger', '#a00000', G0['#a00000'], q => q.map((v, i) => v + a[i] - a0[i]), G['#a00000']); if (!(a[0] - a0[0] > 5 && a[1] - a0[1] > 5)) throw new Error('letters on a box made larger went by ' + f1(a.map((v, i) => v - a0[i]))); } await undo();
+      await pick('#e0e0ff'); await bp.keyboard.press('Delete'); await bp.waitForTimeout(60); { const G = await pts(); if (G['#a00000'] || G['#e0e0ff'] || !G['#00a000']) throw new Error('a box of loose letters deleted: left are ' + Object.keys(G)); } await undo();
+      await drag([60, 232], [80, 232]); { const G = await pts(); same('a box with three dots, one of them dragged', '#d0f0f0', G0['#d0f0f0'], q => q, G['#d0f0f0']); if (near(G['#006060'][0], G0['#006060'][0], 5)) throw new Error('the dot has not moved'); } await undo();
+    }
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }

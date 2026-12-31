@@ -1926,3 +1926,19 @@ Found on the way: a shape with round corners that lay on a box was squashed, or 
 Not done: a shadow that is solid and sharp, a plain dark copy, is taken for another box and stays. So is one that is not the outline of the box again, as an ellipse under it. A shadow that is pressed on where it shows is still dragged by itself.
 
 Tests: "a box carries its words" in `tests/exact.mjs`.
+
+## 31 Dec 2026: Words saved as outlines
+
+Some files keep the words of a diagram as a shape for each letter, and do not say that they are words. When a box was moved, resized or deleted, such words stayed where they had been, and a press on one of them took one letter off the box. It was the second of what the ten more diagrams showed that was still to do; asked whether to make them go with their box next, Tom said "yes".
+
+- **They go with their box as other words do** (`looseWords` in `draw.html`): moved, resized, turned, copied, cut and deleted, and as large as they were when the box is resized. The box goes when one of the letters is dragged. It is a box with words on it now, so the arrows that end on it go with it too.
+- **What is taken for words**: three or more shapes one after another in the drawing, filled alike and with no line, side by side and as close as letters are. A row that is all boxes, or all but one, is none, nor is one of shapes that are all alike, such as three dots. Words on one line go together. It is found each time from how the shapes stand, and nothing is kept in the file.
+- **A label on an arrow** goes with it when it is saved so, too.
+
+Large words showed two faults in how a label on an arrow is told, which other words had as well. What stood near an arrow, less than a letter and a half of its own size off it, was taken for its label, box and all, unless that arrow ended on it. So the box dragged took another box along that stood beside the arrow. Now a box that any line ends on is no label, and how near is told by the letters on the box that is dragged. And an arrow that stops a little short of a box went with it only if the outline of the box was not a line of its own.
+
+In 408 files, 389 of them from public repositories, seven have such words on a box or on an arrow. In five of them 32 boxes were moved, made larger and taken back: all that was on them went, the letters were as large as before, and all came back. What goes along was then compared with the day before for 4,502 boxes, up to 30 in a file. In ten other files 28 boxes and labels that used to be taken along by mistake now stay, and nothing else goes otherwise than it did.
+
+Not done: such words cannot be retyped, nor does Fit box see them. A word of one or two letters by itself is not known as one, nor is a line that stands at a slant. Words that stand free on the page still come apart, a letter at a time.
+
+Tests: "a box carries its words" in `tests/exact.mjs`.
