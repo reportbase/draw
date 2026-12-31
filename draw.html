@@ -24715,6 +24715,47 @@
             return { all: [...lab.all, ...lab.holes], own, m: as.m, b, s: as.s || 1, size, pad: as.b, start: !a,
                 hold: [a === 1 ? (b[0] + b[2]) / 2 : a ? b[2] - size / 4 : b[0] + size / 4, as.v ? (b[1] + b[3]) / 2 : as.l[0].y - 0.3 * z(as.l[0])] };
         }
+        // WORDS SAVED AS OUTLINES (31 Dec 2026, Tom: "yes", asked whether to make words that a file keeps as loose letters go with their box). Such
+        // a file has a shape for each letter, and none says which words they are, or that they are any. They are found by how they stand: shapes
+        // one after another in the drawing, filled alike and with no line, side by side from left to right, three or more of them as close
+        // as letters are. Shapes that are all boxes, but for one, are no words, nor are those that are all alike. A gap as wide as between words is still one line of them.
+        // Each as wordsOf has it, by its first letter: they can be carried, and not retyped.
+        function looseWords() {
+            const out = new Map();
+            let L = [], // { sp, b } so far
+                R = null; // their rectangle
+            const done = () => {
+                const own = L.filter(({ sp }) => !isBox(sp._lazy)),
+                    tall = R && R[3] - R[1];
+                let run = 0;
+                if (own.length > 1 && L.length > 2 && tall < 2 * Math.max(...L.map(({ b }) => b[3] - b[1])) && new Set(own.map(({ sp }) => sp._lazy.x.length)).size > 1 && L.some(({ b }, i) => (run = i && b[0] - L[i - 1].b[2] < 0.3 * tall ? run + 1 : 1) > 2)) {
+                    const m = [1, 0, 0, -1, 0, 0],
+                        b = [R[0], -R[3], R[2], -R[1]];
+                    out.set(L[0].sp, { all: L.flatMap(({ sp }) => ringsOf(sp)), own: [], m, b, s: 1, size: tall / 0.7, hold: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] }); // (a capital is 0.7 of its letters' size)
+                }
+                L = [];
+                R = null;
+            };
+            for (const sp of state.subpaths) {
+                if (!sp || isHole(sp))
+                    continue;
+                const b = sp._lazy && sp.gid == null && !sp.typed && !sp.textMeta && !isLine(sp) && sp.fill && sp.fill.color && !(lineWidthOf(sp) > 0) ? sp._lazy.box : null;
+                if (b && R) {
+                    const tall = Math.max(R[3] - R[1], b[3] - b[1]),
+                        gap = b[0] - R[2];
+                    if (sp.fill.color !== L[0].sp.fill.color || gap < -0.5 * tall || gap > 1.2 * tall || b[1] > R[3] + 0.3 * tall || b[3] < R[1] - 0.3 * tall || tall > 2.5 * (R[3] - R[1]) || b[2] - b[0] > 2 * tall)
+                        done();
+                }
+                if (!b) {
+                    done();
+                    continue;
+                }
+                L.push({ sp, b });
+                R = R ? rectsJoined([R, b]) : [...b];
+            }
+            done();
+            return out;
+        }
         // WORDS OVER THEIR LETTERS (27 Dec 2026, Tom: "yes, merge 235 and add the invisible text"). A saved SVG draws a label's letters as
         // shapes, which look the same wherever it is opened, and no program finds words in them. So the words lie over them, as text that
         // is painted with nothing (svgWordsOut.over): a browser finds, selects and copies them. Of each label, and of each word of the
@@ -25340,11 +25381,12 @@
                         plan.set.push({ idx: L.map(sp => nth.get(sp)), at, by: [0, 0] });
                 },
                 runs = new Set(),
-                leads = S.filter(sp => sp && boxOf(sp) && (sp.typed || sp.textRun != null && sp.textMeta && !runs.has(sp.textRun) && runs.add(sp.textRun))), // the first letter of each word or label
-                letters = new Set(leads.flatMap(sp => sp.typed ? (L => L ? [...L.all, ...L.holes] : [])(labelOf(sp)) : [])),
+                loose = looseWords(),
+                leads = S.filter(sp => sp && boxOf(sp) && (loose.has(sp) || sp.typed || sp.textRun != null && sp.textMeta && !runs.has(sp.textRun) && runs.add(sp.textRun))), // the first letter of each word or label
+                letters = new Set(leads.flatMap(sp => loose.has(sp) ? loose.get(sp).all : sp.typed ? (L => L ? [...L.all, ...L.holes] : [])(labelOf(sp)) : [])),
                 isShape = sp => !!boxOf(sp) && !isLine(sp) && !isHole(sp) && !letters.has(sp) && !sp.textMeta,
                 said = new Map(),
-                wordsAt = sp => (said.has(sp) || said.set(sp, wordsOf(sp)), said.get(sp)),
+                wordsAt = sp => (said.has(sp) || said.set(sp, loose.get(sp) || wordsOf(sp)), said.get(sp)),
                 sizeOn = W => W.size * sizeOfMap(W.m),
                 pages = how ? pagesIn(idx) : [],
                 ends = O => [0, O.x.length - 1],
@@ -25435,7 +25477,7 @@
                         return false;
                     if (insideRing(P, x, y))
                         return nth.get(line) < nth.get(sp) && !!(sp.fill && sp.fill.color) && !(sp.fill.opacity < 0.9);
-                    return far <= reach && aims(O, i, near) && !S.some((q, j) => q && B[j] && (isShape(q) || arrow === 'drawn' && q !== line && isLine(q)) && !on.has(q) && !own.includes(q) && hit({ minx: x, maxx: x, miny: y, maxy: y }, B[j], Math.max(k.near, far)) && ringNear(outlinePts(q), x, y).far <= Math.max(k.near, far));
+                    return far <= reach && aims(O, i, near) && !S.some((q, j) => q && B[j] && (isShape(q) || arrow === 'drawn' && q !== line && isLine(q) && !rode.has(q)) && !on.has(q) && !own.includes(q) && hit({ minx: x, maxx: x, miny: y, maxy: y }, B[j], Math.max(k.near, far)) && ringNear(outlinePts(q), x, y).far <= Math.max(k.near, far));
                 }),
                 still = S.filter(sp => sp && boxOf(sp) && !gone.has(sp) && isLine(sp) && !letters.has(sp) && !sp.textMeta);
             // LIFELINES (30 Dec 2026, Tom: "yes, merge 278 and fix the sequence diagrams next"). In a sequence diagram a plain line runs from the
@@ -25451,7 +25493,7 @@
                     return stands.get(sp);
                 },
                 wordsIn = box => leads.filter(sp => hit(boxOf(sp), boxOf(box), 0) && under(sp) === box),
-                saysOf = box => wordsIn(box).map(sp => sp.typed ? svgWordsOut.saidBy(sp.typed) : sp.textMeta.text).join('\n'),
+                saysOf = box => wordsIn(box).map(sp => loose.has(sp) ? loose.get(sp).all.map(q => outlinePts(q).x.length) : sp.typed ? svgWordsOut.saidBy(sp.typed) : sp.textMeta.text).join('\n'),
                 rect = sp => (q => [q.minx, q.miny, q.maxx, q.maxy])(boxOf(sp)),
                 middle = (q, k) => (q[k] + q[k + 2]) / 2,
                 lifelines = new Set(),
@@ -25537,6 +25579,7 @@
             // it, or a line bent there, is that end's: it goes where the end does, and turns with the line, about its tip, unless it is square (the
             // socket of a box). The line is an arrow then, and its end is the tip of the shape; but one that ends on another line is that line's.
             const small = 6 * Math.max(0, ...[...on.values()].filter(k => k.all && !k.end).map(k => k.near)),
+                rode = new Set(gone), // (a box's own outline, drawn as a line on it)
                 turned = new Set(), // (once, where two lines come to one head)
                 at0 = (O, i) => ({ minx: O.x[i], maxx: O.x[i], miny: O.y[i], maxy: O.y[i] }),
                 headsAt = (sp, O, i) => S.filter((q, j) => {
@@ -25586,6 +25629,8 @@
             // words on those lines, with the box they have behind them if it is no more than that
             const lines = [...plan.lines.filter(l => !lifelines.has(l.sp)), ...whole],
                 wayAt = (O, t) => (([a, b], [c, d]) => [c - a, d - b].map(v => v / (Math.hypot(c - a, d - b) || 1)))(linePlace(O, Math.max(0, t - 0.01)), linePlace(O, Math.min(1, t + 0.01))),
+                endsOn = (box, z) => S.some(sp => sp && boxOf(sp) && isLine(sp) && !letters.has(sp) && !sp.textMeta && hit(boxOf(sp), boxOf(box), z) && (l => (O => ends(O).some(i =>
+                    (near => near.far < z / 4 || near.far < z && hasHead(sp) && aims(O, i, near))(ringNear(outlinePts(box), O.x[i], O.y[i]))))(l ? l.O : lineOf(sp)))(lines.find(l => l.sp === sp))),
                 level = (O, t, P, u) => (([a, b], [c, d]) => Math.abs(a * d - b * c) < 0.2)(wayAt(O, t), wayAt(P, u));
             for (const sp of lines.length ? leads : []) {
                 const W = gone.has(sp) ? null : wordsAt(sp);
@@ -25605,8 +25650,8 @@
                         [x, y] = linePlace(l.O, t);
                     if (x < r[0] - z || x > r[2] + z || y < r[1] - z || y > r[3] + z || best && best.far <= far)
                         continue;
-                    if (tight ? ends(l.O).some(i => (near => near.far < z / 4 || near.far < z && hasHead(l.sp) && aims(l.O, i, near))(ringNear(outlinePts(under), l.O.x[i], l.O.y[i]))) : under && !inside(boxOf(l.sp), b, 0))
-                        continue; // the words of a box that it ends on, or goes past
+                    if (tight ? !hit({ minx: x, maxx: x, miny: y, maxy: y }, b, Math.min(z / 2, small / 3)) || endsOn(under, z) : under && !inside(boxOf(l.sp), b, 0))
+                        continue; // the words of a box that it goes past, or that a line ends on
                     best = { far, l, t };
                 }
                 if (!best || still.some(sp => !lines.some(l => l.sp === sp) && hit(boxOf(sp), boxOnPage(W), z) && (O => (q => q.far < best.far && level(O, q.t, best.l.O, best.t))(lineNear(O, ...c)))(lineOf(sp))))
@@ -25884,7 +25929,8 @@
         // The box that is picked up by the words on it, by its place in the drawing: a press in the middle of a box is on its words more
         // often than not. Words that are selected first are moved by themselves, and so are those that stand free on a frame or a page.
         function boxByWords(i) {
-            const W = state.boxCarry && !state.editMode ? wordsOf(state.subpaths[i]) : null,
+            const sp = state.subpaths[i],
+                W = state.boxCarry && !state.editMode ? wordsOf(sp) || [...looseWords().values()].find(W => W.all.includes(sp)) : null,
                 box = W && boxUnder(W),
                 n = box && !W.own.includes(box) ? state.subpaths.indexOf(box) : -1,
                 b = n >= 0 && boxOfIndices([n]);
