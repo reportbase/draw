@@ -1628,7 +1628,7 @@ A box that was made larger, or turned, left its words where they had been and it
 
 - **Turned**, a box takes round with it what a move takes, and the ends of its arrows; their other ends stay.
 - **Resized, its words stay as large as they were** (`placeOfWords`). They go where their place on the box goes: along the line by the side, or the middle, that they share with most of the box's other words, so a list stays in line; words that are alone by the middle of the box, if they stand there, and else by the nearer side.
-- **What else is drawn on it is stretched with it**: a line across it, a picture. The ends of its arrows go where their place on its edge goes, and an arrowhead that is a shape of its own keeps its size.
+- **What else is drawn on it is stretched with it**: a line across it, a picture (a picture keeps its size since the same day: Icons and round corners, below). The ends of its arrows go where their place on its edge goes, and an arrowhead that is a shape of its own keeps its size.
 - **A frame only gets more room.** What stands free on a box that other boxes with words stand on, clear of its sides, stays where it is; its title goes, by the side that it is near.
 - **A page is resized by itself**, as it is copied by itself.
 - **By any way there is**: the handles, the wheel or a pinch, the keys. There and back is where it was, and one undo puts all of it back.
@@ -1891,6 +1891,22 @@ A box of an opened file that was made larger got a thicker outline: 1.6 times as
 
 In six diagrams from public repositories 53 boxes were made larger from a corner, wider by a side, and smaller: every outline was as thick as before, and so were the lines on them.
 
-Not done: a rounded corner is still stretched with its box, where Fit box keeps it. A small icon that goes with its box is stretched too.
+Not done then: a rounded corner was still stretched with its box, where Fit box keeps it, and so was a small icon on it (Icons and round corners, below).
 
 Tests: "a box carries its words" in `tests/exact.mjs`, and "strokes" in `tests/morph.mjs`, which had it that a line resized by itself grew.
+
+## 30 Dec 2026: Icons and round corners
+
+A box that was made wider had its round corners drawn out into ovals, and the icon beside its title with them. Asked whether to fix both next, Tom said "yes".
+
+- **Round corners stay as round as they were** (`roundCorners`, `roundAgain`), the box's own and those of what goes with it by itself, a coloured bar at its top. They get smaller only where the box has no room for them. The ends of a pill stay half circles. An ellipse has no straight side, and is stretched as before.
+- **An icon keeps its size and its shape** (`picturesOn`), and stands to the words as it did. Beside a line of words it goes with that line, which counts as beginning where the icon does, so a title with an icon stays in line with the list under it. Close over or under a line it goes along with it. By itself it goes as a word by itself does. What is as large as the box is its background, and is stretched.
+- **A box that holds icons with arrows to them is a frame**, as one that holds boxes is: made larger, it gives more room, and the icons, their names and the arrows between them stay where they are. In an architecture diagram the arrows would have come to nothing otherwise.
+- **An arrow is on what it is nearest to**: one that ended on an icon close to a frame's side went with the side. And its head, where that is a shape of its own that stands on the frame, goes with the arrow; it was taken for something drawn on the frame, stretched with it, and copied with it without its arrow.
+- **A pill is a box**, and so is any box with four round corners however large: a drag from a corner or a side resizes it (`isBox`). A corner that was dragged pulled the pill out of shape.
+
+In 408 files, 389 of them from public repositories, 2,298 boxes were made half as wide again and taller, and taken back. The 1,050 with round corners had them as round, but for one box a few thousandths of the drawing wide, too small to tell; every icon was as large as before; and all came back to where they were, to less than a pixel. In 43 of the files 182 shapes, most of them pills, are boxes now that were not. In ten diagrams no end of an arrow comes off that did not before.
+
+Not done: an icon that a file draws as loose shapes, and does not say is one picture, is still stretched. So are the round corners of a box that stands at a slant, and of a shape made of leaves.
+
+Tests: "a box carries its words" and "a box is resized by its corners" in `tests/exact.mjs`.

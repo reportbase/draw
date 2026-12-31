@@ -1604,7 +1604,7 @@ T.current = 'a box fitted to its words';
    cut or deleted takes what is on it and not the arrow that comes to it; a page only itself; and words picked are deleted at one press.
    Then ("Do resize and turn next") a box resized by a handle or a key, or turned: what is on it goes by the same map as the box, its words by a shift
    alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. Its outline, a line
-   across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. */
+   across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. So are an icon on it and its round corners. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1711,6 +1711,21 @@ T.current = 'a box carries its words';
       if (!near(now, [6, 3, 4, 6, 3].map(v => v * f), 0.01)) throw new Error(`a box resized ${how}: its outline, the line on it and its shadow are ${f1(now)}`); for (let k = pull.length ? 1 : 8; k--;) await undo();
       if (!near(await wide0(), [6, 3, 4, 6, 3], 0.01)) throw new Error(`a box resized ${how}, undone: ${f1(await wide0())}`);
     }
+    // an icon beside a title keeps its size, and with the title stays in line with the list; round corners stay as round, a pill's too; and on a frame of icons with arrows all stay
+    const icon = (x, y, w, c) => `<image x="${x}" y="${y}" width="${w}" height="${w}" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0H8V8H0Z" fill="${c}"/><path d="M2 2H6V5H2Z" fill="#fefefe"/></svg>`)}"/>`;
+    await opened(bp, '#fLoad', 'e.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 13px sans-serif }</style><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="40" y="90" width="110" height="80" rx="12" fill="#e0e0ff"/>${icon(50, 98, 14, '#c03030')}<text x="70" y="110" fill="#a00000">HHH</text><text x="50" y="140" fill="#a0a000">HH</text><text x="50" y="156" fill="#00a000">HHHH</text>
+      <rect x="40" y="200" width="100" height="36" rx="18" fill="#e0ffe0"/><text x="90" y="222" text-anchor="middle" fill="#306000">HHH</text>
+      <rect x="230" y="90" width="110" height="90" fill="#ffffe0"/>${icon(242, 110, 24, '#207020')}${icon(300, 110, 24, '#2050a0')}<text x="254" y="148" text-anchor="middle" fill="#a06000">H</text><path d="M200 122H242" stroke="#00a0a0" marker-end="url(#a)"/><path d="M266 122H300" stroke="#0000a0" marker-end="url(#a)"/></svg>`);
+    const E0 = await pts(), least = L => [0, 1].map(i => Math.min(...L.map(p => p[i]))), most = L => [0, 1].map(i => Math.max(...L.map(p => p[i]))), size = L => most(L).map((v, i) => v - least(L)[i]),
+      round = (how, L, r) => { const a = least(L), b = most(L), far = L.map(p => [0, 1].map(i => Math.min(p[i] - a[i], b[i] - p[i]))); if (!far.every(q => near(q, [0, r], 0.1) || near(q, [r, 0], 0.1))) throw new Error(`${how}: its corners are not round by ${f1([r])}: ${f1(far.flat())}`); };
+    for (const [how, dx, dy] of [['made larger', 90, 40], ['made wider', 90, 0], ['made smaller', -40, -20]]) {
+      await pick('#e0e0ff'); await grip('se', [7, 7], dx, dy); const E = await pts(), by = k => least(E[k]).map((v, i) => v - least(E0[k])[i]); round('a box ' + how, E['#e0e0ff'], 12);
+      if (!near(size(E['#c03030']), [14, 14], 0.01) || !near(by('#c03030'), by('#a00000'), 0.01) || !near([by('#a00000')[0]], [by('#a0a000')[0]], 1) || Math.abs(size(E['#e0e0ff'])[0] - 110) < 8) throw new Error(`a box ${how}: its icon is ${f1(size(E['#c03030']))} large and went by ${f1(by('#c03030'))}, its title by ${f1(by('#a00000'))}, the list by ${f1(by('#a0a000'))}`); await undo();
+      await pick('#e0ffe0'); await grip('se', [7, 7], dx, dy / 2); const P = await pts(), q = size(P['#e0ffe0']); if (Math.abs(q[0] - 100) < 8) throw new Error(`a pill ${how} is as it was`); round('a pill ' + how, P['#e0ffe0'], q[1] / 2); await undo();
+      await pick('#ffffe0'); await grip('se', [7, 7], dx / 2, dy); const F = await pts(); if (Math.abs(size(F['#ffffe0'])[0] - 110) < 4) throw new Error(`a frame ${how} is as it was`); for (const k in E0) if (k !== '#ffffe0') same('a frame of icons ' + how, k, E0[k], q => q, F[k]); await undo();
+    }
+    for (const k in E0) same('undone', k, E0[k], q => q, (await pts())[k]);
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }
@@ -1747,7 +1762,7 @@ T.current = 'a box is resized by its corners';
     for (const [c, x, n] of [['#e0e0ff', 40, 4], ['#e0ffe0', 240, 8]]) {
       const was = await got(c), step = was.step; if (was.at.length !== n) throw new Error(`the box ${c} opened with ${was.at.length} corners`);
       await pick(c); await drag([x + 120, 120], [x + 140, 150], 'Shift'); const g = await is('a corner dragged', c, [x, x + 140, 40, 150], n, step + 1);
-      const [, r, , b] = box(g.at); if (!g.at.every((q, i) => near(q, [x + (was.at[i][0] - x) * (r - x) / 120, 40 + (was.at[i][1] - 40) * (b - 40) / 80]))) throw new Error('a corner dragged did not resize the box: ' + say(g.at.flat()));
+      const [, r, , b] = box(g.at); const to = (v, a, b, B) => v - a < 10 ? v : v + B - b; if (!g.at.every((q, i) => near(q, [to(was.at[i][0], x, x + 120, r), to(was.at[i][1], 40, 120, b)]))) throw new Error('a corner dragged did not resize the box: ' + say(g.at.flat()));
       await undo(); await pick(c); await drag([x + 120, 80], [x + 100, 80]); await is('a side dragged', c, [x, x + 100, 40, 120], n, step + 1); await undo(); await is('undone', c, [x, x + 120, 40, 120], n, step);
     }
     // along the sides, on them and four pixels to either side, placed freely
