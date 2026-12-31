@@ -2019,3 +2019,19 @@ In 399 files, most of them from public repositories, each box was moved and what
 Not done: those three. Which arrow a file says a label is on is not kept when it is opened: where things are is all that is asked.
 
 Tests: "whose words they are" in `tests/exact.mjs`.
+
+## 31 Dec 2026: A file with a slip in it
+
+Seven of the 389 files from public repositories did not open. They are two drawings, kept under several names: one has a `<br>` that is not closed, and the other is all inside a piece of web page in the file. Asked whether to make draw open them, Tom said "yes".
+
+An SVG is read as XML, which has to be right to the letter, so one slip shut the whole file. It is not only `<br>`: made up files with a bare `&`, with `&nbsp;`, with a name whose prefix is not explained, with the same thing said twice, with their end cut off or with no `xmlns` did not open either. A drawing copied out of a web page has no `xmlns`.
+
+- **What is not right is read as a browser reads a web page**, which mends such things as it goes, and is written out right (A FILE WITH A SLIP IN IT, `svgMended` in `draw.html`). This is before anything else reads it, for a file that is opened or dropped and for one that is pasted.
+- **It is said when it is open**: "the file is not quite valid SVG: look whether anything is missing". One whose end is cut off opens with what is there. With only the `xmlns` left out nothing can be missing, and nothing is said.
+- **A drawing that is all there is in a piece of web page is taken out of it**, with the page's styles.
+
+All seven open. The one with the `<br>` is the same in a browser before and after it is mended, to the pixel. The other 382 are given back as they were, letter for letter. It takes 0.7 ms for the middle file and 8 at most.
+
+Not done: a web page's tag right in the drawing, as `H<br>O` in a `<text>`, ends the drawing there for a browser, so such a file is still not opened. A drawing beside words in a piece of web page is still left out, and only the words come: where it stands is the page's to say.
+
+Tests: "a file with a slip in it" in `tests/exact.mjs`.

@@ -2258,6 +2258,45 @@ T.current = 'arrowheads drawn as shapes';
   await ctx.close();
 }
 
+/* A FILE WITH A SLIP IN IT (31 Dec 2026, Tom: "yes", asked whether to make draw open the files it could not). Each of these is one drawing with something
+   in it that XML does not allow, or shut in a piece of web page: it is opened as the same drawing without it is, and only where there was a slip is it
+   said that something may be missing. What is no drawing, or is shut half way by a tag of a web page, is not opened. */
+T.current = 'a file with a slip in it';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), ap = await ctx.newPage();
+  ap.on('pageerror', e => failures.push(`[a file with a slip in it] ${e.message}`)); await ap.route(/fonts\.g/, r => r.abort());
+  try {
+    await ap.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await ap.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await ap.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await ap.waitForTimeout(400);
+    const ns = 'xmlns="http://www.w3.org/2000/svg"', html = 'xmlns="http://www.w3.org/1999/xhtml"', word = (t, y = 30) => `<text x="20" y="${y}" font-family="sans-serif" font-size="14" fill="#111111">${t}</text>`,
+      file = (inside, at = `${ns} viewBox="0 0 200 100"`) => `<svg ${at}><path d="M0 0H200V100H0Z" fill="#ffffff"/>${inside}<rect class="k" x="150" y="60" width="30" height="20" fill="#e0e0ff"/></svg>`,
+      label = t => `<foreignObject x="20" y="40" width="80" height="50"><div ${html} style="font:14px sans-serif;color:#111111">${t}</div></foreignObject>`, plain = file(word('HOH')),
+      page = inside => `<svg ${ns} width="200" height="100"><foreignObject width="100%" height="100%"><div ${html}><style>.k{fill:#ffe0e0}</style>${inside}</div></foreignObject></svg>`;
+    const read = async (name, text) => { // what is there when it is open, and what is said; null when it was not opened
+      await ap.evaluate(() => { window.__old = window.__lab.state.subpaths; document.getElementById('status').textContent = ''; });
+      await ap.setInputFiles('#fLoad', { name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(text) });
+      await ap.waitForFunction(() => window.__lab.state.subpaths !== window.__old || /not |no /.test(document.getElementById('status').textContent), null, { timeout: 20000 }).catch(() => { throw new Error(`${name}: nothing was opened and nothing was said`); });
+      return ap.evaluate(() => { const S = window.__lab.state.subpaths; return S === window.__old ? null : { said: document.getElementById('status').textContent, is: S.map((s, i) => { const b = window.__lab.boxOfIndices([i]); return [s.fill && s.fill.color, ...[b.minx, b.miny, b.maxx, b.maxy].map(v => v.toFixed(3))].join(' '); }).join('; ') }; });
+    };
+    for (const [name, text, right, says] of [
+      ['a tag that is not closed', file(label('H<br>O')), file(label('H<br/>O')), true], ['a bare &', file(word('H & O')), file(word('H &amp; O')), true], ['a space by its name', file(word('H&nbsp;O')), file(word('H&#160;O')), true],
+      ['no xmlns', file(word('HOH'), 'viewBox="0 0 200 100"'), plain, false], ['a prefix not explained', file(`<g inkscape:label="one">${word('HOH')}</g><sodipodi:view id="n"/>`), plain, true],
+      ['the same thing said twice', file(word('HOH').replace('y=', 'x="20" y=')), plain, true], ['a comment with -- in it', file(`<!-- a -- b -->${word('HOH')}`), plain, true], ['its end cut off', plain.replace('</svg>', '<path d="M0 0L'), plain, true],
+      ['a drawing in a web page', page(plain), plain.replace('#e0e0ff', '#ffe0e0'), false]]) {
+      const a = await read(name, text), b = await read(`${name}, put right`, right);
+      if (!b) throw new Error(`${name}: the file without it was not opened`);
+      if (!a) throw new Error(`${name}: not opened`);
+      if (a.is !== b.is) throw new Error(`${name}: ${a.is.split(';').length} shapes and not the ${b.is.split(';').length} of the file without it, or not where they are`);
+      if (/not quite valid/.test(a.said) !== says) throw new Error(`${name}: said "${a.said}"`);
+    }
+    for (const [name, text] of [['a web page', '<html><body>HOH</body></html>'], ['shut half way', file(word('H<br>O'))]])
+      if (await read(name, text)) throw new Error(`${name}: opened, and is not all there`);
+  } catch (e) {
+    failures.push(`[a file with a slip in it] ${e.message.split('\n')[0]} at ${await where(ap, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a file with a slip in it opens as the one without it, and a drawing in a piece of web page is taken out of it`);
+  await ctx.close();
+}
+
 /* WHOSE WORDS THEY ARE (31 Dec 2026, Tom: "yes", asked whether to make labels stay with their own arrow). Two arrows that cross, with words beside each
    of them: they go with their own when a box at its end is moved, and stay where they are when it is the other's. One is beside the slanted arrow by its
    end, and its middle is nearer to the level one. A short mark on that arrow, as an arrowhead half way along it is, does not have words. */

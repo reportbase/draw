@@ -51,6 +51,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   tracer: the older one, one outline by light and dark, and the AI panel's Trace & clean up went on 29 Dec 2026.
   A picture inside an opened SVG file is put in the file as shapes before it is read, one that is pixels traced first (30 Dec 2026, Tom:
   "fix the missing pictures next"; Pictures in an opened file, there): `svgPicturesIn`, `picturesTraced`.
+  A file with a slip in its markup, or with its drawing shut in a piece of web page, is mended before it is read (31 Dec 2026, "yes"; A file
+  with a slip in it, there): `svgMended`.
 - `picture-words.js`: **the words of a traced picture** (28 Dec 2026, Tom: "yes", to editable words; Words in a picture, in
   `docs/animation.md`): one global, `pictureWords`, which reads them (Tesseract, from jsDelivr, fetched only when "Read words" is pressed), says which
   shapes are their letters, and names the nearest font. `readPictureWords` in `draw.html` makes each line a label (WORDS TYPED OVER), with `typed.w`;
