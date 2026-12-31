@@ -2681,9 +2681,9 @@ T.current = 'the editor\'s own outline';
     await expect('a red square', '- - - - -');
     await load('<path d="M0 0H60V60H0Z" fill="#ffcc00"/><path d="M20 20H30V30H20Z"/>');
     await expect('a black eye on a face', '- - - - -');
-    await load('<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M50 10H90V30H50Z"/>');
+    await load('<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M0 50H40V90H0Z" fill="#ffffff"/><path d="M50 10H90V30H50Z"/>'); // (more white than black: it opens on the dark paper)
     await expect('black letters beside a mark', '- - gold - gold');
-    await load('<path d="M0 0H100V100H0ZM10 10V90H90V10Z" fill="#ffffff"/><path d="M40 40H60V60H40Z"/>');
+    await load('<path d="M0 0H100V100H0ZM10 10V90H90V10Z" fill="#ffffff"/><path d="M20 20H30V80H20Z" fill="#ffffff"/><path d="M40 40H60V60H40Z"/>');
     await expect('a black sign in a ring', '- - gold - gold');
     await gp.evaluate(() => window.__box.select([0, 1])); // an edit and its undo, so that the page saves itself
     await gp.keyboard.press('ArrowRight');
@@ -4000,7 +4000,8 @@ T.current = 'the paper';
       halo = '<path d="M20 200H380" fill="none" stroke="#ffffff" stroke-width="5" stroke-opacity=".7"/><path d="M20 200H380" fill="none" stroke="#000000" stroke-width="2"/>',
       faint = c => '<path d="M20 230H380" fill="none" stroke="' + c + '" stroke-opacity=".05"/>';
     for (const [what, inside, want] of [['a black line over a white one', halo, 'white'], ['white words, and a black one', says(40, '#ffffff', 'one') + says(80, '#ffffff', 'two') + says(120, '#000000', 'six'), 'dark'], ['a black line among white dots', line + dots(18, '#ffffff'), 'white'],
-      ['white words and lines too faint for either', says(40, '#ffffff', 'one') + faint('#808080') + faint('#707070'), 'dark'], ['black words among white dots', says(40, '#000000', 'one') + dots(18, '#ffffff'), 'white']]) {
+      ['white words and lines too faint for either', says(40, '#ffffff', 'one') + faint('#808080') + faint('#707070'), 'dark'], ['black words among white dots', says(40, '#000000', 'one') + dots(18, '#ffffff'), 'white'],
+      ['a black shape beside a yellow one', '<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M50 10H90V30H50Z"/>', 'white']]) {
       await opened(dp, '#fLoad', 'a.svg', svg(inside)); const got = (await seen()).split(' ')[0]; if (got !== want) throw new Error(`${what}: on ${got} paper, not ${want}`); }
     await opened(dp, '#fLoad', 'a.svg', svg('<path d="M120 50H300" stroke="#dddddd"/>'));
     // by hand; a picture, a clear one, and a link
