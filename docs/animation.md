@@ -1957,3 +1957,17 @@ In 408 files, 389 of them from public repositories, 24 tables were found in seve
 Not done: tapped, copied, deleted or resized, a row is still a box by itself. A table that has another box against its side is not known for one, nor is one whose rows do not all reach as far.
 
 Tests: "a box carries its words" in `tests/exact.mjs`.
+
+## 31 Dec 2026: Words retyped in a table
+
+A row of a table whose words nearly fill it looks like a box with a label in its middle, and draw took it for one: retyped with a shorter word, it left the left side of the table and stood in the middle of its row. Asked whether to fix that next, Tom said "yes".
+
+- **Words that begin where others in their column begin stay there** (`labelCentred` in `draw.html`). The column is the boxes as wide as theirs, straight above and below it, and one of those others must plainly not be in the middle of its box: then all of them are a list down the left side.
+- **Words that are in the middle stay in the middle**: the head of a table, and boxes one under another whose words are all in their middles.
+- **It is not only for tables**: the parts of a class, cards one under another, and the steps of a flow chart that begin at the left are such columns too.
+
+In 350 files with words, 334 of them public, 45 of 1,397 labels that were taken for centred are now held by their start: 31 of them in the two files with such tables, all 22 rows of the one. The rest are in ten public files, one to three in each, so it is rare. One of them was better in the middle ("reg 16" in a column of boxes, which had been put there by hand).
+
+Not done: words too long for their row are still broken in two there, and are made a little smaller; on one line they would be much smaller.
+
+Tests: "words typed over" in `tests/exact.mjs`.

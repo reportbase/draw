@@ -67,6 +67,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   same way in a file and a link (29 Dec 2026, Tom: "work on retyping words next"; Typed words, saved, there): `wordTyped`. Made exact it is a label too (A word made exact, there).
   A saved SVG has the words over their letters, as text nobody sees (the same day, Tom: "yes, merge 235 and add the invisible text";
   Words over their letters, there): `wordsOver`, `svgWordsOut.over`, marked `data-tvf-over`, which whatever reads an SVG here passes over.
+  One that a file holds by its start is taken for centred where it is in the middle of its box (`labelCentred`), but not in a column whose words begin where it
+  does (31 Dec 2026, Tom: "yes"; Words retyped in a table, there).
   A box is fitted to the words on it only when asked (the same day, Tom: "yes, add the fit button"; A box fitted to its words, there):
   `fitBoxToWords`, from "Fit box" in the selection's strip and the text tool's. No box is resized by itself.
   Words retyped too long for their box are made smaller and stay in it (30 Dec 2026, Tom: "fix long labels next"; Long labels, there): `typed.s` and

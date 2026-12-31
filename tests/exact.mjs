@@ -1321,6 +1321,13 @@ T.current = 'words typed over';
     for (const [how, b] of [['too long', long], ['short again', back]]) if (!(Math.abs(middle(b['#a00000']) - middle(b['#e0e0ff'])) < 0.02)) throw new Error(`${how}, a label is not in the middle of its box: ${middle(b['#a00000'])} in ${middle(b['#e0e0ff'])}`);
     if (!(long['#a00000'][0] > long['#e0e0ff'][0]) || !(long['#a00000'][2] < long['#e0e0ff'][2])) throw new Error(`too long, a label is at ${long['#a00000']}, in a box at ${long['#e0e0ff']}`);
     if (!(Math.abs(short['#0000a0'][0] - first['#0000a0'][0]) < 0.015) || !(short['#0000a0'][2] < first['#0000a0'][2] - 0.1)) throw new Error('one of a list has moved: ' + [short['#0000a0'], first['#0000a0']].join(' and '));
+    // nor does one that fills its row of a table, where another row begins at its place and is not in the middle (31 Dec 2026). A column of such words that are all in the middle is not one, whatever stands in the next column
+    const row = (x, y, w, c, s) => `<rect x="${x}" y="${y}" width="80" height="20" fill="#eeeeee"/><text x="${x + 6}" y="${y + 14}" fill="${c}"${w ? ` textLength="${w}"` : ''}>${s}</text>`;
+    await open('#fLoad', 'rows.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="400" height="100" fill="#ffffff"/><g style="font:12px serif">${row(20, 10, 68, '#0000a0', 'filled row')}${row(20, 30, 0, '#00a000', 'two')}${row(20, 50, 0, '#00a0a0', 'three')}
+      ${row(150, 10, 68, '#a000a0', 'middle one')}${row(150, 30, 67, '#a0a000', 'another one')}${row(280, 10, 0, '#600060', 'six')}</g></svg>`);
+    const rows = await seen(); await type('filled row', 9, 'on'); await type('middle one', 9, 'on'); const on = await seen();
+    if (!(Math.abs(on['#0000a0'][0] - rows['#0000a0'][0]) < 0.015) || !(on['#0000a0'][2] < rows['#0000a0'][2] - 0.1)) throw new Error('a word in a row of a table has moved: ' + [on['#0000a0'], rows['#0000a0']].join(' and '));
+    if (!(Math.abs(middle(on['#a000a0']) - middle(rows['#a000a0'])) < 0.015) || !(on['#a000a0'][0] > rows['#a000a0'][0] + 0.1)) throw new Error('a word in the middle of a column has moved: ' + [on['#a000a0'], rows['#a000a0']].join(' and '));
     // drawn as an outline and filled in again, by the strip and by the panel, its letters are as they were, and its halo all along (28 Dec 2026)
     for (const way of ['.add-strip [data-mode="text"] [aria-label="Outline"]', '#textPopOutline']) {
       await open('#fLoadTvf', 'words.tvf', tvf); const L = await wp.evaluate(i => { const S = window.__lab.state.subpaths; return S.flatMap((s, k) => s.gid === S[i].gid ? [k] : []); }, (await at('Rake', 8)).i), press = () => wp.evaluate(way => document.querySelector(way).click(), way);
