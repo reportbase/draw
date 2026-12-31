@@ -9343,14 +9343,14 @@
                 mapIndices(idx, [1, 0, 0, 1, dx, dy]);
         }
         // Shapes moved, resized, stretched or turned by a map of the page, with what goes with each: its paint, its words, its line's width.
-        // Those that are `alone` keep their line as wide as it was, and their shadow as large and as far off (30 Dec 2026, of a box made
+        // Those that it `keeps` have their line as wide as it was, and their shadow as large and as far off (30 Dec 2026, of a box made
         // larger from a corner, whose outline was half as thick again and its words as they were): what is made larger as one with
         // others is a picture, and all of it grows.
-        function mapIndices(idx, m, alone) {
+        function mapIndices(idx, m, keeps) {
             const by = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             for (const i of idx) {
                 const sp = state.subpaths[i],
-                    { lineStyle, eff } = sp && alone && alone(sp) ? sp : {};
+                    { lineStyle, eff } = sp && keeps && keeps(sp) ? sp : {};
                 if (sp)
                     mapShape(sp, m, by);
                 if (lineStyle)
@@ -9359,6 +9359,7 @@
                     Object.assign(sp.eff, { blur: eff.blur, cast: eff.cast });
             }
         }
+        const alone = sp => !!sp && !sp.typed && !sp.textMeta; // (a word of one letter is a word)
         function mapShape(sp, m, by) {
             // A held shape (CONVERT ON TOUCH) goes as its outline, in new arrays (undo
             // snapshots share the old ones): moving a crowded selection is no reason to
@@ -10318,7 +10319,7 @@
         // What is selected, and what goes along with it (A BOX CARRIES ITS WORDS AND ITS ARROWS: found before anything moves).
         function mapActive(sel, m, how) {
             const along = carryOf(sel, how);
-            mapIndices(sel, m, how && sel.length === 1 && (sp => !sp.typed && !sp.textMeta)); // (a word of one letter is a word)
+            mapIndices(sel, m, how && sel.length === 1 && alone);
             carryBy(along, m);
         }
 
@@ -16160,23 +16161,64 @@
         // and a drag from the picked corner moves it by itself. The corners of any other shape are dragged as they were.
         // THE WHOLE SIDE (the same day, Tom: "yes, make the sides resize too"): only the middle of a side resized the box, and a press
         // anywhere else along it pushed the outline out (PUSH AND PULL). A box is not pushed now; as leaves it can be.
-        // A box: every corner lies on the frame, and the outline is straight along half of each side or more, so a rounded one is a box too.
+        // A box: every corner lies on the frame, and the outline is straight along half of each side or more, or has
+        // four round corners however large, as a pill has.
         function isBox(lz) {
+            const [x0, y0, x1, y1] = lz.box,
+                B = boxSides(lz);
+            return !!B && (B.long.every((v, i) => v >= (i < 2 ? y1 - y0 : x1 - x0) / 2) || !!B.deep && B.long.some(v => v > 0) && B.deep.every((v, i) => Math.abs(v - B.deep[i ^ 1]) < 0.01 * (i < 2 ? x1 - x0 : y1 - y0)));
+        }
+        // Of a shape whose corners all lie on its frame, by side, left, right and the two others: how far the outline is straight along it
+        // (long), and how far the round corners at it reach in (deep, null where one is no round corner between two sides). Null of another shape.
+        function boxSides(lz) {
             const [x0, y0, x1, y1] = lz.box,
                 X = lz.x,
                 Y = lz.y,
                 C = lzCtrlBaked(lz),
                 e = 2e-3 * Math.max(x1 - x0, y1 - y0),
-                on = Array.from(X, (x, k) => [x - x0, x1 - x, Y[k] - y0, y1 - Y[k]].map(d => Math.abs(d) < e)), // left, right and the two others
+                on = Array.from(X, (x, k) => [x - x0, x1 - x, Y[k] - y0, y1 - Y[k]].map(d => Math.abs(d) < e)),
                 long = [0, 0, 0, 0];
+            let deep = [0, 0, 0, 0];
             if (lz.open || !on.every(a => a.some(Boolean)))
-                return false;
+                return null;
             on.forEach((a, k) => {
-                const j = (k + 1) % X.length;
-                if (!edgeCtrl(X, Y, lz.smooth, false, k, j, C))
-                    a.forEach((v, i) => long[i] += v && on[j][i] ? Math.hypot(X[j] - X[k], Y[j] - Y[k]) : 0);
+                const j = (k + 1) % X.length,
+                    b = on[j],
+                    by = [Math.abs(X[j] - X[k]), Math.abs(Y[j] - Y[k])];
+                if (!edgeCtrl(X, Y, lz.smooth, false, k, j, C)) {
+                    a.forEach((v, i) => long[i] += v && b[i] ? Math.hypot(...by) : 0);
+                    if (!a.some((v, i) => v && b[i]))
+                        deep = null;
+                } else if (Math.max(...by) > e) { // (else a curve that goes nowhere)
+                    const at = [a, b].map(q => q.indexOf(true)).sort();
+                    if (a.concat(b).filter(Boolean).length !== 2 || at[0] > 1 || at[1] < 2)
+                        deep = null;
+                    else if (deep)
+                        at.forEach((i, q) => deep[i] = Math.max(deep[i], by[q]));
+                }
             });
-            return long.every((v, i) => v >= (i < 2 ? y1 - y0 : x1 - x0) / 2);
+            return { long, deep };
+        }
+        // ROUND CORNERS STAY ROUND (30 Dec 2026, Tom: "yes", asked whether to fix the stretched icons and rounded corners). What a resize that
+        // is under way needs, to put the corners of a shape back as round as they were: its outline as it was, its frame, and how far they
+        // reach in from its sides. Null of a shape with none, and of an ellipse, which has no straight side.
+        function roundCorners(sp) {
+            const lz = sp && sp._lazy,
+                B = lz && boxSides(lz),
+                deep = B && B.deep && B.long.some(v => v > 0) && B.deep.some(v => v > 0) ? B.deep : lz && hasRound(lz.round) ? [0, 0, 0, 0] : null;
+            return deep && { sp, was: lzBaked(lz), box: lz.box, deep };
+        }
+        // …and that done, where the page has been taken by map: less round only where the box has no room for it. Where two corners meet, as at
+        // the ends of a pill, they still do.
+        function roundAgain({ sp, was, box, deep }, map) {
+            const [x0, y0] = onMap(map, box[0], box[1]),
+                [x1, y1] = onMap(map, box[2], box[3]),
+                meet = [0, 1].map(k => deep[2 * k] + deep[2 * k + 1] > 0.99 * (box[k + 2] - box[k])),
+                room = [x1 - x0, y1 - y0].map((v, k) => v / (meet[k] ? box[k + 2] - box[k] : deep[2 * k] + deep[2 * k + 1])),
+                r = Math.min(...room, meet.some(Boolean) ? Infinity : 1),
+                s = room.map((v, k) => meet[k] ? v : r),
+                to = (v, k, A, B) => (([a, b, p, q, s]) => v <= a + p ? A + (v - a) * s : v >= b - q ? B - (b - v) * s : A + p * s + (v - a - p) * (B - A - (p + q) * s) / (b - a - p - q))([box[k], box[k + 2], deep[2 * k], deep[2 * k + 1], s[k]]);
+            outlineMoved(sp, was, (x, y) => [to(x, 0, x0, x1), to(y, 1, y0, y1)]);
         }
         // What a press on the outline of the selected box drags: a grip on it, or that of the side, or of the corner where one is as near.
         // v: the corner or the ring that is under the pointer (exactVertexAt), if there is one.
@@ -25137,17 +25179,23 @@
                     q.dirty = true;
                     continue;
                 }
-                const ring = (X, Y, C) => {
-                        const Q = Array.from(X, (x, i) => to(x, Y[i]));
-                        return { x: Float64Array.from(Q, p => p[0]), y: Float64Array.from(Q, p => p[1]), ctrl: C && C.map(c => c && [...to(c[0], c[1]), ...to(c[2], c[3])]) };
-                    },
-                    O = ring(lz.x, lz.y, lzCtrlBaked(lz)),
-                    H = lzHolesBaked(lz);
+                const was = lzBaked(lz);
                 carryWithShape(q, (x, y) => onMap(t, x, y));
-                makeLazy(q, O.x, O.y, lz.scale, null, { exact: lz.exact, open: lz.open, round: lzRoundBaked(lz), smooth: lz.smooth, ctrl: O.ctrl,
-                    holes: H && H.map(h => Object.assign(ring(h.x, h.y, h.ctrl), { smooth: h.smooth })) });
+                outlineMoved(q, was, to);
             }
             sp.lineStyle = L;
+        }
+        // a held shape's outline in the page's units, and a shape given one with every place on it moved
+        function lzBaked(lz) {
+            return { x: lz.x, y: lz.y, scale: lz.scale, exact: lz.exact, open: lz.open, smooth: lz.smooth, ctrl: lzCtrlBaked(lz), round: lzRoundBaked(lz), holes: lzHolesBaked(lz) };
+        }
+        function outlineMoved(sp, was, to) {
+            const ring = R => {
+                    const Q = Array.from(R.x, (x, i) => to(x, R.y[i]));
+                    return { x: Float64Array.from(Q, p => p[0]), y: Float64Array.from(Q, p => p[1]), smooth: R.smooth, ctrl: R.ctrl && R.ctrl.map(c => c && [...to(c[0], c[1]), ...to(c[2], c[3])]) };
+                },
+                O = ring(was);
+            makeLazy(sp, O.x, O.y, was.scale, null, Object.assign({}, was, O, { holes: was.holes && was.holes.map(ring) }));
         }
         // A line with its ends moved, by a and b on the page. One that runs square to the words (m), or to the page, stays so, its corners sliding along;
         // any other goes with its ends, a place half way along it half as far.
@@ -25244,10 +25292,10 @@
         // selected itself moves as it always did. The switch is with the snapping ones, state.boxCarry.
         // A box that is turned takes the same things round with it, the ends of its arrows too. One that is resized (the same day,
         // Tom: "Do resize and turn next"):
-        //   · what is drawn on it is stretched with it, words apart: they stay as large as they were, and go where their place on it
-        //     goes (placeOfWords), lines close under each other as one block (linesHeld);
-        //   · on a frame, a box that others with words stand free on, what stands free stays where it is: there is more room, or
-        //     less, and only what is at its edge goes, a title or a line across it;
+        //   · what is drawn on it is stretched with it, words and pictures apart: they stay as large as they were, and go where their place
+        //     on it goes (placeOfWords, picturesOn), lines close under each other as one block (linesHeld);
+        //   · on a frame, a box that others with words stand free on, or a picture with a line to it, what stands free stays where it is:
+        //     there is more room, or less, and only what is at its edge goes, a title or a line across it;
         //   · nothing goes with a page (pagesIn).
         // `idx` moves; `keep`, where given, stays where it is told to be by somebody else (alignActive); `how` is 'size' for a
         // resize, 'take' for a copy or a delete (selectedAndOnIt), or nothing for a move or a turn.
@@ -25257,7 +25305,9 @@
                 size = how === 'size',
                 // map: where the page has gone so far; ride: what goes whole; set: those of it that go as a place does, as large and as
                 // upright as they were; lines: whose ends go; heads: of those lines, with their place; words: on those lines
-                plan = { own: idx.map(i => S[i]), how, at: history.stack[history.index], map: [1, 0, 0, 1, 0, 0], ride: [], set: [], lines: [], heads: new Map(), words: [] };
+                // round: those with round corners, resized by themselves
+                plan = { own: idx.map(i => S[i]), how, at: history.stack[history.index], map: [1, 0, 0, 1, 0, 0], ride: [], set: [], lines: [], heads: new Map(), words: [],
+                    round: size && idx.length === 1 ? [S[idx[0]]].filter(alone).map(roundCorners).filter(Boolean) : [] };
             if (!state.boxCarry || state.editMode || idx.length === S.length)
                 return Object.assign(plan, { rest: [] });
             const own = new Set(plan.own),
@@ -25288,9 +25338,11 @@
                 wordsAt = sp => (said.has(sp) || said.set(sp, wordsOf(sp)), said.get(sp)),
                 sizeOn = W => W.size * sizeOfMap(W.m),
                 pages = how ? pagesIn(idx) : [],
+                ends = O => [0, O.x.length - 1],
                 mine = plan.own.filter((sp, i) => sp && isShape(sp) && !pages.includes(idx[i])),
                 stands = new Map(), // the first letter of words: the shape that they stand on
                 boxes = new Map(), // those of them that words stand on: the words
+                stay = [], // what stands free on a frame
                 on = new Map(); // what moves and a line may end on: { near: how close is on it, all: any line, or an arrow only }
             for (const sp of leads) {
                 const W = mine.some(q => hit(boxOf(sp), boxOf(q), 0)) ? wordsAt(sp) : null,
@@ -25306,14 +25358,25 @@
                     P = outlinePts(box),
                     near = FIT_NEAR * Math.max(...L.map(sizeOn)),
                     free = (q, d) => inside(q, b, -d), // clear of all its sides
-                    frame = size && [...stands.values()].some(sp => sp !== box && free(boxOf(sp), near / 4));
+                    ported = g => { // a picture that a line comes to: an arrow, that may end a letter's size short of it
+                        const q = boxOfIndices(S.map((sp, i) => i).filter(i => S[i] && S[i].gid === g && B[i]));
+                        return free(q, near / 4) && S.some(sp => sp && sp.gid !== g && boxOf(sp) && isLine(sp) && !letters.has(sp) && hit(boxOf(sp), q, near / FIT_NEAR) && (O => ends(O).some(i => {
+                            const [x, y, u, v] = wayOut(O, i, near);
+                            return [0, near / FIT_NEAR].some(d => hit(q, { minx: x + d * u, maxx: x + d * u, miny: y + d * v, maxy: y + d * v }, 0));
+                        }))(lineOf(sp)));
+                    },
+                    frame = size && ([...stands.values()].some(sp => sp !== box && free(boxOf(sp), near / 4))
+                        || [...new Set(S.filter((sp, i) => sp && sp.gid != null && B[i] && !letters.has(sp) && inside(B[i], b, 0)).map(sp => sp.gid))].some(ported));
                 m = L[0].m;
                 on.set(box, { near, all: true });
                 L.forEach(W => frame && free(boxOnPage(W), 1.5 * sizeOn(W)) || W.all.forEach(goes));
+                const stays = (sp, q) => frame && (free(q, near / 4) || letters.has(sp) || hasHead(sp));
+                if (frame)
+                    S.forEach((sp, i) => B[i] && inside(B[i], b, near) && isShape(sp) && stays(sp, B[i]) && stay.push(sp));
                 const past = new Set(S.filter((sp, i) => sp && sp.gid != null && B[i] && !inside(B[i], b, near)).map(sp => sp.gid)); // groups that reach past it: not torn
                 S.forEach((sp, i) => {
                     const q = B[i];
-                    if (!q || sp === box || frame && (free(q, near / 4) || letters.has(sp) || hasHead(sp)) || sp.gid != null && past.has(sp.gid) || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
+                    if (!q || sp === box || stays(sp, q) || sp.gid != null && past.has(sp.gid) || !inside(q, b, near) || !(i > nth.get(box) || inside(b, q, near)) || !insideRing(P, (q.minx + q.maxx) / 2, (q.miny + q.maxy) / 2))
                         return;
                     goes(sp);
                     if (isShape(sp))
@@ -25330,8 +25393,7 @@
             // Of a box, so is an arrow's that is hidden under it, or points at it from no further off than its letters are large,
             // unless it is on something else (30 Dec 2026, Tom: "yes, try the ten diagrams next"). Not a plain line's that is hidden:
             // that is a sequence diagram's more often than not, where what else is on the line would have to go with it.
-            const ends = O => [0, O.x.length - 1],
-                rootOf = sp => (k => k.end ? rootOf(k.end) : sp)(on.get(sp)), // what a head stands at
+            const rootOf = sp => (k => k.end ? rootOf(k.end) : sp)(on.get(sp)), // what a head stands at
                 headsTo = sp => (k => k.end ? [sp, ...headsTo(k.end)] : [])(on.get(sp)), // …and it and those between
                 touch = (L, x, y) => {
                     const q = L.map(([sp]) => ({ ...ringNear(outlinePts(rootOf(sp)), x, y), place: on.get(rootOf(sp)).place })).reduce((a, b) => b.far < a.far ? b : a);
@@ -25349,6 +25411,8 @@
                         far = near.far;
                     if (k.end)
                         return far <= k.near || insideRing(P, x, y);
+                    if (stay.some(q => hit(boxOf(q), { minx: x, maxx: x, miny: y, maxy: y }, far) && ringNear(outlinePts(q), x, y).far < far))
+                        return false; // (it ends on that)
                     if (far <= k.near)
                         return arrow || !(far < k.near / 4 && ringNear(P, ...alongLine(O, i, O.x.length - 1, 1.5 * k.near)).far < k.near / 4);
                     if (!k.all || !arrow)
@@ -25436,7 +25500,7 @@
                 const next = [];
                 S.forEach((sp, i) => {
                     const q = B[i];
-                    if (!q || gone.has(sp) || isHole(sp) || letters.has(sp) || sp.textMeta)
+                    if (!q || gone.has(sp) || stay.includes(sp) || isHole(sp) || letters.has(sp) || sp.textMeta)
                         return;
                     const k = at.find(([box, k]) => k.all && long(q) < 6 * k.near && hit(q, boxOf(box), k.near) && (P => Array.from(P.x).some((x, j) => ringNear(outlinePts(box), x, P.y[j]).far <= k.near))(outlinePts(sp)));
                     if (!k)
@@ -25484,7 +25548,7 @@
                     at = ends(O).map((i, e) => (L => L.length || !heads.flat().length ? L : isOn(longer(O, i, tipOf(O, i, heads[e]).far), i, 'drawn', sp, heads[e]))(isOn(O, i, hasHead(sp), sp))),
                     [a, b] = turns.has(sp) ? [turns.get(sp), turns.get(sp)] : at.map((L, i) => L.length ? touch(L, O.x[ends(O)[i]], O.y[ends(O)[i]]) : null); // the place on the box that each end is at
                 const one = a && b && (a === b || !(a[2] >= 0 || b[2] >= 0));
-                at.map((L, i) => L.length ? [...L.flatMap(([q]) => headsTo(q)), ...heads[i].filter(q => !gone.has(q))] : []).forEach((L, i) => L.forEach(q => {
+                at.map((L, i) => L.length ? [...L.flatMap(([q]) => headsTo(q)), ...heads[i].filter(q => !gone.has(q) || plan.ride.includes(nth.get(q)))] : []).forEach((L, i) => L.forEach(q => {
                     goes(q);
                     one && !(a[2] >= 0) ? plan.heads.delete(nth.get(q)) : plan.heads.set(nth.get(q), [a, b][i]);
                 }));
@@ -25549,11 +25613,16 @@
                     return { W, box: own.has(box) || rides.has(box) ? box : null, r: wordsRect(W, [1, 0, 0, 1, 0, 0]) };
                 });
             const theirs = new Set(L.flatMap(q => q.W.all)),
-                held = linesHeld(L, plan.ride.filter(i => !placed.has(i) && !theirs.has(S[i])).map(i => ({ i, r: [B[i].minx, B[i].miny, B[i].maxx, B[i].maxy] })));
-            for (const q of L)
+                rectAt = i => [B[i].minx, B[i].miny, B[i].maxx, B[i].maxy],
+                pics = L.length ? picturesOn(L, plan.ride.filter(i => !placed.has(i) && !theirs.has(S[i])), rectAt) : [],
+                shown = new Set(pics.flatMap(q => q.W.all)),
+                held = linesHeld([...L, ...pics], plan.ride.filter(i => !placed.has(i) && !theirs.has(S[i]) && !shown.has(S[i])).map(i => ({ i, r: rectAt(i) })));
+            for (const q of [...L, ...pics])
                 plan.set.push({ idx: [...q.W.all.filter(sp => rides.has(sp)).map(sp => nth.get(sp)), ...held.has(q) ? held.get(q).beside : []], at: placeOfWords(q, L), hold: held.get(q), by: [0, 0] });
             const set = new Set(plan.set.flatMap(q => q.idx));
             plan.rest = plan.ride.filter(i => !set.has(i));
+            if (plan.own.length === 1)
+                plan.round.push(...plan.rest.map(i => S[i]).filter(sp => sp.gid == null).map(roundCorners).filter(Boolean));
             return plan;
         }
         const boxOnPage = W => (r => ({ minx: r[0], miny: r[1], maxx: r[2], maxy: r[3] }))(wordsRect(W, [1, 0, 0, 1, 0, 0]));
@@ -25609,6 +25678,29 @@
             }
             return held;
         }
+        // PICTURES KEEP THEIR SHAPE (30 Dec 2026, with ROUND CORNERS STAY ROUND). An icon on a box that was made wider was made wider too. It stays
+        // as it is now, and stands to the words as it did: to linesHeld and placeOfWords it is a line of words, as large as those nearest to it, and
+        // with those (`by`) it goes along them, where it is beside them or close over or under them. A picture is a group with no words in it,
+        // and one that is as large as the box is its background, which is stretched. I: what else goes along, r: the rectangle each is in.
+        function picturesOn(L, I, r) {
+            const S = state.subpaths;
+            return [...new Set(I.map(i => S[i].gid))].filter(g => g != null && !S.some(sp => sp && sp.gid === g && (sp.typed || sp.textMeta))).map(g => {
+                const J = I.filter(i => S[i].gid === g),
+                    R = rectsJoined(J.map(r)),
+                    away = (q, k) => Math.max(q.r[k] - R[k + 2], R[k] - q.r[k + 2]),
+                    near = L.reduce((a, q) => (f => f(q) < f(a) ? q : a)(q => Math.hypot(Math.max(0, away(q, 0)), Math.max(0, away(q, 1))))),
+                    box = near.box && rectIn([near.box], [1, 0, 0, 1, 0, 0]),
+                    k = wayOfWords(near.W),
+                    size = near.W.size * sizeOfMap(near.W.m),
+                    beside = away(near, 1 - k) < 0 && away(near, k) < 2.5 * size,
+                    by = beside || away(near, k) < 0 && away(near, 1 - k) < size ? near : null;
+                if (box && [0, 1].every(k => R[k + 2] - R[k] > 0.9 * (box[k + 2] - box[k])))
+                    return null;
+                if (beside && box && Math.abs(near.r[k] + near.r[k + 2] - box[k] - box[k + 2]) > 0.75 * size) // (a line that is not in the middle begins with its icon)
+                    near.r = near.r.map((v, i) => i % 2 === k ? (i < 2 ? Math.min : Math.max)(v, R[i]) : v);
+                return { W: { all: J.map(i => S[i]), m: near.W.m, size: near.W.size }, box: near.box, r: R, by, beside };
+            }).filter(Boolean);
+        }
         // The place that words go with when the box they stand on is resized (w, one of L: { W, box, r: their rectangle }). Along the line it is
         // the side, or the middle, that they share with most of the box's words, so a list stays in line. The box's own middle counts as one
         // that shares it, and words that stand there are no company for the side of a list: a title and a row under it may end at the same
@@ -25622,6 +25714,8 @@
                 mid = q => Math.abs(lines(q.r)[1] - off) < 1.5 * z,
                 share = lines(r).map((v, i) => L.filter(q => q.box === box && Math.abs(lines(q.r)[i] - v) < z && (i === 1 || q === w || mid(w) || !mid(q))).length + (i === 1 && mid(w) ? 1 : 0)),
                 at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+            if (w.by)
+                return placeOfWords(w.by, L).map((v, i) => i === k || w.beside ? v : at[i]);
             at[k] = lines(r)[share.every(n => n === share[0]) ? lines(r)[1] < off ? 0 : 2 : [0, 1, 2].reduce((a, i) => share[i] > share[a] ? i : a)];
             return at;
         }
@@ -25640,6 +25734,8 @@
                     q.by = to;
                 };
             mapIndices(plan.rest, m, plan.how && plan.own.length === 1 && (sp => sp.gid == null)); // (what is a group is a picture)
+            for (const q of plan.round)
+                roundAgain(q, map);
             for (const q of plan.set) {
                 const to = gone(q.at),
                     h = q.hold;

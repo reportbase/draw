@@ -88,7 +88,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   Copied, cut or deleted it takes what is on it, and no arrow that comes to it (the same day, Tom: "yes, do copy and delete next"): `selectedAndOnIt`.
   Resized or turned it takes the rest along too, its words as large as they were (the same day, Tom: "Do resize and turn next"): `placeOfWords`.
   Resized by itself a shape keeps its outline as thick, and its shadow as large, as they were; a group, or several selected, grow as a picture
-  does, lines and all (30 Dec 2026, Tom: "yes"; A box resized keeps its outline, there): `mapIndices`, its `alone`.
+  does, lines and all (30 Dec 2026, Tom: "yes"; A box resized keeps its outline, there): `mapIndices`, its `keeps`. Its round corners stay as
+  round, and an icon on it keeps its size (the same day; Icons and round corners, there): `roundCorners`, `picturesOn`.
   A drag from a corner of an upright rectangle resizes it, and a corner pressed first moves by itself (30 Dec 2026, Tom: "yes, make dragging
   a corner resize the box"; A box is resized by its corners, there), and so does a drag from anywhere along a side (the same day, "yes, make
   the sides resize too"), which is pushed on any other shape: `boxGripAt`, `isBox`.
