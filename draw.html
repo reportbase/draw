@@ -25874,16 +25874,78 @@
                 slide(w, [x - w.was[0], y - w.was[1]]);
             }
         }
-        // Those of these shapes that are a page: as large as the whole drawing, with more on them than words.
-        function pagesIn(L) {
+        // Those of these shapes that are a page: as large as the whole drawing, with more on them than words. without: shapes that are not asked
+        // about, as if they were not there.
+        function pagesIn(L, without) {
             const S = state.subpaths,
-                there = i => S[i] && (S[i]._lazy || S[i].leafX),
+                there = i => S[i] && !(without && without.has(i)) && (S[i]._lazy || S[i].leafX),
                 size = I => (b => [b.maxx - b.minx, b.maxy - b.miny])(boxOfIndices(I)),
                 [w, h] = size(S.map((sp, i) => i).filter(there)),
                 large = L.filter(i => there(i) && (([x, y]) => x > 0.9 * w && y > 0.9 * h)(size([i]))),
                 word = sp => sp.gid + '|' + (sp._inner ? sp._inner.gid : ''),
                 words = new Set(large.length ? S.filter(sp => sp && sp.typed && sp.gid != null).map(word) : []);
             return large.filter(n => S.some((sp, i) => i !== n && there(i) && !isLine(sp) && !isHole(sp) && !sp.typed && !sp.textMeta && !(sp.gid != null && words.has(word(sp)))));
+        }
+        // THE PAGE GROWS (31 Dec 2026, Tom: "yes", asked whether to make the drawing's page grow when something is added beside it). Many files
+        // bring a page of their own, a white sheet as large as the drawing, and what was put beside the last box lay off it, on the dark. What a
+        // change has put past its edge, new or moved there, is on it now: that side goes out as far as that and the room that the drawing has
+        // at its edges. So does whatever else is a page, a frame inside the edge or a tint, and a bar or a line that runs from side to side of
+        // one. It is asked where a change is put down (pushHistory), so it is one step to undo with it. The page is the first shape of a file,
+        // filled, with three shapes on it or more: a box that was drawn here, with things on it, is no page, and stays as large as it is.
+        // Nor does it grow in a scene that moves: there it is a stage, and a flake that falls past its edge is off it on purpose. New words and
+        // shapes are painted for the page before they are on it (groundAt).
+        function ownPage(without) { // the shapes that are the page, or null
+            const S = state.subpaths,
+                sp = S[0];
+            if (!sp || !/^(svg|tvf)$/.test(sp.source) || !sp._lazy || !isBox(sp._lazy) || !sp.fill || !sp.fill.color || _morphReady && morphRuns.length)
+                return null;
+            const all = S.map((_, i) => i).filter(i => S[i] && !(without && without.has(i))),
+                pages = pagesIn(all, without);
+            return pages.includes(0) && all.filter(i => !pages.includes(i) && !isLine(S[i]) && !isHole(S[i]) && !S[i].typed && !S[i].textMeta).length > 2 ? pages : null;
+        }
+        function pageGrows() {
+            const S = state.subpaths,
+                last = history.stack[history.index];
+            if (!last || S.length < last.subpaths.length || !S[0] || !S[0]._lazy)
+                return;
+            const asItWas = (sp, was) => was && (sp._lazy ? was.lazy && was.lazy.x === sp._lazy.rx && String(was.lazy.m) === String(sp._lazy.m)
+                    : !was.lazy && was.leafX && sp.leafX && was.leafX.length === sp.leafX.length && was.leafX.every((x, k) => x === sp.leafX[k] && was.leafY[k] === sp.leafY[k])),
+                put = new Set(S.flatMap((sp, i) => sp && !asItWas(sp, last.subpaths[i]) ? [i] : [])),
+                a = S[0]._lazy.box,
+                sides = b => [a[0] - b.minx, a[1] - b.miny, b.maxx - a[2], b.maxy - a[3]], // how far something is past each
+                far = boxOfIndices([...put]),
+                out = far ? sides(far) : [];
+            // (what is as large as the page is not put beside it: another drawing, or all that is on this one)
+            if (!out.some(v => v > 0) || [0, 1].every(k => out[k] + out[k + 2] > -0.2 * (a[k + 2] - a[k])))
+                return;
+            const pages = ownPage(put);
+            if (!pages)
+                return;
+            const rest = S.map((_, i) => i).filter(i => S[i] && !put.has(i)),
+                on = rest.filter(i => !pages.includes(i)),
+                large = Math.max(a[2] - a[0], a[3] - a[1]),
+                room = Math.min(0.1, Math.max(0.01, -sides(boxOfIndices(on)).sort((p, q) => q - p)[1] / large)) * large, // (as at the second narrowest)
+                by = out.map(v => v > 0 ? v + room : 0),
+                edges = pages.map(i => sides(boxOfIndices([i])));
+            for (const i of rest) {
+                const lz = S[i]._lazy,
+                    b = lz && (isBox(lz) || lz.open && lz.x.length === 2) && boxOfIndices([i]),
+                    past = b && sides(b),
+                    // it is made larger one way and the other as a box is by its handles; m: a scale and a shift for each
+                    m = b && [[b.minx, b.maxx], [b.miny, b.maxy]].map(([p, q], k) => {
+                        const goes = q > p && edges.some(e => [k, k + 2].every(j => past[j] > e[j] - 0.005 * large)),
+                            f = goes ? 1 + (by[k] + by[k + 2]) / (q - p) : 1;
+                        return [f, goes ? p - by[k] - f * p : 0];
+                    });
+                if (m && m.some(([f]) => f !== 1)) {
+                    const map = [m[0][0], 0, 0, m[1][0], m[0][1], m[1][1]],
+                        round = roundCorners(S[i]);
+                    mapIndices([i], map, () => true);
+                    if (round)
+                        roundAgain(round, map);
+                }
+            }
+            drawAll();
         }
         // What a copy, a cut and a delete take (29 Dec 2026, Tom: "yes, do copy and delete next"): what is selected and, with a box,
         // what is on it. An arrow that comes to it stays, and so do the words on that arrow: its other end is somewhere else. What is
@@ -26259,7 +26321,7 @@
                 put = inside ? wordsWithin(way.ink, z / W.s, W.hold, R) : null;
             return { lines: way.lines, k: put ? put.em / z : 1, by: put ? [put.x - W.hold[0], put.y - W.hold[1]] : [0, 0] };
         }
-        // the colour that is seen at a place: of the last shape that is filled there, or of the paper
+        // the colour that is seen at a place: of the last shape that is filled there, or of the paper, or of the drawing's own page, which will be there
         function groundAt(x, y) {
             const S = state.subpaths;
             for (let i = S.length - 1; i >= 0; i--) {
@@ -26268,7 +26330,7 @@
                 if (b && x > b.minx && x < b.maxx && y > b.miny && y < b.maxy && insideRing(outlinePts(sp), x, y))
                     return sp.fill.color;
             }
-            return pageGround();
+            return ownPage() && !(S[0].fill.opacity < 0.5) ? S[0].fill.color : pageGround();
         }
         // what new words are painted with there: as most of the drawing's are, if they can be read on it (SO ARE NEW BOXES AND WORDS), or
         // else as some that are read well, or black or white
@@ -29920,6 +29982,7 @@
         // committed change (and once at load). Truncates any redo branch.
         function pushHistory() {
             ringsTidy(); // LEAVES OF A SHAPE WITH HOLES
+            pageGrows(); // THE PAGE GROWS
             if (typeof morphAbsorbEdits === 'function' && _morphReady) {
                 morphCheckStale(); // A MORPH GOES WITH ITS SHAPE: see resetHistory
                 morphAbsorbEdits(); // EDITING A KEY ON THE CANVAS: an edit to a live shape lands in its keys first

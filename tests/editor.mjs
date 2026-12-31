@@ -1571,6 +1571,78 @@ T.current = 'new boxes and words are like the others';
   await np.close();
 }
 
+/* The page of an opened file grows (31 Dec 2026, Tom: "yes", asked whether to make the drawing's page grow when something is
+   added beside it). A box drawn past its edge, words typed below it and a box dragged off it are on it afterwards, with the
+   room that the drawing has at its edges; a frame inside the edge and a bar across it go out with it, and one undo takes it
+   all back. Pulled in by hand it stays so, and a box with things on it that was drawn here is no page. */
+T.current = 'the page grows with what is put beside it';
+{
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } }), before = failures.length;
+  gp.on('pageerror', e => failures.push(`[the page grows] ${e.message}`));
+  await gp.route(/fonts\.g/, r => r.abort());
+  try {
+    await gp.goto(new URL('draw.html', base).href, { waitUntil: 'load' });
+    await gp.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 });
+    const box = x => `<rect x="${x}" y="50" width="80" height="40" fill="#ddeeff" stroke="#336699"/><text x="${x + 40}" y="75" text-anchor="middle" font-size="14">Step</text>`;
+    await gp.setInputFiles('#fLoad', { name: 'page.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 110"><rect width="400" height="110" rx="6" fill="#ffffff"/><rect x="4" y="4" width="392" height="102" fill="none" stroke="#999999"/><rect x="4" y="4" width="392" height="20" fill="#336699"/>${box(20)}${box(160)}${box(300)}</svg>`) });
+    await gp.waitForFunction(() => window.__lab.state.subpaths.length > 8, null, { timeout: 20000 });
+    // half as large, the page's left and top where they were; at(x, y): a place of the file on the screen; box(i): a shape's in the file's units
+    await gp.evaluate(() => { const L = window.__lab, v = L.state.view, b = L.state.subpaths[0]._lazy.box, k = (b[2] - b[0]) / 400;
+      v.autofit = false; v.zoom *= 0.5; window.dispatchEvent(new Event('resize'));
+      window.__file = (x, y) => { const r = document.getElementById('cv').getBoundingClientRect(), m = Math.min(r.width, r.height) * 0.4 * v.zoom; return [r.left + r.width / 2 + (b[0] + x * k - v.panX) * m, r.top + r.height / 2 - (b[3] - y * k - v.panY) * m]; };
+      window.__at = i => { const q = L.boxOfIndices([i]); return [(q.minx - b[0]) / k, (b[3] - q.maxy) / k, (q.maxx - b[0]) / k, (b[3] - q.miny) / k].map(v => Math.round(v)).join(); }; });
+    const at = (x, y) => gp.evaluate(([x, y]) => window.__file(x, y), [x, y]),
+      drag = async (a, b) => { await gp.mouse.move(...await at(...a)); await gp.mouse.down(); await gp.mouse.move(...await at(...b), { steps: 6 }); await gp.mouse.up(); },
+      where = () => gp.evaluate(() => [0, 1, 2].map(window.__at).join(' ')),
+      // (to a unit: a mouse goes by pixels)
+      want = async (what, right, was) => { was = was || await where(); const [A, B] = [was, right].map(t => t.split(/[ ,]/)); if (A.length !== B.length || A.some((v, i) => Math.abs(v - B[i]) > 1)) throw new Error(`${what}: ${was}, not ${right}`); },
+      opened = '0,0,400,110 4,4,396,106 4,4,396,24',
+      key = async k => { await gp.keyboard.press(k); await gp.waitForTimeout(60); };
+    await want('as opened', opened);
+    await gp.evaluate(() => window.__strip.open('shape'));
+    await drag([350, 30], [390, 45]);
+    await want('with a box drawn on it', opened);
+    await drag([440, 50], [520, 90]);
+    // the least room but one is 4: the bar has 4 on three sides
+    await want('with a box drawn beside it', '0,0,524,110 4,4,520,106 4,4,520,24');
+    await gp.evaluate(() => window.__strip.open('text'));
+    await gp.mouse.click(...await at(100, 180));
+    await gp.waitForSelector('#textAt textarea', { timeout: 5000 });
+    await gp.keyboard.type('a note');
+    await gp.keyboard.press('Enter');
+    await gp.waitForSelector('#textAt', { state: 'detached', timeout: 5000 });
+    const low = await gp.evaluate(() => { const S = window.__lab.state.subpaths, W = S.map((s, i) => s.textMeta ? +window.__at(i).split(',')[3] : 0); return [window.__at(0), Math.max(...W), S[S.length - 1].fill.color]; });
+    if (Math.abs(low[0].split(',')[3] - low[1] - 4) > 1 || low[2] !== '#000000') throw new Error('with words below it: ' + low.join(' '));
+    for (let i = 0; i < 3; i++) await key('Control+z');
+    await want('undone', opened);
+    await gp.evaluate(() => window.__strip.open(null));
+    await key('Escape');
+    await drag([305, 55], [445, 55]);
+    await want('with a box dragged off it', '0,0,524,110 4,4,520,106 4,4,520,24');
+    await key('Control+z');
+    await want('the drag undone', opened);
+    // the page's side pulled in, and then a box moved where it is
+    await gp.evaluate(() => window.__box.select([0]));
+    await gp.waitForTimeout(100);
+    await drag([400, 40], [350, 40]);
+    await want('pulled in', '0,0,350,110', await gp.evaluate(() => window.__at(0)));
+    await gp.evaluate(() => window.__box.select([]));
+    await drag([25, 55], [30, 55]);
+    await want('a box moved on it', '0,0,350,110', await gp.evaluate(() => window.__at(0)));
+    // drawn here: a filled box, four on it, and one beside it
+    await gp.evaluate(() => { window.__lab.state.subpaths = []; window.__strip.open('shape'); });
+    await drag([0, 0], [200, 110]);
+    await gp.evaluate(() => { window.__lab.state.subpaths[0].fill = { color: '#ffffff', opacity: 1 }; });
+    for (const x of [20, 60, 100, 140]) await drag([x, 40], [x + 20, 60]);
+    await drag([230, 40], [270, 60]);
+    await want('a box that was drawn here', '0,0,200,110 6', await gp.evaluate(() => window.__at(0) + ' ' + window.__lab.state.subpaths.length));
+  } catch (e) {
+    failures.push(`[the page grows] ${e.message.split('\n')[0]}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} the page grows with what is put beside it`);
+  await gp.close();
+}
+
 /* The shape tool's choices are the strip's, and the line tool's stroke beside its ends (14 Nov 2026, Tom: "1 2"): the
    shape tool's button turns the strip to its shapes with the sides and roundness panel just above it; a star picked and
    dragged out is a star, and the tool puts itself away. The line tool's strip holds the stroke and the ends; a dashed

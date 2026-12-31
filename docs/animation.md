@@ -1989,3 +1989,19 @@ In 399 files, most of them from public repositories, white words would have been
 Not done: a drawing with no words on a shape, a logo or a picture, gives new shapes no look. A shadow that is a shape of its own, or that several shapes share, is not taken. Shapes from the library, and those drawn with a pen, are the editor's own as before. Where every box has a colour of its own, the first is taken: select the one that is wanted.
 
 Tests: "new boxes and words are like the others" in `tests/editor.mjs`.
+
+## 31 Dec 2026: The page grows
+
+Many files bring a page of their own, a white sheet as large as the drawing. A step added beside the last box lay off it, most often on the dark round it, and in a saved picture on nothing. Asked whether to make the drawing's page grow when something is added beside it, Tom said "yes".
+
+- **What is put past the page's edge is on the page** (THE PAGE GROWS in `draw.html`; `pageGrows`, `ownPage`). That side of it goes out as far as the new thing and the room that the drawing has at its edges. It is asked in `pushHistory`, where every change is put down, so it is the same for a shape drawn, words typed, a paste, a drag and the arrow keys, and one undo takes both back.
+- **A frame goes with it**: a line just inside the edge, a tint over the page, and a bar or a line that runs from side to side, as a title's does. They are made larger as a box is by its handles, so round corners and lines stay as they were.
+- **New words and shapes are painted for the page** they will be on (`groundAt`). Words typed off a white sheet were white, for the dark, and the sheet then came under them.
+- **What is a page**: the first shape of an opened file, a filled box as large as the drawing (`pagesIn`), with three shapes on it or more besides lines and words. A box drawn here with things on it is none, and stays as large as it was drawn. In a scene that moves there is none either: a flake that falls past the edge of a night sky is off it on purpose.
+- **It never gets smaller by itself.** A page whose side is pulled in by hand stays where it is put.
+
+Of 399 files, most of them from public repositories, 90 of the 344 with words bring a page of their own that is filled, and in 57 it is another shade than what is round it. A box was put beside each drawing on its four sides and over a corner, and taken back: 87 of the files with words grew their page every time, with the box on it, and nothing else in them changed but the bars, in 11 files. All came back with an undo. It takes a few thousandths of a second. The files with a page that stays are logos, flags, and a drawing whose page is not its first shape.
+
+Not done: words in the middle of a bar stay where they are when it gets longer. A page is not made smaller when something is taken off it again; undo does that. A box drawn here with things on it is taken for a page once it is saved and opened again, if it is the first shape and as large as the drawing.
+
+Tests: "the page grows with what is put beside it" in `tests/editor.mjs`.
