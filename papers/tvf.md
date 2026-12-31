@@ -1592,7 +1592,7 @@ refused.
 - **Any other shape** is copied when a copy is as near as its corners are written (§2.9), and when that is much the shorter. A box is said as it is.
 
 **Measured.** 389 SVG files from public repositories were opened and saved both ways, on 27 December 2026. Seven of them, counted here with those that
-have words, do not open in the drawing tool. Without them the medians against the SVG are 1.65 and 0.49 (31 December, §1.4).
+have words, do not open in the drawing tool. Without them the medians against the SVG are 1.66 and 0.49 (31 December).
 
 | | With words, 343 files | Without, 46 files |
 |---|---|---|
