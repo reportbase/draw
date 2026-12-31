@@ -1604,7 +1604,8 @@ T.current = 'a box fitted to its words';
    cut or deleted takes what is on it and not the arrow that comes to it; a page only itself; and words picked are deleted at one press.
    Then ("Do resize and turn next") a box resized by a handle or a key, or turned: what is on it goes by the same map as the box, its words by a shift
    alone, a list still in line, its arrow's end on the edge and the other where it was; and a frame made larger takes its title and leaves the box in it. Its outline, a line
-   across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. So are an icon on it and its round corners. */
+   across it and its shadow are as they were too, by a corner or a side, and grow with the box where the words are selected with it. So are an icon on it and its round corners. A shadow
+   that is a shape of its own goes with its box. */
 T.current = 'a box carries its words';
 {
   const bp = await (await browser.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
@@ -1726,6 +1727,21 @@ T.current = 'a box carries its words';
       await pick('#ffffe0'); await grip('se', [7, 7], dx / 2, dy); const F = await pts(); if (Math.abs(size(F['#ffffe0'])[0] - 110) < 4) throw new Error(`a frame ${how} is as it was`); for (const k in E0) if (k !== '#ffffe0') same('a frame of icons ' + how, k, E0[k], q => q, F[k]); await undo();
     }
     for (const k in E0) same('undone', k, E0[k], q => q, (await pts())[k]);
+    // a shadow that is a shape of its own goes with its box, moved, resized, fitted to its words, copied and deleted, and so does a bar's with no words; what looks as the box does stays
+    await opened(bp, '#fLoad', 'f.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><style>text { font: 13px sans-serif }</style><defs><filter id="s"><feGaussianBlur stdDeviation="2"/></filter></defs><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      <rect x="69" y="108" width="100" height="40" fill="#101010" fill-opacity="0.5"/><path d="M203 205H323V213H203Z" fill="#202020" filter="url(#s)"/><rect x="51" y="92" width="100" height="40" fill="#e0e0ff"/><rect x="60" y="100" width="100" height="40" fill="#e0e0fe"/><rect x="65" y="103" width="90" height="8" rx="3" fill="#80c080"/>
+      <text x="110" y="125" text-anchor="middle" fill="#a00000">HHH</text><path d="M200 202H320V210H200Z" fill="#e0ffe0"/></svg>`);
+    const H0 = await pts(), bothBy = (how, H, box, shadow, d) => { H[shadow].forEach((p, i) => { if (!near(p, H[box][i].map((v, k) => v + d[k]), 0.05)) throw new Error(`${how}: the shadow's corner is at ${f1(p)}, and the box's at ${f1(H[box][i])}`); }); };
+    for (const [how, act] of [['moved', () => drag([80, 130], [100, 190])], ['resized', async () => { await pick('#e0e0fe'); await grip('se', [7, 7], 60, 40); }], ['fitted', async () => { await pick('#e0e0fe'); await bp.evaluate(() => window.__lab.fitBoxToWords()); }]]) {
+      await act(); const H = await pts(); bothBy('a box ' + how, H, '#e0e0fe', '#101010', [9, 8]); if (H['#e0e0fe'].every((p, i) => near(p, H0['#e0e0fe'][i], 2))) throw new Error(`a box ${how} is as it was`); same('a box ' + how, 'the box beside it', H0['#e0e0ff'], q => q, H['#e0e0ff']); await undo();
+    }
+    // turned: it, its shadow and a round bar on it are as large as they were, and as far apart (the bar was squashed)
+    await pick('#e0e0fe'); await grip('rot', [0, 0], 50, 30);
+    { const H = await pts(), all = G => ['#e0e0fe', '#101010', '#80c080'].flatMap(k => G[k]), long = P => P.map((p, i) => Math.hypot(p[0] - P[0][0], p[1] - P[0][1])), a = long(all(H0)), b = long(all(H)); if (near(H['#e0e0fe'][0], H0['#e0e0fe'][0], 5)) throw new Error('the box is not turned'); if (!near(a, b, 0.05)) throw new Error(`a box turned: its places are ${f1(b)} from its corner, and were ${f1(a)}`); } await undo();
+    await drag([260, 206], [260, 240]); { const H = await pts(); bothBy('a bar moved', H, '#e0ffe0', '#202020', [3, 3]); if (near(H['#e0ffe0'][0], H0['#e0ffe0'][0], 5)) throw new Error('the bar has not moved'); } await undo();
+    await pick('#e0e0fe'); await bp.keyboard.press('Control+c'); await bp.waitForFunction(() => /copied 1 .* to the clipboard/.test(document.getElementById('status').textContent), null, { timeout: 15000 }); // (or what was there before is pasted)
+    await bp.keyboard.press('Control+v'); await bp.waitForFunction(() => window.__lab.state.subpaths.length > 10, null, { timeout: 5000 }); if ((await pts())['#101010'].length !== 8) throw new Error('a box copied has no shadow'); await undo();
+    await pick('#e0e0fe'); await bp.keyboard.press('Delete'); await bp.waitForTimeout(60); { const H = await pts(); if (H['#101010'] || H['#e0e0fe'] || !H['#e0e0ff'] || !H['#202020']) throw new Error('a box deleted: left are ' + Object.keys(H)); } await undo();
   } catch (e) {
     failures.push(`[a box carries its words] ${e.message.split('\n')[0]} at ${await where(bp, e)}`);
   }

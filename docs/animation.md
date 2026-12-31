@@ -1910,3 +1910,19 @@ In 408 files, 389 of them from public repositories, 2,298 boxes were made half a
 Not done: an icon that a file draws as loose shapes, and does not say is one picture, is still stretched. So are the round corners of a box that stands at a slant, and of a shape made of leaves.
 
 Tests: "a box carries its words" and "a box is resized by its corners" in `tests/exact.mjs`.
+
+## 31 Dec 2026: Shadows drawn as shapes
+
+Some files draw the shadow of a box as a shape of its own, a dark copy of its outline a little lower and to the right. When the box was moved, resized or deleted, the shadow stayed where it had been. It was the first of what the ten more diagrams showed that was still to do; asked whether to fix it next, Tom said "yes".
+
+- **The shadow of what moves goes with it** (`shadowsOf` in `draw.html`), as far off as it was: moved, turned, resized, fitted to its words, copied, cut and deleted. So does the shadow of a shape with no words on it, a bar for one.
+- **What a shadow is**: the outline of the shape again, drawn before it, less than half its width and half its height off it, and soft, or letting more through than the shape does. Of several it is the one drawn last, so a copy of a box has its own.
+- **What looks just as the box does is no shadow.** It may be another box behind it, or what this one was copied from, so a stack of alike cards still comes apart one card at a time.
+
+In 408 files, 389 of them from public repositories, six have such shadows, 33 in all. Each box was moved, made larger and taken back, and fitted to its words where it had any: the shadow stood just as far off every time, all came back to where it was, and nothing else in the drawing went otherwise than it did before.
+
+Found on the way: a shape with round corners that lay on a box was squashed, or lost, when the box was turned, since the day before (Icons and round corners, above). Its corners were kept as for a box that is made wider. They are only then, now.
+
+Not done: a shadow that is solid and sharp, a plain dark copy, is taken for another box and stays. So is one that is not the outline of the box again, as an ellipse under it. A shadow that is pressed on where it shows is still dragged by itself.
+
+Tests: "a box carries its words" in `tests/exact.mjs`.
