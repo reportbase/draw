@@ -25936,6 +25936,33 @@
                 b = n >= 0 && boxOfIndices([n]);
             return b && !onFrame(W, n) && state.subpaths.some((sp, j) => (q => q && (q.minx < b.minx || q.maxx > b.maxx || q.miny < b.miny || q.maxy > b.maxy))(sp && (sp._lazy || sp.leafX) && boxOfIndices([j]))) ? n : -1;
         }
+        // A TABLE (31 Dec 2026, Tom: "yes", asked whether to make tables of stacked rows stay together). Many files draw each row of a table, or each
+        // cell, as a box of its own, and nothing says that they are one thing. They are one where the boxes stand side to side and together
+        // fill a rectangle, with words on two of them at least: three boxes or more, or two with a frame of just their size. A drag from one of
+        // them takes them all, and their frame. One that is selected first moves by itself, as words do. Where one has a box on it that is nearly as high or
+        // as wide they are rooms, or the stripes of a chart, and no table: what is on those does not all go with them. Given one of the boxes: all, or null.
+        function tableOf(n) {
+            const S = state.subpaths,
+                R = S.map((sp, i) => sp && sp._lazy && !isHole(sp) && isBox(sp._lazy) ? sp._lazy.box : null),
+                e = (a, b) => 0.04 * Math.min(a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1]), // what is no gap
+                meet = (a, b, d) => [0, 1].some(k => Math.min(Math.abs(a[k + 2] - b[k]), Math.abs(b[k + 2] - a[k])) < d && Math.min(a[3 - k], b[3 - k]) - Math.max(a[1 - k], b[1 - k]) > d),
+                as = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < e(a, b)),
+                L = [n];
+            if (!state.boxCarry || state.editMode || !R[n])
+                return null;
+            for (const i of L)
+                R.forEach((b, j) => b && !L.includes(j) && meet(R[i], b, e(R[i], b)) && L.push(j));
+            const all = rectsJoined(L.map(i => R[i])),
+                area = b => (b[2] - b[0]) * (b[3] - b[1]),
+                cells = L.filter((i, k) => !L.slice(0, k).some(j => as(R[i], R[j]))), // (a box and its outline are one)
+                frame = R.map((b, i) => b && !L.includes(i) && as(b, all) ? i : -1).filter(i => i >= 0);
+            if (cells.length < (frame.length ? 2 : 3) || Math.abs(cells.reduce((s, i) => s + area(R[i]), 0) / area(all) - 1) > 0.05
+                || R.some((b, j) => b && !L.includes(j) && cells.some(i => [0, 1].some(k => b[k + 2] - b[k] > 0.7 * (R[i][k + 2] - R[i][k])) && rectsJoined([b, R[i]]).every((v, k) => v === R[i][k]))))
+                return null;
+            const loose = new Set([...looseWords().values()].flatMap(W => W.all)),
+                at = S.map((sp, i) => sp && (sp.typed || sp.textMeta || loose.has(sp)) ? boxOfIndices([i]) : null).filter(Boolean).map(b => [(b.minx + b.maxx) / 2, (b.miny + b.maxy) / 2]);
+            return cells.filter(i => at.some(([x, y]) => x > R[i][0] && x < R[i][2] && y > R[i][1] && y < R[i][3])).length > 1 ? [...L, ...frame] : null;
+        }
         // the place on a closed outline nearest to one, and how far off that is
         function ringNear(P, x, y) {
             let far = Infinity,
@@ -36130,9 +36157,10 @@
                     }
                     if (!_snapCtx) {
                         const { words: first, byWords } = state.shapeMove,
-                            box = byWords != null ? boxByWords(byWords) : -1;
-                        if (first || box >= 0 && !selectedIndices().includes(box))
-                            applyShapeSelection(new Set(first || [box]), first ? first[0] : box);
+                            box = byWords != null ? boxByWords(byWords) : -1,
+                            table = byWords != null && !first ? tableOf(box >= 0 ? box : byWords) : null;
+                        if (first || table || box >= 0 && !selectedIndices().includes(box))
+                            applyShapeSelection(new Set(first || table || [box]), first ? first[0] : table ? table[0] : box);
                         buildSnapCtx(carryOf(selectedIndices()));
                     }
                     const dx = wld.x - state.shapeMove.lastWX;
