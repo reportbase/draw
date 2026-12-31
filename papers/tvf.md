@@ -2,6 +2,8 @@
 
 ### *A text-native export format for cascade-reconstructed signals*
 
+*Revised 31 December 2026: what sets TVF apart, and what does not, in one place (§1.4), with the length of its files measured again, against the original SVGs and against those the drawing tool saves. §1.2 says which of its uses it is best at, §1.3 has a line for drawings, and §2.16's count of files is put right. The format is unchanged.*
+
 *Revised 27 December 2026, an eleventh time: a shape may be filled with a texture, a small tile that repeats (§2.12, `gradient:texture`). It is optional, the shape's colour stands for it in a reader that does not know it, and a file without it means what it did.*
 
 *Revised 5 October 2026: TVF holds depth as well as breadth, with no new syntax (§2.8). Measured in the drawing tool's editor (§2.8).*
@@ -199,7 +201,7 @@ zoomable UIs, tiled streaming, multi-size thumbnails from one source — this
 removes a pipeline phase. (Per-pixel kernel cost is higher than
 blit-and-interpolate; the saving is structural, not arithmetic. See §5.)
 
-Three uses TVF is good at:
+Three uses TVF is good at, the third the most (§1.4):
 
 1. **Intermediate archival.** The cascade representation is the canonical
    source of truth; PNG/JPEG/PCM renders are derived on demand at the target
@@ -263,6 +265,8 @@ The operating envelope is content-dependent. This is scope, not apology.
 - **Recorded sound:** exact with a leaf on every sample, and large as a file: as
   gzipped text 2.4× FLAC. With half as many leaves it is as good as ordinary
   resampling, if each frame is held with its mirror image. Measured in §7.
+- **Drawings:** longer than an SVG that leaves its words to a font, and read by few
+  programs. Measured in §1.4.
 - **Discontinuities (BV, hard edges, transients):** bounded error per R3, but
   ω_F does not decay and the bound is the Gibbs floor. Multi-depth reduces
   overshoot to ~1% but does not remove it. For pixel-exact text or sharp
@@ -282,7 +286,60 @@ JPEG/MP3/AV1; multi-signal semantics beyond `cat` composition → application
 convention, typically JSON describing relationships with signal data in
 separate TVF files. TVF carries one signal per file as a flat coefficient list
 with a few `#meta` tags; everything outside that is served by tools that
-already work.
+already work. Drawings are the exception: one file holds many shapes, their groups and
+their words (§2.9 to §2.16), and a scene how they move (§2.10).
+
+### 1.4 What sets it apart
+
+**TVF is a format for shapes that are pushed, blended and moved.** It is not a replacement for SVG,
+which every browser reads. One thing makes the difference: a file holds a drawing exactly, by its corners and
+curves, and each outline is also leaves, places evenly along it, which can be moved anywhere and mixed by
+arithmetic. What follows was measured where it says so.
+
+**What it does that an SVG by itself does not**
+
+- **It can be pushed and pulled anywhere.** An outline can be moved at any place, with no point to be put there first. The file
+  keeps the drawn shape and only the leaves that were moved, so the corners elsewhere stay sharp, and the push can be taken
+  off again later. A shape pushed in one place takes 806 bytes where it took 418 before; as all its leaves it would be
+  6,070 (§2.9).
+- **Any two outlines blend.** Of 120 pairs of icons the browser blended none and the leaves all, once lined up. Shown them side by side, a
+  language model called the leaves better than GSAP's MorphSVG 80% of the time and found them level with flubber once that library's points were set closer (48%). Three outlines in equal
+  parts come to one shape in whatever order they are mixed, which neither library's do (§5.1). The drawing tool's own morph,
+  which matches corners, does better than either library, but that is owed to the matching and not to this format.
+- **A drawing and how it moves are one text.** A scene has the shapes, their timing, a camera, stops and what a touch does, and
+  a push may differ from key to key (§2.10). Lottie, the usual format for this, does much of it too.
+- **Words look the same everywhere and can be typed again.** A file has the shapes of the letters, each said once, and what was typed
+  (§2.15, §2.16). Words in an SVG are text, which needs the font, or outlines, which by themselves
+  no longer say what was typed.
+- **Smooth outlines and textures that repeat are short and accurate.** A row's end runs on into its start, as they do. On smooth closed curves
+  it is well ahead of Lanczos at the same number of leaves (§7), though Fourier's series does as well there. A texture is about 2,100
+  characters, and about 27,000 in the SVG that the drawing tool saves, which has it as a picture (27 December 2026).
+
+**What does not set it apart**
+
+- **Length.** Its files are longer than an SVG that leaves its words to a font (below). Five of lottie-web's own demos, made into scenes on 29 October 2026, came out 1.5 to 2.3 times as long, both compressed.
+  In two of them a mask or the gradients were not carried over.
+- **Language models.** Answering straight off they did better from an SVG path. Given room to work, the middle one was right from either
+  and the smallest still did better from the path. They wrote better drawings as SVG, in about a third of the writing or less (§6).
+- **Photographs and sound.** PNG, JPEG and FLAC do these better (§7).
+- **Who reads it.** The drawing tool, its player and gallery, and the 3d and games pages by the same author. No other program is known to (§9).
+
+**How long its files are.** 389 SVG files from public repositories were opened in the drawing tool and saved, on 31 December 2026. 381 of them open,
+and 376 were also saved as SVG in the time allowed. Medians, with half of the files between the two numbers in brackets:
+
+| A `.tvf` against | With words, 330 files | Without, 46 files |
+|---|---|---|
+| The original SVG | 1.65 times (1.22 to 3.88) | 0.49 (0.26 to 1.50) |
+| The same, both compressed | 3.11 (1.81 to 5.20) | 0.50 (0.34 to 1.07) |
+| The SVG that the drawing tool saves | 0.35 (0.22 to 0.54) | 0.80 (0.61 to 1.01) |
+| The same, both compressed | 0.35 (0.23 to 0.55) | 0.78 (0.64 to 0.88) |
+
+So it is the longer where the SVG leaves its words to a font, and the shorter where both have the letters' shapes. The drawing tool's
+SVG writes every letter out where it stands, and an SVG could say each once too. The originals are of many programs, and some are longer
+than they need be.
+
+**Not compared.** The working files of drawing programs, such as Illustrator's, some of which keep a distortion so that it can be taken off again. What
+is said here is said against SVG, Lottie and two libraries, and not of everything there is.
 
 ---
 
@@ -1534,7 +1591,8 @@ refused.
   are written and the 1.5 is that much smaller, so that a large letter is no coarser on the page.
 - **Any other shape** is copied when a copy is as near as its corners are written (§2.9), and when that is much the shorter. A box is said as it is.
 
-**Measured.** 389 SVG files from public repositories were opened and saved both ways.
+**Measured.** 389 SVG files from public repositories were opened and saved both ways, on 27 December 2026. Eight of them, counted here with those that
+have words, do not open in the drawing tool. Without them the medians against the SVG are 1.65 and 0.49 (31 December, §1.4).
 
 | | With words, 343 files | Without, 46 files |
 |---|---|---|
