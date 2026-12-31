@@ -1763,7 +1763,7 @@ In all of the ten diagrams an arrow that was drawn into them came out thin and g
 
 Of 379 public files 365 give a new arrow a look of their own. In 262 of the 279 that have arrows, more than half of them are of one colour and one width, and in 231 nine in ten are.
 
-Not done: a line's gradient is not taken, only its middle colour. A shape from the shape tool, and new words, are the editor's own as before. On a flag or a logo the commonest line may be very wide, and so is an arrow drawn there. The colour and width are not in the line tool's strip: they are changed once it is drawn, as any line's are, and the next one takes after it while it is selected.
+Not done: a line's gradient is not taken, only its middle colour. A shape from the shape tool, and new words, are the editor's own as before (since 31 December they are not: new boxes and words, below). On a flag or a logo the commonest line may be very wide, and so is an arrow drawn there. The colour and width are not in the line tool's strip: they are changed once it is drawn, as any line's are, and the next one takes after it while it is selected.
 
 Tests: "a new line is like the others" in `tests/editor.mjs`.
 
@@ -1971,3 +1971,21 @@ In 350 files with words, 334 of them public, 45 of 1,397 labels that were taken 
 Not done: words too long for their row are still broken in two there, and are made a little smaller; on one line they would be much smaller.
 
 Tests: "words typed over" in `tests/exact.mjs`.
+
+## 31 Dec 2026: New boxes and words
+
+An arrow drawn into an opened diagram looks like the diagram's own, but a new box was still a thin gold outline, and new words were white and in the editor's font. They were white on white paper too, and on a file's own white page, where nobody could see them. Asked whether to make new boxes and words match the opened drawing, Tom said "yes".
+
+- **A new shape is painted as the drawing's boxes are** (SO ARE NEW BOXES AND WORDS in `draw.html`; `shapeToolOpened`, `shapePaint`). When the shape tool is opened, the next shapes take the fill, gradient, line and soft shadow of the commonest of the boxes that have words on them. A file that draws a box's fill and its line as two shapes gives both.
+- **Its corners are as round.** Where that box has round corners the rounded rectangle is lit in the strip, and is as round as it is.
+- **A frame does not hide what is in it.** A shape drawn round something that is there already has the line and no fill.
+- **It is always seen.** Where neither the fill nor the line would show on what is under it, it is the editor's own gold outline.
+- **New words take the font, weight and slant** of the commonest of the drawing's words (`textToolOpened`), the first of that font's list that the machine has. They are painted as most of the drawing's are, where that can be read (`inkAt`); or else in another of its colours that reads well, or black or white. This is so in a drawing made here too: words on white paper are dark.
+- **What is selected when the tool is opened** is taken after instead, a shape or a word. A choice in the strip, of a shape or a font, stays until another file is opened.
+- **It is seen as it will be while it is dragged.**
+
+In 399 files, most of them from public repositories, white words would have been lost at more than half of 25 places spread over the drawing in 336, and new ones are now lost at none. 311 files give a new shape a look of their own; in 249 of the 306 with labels on boxes, more than half of those boxes look alike. In 44 the fill and the line are two shapes. Finding the look takes a tenth of a second or two in the largest, 3,000 shapes, and a few thousandths in most.
+
+Not done: a drawing with no words on a shape, a logo or a picture, gives new shapes no look. A shadow that is a shape of its own, or that several shapes share, is not taken. Shapes from the library, and those drawn with a pen, are the editor's own as before. Where every box has a colour of its own, the first is taken: select the one that is wanted.
+
+Tests: "new boxes and words are like the others" in `tests/editor.mjs`.

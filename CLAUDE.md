@@ -105,7 +105,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   scratch, there): `wordsFit`, `tiedEnds`. Words too long for their box are broken over lines (the same day, "yes, work on breaking long words
   over lines next"; Words over several lines, there): `waysToBreak`, `linesAgain`; `textMeta.text` is what was typed, `.lines` how it stands.
   A line drawn into a drawing looks like its commonest arrows, or like one selected when the line tool is opened (the same day, "yes, merge
-  274 when green and work on new arrows next"; New arrows, there): `lineToolOpened`, `lineLook`, `lineCfg`.
+  274 when green and work on new arrows next"; New arrows, there): `lineToolOpened`, `lineLook`, `lineCfg`. So do new shapes and new words
+  (31 Dec 2026, Tom: "yes"; New boxes and words, there): `shapeToolOpened`, `shapePaint`, `textToolOpened`, and `inkAt`, which keeps words readable.
   A label of an opened file, retyped, is broken in the same way (`labelBroken`; Labels over several lines, there): in `typed.l` a line's `j` says that it
   was broken there and not typed so.
 - `tvf-reader.js`: **the `.tvf` reader** (12 Nov 2026): `parseTvfText`, a curve file's text in, its
