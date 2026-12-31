@@ -24435,7 +24435,9 @@
         // A program that draws diagrams measures a label and writes where its first letter goes, so the file says no more of it than
         // that; but it stands in the middle of its box, and is to stand there with other words. Is this one so: A its letters' box
         // and boxIn any shapes', in the label's own units? The box is the smallest shape drawn before it that has it inside, or what is behind its
-        // own words. A line of several that all begin at one place is not in the middle, though it be the longest and fill the box.
+        // own words. A line of several that all begin at one place is not in the middle, though it be the longest and fill the box. Nor is one
+        // that fills its row of a table, or one of a column of boxes as wide, where another in the column begins at its place and is not in the middle
+        // (31 Dec 2026, Tom: "yes", asked whether to fix retyped words in the rows of tables).
         function labelCentred(lab, A, boxIn) {
             const size = lab.lead.typed.f[0].z,
                 has = (b, c, by) => b[0] <= c[0] + by && b[1] <= c[1] + by && b[2] >= c[2] - by && b[3] >= c[3] - by,
@@ -24450,10 +24452,16 @@
                 if (has(b, A, size / 4) && (!box || (b[2] - b[0]) * (b[3] - b[1]) < (box[2] - box[0]) * (box[3] - box[1])))
                     box = b;
             // (in another font than it was measured in, the words are some of their width off)
-            return !!box && Math.abs(mid(box) - mid(A)) < size / 4 + (A[2] - A[0]) / 20 && !state.subpaths.some(sp => {
+            const inMiddle = b => Math.abs(mid(box) - mid(b)) < size / 4 + (b[2] - b[0]) / 20;
+            if (!box || !inMiddle(A))
+                return false;
+            const starts = ({ typed: as }) => onMap(gradAfter(gradBack(lab.lead.typed.m), as.m), as.l[0].x, as.l[0].y)[0],
+                column = state.subpaths.filter(sp => sp && sp._lazy && isBox(sp._lazy)).map(sp => boxIn([sp])).filter(b => Math.abs(b[0] - box[0]) + Math.abs(b[2] - box[2]) < size / 10);
+            return !state.subpaths.some(sp => {
                 const other = sp && sp.typed && sp !== lab.lead && labelOf(sp),
                     b = other && boxIn(other.all);
-                return b && has(box, b, size / 4) && Math.abs(b[0] - A[0]) < size / 4 && Math.abs(mid(b) - mid(A)) > size / 2;
+                return b && (has(box, b, size / 4) && Math.abs(b[0] - A[0]) < size / 4 && Math.abs(mid(b) - mid(A)) > size / 2
+                    || !inMiddle(b) && Math.abs(starts(sp) - starts(lab.lead)) < size / 20 && column.some(q => has(q, b, size / 4)));
             });
         }
         // The label set again to say `text`, in another font where `change` has one ({ family, bold, italic }).
