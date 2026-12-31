@@ -11249,7 +11249,7 @@
             if (looksLikeSvg(sysText)) {
                 const before = state.subpaths.length;
                 const title = svgTitleOf(sysText);
-                loadSvg(sysText, title || 'pasted svg', before > 0, true);
+                loadSvg(svgMended(sysText), title || 'pasted svg', before > 0, true);
                 const added = state.subpaths.length - before;
                 if (added > 0) {
                     const g = groupTail(added, title); // (its labels: WORDS IN AN OPENED FILE)
@@ -28084,6 +28084,56 @@
                 ends = long > 0 ? [p.getPointAtLength(0), p.getPointAtLength(long)] : [];
             return [long, ...ends.flatMap(q => [q.x, q.y]), 0, 0, 0, 0].slice(0, 5).map(v => +v.toFixed(2));
         }
+        // ── A FILE WITH A SLIP IN IT ──────────────────────────────────────────────
+        // (31 Dec 2026, Tom: "yes", asked whether to make draw open the files it could not.) An SVG is read as XML, which has to be right to the
+        // letter: one <br> that is not closed, one bare & or a line left out at the top, and nothing was opened at all. What is not
+        // right is read as a browser reads a web page, which mends such things as it goes, and is written out right. A drawing that is
+        // all there is in a piece of web page in the file (Mermaid's, in some files) is taken out of it, with the page's styles.
+        // Text in, text out; what cannot be mended is given back as it was, and the reader says what is wrong with it.
+        function svgMended(svgText) {
+            const SVG = 'http://www.w3.org/2000/svg',
+                read = t => new DOMParser().parseFromString(t, 'image/svg+xml'),
+                wrong = doc => doc.querySelector('parsererror'),
+                doc = read(svgText),
+                slip = wrong(doc);
+            let root = doc.documentElement;
+            if (slip || (root.localName === 'svg' && root.namespaceURI !== SVG)) {
+                const page = new DOMParser().parseFromString(svgText, 'text/html');
+                root = page.body.firstElementChild;
+                if (!root || root.localName !== 'svg' || page.body.children.length > 1) // (something in it has shut the drawing half way)
+                    return svgText;
+                const w = page.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_ELEMENT),
+                    out = []; // what XML has no way to say: a name with a prefix that nothing explains, a comment with -- in it
+                while (w.nextNode())
+                    if (w.currentNode.nodeType === 8 || /[^\w.-]/.test(w.currentNode.localName))
+                        out.push(w.currentNode);
+                out.forEach(n => n.remove());
+                for (const el of [root, ...root.querySelectorAll('*')])
+                    for (const a of [...el.attributes])
+                        if (!a.namespaceURI && !/^[a-z_][\w.-]*$/i.test(a.name))
+                            el.removeAttributeNode(a);
+                if (slip)
+                    root.setAttribute('data-mended', ''); // (said when it is open: something may be missing)
+            }
+            const page = root.namespaceURI === SVG && root.querySelector('foreignObject svg') && root.cloneNode(true),
+                inside = page && page.querySelector('foreignObject svg');
+            if (page) {
+                inside.remove();
+                const styles = [...page.querySelectorAll('style')].map(s => s.textContent);
+                page.querySelectorAll('style, script, title, desc').forEach(el => el.remove());
+                if (!page.textContent.trim() && !page.querySelector('path, rect, circle, ellipse, line, polyline, polygon, image, use, svg')) {
+                    for (const css of styles.reverse())
+                        inside.prepend(Object.assign(document.createElementNS(SVG, 'style'), { textContent: css }));
+                    if (root.hasAttribute('data-mended'))
+                        inside.setAttribute('data-mended', '');
+                    root = inside;
+                }
+            }
+            if (root === doc.documentElement)
+                return svgText;
+            const mended = new XMLSerializer().serializeToString(root);
+            return wrong(read(mended)) ? svgText : mended;
+        }
         // A LINE AND WHAT IS ON ITS ENDS, of a file draw saved (exportSvg): the line as it was, and its heads, ticks and length not
         // shapes beside it. One that another program has since changed is what that program made it, and its heads are shapes.
         function svgOwnLines(svgText) {
@@ -28226,7 +28276,7 @@
             const Mw = [sc, 0, 0, -sc, -cx * sc, cy * sc];
             const doAppend = append && state.subpaths.length > 0;
             const fileTag = (name || 'svg') + '#' + (state._fileSeq = (state._fileSeq || 0) + 1);
-            loadSvgExact.last = { fileTag, m: gradAfter(Mw, ex.at), left: left ? ' (pictures left out: ' + left + ')' : '' }; // (THE WORDS OF A TRACED PICTURE)
+            loadSvgExact.last = { fileTag, m: gradAfter(Mw, ex.at), left: (left ? ' (pictures left out: ' + left + ')' : '') + (/^<svg[^>]* data-mended=/.test(svgText) ? ' (the file is not quite valid SVG: look whether anything is missing)' : '') }; // (THE WORDS OF A TRACED PICTURE)
             const newSubs = ex.shapes.map(sh => {
                 const sp = {
                     refLength: 0,
@@ -52091,7 +52141,7 @@
                 el._html = null; // as flashStatus does: a file opened again says what it said before, and would find that "unchanged"
             }
             for (const t of texts)
-                if ((t.text = await picturesTraced(t.text, t.name)) === null)
+                if ((t.text = await picturesTraced(svgMended(t.text), t.name)) === null)
                     return; // (what was opened since is what is wanted)
             clearSelectionsForLoad(); // (what was picked or being edited meanwhile)
             // Two RAFs so the status paints before the (synchronous) parses run.
