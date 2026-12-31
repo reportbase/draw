@@ -2005,3 +2005,17 @@ Of 399 files, most of them from public repositories, 90 of the 344 with words br
 Not done: words in the middle of a bar stay where they are when it gets longer. A page is not made smaller when something is taken off it again; undo does that. A box drawn here with things on it is taken for a page once it is saved and opened again, if it is the first shape and as large as the drawing.
 
 Tests: "the page grows with what is put beside it" in `tests/editor.mjs`.
+
+## 31 Dec 2026: Whose words they are
+
+Words beside an arrow go with it when a box at its end is moved. Where two arrows ran close together they went with the one that was moved, theirs or not: in a state diagram "NONE" slid down onto its arrow when a box that has nothing to do with it was dragged. Asked whether to make labels stay with their own arrow, Tom said "yes".
+
+- **Words are the nearest line's, of all lines** (WHOSE WORDS THEY ARE, in `carryPlan` in `draw.html`; `offWords`). Only the lines that moved were asked before, and of those that stay only one that runs the same way. Now an arrow that stays counts too, or a line painted as the one that moves (`alike`), and where one is nearer the words stay with it.
+- **Near is from their nearest side**, and half as much from their middle. Long words between two arrows are often nearer to the other one by their middle.
+- **A line shorter than a letter has no words**: it is a mark on another, an arrowhead half way along it.
+
+In 399 files, most of them from public repositories, each box was moved and what went with it looked at. Of 851 labels that went with a line, 47 went with one line or another by which box was moved; now 1 does. 50 files say themselves which arrow a label is on (Mermaid by the order, PlantUML and Graphviz by the group), for 266 labels: when a box was moved these went with another's arrow 49 times, and now 4 times, and always go with their own. Where the file does not say, 44 changed: 18 are asterisks on one drawing, which stay now, and of the other 26, looked at one by one, three are worse: another line runs through the edge of the words, or a small letter that stands by itself is nearer to another line than its word is.
+
+Not done: those three. Which arrow a file says a label is on is not kept when it is opened: where things are is all that is asked.
+
+Tests: "whose words they are" in `tests/exact.mjs`.

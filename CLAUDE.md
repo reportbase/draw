@@ -83,6 +83,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   sequence diagrams next"; Sequence diagrams, there): LIFELINES, in `carryPlan`.
   A small shape at the end of a line is its arrowhead: it goes with the box it points at and turns with the line (the same day, Tom: "fix the arrows next";
   Arrowheads drawn as shapes, there): HEADS DRAWN AS SHAPES, in `carryPlan`.
+  Words beside an arrow go with the nearest of all lines, one that stays too (31 Dec 2026, "yes"; Whose words they are, there): WHOSE WORDS THEY
+  ARE, in `carryPlan`.
   What a press on a diagram takes, and which arrows that stop short of a box are on it (30 Dec 2026, Tom: "yes, try the ten diagrams next";
   Ten real diagrams, there): `shapesUnder` is the one test of what is under a place, and `findShapeAt` is the first of it.
   A name that stands free on a frame is dragged by itself, between its letters too; a frame's title takes the frame, and a box's words the box (the

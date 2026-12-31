@@ -2258,6 +2258,37 @@ T.current = 'arrowheads drawn as shapes';
   await ctx.close();
 }
 
+/* WHOSE WORDS THEY ARE (31 Dec 2026, Tom: "yes", asked whether to make labels stay with their own arrow). Two arrows that cross, with words beside each
+   of them: they go with their own when a box at its end is moved, and stay where they are when it is the other's. One is beside the slanted arrow by its
+   end, and its middle is nearer to the level one. A short mark on that arrow, as an arrowhead half way along it is, does not have words. */
+T.current = 'whose words they are';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), ap = await ctx.newPage();
+  ap.on('pageerror', e => failures.push(`[whose words they are] ${e.message}`)); await ap.route(/fonts\.g/, r => r.abort());
+  try {
+    await ap.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await ap.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await ap.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await ap.waitForTimeout(400);
+    const word = (x, y, c, t) => `<text x="${x}" y="${y}" font-family="sans-serif" font-size="12" fill="${c}">${t}</text>`, box = (x, y, c) => `<rect x="${x}" y="${y}" width="70" height="40" fill="${c}"/>${word(x + 21, y + 24, '#111111', 'HOH')}`;
+    await opened(ap, '#fLoad', 'a.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs><path d="M0 0H400V300H0Z" fill="#ffffff"/>
+      ${box(20, 160, '#e0e0ff')}${box(310, 160, '#e0ffe0')}${box(225, 30, '#ffe0e0')}${box(130, 250, '#ffffe0')}<path d="M90 180H310" stroke="#000000" marker-end="url(#a)"/><path d="M260 70L165 250" stroke="#000000" marker-end="url(#a)"/>
+      <path d="M216.6 157L214.4 162" stroke="#000000"/>${word(163, 173, '#a00000', 'HOH')}${word(216, 164, '#00a000', 'HOOOOH')}</svg>`);
+    // where the words of a colour are, and a box, in the units of the file
+    const at = c => ap.evaluate(c => { const L = window.__lab, S = L.state.subpaths, of = c => L.boxOfIndices(S.map((s, i) => i).filter(i => S[i] && S[i].fill && S[i].fill.color === c)), w = of('#ffffff'), b = of(c), k = 400 / (w.maxx - w.minx); return [(b.minx - w.minx) * k, (w.maxy - b.maxy) * k]; }, c);
+    for (const [c, theirs, other] of [['#ffe0e0', '#00a000', '#a00000'], ['#e0e0ff', '#a00000', '#00a000'], ['#ffffe0', '#00a000', '#a00000'], ['#e0ffe0', '#a00000', '#00a000']]) {
+      const was = [await at(c), await at(theirs), await at(other)], q = await ap.evaluate(c => { const B = window.__box, r = document.getElementById('cv').getBoundingClientRect(); B.select([window.__lab.state.subpaths.findIndex(s => s.fill && s.fill.color === c)]); const h = B.handles().box; B.select([]); return { x: r.left + h.x0 + (h.x1 - h.x0) * 0.1, y: r.top + h.y0 + (h.y1 - h.y0) * 0.15, k: (h.x1 - h.x0) / 70 }; }, c);
+      await ap.mouse.move(q.x, q.y); await ap.mouse.down(); await ap.mouse.move(q.x + 20 * q.k, q.y - 16 * q.k, { steps: 6 }); await ap.mouse.up(); await ap.waitForTimeout(60);
+      const [d, a, b] = [await at(c), await at(theirs), await at(other)].map((p, i) => Math.hypot(p[0] - was[i][0], p[1] - was[i][1])), said = `with the box ${c} moved by ${d.toFixed(1)}`;
+      if (!(d > 15)) throw new Error(`the box ${c} has not moved`);
+      if (!(a > 4 && a < d - 4)) throw new Error(`${said}, the words on its arrow have gone by ${a.toFixed(1)}`);
+      if (!(b < 0.1)) throw new Error(`${said}, the words on the other arrow have gone by ${b.toFixed(1)}`);
+      await ap.evaluate(() => window.__lab.undo());
+    }
+  } catch (e) {
+    failures.push(`[whose words they are] ${e.message.split('\n')[0]} at ${await where(ap, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} words beside an arrow go with it when a box at its end is moved, and stay when it is another's`);
+  await ctx.close();
+}
+
 /* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
    a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
    they had four tenths too much. */
