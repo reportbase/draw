@@ -2328,6 +2328,49 @@ T.current = 'whose words they are';
   await ctx.close();
 }
 
+/* THE SHINE ON A BOX (1 Jan 2027, Tom: "yes", asked whether to fix the glossy boxes). As draw.io writes them: over a box a fade of white from side to side,
+   a little past its edges, under the words. A drag from the shine takes the box, its words, the shine and the arrow's end, of a box with no words too; a tap
+   on it is for the box, and a second one for the shine; a box made larger has its shine as wide, and new words stand in the middle of the box. A band of
+   white that does not fade, as the stripes of a chart are, is a shape as any other. */
+T.current = 'the shine on a box';
+{
+  const before = failures.length, ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } }), ap = await ctx.newPage();
+  ap.on('pageerror', e => failures.push(`[the shine on a box] ${e.message}`)); await ap.route(/fonts\.g/, r => r.abort());
+  try {
+    await ap.goto(new URL('draw.html', base).href, { waitUntil: 'load' }); await ap.waitForFunction(() => window.__box && window.__lab && window.__strip, null, { timeout: 60000 }); await ap.waitForSelector('#bUndo', { state: 'visible', timeout: 60000 }); await ap.waitForTimeout(400);
+    const box = (x, y, c, over, t) => `<rect x="${x}" y="${y}" width="100" height="50" fill="${c}" stroke="#333333"/><path d="M${x - 1} ${y - 1}V${y + 20}Q${x + 50} ${y + 35} ${x + 101} ${y + 20}V${y - 1}Z" fill="${over}"/>${t ? `<text x="${x + 50}" y="${y + 30}" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#a00000">${t}</text>` : ''}`;
+    await opened(ap, '#fLoad', 'a.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z"/></marker></defs>
+      <path d="M0 0H400V300H0Z" fill="#ffffee"/>${box(40, 40, '#7ea6e0', 'url(#g)', 'HOH')}${box(260, 40, '#97d077', 'url(#g)')}${box(40, 200, '#ffb366', 'rgba(255,255,255,.2)')}<path d="M140 65H260" stroke="#0000a0" marker-end="url(#a)"/></svg>`);
+    // where things are, in the units of the file: the boxes by their colours, what lies on each is the next shape; the words; the arrow
+    const see = () => ap.evaluate(() => { const L = window.__lab, S = L.state.subpaths, of = I => L.boxOfIndices(I), n = c => S.findIndex(s => s && s.fill && s.fill.color === c), w = of([0]), k = 400 / (w.maxx - w.minx), r = b => [(b.minx - w.minx) * k, (w.maxy - b.maxy) * k, (b.maxx - w.minx) * k, (w.maxy - b.miny) * k], c = ['#7ea6e0', '#97d077', '#ffb366'].map(n);
+      return { at: c.map(i => r(of([i]))), over: c.map(i => r(of([i + 1]))), words: r(of(S.map((s, i) => i).filter(i => S[i].fill && S[i].fill.color === '#a00000'))), line: r(of([S.findIndex(s => s.stroke === '#0000a0')])), c, sel: window.__box.selected() || [] }; }),
+      px = (x, y) => ap.evaluate(([x, y]) => { const L = window.__lab, w = L.boxOfIndices([0]), c = document.getElementById('cv').getBoundingClientRect(), v = L.state.view, k = Math.min(c.width, c.height) * 0.4 * v.zoom; return { x: c.left + c.width / 2 + (w.minx + x * (w.maxx - w.minx) / 400 - v.panX) * k, y: c.top + c.height / 2 - (w.maxy - y * (w.maxx - w.minx) / 400 - v.panY) * k }; }, [x, y]),
+      drag = async (a, b) => { const p = await px(...a), q = await px(...b); await ap.mouse.move(p.x, p.y); await ap.mouse.down(); await ap.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 4 }); await ap.mouse.move(q.x, q.y, { steps: 4 }); await ap.mouse.up(); await ap.waitForTimeout(80); },
+      by = (a, b) => [b[0] - a[0], b[1] - a[1]], same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5, was = await see(), back = () => ap.evaluate(() => { window.__lab.undo(); window.__box.select([]); });
+    await drag([52, 46], [72, 126]); let now = await see(), d = by(was.at[0], now.at[0]);
+    if (!(d[1] > 60)) throw new Error(`dragged by its shine, the box has gone by ${d.map(v => v.toFixed(1))}`);
+    if (!same(d, by(was.over[0], now.over[0])) || !same(d, by(was.words, now.words))) throw new Error(`the box has gone by ${d.map(v => v.toFixed(1))}, its shine by ${by(was.over[0], now.over[0]).map(v => v.toFixed(1))}, its words by ${by(was.words, now.words).map(v => v.toFixed(1))}`);
+    if (!(now.line[3] - now.line[1] > 50)) throw new Error('the arrow has stayed');
+    await back(); await drag([272, 46], [262, 126]); now = await see(); d = by(was.at[1], now.at[1]);
+    if (!(d[1] > 60) || !same(d, by(was.over[1], now.over[1]))) throw new Error(`with no words on it the box has gone by ${d.map(v => v.toFixed(1))}, its shine by ${by(was.over[1], now.over[1]).map(v => v.toFixed(1))}`);
+    await back(); await drag([52, 206], [72, 166]); now = await see();
+    if (!same([0, 0], by(was.at[2], now.at[2])) || !(by(was.over[2], now.over[2])[1] < -25)) throw new Error('a band that does not fade is taken for a shine');
+    await back(); await ap.waitForTimeout(1500);
+    const p = await px(64, 58), taps = []; for (let i = 0; i < 2; i++) { await ap.mouse.click(p.x, p.y); await ap.waitForTimeout(100); taps.push((await see()).sel.join()); }
+    if (taps.join(' ') !== `${was.c[0]} ${was.c[0] + 1}`) throw new Error(`two taps on the shine of ${was.c[0]} selected ${taps.join(', then ')}`);
+    await ap.evaluate(i => window.__box.select([i]), was.c[0]); await ap.waitForTimeout(100); await drag([140, 90], [200, 120]); now = await see();
+    if (!(now.at[0][2] - now.at[0][0] > 130) || Math.abs(now.at[0][2] + 1 - now.over[0][2]) > 1.5 || Math.abs(now.at[0][0] - 1 - now.over[0][0]) > 1.5) throw new Error(`made larger, the box is from ${now.at[0][0].toFixed(1)} to ${now.at[0][2].toFixed(1)} and its shine from ${now.over[0][0].toFixed(1)} to ${now.over[0][2].toFixed(1)}`);
+    await back(); await ap.click('#bText'); await ap.waitForTimeout(150); const q = await px(300, 48); await ap.mouse.click(q.x, q.y); await ap.waitForSelector('#textAt textarea', { timeout: 3000 });
+    await ap.keyboard.type('HOH'); await ap.keyboard.press('Control+Enter'); await ap.waitForTimeout(300);
+    const mid = await ap.evaluate(() => { const L = window.__lab, S = L.state.subpaths, w = L.boxOfIndices([0]), b = L.boxOfIndices(S.map((s, i) => i).filter(i => S[i].textMeta)), k = 400 / (w.maxx - w.minx); return [((b.minx + b.maxx) / 2 - w.minx) * k, (w.maxy - (b.miny + b.maxy) / 2) * k]; });
+    if (!(Math.abs(mid[0] - 310) < 2 && Math.abs(mid[1] - 65) < 3)) throw new Error(`new words stand at ${mid.map(v => v.toFixed(1))}, and the middle of the box is at 310, 65`);
+  } catch (e) {
+    failures.push(`[the shine on a box] ${e.message.split('\n')[0]} at ${await where(ap, e)}`);
+  }
+  console.log(`${failures.length === before ? 'ok  ' : 'FAIL'} a box goes with the shine that is drawn on it, and a press on the shine is for the box`);
+  await ctx.close();
+}
+
 /* SMALL LETTERS ARE LETTERS (30 Dec 2026, Tom: "yes, work on the small letters next"). Zoomed out four times, words have a sixteenth of their ink:
    a label of an opened file, down to its full stops, and a word typed here, whose letters have holes. As dots, filled squares of a least size,
    they had four tenths too much. */

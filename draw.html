@@ -8575,15 +8575,17 @@
             const W = linePageW(sp);
             return W != null ? Math.max(8, W * pagePx(w, h) / 2) : 8;
         }
-        // WHAT A PRESS IS MEANT FOR (30 Dec 2026, Tom: "yes, try the ten diagrams next"). The topmost shape under it, but for three things:
+        // WHAT A PRESS IS MEANT FOR (30 Dec 2026, Tom: "yes, try the ten diagrams next"). The topmost shape under it, but for four things:
         //   · a frame with no fill, drawn over the things in it, is behind whatever is seen through it and is less than half as large;
         //   · a line over a box is taken from less far off, the smaller the box is, or a small box would be mostly its lines;
         //   · between the letters of a name that stands free on a frame, a room's or an arrow's, it is meant for the name (the same
-        //     day, Tom: "Fix the dragged names"). A box's own words are the box's still (onFrame).
+        //     day, Tom: "Fix the dragged names"). A box's own words are the box's still (onFrame);
+        //   · the shine on a box comes after the box (shineOn).
         // `top`: only the first is asked for, so nothing under a filled shape is looked at.
         function shapesUnder(px, py, w, h, top) {
             const inside = [], // { spi, d: how near, of a line; area, side: how large, of a ring }
-                near = [];
+                near = [],
+                shines = [];
             let seen = 0; // how many of them are seen there: down to the first that is filled
             for (let spi = state.subpaths.length - 1; spi >= 0 && !(top && seen); spi--) {
                 const sp = state.subpaths[spi];
@@ -8627,6 +8629,10 @@
                         inS = !inS;
                 const HH = holesHitPx(sp, px, py, w, h);
                 if (inS && !OPEN && !HH.inHole) {
+                    if (shineOn(sp)) {
+                        shines.push({ spi });
+                        continue;
+                    }
                     inside.push({ spi, area: (maxx - minx) * (maxy - miny), side: Math.min(maxx - minx, maxy - miny) });
                     if (!seen && sp.fill && sp.fill.color && sp.fill.opacity !== 0)
                         seen = inside.length;
@@ -8653,7 +8659,7 @@
                 far = q => q.area == null && !q.thick && q.d > reach;
             near.push(...on.filter(far));
             near.sort((a, b) => a.d - b.d);
-            const L = [...on.filter(q => q.area == null && !far(q)), ...ring ? [ring] : [], ...rings.filter(q => q !== ring), ...inside, ...near].map(q => q.spi),
+            const L = [...on.filter(q => q.area == null && !far(q)), ...ring ? [ring] : [], ...shines, ...rings.filter(q => q !== ring), ...inside, ...near].map(q => q.spi),
                 name = ring && ring.spi === L[0] ? nameUnder(px, py, w, h, L[0]) : -1;
             return name < 0 ? L : [name, ...L.filter(i => i !== name)];
         }
@@ -17620,7 +17626,7 @@
             const lost = crowded ? null : lostOn(all || subs);
             for (const sp of subs)
                 if (sp.fill && !sp.stroke && sp.lineWidth == null && sp.strokeOpacity == null && !lineStyleMade(lineStyleOf(sp))
-                && !isLine(sp) && (crowded || !lost(sp)))
+                && !isLine(sp) && (crowded || !lost(sp) || isShine(sp)))
                     sp.lineWidth = 0;
         }
         // an SVG element's line as the browser works it out: { w, px, opacity, cap, join, miter }, w its width in the units
@@ -24857,7 +24863,7 @@
                             return;
                         const filled = sp.fill && sp.fill.color,
                             b = boxOfIndices([i]);
-                        if (!b || x < b.minx || x > b.maxx || y < b.miny || y > b.maxy || (filled ? i > first && !W.own.includes(sp) : !(lineWidthOf(sp) > 0)) || isLine(sp))
+                        if (!b || x < b.minx || x > b.maxx || y < b.miny || y > b.maxy || (filled ? i > first && !W.own.includes(sp) : !(lineWidthOf(sp) > 0)) || isLine(sp) || shineOn(sp))
                             return;
                         const area = (b.maxx - b.minx) * (b.maxy - b.miny),
                             P = area < 1.01 * least ? outlinePts(sp) : null;
@@ -24969,7 +24975,7 @@
                 was = pad ? [R[0] + Math.min(pad[0], pad[6] ?? pad[0]), R[1] + pad[1], R[2] - Math.min(pad[2], pad[6] ?? pad[2]), R[3] - pad[3]] : all.map((v, k) => Math.max(R[k % 2], Math.min(R[k % 2 + 2], v))),
                 room = pad || [w[0] - R[0], w[1] - R[1], R[2] - w[2], R[3] - w[3]],
                 cut = [0, 1].map(k => cutAcross(box, back, k, (R[k] + R[k + 2]) / 2, R)),
-                with_ = [], // what else goes with it: [the shape, what it does across and down: 'both' its sides, or with side k, which sides it is at, and how far off]
+                with_ = [], // what else goes with it: [the shape, what it does across and down: 'both' its sides, a 'share' of the box, or with side k, which sides it is at, and how far off]
                 lines = [],
                 over = rectOf({ x: [R[0], R[2], R[2], R[0]], y: [R[1], R[1], R[3], R[3]] }, F.m),
                 far = 3 * z * sizeOfMap(F.m),
@@ -24984,6 +24990,10 @@
             state.subpaths.forEach((sp, i) => {
                 if (!sp || sp === box || letters.has(sp) || isHole(sp) || !(sp._lazy || sp.leafX))
                     return;
+                if (shineOn(sp) === box) { // (it is as large a part of the box as it was)
+                    with_.push([sp, ['share', 'share'], [true, true, true, true]]);
+                    return;
+                }
                 if (sp === shade) { // (it goes as the box does, as far off as it was)
                     const r = rectIn([sp], back);
                     with_.push([sp, ['both', 'both'], [true, true, true, true], [r[0] - R[0], r[1] - R[1]]]);
@@ -25153,7 +25163,7 @@
             // the box, and what goes with it
             shapeRemade(box, m, back, how[0], how[1], R, N);
             for (const [sp, does, , off = [0, 0]] of with_) {
-                const f = does.map((k, q) => k === 'both' ? v => how[q](v - off[q]) + off[q] : k === null ? v => v : v => v + d[k]);
+                const f = does.map((k, q) => k === 'both' ? v => how[q](v - off[q]) + off[q] : k === 'share' ? v => N[q] + (v - R[q]) * (N[q + 2] - N[q]) / (R[q + 2] - R[q]) : k === null ? v => v : v => v + d[k]);
                 shapeRemade(sp, m, back, f[0], f[1], R, N);
             }
             const slid = paged([(d[0] + d[2]) / 2, 0]);
@@ -25467,6 +25477,7 @@
                     shades.set(q, off);
                     on.set(q, on.get(sp));
                 }
+            S.forEach(sp => mine.includes(shineOn(sp)) && goes(sp));
             // Is the end of a line on something that moves? One that runs along its side does not end there, an arrow apart: it may leave at a slant.
             // Of a box, so is an arrow's that is hidden under it, or points at it from no further off than its letters are large,
             // unless it is on something else (30 Dec 2026, Tom: "yes, try the ten diagrams next"). Not a plain line's that is hidden:
@@ -25837,6 +25848,24 @@
             }
             return out;
         }
+        // THE SHINE ON A BOX (1 Jan 2027, Tom: "yes", asked whether to fix the glossy boxes). draw.io draws the shine on a glossy box as a shape of
+        // its own over the upper part of it, and a press there took the shine, with the words and the arrows, and left the box. It is a fade of
+        // white with no line, on a box that is drawn before it, at three sides of it or all four. A press on it is for the box (shapesUnder), no
+        // words stand on it and no arrow ends at it, and it goes where the box goes. Given one: its box, or null.
+        const isShine = sp => !!(sp && sp.fill && gradClear(sp.fill.grad)) && sp.fill.grad.stops.every(s => s[1] === '#ffffff') && !(sp.stroke && lineWidthOf(sp) > 0) && !isLine(sp) && !isHole(sp);
+        function shineOn(sp) {
+            if (!isShine(sp))
+                return null;
+            const S = state.subpaths,
+                n = S.indexOf(sp),
+                q = boxOfIndices([n]);
+            return q && S.slice(0, n).reverse().find(box => {
+                const b = box && (box._lazy || box.leafX) && !isLine(box) && !isHole(box) ? boxOfIndices([S.indexOf(box)]) : null,
+                    e = b && 0.02 * (b.maxx - b.minx + b.maxy - b.miny),
+                    out = b && [b.minx - q.minx, b.miny - q.miny, q.maxx - b.maxx, q.maxy - b.maxy]; // how far it is past each side
+                return b && out.every(v => v < e) && out.filter(v => v > -e).length > 2;
+            }) || null;
+        }
         // …of the move that these are under way with, until it is put down in the history
         function carryOf(sel, how) {
             if (!_carry || _carry.how !== how || _carry.at !== history.stack[history.index] || _carry.own.length !== sel.length || sel.some((i, k) => state.subpaths[i] !== _carry.own[k]))
@@ -26084,7 +26113,7 @@
         // the closed shapes that are drawn, but for the letters of the text tool's words and a page: those of least area first
         function shapesToStandOn() {
             const S = state.subpaths,
-                L = S.map((sp, i) => i).filter(i => (sp => sp && (sp._lazy || sp.leafX) && !sp.textMeta && (sp.fill && sp.fill.color || lineWidthOf(sp) > 0) && !isLine(sp) && !isHole(sp))(S[i])),
+                L = S.map((sp, i) => i).filter(i => (sp => sp && (sp._lazy || sp.leafX) && !sp.textMeta && (sp.fill && sp.fill.color || lineWidthOf(sp) > 0) && !isLine(sp) && !isHole(sp) && !shineOn(sp))(S[i])),
                 pages = new Set(L.length ? pagesIn(L) : []);
             return L.filter(i => !pages.has(i)).map(i => ({ sp: S[i], b: boxOfIndices([i]) })).filter(e => e.b)
                 .sort((p, q) => (p.b.maxx - p.b.minx) * (p.b.maxy - p.b.miny) - (q.b.maxx - q.b.minx) * (q.b.maxy - q.b.miny));
@@ -26119,7 +26148,7 @@
             return moreIn(boxOfIndices([state.subpaths.indexOf(box)]), [box, ...besides]);
         }
         function moreIn(b, besides) {
-            return state.subpaths.some((sp, i) => sp && !besides.includes(sp) && (q => q && q.minx > b.minx && q.maxx < b.maxx && q.miny > b.miny && q.maxy < b.maxy)(sp._lazy || sp.leafX ? boxOfIndices([i]) : null));
+            return state.subpaths.some((sp, i) => sp && !besides.includes(sp) && !shineOn(sp) && (q => q && q.minx > b.minx && q.maxx < b.maxx && q.miny > b.miny && q.maxy < b.maxy)(sp._lazy || sp.leafX ? boxOfIndices([i]) : null));
         }
         // where the typing box opens for new words, in canvas pixels
         function wordsPlace(px, py) {

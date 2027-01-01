@@ -2052,3 +2052,19 @@ Of the 621 files, 17 that opened on dark open on white, and none the other way. 
 Not done: letters drawn as loose outlines count as shapes and not as words. A yellow line counts as lost on white, as a white one does.
 
 Tests: "the paper" in `tests/exact.mjs`.
+
+## 1 Jan 2027: The shine on a box
+
+draw.io can draw its boxes glossy. The shine is a shape of its own, over the upper part of the box and under the words. A press there took the shine, and since words and arrows belong to the smallest shape they are on, they went with it: the box stayed where it was, bare. Asked whether to fix it, Tom said "yes".
+
+- **A shine is a fade of white with no line, on a box that is drawn before it, and at three of its sides or all four** (THE SHINE ON A BOX, `shineOn` in `draw.html`). White that does not fade is a shape as any other: the stripes of Mermaid's charts are of that kind.
+- **A press on it is for the box** (`shapesUnder`). A second tap at the same place goes one deeper, as it does everywhere, and that is the shine.
+- **Words stand on the box and arrows end at it**, so both go with the box, a name that is typed again is broken to fit the box, and new words stand in the middle of it.
+- **It goes where the box goes**, moved, resized, turned, copied or deleted, whether there are words on the box or not, and by Fit box it stays as large a part of the box as it was.
+- On a pale box it had the editor's gold outline, as a shape that nobody could see has. It has none now.
+
+Of the 621 files from public repositories and packages one is of this kind, a state diagram with nine such boxes. Four of them were dragged by the shine, each with its shadow, its words and its arrows, and an undo put all of it back. The others were asked for a shine too, and none has one. A drawing made as draw.io writes them, with a rounded box and one with no words, was worked through as well, on the page as it was and on this one. A press takes as long as it did.
+
+Not done: a shine of a flat white, and one that is not at the sides of its box, as a spot of light on a ball. Once a box has been turned to a slant its shine is not known any more, and a press there takes the shine. On a rounded box that is made larger the shine's own corners are stretched a little.
+
+Tests: "the shine on a box" in `tests/exact.mjs`.

@@ -97,7 +97,8 @@ line and the account of it in the `docs/` file, dated, in the voice those have.
   does, lines and all (30 Dec 2026, Tom: "yes"; A box resized keeps its outline, there): `mapIndices`, its `keeps`. Its round corners stay as
   round, and an icon on it keeps its size (the same day; Icons and round corners, there): `roundCorners`, `picturesOn`.
   Its shadow, where a file draws that as a shape of its own, goes with it whatever is done to it (31 Dec 2026, Tom: "yes"; Shadows drawn as
-  shapes, there): `shadowsOf`. So do words that a file keeps as a shape for each letter, told by how they stand (the same day, "yes"; Words saved
+  shapes, there): `shadowsOf`. So does the shine that draw.io draws on a glossy box, and a press on it is for the box (1 Jan 2027, "yes"; The
+  shine on a box, there): `shineOn`. So do words that a file keeps as a shape for each letter, told by how they stand (the same day, "yes"; Words saved
   as outlines, there): `looseWords`.
   A table whose rows or cells are boxes goes whole when one of them is dragged, and a row tapped first by itself (the same day, "yes"; Tables that
   move as one, there): `tableOf`.
