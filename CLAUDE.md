@@ -403,6 +403,12 @@ compatibly.
   Cauchy's stage. The shape browser is on the Cauchy too (8 Dec 2026, Tom: "What about the shape bar"; THE SHAPE BAR IS ON
   THE CAUCHY TOO at `currentAngle`, `browseSlopes`, `browseChipsAt`): entry e at the turn (e − f)·π/n by its slope, full size,
   a tile wholly past the strip's end not drawn; `BROWSE_LINE` is gone.
+  The bars' ring is a true embedded reader (1 Jan 2027, Tom: "could we rewrite the toolbar as a true embedded reader"; asked
+  whether it should go into draw in place of its toolbar: "yes.   use the shv toolbar as the worked example"; THE RING IS A TRUE
+  EMBEDDED READER at `RING_SHV`, after wander's `shv-toolbar.html`): the same places by tangent addition alone, its one tangent
+  found by halving, no π and no arctangent; the state is `k0` and `u` (the chip nearest the focus and its slope), a drag, the
+  wheel and a throw compose slopes (`turn`), and `focus`/`angle` in chips are worked out only when asked (`focusOut`,
+  `focusIn`). `window.__ringShv` for checks. The shape browser (`browseSlopes`) is not changed and still names π.
   It wraps around as the bars do, and stays so: for an hour on 24 Dec 2026 a crowded drawing's strip was even slots with the
   far shapes in stacks at each end, standing still while the tiles near the middle slid under them (after wander's
   `two-toolbars.html`), and it was taken out (Tom: "the shape toolbar is broken, it does not wrap around like the other

@@ -31231,7 +31231,7 @@
         // cauchy in the toolbars in all applications, create an array of buttons.      The array of buttons is the physics."):
         // what the item above says of the line chart, the tiles drawn smaller and 0.15 describes 27 Nov to 8 Dec. Where the
         // strip turns, entry e stands at the turn (e − f)·π/n from the focus and is laid by its slope, x = P·s, at full size,
-        // as the bars are (THE CAUCHY'S TURN at RING_CAUCHY): one tan(π/n) a layout, then tangent addition out to the horizon
+        // as the bars were until 1 Jan 2027 (THE CAUCHY'S TURN; the bars are THE RING IS A TRUE EMBEDDED READER now, RING_SHV): one tan(π/n) a layout, then tangent addition out to the horizon
         // (browseSlopes, written here as a function so it is there however early the strip is first laid out); an entry with
         // no slope is round the back of the turn, and one wholly past the strip's end is not drawn (a tile part shown is
         // shown). A drag reads a pixel back to entries by one arctangent (browseChipsAt). The stage is the Cauchy; the
@@ -49124,47 +49124,124 @@
         // u = tan((k₀ − f)·π/n), then out from the focus by tangent addition, s' = (s + t)/(1 − s·t) going up and
         // (s − t)/(1 + s·t) going down, stopping at the horizon (the denominator at or below 0). A chip the steps do not
         // reach is round the back of the turn and has no slope (null). chips(s, n) reads a slope back to chips from the
-        // focus, one arctangent, for the drag. The stage is the Cauchy; the array of buttons (makeRing's `buttons`) is
+        // focus, one arctangent, for the drag (both gone 1 Jan 2027: RING_SHV, below, lays the same places with no π and no arctangent). The stage is the Cauchy; the array of buttons (makeRing's `buttons`) is
         // the play, what stands on it.
-        const RING_CAUCHY = {
-            slopes(n, f) {
+        // THE RING IS A TRUE EMBEDDED READER (1 Jan 2027, Tom: "the tool bar is not shv, it's a mixture of things"; "could we
+        // rewrite the toolbar as a true embedded reader"; asked whether it should go into draw in place of its toolbar: "yes.
+        // use the shv toolbar as the worked example"; wander's shv-toolbar.html and its note's D15 and F10). The ring's own
+        // part uses tangent addition alone: no π, no arctangent and no angle. Its one tangent is found, not named: the
+        // half-step h is the least slope whose n-fold tangent sum from the focus reaches the horizon (the denominator 1 − e·h
+        // at or below 0), found by halving, and the step between chips is h ⊕ h. Written from outside h is tan(π/2n) and the
+        // step tan(π/n), the same places as THE CAUCHY'S TURN laid, to rounding. The ring's state is no longer a focus in
+        // chips: it is k0, the chip nearest the focus, and u, that chip's slope from the focus, |u| at most h. A turn is a
+        // slope r composed onto every place, σ ⊕ r = (σ + r)/(1 − σ·r); a drag composes the finger's slope now against its
+        // slope at the press (−s0 then +s1), so the chip under the finger stays under it, with no arctangent; the wheel and a
+        // throw compose a slope a frame. What is left of the mixture is the items: the n buttons are the array's, a count
+        // the read itself never has. The focus in chips (`focus`, `angle`) is worked out only when asked, from outside.
+        const RING_SHV = {
+            add(e, r) { const d = 1 - e * r; return d <= 0 ? Infinity : (e + r) / d; },
+            sub(e, r) { const d = 1 + e * r; return d <= 0 ? -Infinity : (e - r) / d; },
+            _h: new Map(),
+            // the half-step: the least h whose n-fold sum from 0 reaches the horizon, by halving (h ≤ 1 for n ≥ 2)
+            half(n) {
+                if (this._h.has(n))
+                    return this._h.get(n);
+                const reaches = h => {
+                    let e = 0;
+                    for (let j = 1; j < n; j++) {
+                        e = this.add(e, h);
+                        if (e === Infinity)
+                            return true;
+                    }
+                    return e * h >= 1;
+                };
+                let lo = 0, hi = 1;
+                for (let i = 0; i < 60; i++) {
+                    const m = (lo + hi) / 2;
+                    if (reaches(m))
+                        hi = m;
+                    else
+                        lo = m;
+                }
+                this._h.set(n, hi);
+                return hi;
+            },
+            step(n) { const h = this.half(n); return 2 * h / (1 - h * h); }, // h ⊕ h
+            // every chip's slope from the focus, out from k0's u by the step both ways, stopping at the horizon; a chip
+            // the steps do not reach is round the back and has none (null)
+            slopes(n, k0, u) {
                 const S = new Array(n).fill(null);
                 if (!n)
                     return S;
-                const t = Math.tan(Math.PI / n), k0 = Math.round(f), u = Math.tan((k0 - f) * Math.PI / n);
-                const at = k => ((k % n) + n) % n;
+                const t = this.step(n), at = k => ((k % n) + n) % n;
                 S[at(k0)] = u;
                 let s = u;
                 for (let j = 1; j <= n / 2; j++) {
-                    const den = 1 - s * t;
-                    if (den <= 0)
+                    s = this.add(s, t);
+                    if (s === Infinity)
                         break;
-                    s = (s + t) / den;
                     if (S[at(k0 + j)] === null)
                         S[at(k0 + j)] = s;
                 }
                 s = u;
                 for (let j = 1; j <= n / 2; j++) {
-                    const den = 1 + s * t;
-                    if (den <= 0)
+                    s = this.sub(s, t);
+                    if (s === -Infinity)
                         break;
-                    s = (s - t) / den;
                     if (S[at(k0 - j)] === null)
                         S[at(k0 - j)] = s;
                 }
                 return S;
-            },
-            chips(s, n) { return Math.atan(s) * n / Math.PI; }
+            }
         };
+        window.__ringShv = RING_SHV; // for the checks
         function makeRing(strip) {
             if (!strip)
                 return null;
             const GAP = 16, GAP_MIN = 4; // the pitch's air at the focus, and the least a row may have
             const THROW_MS = 140, FRICTION = 0.88, V_MAX = 1.2, V_MIN = 0.004; // velocities in chips a frame
-            let f = 0; // the ring's focus, in chips: the whole state
+            let k0 = 0, u = 0; // the whole state: the chip nearest the focus, and its slope from the focus (RING_SHV)
+            // the focus in chips, worked out only when asked, from outside (the read has no such number): u = tan((k0 − f)·π/n)
+            const focusOut = () => {
+                const n = items().length;
+                return n ? k0 - Math.atan(u) * n / Math.PI : 0;
+            };
+            // set the focus from a number of chips, a writer's number turned to a slope once (a half is the half-step itself)
+            const focusIn = i => {
+                const n = items().length;
+                k0 = Math.round(i);
+                const d = k0 - i;
+                u = !n || d === 0 ? 0 : Math.abs(Math.abs(d) - 0.5) < 1e-12 ? Math.sign(d) * RING_SHV.half(n) : Math.tan(d * Math.PI / n);
+                if (n)
+                    k0 = ((k0 % n) + n) % n;
+            };
+            // a turn: the slope r composed onto every place (cut in halves where it is large, r/(1 + √(1 + r²)) composed
+            // twice, so no sum nears the horizon), then the focus's chip handed on while its slope passes a half-step
+            const turn = r => {
+                const n = items().length;
+                if (!n || !r || !isFinite(r))
+                    return;
+                const h = RING_SHV.half(n), t = RING_SHV.step(n);
+                if (Math.abs(r) > h / 2) {
+                    const q = r / (1 + Math.sqrt(1 + r * r));
+                    turn(q);
+                    turn(q);
+                    return;
+                }
+                u = RING_SHV.add(u, r);
+                for (let i = 0; i < n && u > h; i++) {
+                    u = RING_SHV.sub(u, t);
+                    k0 -= 1;
+                }
+                for (let i = 0; i < n && u < -h; i++) {
+                    u = RING_SHV.add(u, t);
+                    k0 += 1;
+                }
+                k0 = ((k0 % n) + n) % n;
+            };
             let raf = 0, vel = 0, geo = null;
             const items = () => Array.prototype.slice.call(strip.querySelectorAll('.icon-btn'));
-            // the array of buttons, as the last layout found them: the play laid on the Cauchy's stage (RING_CAUCHY)
+            // the array of buttons, as the last layout found them: the play laid on the Cauchy's stage (RING_SHV since 1 Jan 2027; RING_CAUCHY)
             let chips = [];
             // the widest chip, measured over every item and cached (a culled chip reports 0); a resize forgets it
             let _item = 0;
@@ -49181,15 +49258,8 @@
             const forgetExtent = () => {
                 _item = 0;
             };
-            const wrapF = n => {
-                if (n > 0) {
-                    f = f % n;
-                    if (f < 0)
-                        f += n;
-                }
-            };
-            // the chips from the focus at a pixel: the turn of its slope, read back (one arctangent)
-            const dAt = px => geo ? RING_CAUCHY.chips((px - geo.mid) / geo.P, geo.n) : 0;
+            // a pixel's slope from the focus: where a press is, as a slope, with no angle
+            const sAt = px => geo ? (px - geo.mid) / geo.P : 0;
 
             function layout() {
                 const btns = chips = items();
@@ -49215,7 +49285,8 @@
                 // gone, so the room is taken at the right end alone, the menu's, and the row or the ring is centred in the rest)
                 const inset = +strip.dataset.inset || 0;
                 if (sum + (n - 1) * GAP_MIN <= W - 2 * GAP_MIN - inset) { // they fit: one even row, centred
-                    f = 0;
+                    k0 = 0;
+                    u = 0;
                     const g = Math.max(GAP_MIN, Math.min(GAP, (W - inset - sum) / (n + 1)));
                     let x = (W - inset - sum - (n - 1) * g) / 2;
                     btns.forEach((b, i) => {
@@ -49229,20 +49300,22 @@
                     });
                     return;
                 }
-                wrapF(n);
+                k0 = ((k0 % n) + n) % n;
+                if (Math.abs(u) > RING_SHV.half(n)) // (a count of chips changed under it)
+                    focusIn(focusOut());
                 const mid = (W - inset) / 2; // the room is the strip less the pinned button's end
                 // THE CAUCHY IS THE STAGE (7 Dec 2026, Tom: "Switch to use cauchy in the toolbars in all applications, create an
                 // array of buttons.      The array of buttons is the physics."): chip k stands at the turn (k − f)·π/n from the
                 // focus, the n chips sharing a half turn, and is laid on the strip by its slope s, x = P·s, so the chips spread by
-                // 1/(1 + s²), the Cauchy (RING_CAUCHY). P puts the focus's neighbours a pitch apart; past the strip's ends a chip
+                // 1/(1 + s²), the Cauchy (RING_CAUCHY until 1 Jan 2027, RING_SHV now, the same places by tangent addition alone). P puts the focus's neighbours a pitch apart; past the strip's ends a chip
                 // is off, reached by turning (the window, K chips whatever n). Nothing is shrunk: the lens spaces.
                 // A CHIP PART SHOWN IS SHOWN (8 Dec 2026, Tom: "The buttons are being hidden if they are not fully visible"): a
                 // chip is off only once the whole of it is past the strip's end; one standing across the end shows the part
                 // that is in, as a chip turning out of view should.
-                const P = ITEM / Math.tan(Math.PI / n), lo = -mid - chipW / 2, hi = W - mid + chipW / 2;
+                const P = ITEM / RING_SHV.step(n), lo = -mid - chipW / 2, hi = W - mid + chipW / 2;
                 geo = { mid, P, n };
                 strip.classList.add('turns');
-                const S = RING_CAUCHY.slopes(n, f);
+                const S = RING_SHV.slopes(n, k0, u);
                 btns.forEach((b, k) => {
                     b.style.marginLeft = '';
                     const s = S[k], x = s === null ? Infinity : P * s;
@@ -49267,8 +49340,14 @@
             const atFocus = () => {
                 if (!geo)
                     return null;
-                const btns = items();
-                _at = ringNearest(f, btns.length, _at);
+                const btns = items(), n = btns.length;
+                if (_at === null || _at >= n) // the chip at the focus, held until another is plainly nearer (1.2 half-steps)
+                    _at = k0;
+                else {
+                    const s = RING_SHV.slopes(n, k0, u)[_at];
+                    if (s === null || Math.abs(s) > 1.2 * RING_SHV.half(n))
+                        _at = k0;
+                }
                 return btns[_at] || null;
             };
             let _said = null;
@@ -49295,17 +49374,18 @@
             };
             const glide = v => {
                 stop();
-                vel = Math.max(-V_MAX, Math.min(V_MAX, v || 0));
-                if (!isFinite(vel) || Math.abs(vel) < V_MIN) {
+                const ts = geo ? RING_SHV.step(geo.n) : 0; // the velocities in chips a frame are kept as so many steps' slope
+                vel = Math.max(-V_MAX * ts, Math.min(V_MAX * ts, v || 0));
+                if (!isFinite(vel) || Math.abs(vel) < V_MIN * ts) {
                     vel = 0;
                     return;
                 }
                 const step = () => {
-                    f += vel;
+                    turn(vel);
                     layout();
                     announce();
                     vel *= FRICTION;
-                    if (Math.abs(vel) < V_MIN) {
+                    if (Math.abs(vel) < V_MIN * ts) {
                         raf = 0;
                         vel = 0;
                         rest();
@@ -49326,11 +49406,11 @@
                     x: e.clientX,
                     y: e.clientY,
                     bare: e.target === strip, // on the bar's own ground, between its chips
-                    i0: f + (geo ? dAt(e.clientX) : 0), // the chip under the finger, which the drag keeps there
+                    k0: k0, u: u, s0: sAt(e.clientX), // the ring as pressed, and the finger's slope then
                     id: e.pointerId,
                     active: false,
                     t: performance.now(),
-                    a: f,
+                    a: sAt(e.clientX), // the finger's slope at the last sample
                     v: 0
                 };
             });
@@ -49367,13 +49447,18 @@
                     strip.classList.add('grabbing');
                 }
                 if (geo) {
-                    f = spin.i0 - dAt(e.clientX);
-                    let dv = f - spin.a;
-                    dv -= Math.round(dv / geo.n) * geo.n;
-                    const now = performance.now(), dtv = Math.max(1, now - spin.t), inst = (dv / dtv) * 16;
-                    spin.v = spin.v * 0.4 + inst * 0.6; // chips per 16ms frame, smoothed toward the newest sample
+                    // the ring as pressed, turned by the finger's slope now against its slope at the press: −s0, then +s1,
+                    // so the chip that was under the finger is under it again
+                    const s1 = sAt(e.clientX);
+                    k0 = spin.k0;
+                    u = spin.u;
+                    turn(-spin.s0);
+                    turn(s1);
+                    const dv = RING_SHV.sub(s1, spin.a);
+                    const now = performance.now(), dtv = Math.max(1, now - spin.t), inst = isFinite(dv) ? (dv / dtv) * 16 : 0;
+                    spin.v = spin.v * 0.4 + inst * 0.6; // a slope per 16ms frame, smoothed toward the newest sample
                     spin.t = now;
-                    spin.a = f;
+                    spin.a = s1;
                     spin.moved = now;
                 }
                 layout();
@@ -49416,8 +49501,9 @@
             };
             // a handle on the ring's own state, for headless checks (`angle` kept as the old name: it is the focus now, in chips)
             strip.__ring = {
-                get angle() { return f; },
-                get focus() { return f; },
+                get angle() { return focusOut(); },
+                get focus() { return focusOut(); },
+                get slope() { return { k0, u }; },
                 get vel() { return vel; },
                 get last() { return _lastEnd; },
                 get geo() { return geo; },
@@ -49435,7 +49521,7 @@
                     return;
                 e.preventDefault();
                 stop();
-                f += px / itemExtent();
+                turn(-px / geo.P); // the wheel's pixels as a slope at the focus
                 layout();
                 announce();
                 clearTimeout(wheelRest);
@@ -49479,7 +49565,7 @@
                     if (!items().length)
                         return;
                     stop();
-                    f = i;
+                    focusIn(i);
                     layout();
                     rest(); // (a glide it cut short says so)
                 },
@@ -49490,12 +49576,12 @@
                     if (i >= 0)
                         this.focus(i);
                 },
-                get angle() { return f; },
+                get angle() { return focusOut(); },
                 // the array of buttons the ring lays out, in order: the physics; the Cauchy is the stage it stands on
                 get buttons() { return chips.slice(); },
                 get centered() {
                     const n = items().length;
-                    return n ? ((Math.round(f) % n) + n) % n : 0;
+                    return n ? ((k0 % n) + n) % n : 0;
                 },
                 get shown() {
                     return items().filter(b => b.style.display !== 'none').length;
