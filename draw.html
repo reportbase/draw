@@ -17525,16 +17525,18 @@
             drawAll();
             scheduleSave();
         }
-        // Is a colour too near a ground to be seen on it? (a contrast under 1.4, by WCAG's measure: about #2a2a2a on the dark one)
-        function colourUnseen(color, opacity, ground, least) {
+        // How far a colour stands out from a ground, 1 for not at all (the contrast, by WCAG's measure)
+        function contrastOn(color, opacity, ground) {
             const C = typeof color === 'string' ? morphColOf({ color }) : color, // in linear light
                 light = c => 0.05 + 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
             if (!C)
-                return false;
+                return Infinity;
             const G = light(morphColOf({ color: ground || pageGround() })),
                 k = 1 + (opacity != null ? opacity : 1) * (light(C) / G - 1);
-            return Math.max(k, 1 / k) < (least || 1.4);
+            return Math.max(k, 1 / k);
         }
+        // Is a colour too near a ground to be seen on it? (under 1.4: about #2a2a2a on the dark one)
+        const colourUnseen = (color, opacity, ground, least) => contrastOn(color, opacity, ground) < (least || 1.4);
         // an outline's box: [left, bottom, right, top]
         function spanOf({ x, y }) {
             const b = [Infinity, Infinity, -Infinity, -Infinity];
@@ -17575,14 +17577,23 @@
                 return false;
             };
         }
-        // The paper that an opened file's shapes are for: the one on which fewer of them are lost, or null where it is all one.
+        // The paper that an opened file's shapes are for: the one on which fewer of them are lost, or null where none is on either.
+        // What is as faint on the one as on the other does not count. Words and lines are asked first, and the rest where they do not
+        // say: a white plate, a white line laid under a black one to part it from what it crosses, or a grid's white dots were made
+        // for a white page too, and nobody misses them there. So it is white where it is all one (31 Dec 2026).
         function paperFor(subs) {
             const every = Math.ceil(subs.length / 300), // (of a crowded one, some three hundred are asked)
-                [dark, white] = [PAPERS.dark, PAPERS.white].map(g => {
-                    const lost = lostOn(subs, g, 2);
-                    return subs.filter((sp, i) => i % every === 0 && lost(sp, sp.stroke && lineWidthOf(sp) > 0 ? sp.stroke : null)).length;
-                });
-            return dark > white ? 'white' : white > dark ? 'dark' : null;
+                some = subs.filter((sp, i) => i % every === 0).map(sp => {
+                    const line = sp.stroke && lineWidthOf(sp) > 0 ? sp.stroke : null;
+                    return { sp, line, read: !!line && !(sp.fill && sp.fill.color) || !!(sp.typed || sp.textMeta || sp.textRun != null) };
+                }),
+                stands = ({ sp, line }, g) => Math.max(line ? contrastOn(line, sp.strokeOpacity, g) : 1, sp.fill && sp.fill.color ? contrastOn(sp.fill.color, sp.fill.opacity, g) : 1),
+                G = [PAPERS.dark, PAPERS.white],
+                lost = G.map(g => lostOn(subs, g, 2)).map(lost => some.filter(q => lost(q.sp, q.line))),
+                [dark, white] = lost.map((L, k) => L.filter(q => stands(q, G[1 - k]) > 1.25 * stands(q, G[k]))),
+                words = L => L.filter(q => q.read).length,
+                more = words(dark) - words(white) || dark.length - white.length;
+            return more < 0 ? 'dark' : more || lost[0].length ? 'white' : null;
         }
         // A file's shapes are the drawing now: it is put on its paper. What the status line says of it, if the paper is another.
         function paperOpened(subs) {
@@ -28299,8 +28310,6 @@
                 heldAsRead(sp, sh, Mw);
                 return sp;
             });
-            const onPaper = doAppend ? '' : paperOpened(newSubs); // THE PAPER
-            fileLinesOnly(newSubs, crowded); // THE EDITOR'S OWN OUTLINE
             const labels = new Map(); // WORDS IN AN OPENED FILE
             ex.shapes.forEach((sh, i) => {
                 if (sh.words && !labels.has(sh.words))
@@ -28322,6 +28331,8 @@
             ex.shapes.forEach((sh, i) => sh.typed && pieces.set(sh.typed, [...pieces.get(sh.typed) || [], newSubs[i]]));
             for (const [as, L] of pieces)
                 L.forEach((sp, i) => sp.typed = i ? null : as.of.length > 1 ? sp.typed : Object.assign({}, sp.typed, { of: L.map(() => as.of[0]) }));
+            const onPaper = doAppend ? '' : paperOpened(newSubs); // THE PAPER (its words are known by now)
+            fileLinesOnly(newSubs, crowded); // THE EDITOR'S OWN OUTLINE
             if (paged || ex.shapes.some(sh => sh.within.length)) // (a traced picture's words too)
                 groupsSet(newSubs, groupsFrom(svgGroupsSaid(ex.shapes.map(sh => sh.within)))); // …AND IN A SAVED SVG
             if (doAppend) {

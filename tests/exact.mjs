@@ -2681,9 +2681,9 @@ T.current = 'the editor\'s own outline';
     await expect('a red square', '- - - - -');
     await load('<path d="M0 0H60V60H0Z" fill="#ffcc00"/><path d="M20 20H30V30H20Z"/>');
     await expect('a black eye on a face', '- - - - -');
-    await load('<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M50 10H90V30H50Z"/>');
+    await load('<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M0 50H40V90H0Z" fill="#ffffff"/><path d="M50 10H90V30H50Z"/>'); // (more white than black: it opens on the dark paper)
     await expect('black letters beside a mark', '- - gold - gold');
-    await load('<path d="M0 0H100V100H0ZM10 10V90H90V10Z" fill="#ffffff"/><path d="M40 40H60V60H40Z"/>');
+    await load('<path d="M0 0H100V100H0ZM10 10V90H90V10Z" fill="#ffffff"/><path d="M20 20H30V80H20Z" fill="#ffffff"/><path d="M40 40H60V60H40Z"/>');
     await expect('a black sign in a ring', '- - gold - gold');
     await gp.evaluate(() => window.__box.select([0, 1])); // an edit and its undo, so that the page saves itself
     await gp.keyboard.press('ArrowRight');
@@ -3971,9 +3971,9 @@ T.current = 'combining exact shapes';
 }
 
 /* THE PAPER (30 Dec 2026, Tom: "yes, merge 273 and add the white paper next"). A file whose lines and words are dark opens on white, one whose are white
-   on dark, and one that brings its own page, or shows on either, leaves the paper as it was; the plate behind a word is nobody's loss. The status line
-   says when it changes, and the lit tile goes with it. What is pasted into a drawing does not change it. A tile sets it by hand, with no step to undo,
-   and a reload keeps it. A picture has the paper in it, a clear one has none, and a link opens on the one it was made on. The gold outline, for a shape
+   on dark, and one that brings its own page, or shows on either, leaves the paper as it was; the plate behind a word is nobody's loss, nor is a white
+   line under a black one. The status line says when it changes, and the lit tile goes with it. What is pasted into a drawing does not change it. A tile sets
+   it by hand, with no step to undo, and a reload keeps it. A picture has the paper in it, a clear one has none, and a link opens on the one it was made on. The gold outline, for a shape
    that would be lost, goes by the paper too. */
 T.current = 'the paper';
 {
@@ -3995,6 +3995,15 @@ T.current = 'the paper';
     await opened(dp, '#fLoad', 'a.svg', svg('<path d="M20 20H120V80H20Z" fill="#cc2200"/>')); await is('a red box', 'white white -');
     await dp.evaluate(() => window.__lab.pasteTvfShapes('#tvf v1\n#shape a\n#meta fill:#ffffff\n#meta exact:M-0.2 -0.2L0.2 -0.2L0.2 0.2L-0.2 0.2Z\n')); await is('something white pasted', 'white white ' + (await seen()).split(' ')[2]);
     await opened(dp, '#fLoad', 'a.svg', svg('<path d="M20 20H120V80H20Z" fill="#ffffff"/><path d="M120 50H300" stroke="#dddddd"/>')); await is('white lines', 'dark dark -');
+    // (31 Dec 2026) black lines and words go before what a white page hides as well, and a tie is white; more white words than black ones are for the dark
+    const dots = (n, c) => Array.from({ length: n }, (_, i) => `<circle cx="${20 + 20 * i}" cy="150" r="2" fill="${c}"/>`).join(''), says = (y, c, w) => `<text x="20" y="${y}" font-size="20" fill="${c}">${w}</text>`,
+      halo = '<path d="M20 200H380" fill="none" stroke="#ffffff" stroke-width="5" stroke-opacity=".7"/><path d="M20 200H380" fill="none" stroke="#000000" stroke-width="2"/>',
+      faint = c => '<path d="M20 230H380" fill="none" stroke="' + c + '" stroke-opacity=".05"/>';
+    for (const [what, inside, want] of [['a black line over a white one', halo, 'white'], ['white words, and a black one', says(40, '#ffffff', 'one') + says(80, '#ffffff', 'two') + says(120, '#000000', 'six'), 'dark'], ['a black line among white dots', line + dots(18, '#ffffff'), 'white'],
+      ['white words and lines too faint for either', says(40, '#ffffff', 'one') + faint('#808080') + faint('#707070'), 'dark'], ['black words among white dots', says(40, '#000000', 'one') + dots(18, '#ffffff'), 'white'],
+      ['a black shape beside a yellow one', '<path d="M0 0H40V40H0Z" fill="#ffcc00"/><path d="M50 10H90V30H50Z"/>', 'white']]) {
+      await opened(dp, '#fLoad', 'a.svg', svg(inside)); const got = (await seen()).split(' ')[0]; if (got !== want) throw new Error(`${what}: on ${got} paper, not ${want}`); }
+    await opened(dp, '#fLoad', 'a.svg', svg('<path d="M120 50H300" stroke="#dddddd"/>'));
     // by hand; a picture, a clear one, and a link
     const undo = () => dp.evaluate(() => document.getElementById('bUndo').disabled), u = await undo();
     await opened(dp, '#fLoad', 'a.svg', svg(line + word));

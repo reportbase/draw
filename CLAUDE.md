@@ -439,7 +439,8 @@ compatibly.
   lines, dots. Dots is a third `state.grid.mode` (`drawGrid`, and the scene's restore keeps it). `#gridPop` is not
   opened from the page any more; the button stays lit while a background is on. After them the paper, dark or white (30 Dec 2026, THE
   PAPER; `docs/animation.md`, "white paper"): `state.paper`, kept in the autosave and in a scene link (`paper: 'white'`), no history
-  frame. A file opened as the drawing chooses it (`paperOpened`). What is painted under or over the drawing takes the ground from
+  frame. A file opened as the drawing chooses it (`paperOpened`): the paper on which fewer of its words and lines are lost, white where it is
+  all one (31 Dec 2026, "Which paper a file opens on" there). What is painted under or over the drawing takes the ground from
   `pageGround()` and faint marks from `paperInk(a)`, never a white or a `#08080a` of its own.
 - The tour (15 Nov 2026, Tom: "tour the shapes option should close footer. space should turn the tour on/off. escape
   exits the tour. show the toolbars when the tour is over"): `tourStart` closes the strip's mode first (`__strip.open(null)`);

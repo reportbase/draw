@@ -1742,7 +1742,7 @@ Tests: "a press on a diagram" in `tests/exact.mjs`.
 draw's page is dark, and most diagrams are made for a white one: in six of the ten of the day before, black lines and words could not be seen. Told of it, Tom said: "yes, merge 273 and add the white paper next".
 
 - **The paper is dark or white** (`state.paper`, THE PAPER), by two tiles after the backgrounds under the Grid button. It is view furniture, as the grid is: no step to undo, kept when the page is closed. The grid, the dots and the marks that were white are black on it (`paperInk`). The buttons are as they were.
-- **A file opens on the paper it is for** (`paperFor`, `paperOpened`), an SVG or a TVF, and the status line says when that changes it. On each paper the shapes that would be lost are counted, neither their fill nor their line to be seen there (a contrast under 2) and not lying on a shape that is; where fewer are lost is where it opens. If it is all one, as with a file that brings its own white page, the paper stays as it was. Of 387 public files 225 open on white and 162 stay dark. In a drawing of more than 300 shapes some 300 are asked, evenly spread; 6,469 take a fiftieth of a second.
+- **A file opens on the paper it is for** (`paperFor`, `paperOpened`), an SVG or a TVF, and the status line says when that changes it. On each paper the shapes that would be lost are counted, neither their fill nor their line to be seen there (a contrast under 2) and not lying on a shape that is; where fewer are lost is where it opens (which of them count: "Which paper a file opens on", 31 Dec 2026, below). If none is lost on either, as with a file that brings its own white page, the paper stays as it was. Of 387 public files 225 open on white and 162 stay dark. In a drawing of more than 300 shapes some 300 are asked, evenly spread; 6,469 take a fiftieth of a second.
 - **A plate is not missed.** A fill with something on it, a page or the pale plate behind a word, does not count as lost, and is not given the editor's gold outline either, which it would have had on white. That outline is left in 8 of the 387 files.
 - **It goes with the drawing**: a picture or a video with the ground in it has the paper, and a scene link and an embed open on the one they were made on (`paper: 'white'`; a link that says nothing is dark, as all were). A clear picture has none, and the SVG and the TVF do not say it: whoever opens them has a page of their own.
 - The menu's shadow fell on the right edge of the page while the menu was shut. On the dark page nobody could see it.
@@ -2035,3 +2035,20 @@ All seven open. The one with the `<br>` is the same in a browser before and afte
 Not done: a web page's tag right in the drawing, as `H<br>O` in a `<text>`, ends the drawing there for a browser, so such a file is still not opened. A drawing beside words in a piece of web page is still left out, and only the words come: where it stands is the page's to say.
 
 Tests: "a file with a slip in it" in `tests/exact.mjs`.
+
+## 31 Dec 2026: Which paper a file opens on
+
+Ten more diagrams of new kinds were worked through as a person would. Two of them, a business process and a figure from a mechanics manual, opened on dark paper, where their black arrows and lines could not be seen. Among 621 files from public repositories and packages there were more such: an overview of Dask, Buildbot's figures, a circuit. Told of it, Tom said "yes".
+
+The paper is the one on which fewer shapes are lost ("white paper", above), and each that was lost counted as much as any other. White things that nobody misses on a white page outvoted black words and arrows: the plates of a drawing, the white line that a program lays under a black one to part it from what it crosses, a grid's 348 white dots. Letters half faded, as hard to read on the one as on the other, were counted against white too. A tie left the paper dark.
+
+- **Words and lines are asked first** (`paperFor`), and all the shapes only where words and lines do not say.
+- **What is as faint on the one paper as on the other does not count**: the other has to show it better by a quarter (`contrastOn`).
+- **A tie is white**, if anything is lost on the dark one. A file of which nothing is lost on either still leaves the paper as it was.
+- An SVG's words are known as words when it is asked; it was asked just before.
+
+Of the 621 files, 17 that opened on dark open on white, and none the other way. Each of the 17 was looked at on both: 14 are better and the other 3 are as good on either. White words with a few black ones stay on dark, as in tinybase's figures.
+
+Not done: letters drawn as loose outlines count as shapes and not as words. A yellow line counts as lost on white, as a white one does.
+
+Tests: "the paper" in `tests/exact.mjs`.
